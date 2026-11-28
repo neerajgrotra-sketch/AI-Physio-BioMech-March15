@@ -71,6 +71,8 @@ import type { PatientProfile } from "@/lib/patient/patientTypes";
 import MovementTimelinePanel from "@/components/debug/MovementTimelinePanel";
 import { voice, setVoiceRate } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
+import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
+import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
 import {
   recordSnapshot,
   recordRepCompleted,
@@ -628,9 +630,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   useEffect(() => { voice.setMuted(!voiceOn); }, [voiceOn]);
   useEffect(() => { setVoiceRate(coach.voiceRate); }, [coach.voiceRate]);
   useEffect(() => {
-    voice.setLogger((e, src, text, why) =>
+    voice.setLogger((e, src, text, why) => {
+      if (e === "said" && src !== "test") ledgerRef.current.noteSaid(text, src, Date.now());
       writeDebugLog(e === "said" ? "info" : "warning", "VOICE",
-        `${e === "said" ? "Said" : e === "cut" ? "Cut" : "Dropped"} [${src}]${why ? ` (${why})` : ""}: "${text.slice(0, 140)}"`));
+        `${e === "said" ? "Said" : e === "cut" ? "Cut" : "Dropped"} [${src}]${why ? ` (${why})` : ""}: "${text.slice(0, 140)}"`);
+    });
     return () => { voice.setLogger(() => {}); voice.stopAll("left the page"); voice.setStage("idle"); };
   }, []);
 
@@ -690,6 +694,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const [restScreen, setRestScreen] = useState<{ restMs: number; onDone: () => void } | null>(null);
   const restScreenRef = useRef(false);
   restScreenRef.current = !!restScreen;
+  // What the AI coach knows (lib/coaching/sessionLedger.ts): every rep, the
+  // range check and what was last said; every AI prompt starts with it.
+  const ledgerRef = useRef(new SessionLedger());
+  const repPeakRef = useRef<number | null>(null); // highest angle in the rep under way (for misses)
+  useEffect(() => {
+    setCoachContext(() => ledgerRef.current.summary(Date.now()));
+    return () => setCoachContext(null);
+  }, []);
   // Post-session summary state — shown when all exercises complete
   const [sessionSummary, setSessionSummary] = useState<{
     mobilityScore: number;
@@ -827,6 +839,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     () => (runIndexes ? runIndexes.map((i) => fullQueue[i]).filter(Boolean) : fullQueue),
     [fullQueue, runIndexes]
   );
+  const queueLenRef = useRef(0);
+  queueLenRef.current = combinedQueue.length;
   const restBoundaries = useMemo(
     () => runIndexes
       ? fullBoundaries.map((b) => ({ ...b, afterIndex: runIndexes.indexOf(b.afterIndex) })).filter((b) => b.afterIndex >= 0 && b.afterIndex < runIndexes.length - 1)
@@ -955,6 +969,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       writeDebugLog("info", "COACHING", "Calling coachingBrain.onRepCompleted");
       coachingBrain.onRepCompleted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
       patientContext.recordRepOutcome("success", null, holdDurationMs);
+      ledgerRef.current.addRep({ ok: true, reason: null, peak: peakMetric ?? repPeakRef.current, heldMs: holdDurationMs, at: nowMs });
+      {
+        // Between reps, the AI has a word only when the record shows something.
+        const why = ledgerRef.current.noteDue();
+        if (why) {
+          writeDebugLog("info", "COACHING", `AI note asked: ${why}`);
+          coachingBrain.onCoachNote({ prescription, patientProfile, exerciseContext: exerciseCtx, note: NOTE_ASK[why], nowMs });
+        }
+      }
     },
     onRepFailed: (failureReason: string, nowMs: number) => {
       const prescription = sessionQueue.getActivePrescription();
@@ -963,6 +986,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       if (!prescription || !exerciseCtx) return;
       recordRepFailed(failureReason, exerciseCtx.repCount, nowMs);
       patientContext.recordRepOutcome("failed", failureReason, null);
+      ledgerRef.current.addRep({ ok: false, reason: failureReason, peak: repPeakRef.current ?? inferenceLoop.activeMetricValue, heldMs: null, at: nowMs });
       coachingBrain.onRepFailed({ prescription, patientProfile, exerciseContext: exerciseCtx, failureReason, nowMs });
       // Accumulate per-rep timeline entry for failed rep
       const failedQueueIdx = sessionQueue.getActiveQueueIndex?.() ?? 0;
@@ -1026,6 +1050,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         }, 300);
         return;
       }
+      ledgerRef.current.startExercise({
+        index: sessionQueue.getActiveQueueIndex?.() ?? 0, total: queueLenRef.current, name: prescription.name,
+        slug: prescription.id ?? "", side: prescription.side ?? null, target: prescription.targetThreshold ?? null,
+        holdMs: prescription.hold?.durationMs ?? 0, repTarget: prescription.repTarget, at: nowMs,
+      });
       coachingBrain.onExerciseStarted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
     },
           feedFrame: (params: { phase: string; repCount: number; holdElapsedMs: number | null; holdRequiredMs: number | null; primaryIssue: string; armElevation?: number | null; nowMs: number; }) => {
@@ -1163,6 +1192,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     exerciseLandmarkConfidenceRef.current[completedIdx] = liveConfidenceSnapshotRef.current;
     liveConfidenceSnapshotRef.current = null; // reset for next exercise
     writeDebugLog("info", "RESULTS", `landmark_confidence[${completedIdx}]=${exerciseLandmarkConfidenceRef.current[completedIdx] ?? "null"}`);
+    ledgerRef.current.finishExercise(Date.now());
     if (prescription && exerciseCtx) {
       coachingBrain.onExerciseCompleting({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs: Date.now() });
     }
@@ -1230,14 +1260,37 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         sessionDoneRef.current = true; // the rep coach and the guide stop talking (they used to call "that's your left arm" over the summary)
         voice.setStage("done"); // only the celebration from here
         {
-          // The owner's run A-A8452F67 ended without a word: the last rep's
-          // praise was cut and the AI's wrap-up dropped. Now the session ends
-          // with a celebration, after the last rep's praise.
+          // The session ends with a celebration (run A-A8452F67 ended without a
+          // word). The AI writes it from the whole session's record; if it is
+          // not back in 4 s, a fixed line is said instead.
           const first = patientName ? patientName.split(" ")[0] : "";
-          voice.say({
-            source: "celebrate",
-            text: `And that's your whole session done${first ? `, ${first}` : ""}! Brilliant work today. Your physio will see how you got on.`,
-          });
+          const fixed = `And that's your whole session done${first ? `, ${first}` : ""}! Brilliant work today. Your physio will see how you got on.`;
+          let said = false;
+          const finale = (text: string, from: string) => {
+            if (said) return;
+            said = true;
+            writeDebugLog("info", "COACHING", `Finale (${from})`);
+            voice.say({ source: "celebrate", text });
+          };
+          const timer = window.setTimeout(() => finale(fixed, "fixed: the AI took too long"), 4000);
+          fetch("/api/coach", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              system: "You are a warm physiotherapy coach speaking to a patient at the end of their session. Plain spoken words only: no JSON, no markdown, no lists.",
+              prompt: `The patient${first ? `, ${first},` : ""} has just finished today's session. What the camera measured:\n${ledgerRef.current.sessionSummary()}\n\n` +
+                "Say the closing words: at most two short sentences, 30 words. Celebrate that it is done, name one specific thing that went well from the record, " +
+                "and say their physio will see the results. Never mention degrees or numbers of degrees. Do not list the exercises.",
+              maxTokens: 200,
+            }),
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+              window.clearTimeout(timer);
+              const t = typeof d?.text === "string" ? d.text.trim() : "";
+              finale(t && t.length <= 320 ? t : fixed, t ? "AI" : "fixed: no AI reply");
+            })
+            .catch(() => { window.clearTimeout(timer); finale(fixed, "fixed: AI error"); });
         }
         writeSessionResults();
         flushDebugLogToSupabase("session_end");
@@ -1615,6 +1668,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     checkAiEngine(true);
 
     sessionDoneRef.current = false;
+    ledgerRef.current = new SessionLedger();
     deferredIntroRef.current = false;
     const started = sessionQueue.beginSession(combinedQueue);
     if (!started) { writeDebugLog("error", "SESSION", "beginSession returned false"); return; }
@@ -1748,6 +1802,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
     inferenceLoop.setRepHold(false);
     reachDoneRef.current = new Set(); // a fresh start checks the range again
     sessionDoneRef.current = false;
+    ledgerRef.current = new SessionLedger();
     deferredIntroRef.current = false;
     ghostReadyStartRef.current = performance.now();
     ghostTransitionRef.current = { active: false, startMs: 0, fromGhostT: 0 };
@@ -1972,6 +2027,12 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           : "exercise";
         voice.setStage(stage);
       }
+      {
+        // The highest angle of the rep under way, for the record of a missed rep.
+        const ph = ghostPhaseInfRef.current, m = ghostActiveMetricRef.current;
+        if (ph === "ready" || ph === "complete") repPeakRef.current = null;
+        else if (m !== null) repPeakRef.current = Math.max(repPeakRef.current ?? m, m);
+      }
       if (!placedForCoaching) {
         narratorRef.current.update(null, false);
         ghostReadyStartRef.current = performance.now(); // the demonstration starts when placed
@@ -2003,7 +2064,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
             if (r.offsets.length) handSamplesRef.current = r.offsets;
             angleBiasRef.current.seed(r.bias);
             const qi = sessionQueue.getActiveQueueIndex?.() ?? 0;
-            if (r.peak !== null) reachRangeRef.current[qi] = Math.round(r.peak);
+            if (r.peak !== null) { reachRangeRef.current[qi] = Math.round(r.peak); ledgerRef.current.setRange(sdR, r.peak); }
             writeDebugLog("success", "REACH",
               `Range ${sdR}: ${r.skipped ? "skipped (no lift)" : `peak=${r.peak?.toFixed(1)}° (3d ${r.peak3d?.toFixed(1) ?? "?"}°) target=${pR?.targetThreshold}° reached=${r.reached}`}` +
               ` | hand samples=${r.offsets.length} bias=${r.bias?.toFixed(1) ?? "?"}`);

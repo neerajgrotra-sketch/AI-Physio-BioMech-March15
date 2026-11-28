@@ -76,7 +76,18 @@ const TRIGGER_PRIORITY: Record<CoachingTrigger, number> = {
   exercise_started:  3,
   hold_started:      2,
   hesitation_detected: 2,
+  coach_note: 1,
   observation_ready: 1
+};
+
+// The live session record (lib/coaching/sessionLedger.ts), set by the session
+// screen: every AI prompt starts with it, so the AI coaches from what the
+// camera actually saw (v0.15.0).
+let liveSummary: (() => string) | null = null;
+export function setCoachContext(fn: (() => string) | null) { liveSummary = fn; }
+const withLive = (prompt: string) => {
+  const live = liveSummary?.();
+  return live ? `LIVE SESSION (what the camera has measured so far):\n${live}\n\n${prompt}` : prompt;
 };
 
 // ============================================================
@@ -389,6 +400,9 @@ export function useCoachingBrain() {
         } else if (trigger === "hold_started") {
           // hold_started: expire if no longer holding
           isExpired = currentPhase !== "holding";
+        } else if (trigger === "coach_note") {
+          // a remark between reps: stale once the patient is up again
+          isExpired = activeMovementPhases.includes(currentPhase);
         } else if (trigger === "hesitation_detected") {
           // hesitation: expire if patient has started moving
           isExpired = currentPhase !== "ready";
@@ -484,6 +498,8 @@ export function useCoachingBrain() {
     holdElapsedMs?: number | null;
     holdRequiredMs?: number | null;
     nowMs: number;
+    note?: string | null;
+    fallback?: string | null;
   }) => {
     const {
       trigger,
@@ -508,10 +524,12 @@ export function useCoachingBrain() {
     }
 
     // Silence gate — rep_failed and exercise_started always bypass
+    // coach_note is already rationed by the session record (at most every two reps).
     const bypassSilence =
       trigger === "rep_failed" ||
       trigger === "exercise_started" ||
-      trigger === "exercise_completing";
+      trigger === "exercise_completing" ||
+      trigger === "coach_note";
 
     if (
       !bypassSilence &&
@@ -524,7 +542,8 @@ export function useCoachingBrain() {
     const bypassRateLimit =
       trigger === "rep_failed" ||
       trigger === "exercise_started" ||
-      trigger === "exercise_completing";
+      trigger === "exercise_completing" ||
+      trigger === "coach_note";
 
     if (
       !bypassRateLimit &&
@@ -543,11 +562,12 @@ export function useCoachingBrain() {
       observation,
       holdElapsedMs,
       holdRequiredMs,
-      nowMs
+      nowMs,
+      note: params.note ?? null
     });
 
-    const prompt = buildCoachingPrompt(clinicalContext);
-    const fallbackText = getFallbackText(trigger, prescription, failureReason);
+    const prompt = withLive(buildCoachingPrompt(clinicalContext));
+    const fallbackText = params.fallback !== undefined ? params.fallback : getFallbackText(trigger, prescription, failureReason);
 
     const callId = trigger + "-" + nowMs;
     // Only cancel previous call if new trigger has strictly higher priority
@@ -669,22 +689,17 @@ export function useCoachingBrain() {
       const hesitationMs = nowMs - lastRepCompletedAtMsRef.current;
       if (hesitationMs >= HESITATION_THRESHOLD_MS) {
         hesitationFiredRef.current = true;
-        // Win 2: hesitation_detected is now deterministic — no API call.
-        // Rotate through HESITATION_CUES based on how many times we've
-        // hesitated this exercise (use repCount as rotation index).
+        // v0.15.0: the AI checks in, from the session record (tired? a
+        // pattern of misses?); the old rotating cue is its fallback.
         const hesitationCue = pickCue(HESITATION_CUES, HESITATION_CUES, exerciseContext.repCount);
-        const hMs = nowMs;
-        recordMessage({ source: "deterministic", trigger: "hesitation_detected", text: hesitationCue, tone: "encouraging", nowMs: hMs });
-        setPanelState({
-          message: hesitationCue,
-          tone: "encouraging",
-          isThinking: false,
-          source: "deterministic",
-          setAtMs: hMs
+        triggerCoachingDecision({
+          trigger: "hesitation_detected",
+          prescription,
+          patientProfile,
+          exerciseContext,
+          nowMs,
+          fallback: hesitationCue,
         });
-        if (voiceEnabledRef.current) {
-          speakMessage(hesitationCue, "coach");
-        }
       }
     }
 
@@ -856,6 +871,18 @@ export function useCoachingBrain() {
 
   const isVoiceEnabled = () => voiceEnabledRef.current;
 
+  // Between reps, when the session record shows something worth a word
+  // (SessionLedger.noteDue). The AI may choose to say nothing.
+  const onCoachNote = useCallback((params: {
+    prescription: ExercisePrescription;
+    patientProfile: PatientProfile;
+    exerciseContext: ExerciseSessionContext;
+    note: string;
+    nowMs: number;
+  }) => {
+    triggerCoachingDecision({ trigger: "coach_note", ...params, fallback: null });
+  }, [triggerCoachingDecision]);
+
   return {
     panelState,
     feedFrame,
@@ -864,6 +891,7 @@ export function useCoachingBrain() {
     onHoldStarted,
     onExerciseStarted,
     onExerciseCompleting,
+    onCoachNote,
     reset,
     setVoiceEnabled,
     isVoiceEnabled

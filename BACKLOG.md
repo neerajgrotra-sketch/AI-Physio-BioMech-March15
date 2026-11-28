@@ -16,6 +16,9 @@ The plan, in order:
 3. The AI coach under the director: every few seconds and at key moments it gets a compact summary (rep n of m, where reps
    stall, drift, pace, what was last said) and writes the line; the director decides when it is spoken. Later: listen to
    the patient (pain -> stop, "say that again"), spot fatigue and suggest target changes to the physio, session summaries.
+   Done in v0.15.0 for the live record (`SessionLedger`), plain failure reasons, AI remarks between reps when the record
+   shows a reason, the AI check-in after a pause, and the AI finale. Still to do: listening to the patient, target
+   suggestions for the physio.
 4. Record and replay: save the pose stream of test runs and replay them as tests.
 5. Recommend side on for forward raises; facing the camera stays as a fallback.
 
