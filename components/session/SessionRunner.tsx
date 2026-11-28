@@ -69,6 +69,8 @@ import { dispatchGhostDraw } from "@/lib/pose/ghostDrawers";
 
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import MovementTimelinePanel from "@/components/debug/MovementTimelinePanel";
+import { voice, setVoiceRate } from "@/lib/voice/voice";
+import type { VoiceStage } from "@/lib/voice/director";
 import {
   recordSnapshot,
   recordRepCompleted,
@@ -621,6 +623,16 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     setVoiceOn(next);
     coachingBrain.setVoiceEnabled(next);
   };
+  // The session's one voice (lib/voice): muted with the button, at the
+  // clinic's speaking rate, and every line it says, cuts or drops is logged.
+  useEffect(() => { voice.setMuted(!voiceOn); }, [voiceOn]);
+  useEffect(() => { setVoiceRate(coach.voiceRate); }, [coach.voiceRate]);
+  useEffect(() => {
+    voice.setLogger((e, src, text, why) =>
+      writeDebugLog(e === "said" ? "info" : "warning", "VOICE",
+        `${e === "said" ? "Said" : e === "cut" ? "Cut" : "Dropped"} [${src}]${why ? ` (${why})` : ""}: "${text.slice(0, 140)}"`));
+    return () => { voice.setLogger(() => {}); voice.stopAll("left the page"); voice.setStage("idle"); };
+  }, []);
 
   const [debugLog, setDebugLog] = useState<DebugLogEntry[]>([]);
   const [debugOpen, setDebugOpen] = useState(false);
@@ -676,6 +688,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const prereqWasFailingRef = useRef(false); // tracks transition from fail→pass for auto-advance
   // Rest screen state — shown between protocol blocks
   const [restScreen, setRestScreen] = useState<{ restMs: number; onDone: () => void } | null>(null);
+  const restScreenRef = useRef(false);
+  restScreenRef.current = !!restScreen;
   // Post-session summary state — shown when all exercises complete
   const [sessionSummary, setSessionSummary] = useState<{
     mobilityScore: number;
@@ -1114,20 +1128,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     setSessionPhase("confirmed");
     writeDebugLog("info", "SESSION", "Framing confirmed — prerequisites met, starting session");
 
-    // Speak confirmation
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-      const utt = new SpeechSynthesisUtterance("Perfect — I can see you clearly. Let's begin.");
-      utt.rate = coachRef.current.voiceRate; utt.pitch = 1.0; utt.volume = 1.0;
-      const voices = window.speechSynthesis.getVoices();
-      const pref = voices.find(v => v.lang.startsWith("en") && (
-        v.name.includes("Natural") || v.name.includes("Neural") ||
-        v.name.includes("Premium") || v.name.includes("Samantha") ||
-        v.name.includes("Karen")   || v.name.includes("Daniel")
-      ));
-      if (pref) utt.voice = pref;
-      window.speechSynthesis.speak(utt);
-    }
+    voice.say({ source: "system", text: "Perfect — I can see you clearly. Let's begin." });
 
     // Advance to running after 1.5s
     window.setTimeout(() => {
@@ -1218,8 +1219,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         // If there's a rest period before this next block, show rest screen first
         if (boundary) {
           writeDebugLog("info", "SESSION", `Rest screen: ${boundary.restMs}ms before next block`);
-          // Stop speech before rest
-          window.speechSynthesis?.cancel();
+          voice.setStage("rest"); // stops whatever was being said
           setRestScreen({ restMs: boundary.restMs, onDone: startNextExercise });
         } else {
           startNextExercise();
@@ -1228,7 +1228,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       () => {
         writeDebugLog("success", "SESSION", "All exercises complete");
         sessionDoneRef.current = true; // the rep coach and the guide stop talking (they used to call "that's your left arm" over the summary)
-        window.speechSynthesis?.cancel();
+        voice.setStage("done"); // silence from here
         writeSessionResults();
         flushDebugLogToSupabase("session_end");
       }
@@ -1548,13 +1548,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     const before = awayKindRef.current;
     awayKindRef.current = away.kind;
     if (before === away.kind) return;
-    const say = (text: string) => {
-      if (typeof window === "undefined" || !window.speechSynthesis || !voiceOn) return;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.rate = coachRef.current.voiceRate;
-      window.speechSynthesis.speak(u);
-    };
+    const say = (text: string) => { voice.say({ source: "system", text }); };
     if (away.kind === "paused" && before === "present") {
       writeDebugLog("warning", "SESSION", "Patient not seen for 10 s: pausing");
       coachingBrain.setVoiceEnabled(false);
@@ -1685,31 +1679,18 @@ Keep it to 2–3 natural spoken sentences. No lists.`
     writeDebugLog("info", "GREETING", "Speaking greeting", greetingText.slice(0, 100));
     setGreetingCaption(greetingText.replace(/\s+/g, " ").trim());
 
-    // Speak the greeting, then start camera for framing phase
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-      const utt = new SpeechSynthesisUtterance(greetingText);
-      utt.rate = coachRef.current.voiceRate; utt.pitch = 1.0; utt.volume = 1.0;
-      const voices = window.speechSynthesis.getVoices();
-      const pref = voices.find(v => v.lang.startsWith("en") && (
-        v.name.includes("Natural") || v.name.includes("Neural") ||
-        v.name.includes("Premium") || v.name.includes("Samantha") ||
-        v.name.includes("Karen")   || v.name.includes("Daniel")
-      ));
-      if (pref) utt.voice = pref;
-      utt.onend = () => {
-        greetingSpokenRef.current = true;
-        startFramingPhase();
-      };
-      // Fallback — if onend never fires (browser bug), start framing after 12s
-      window.setTimeout(() => {
-        if (!greetingSpokenRef.current) startFramingPhase();
-      }, 12000);
-      window.speechSynthesis.speak(utt);
-    } else {
-      // No speech synthesis — skip greeting
-      startFramingPhase();
-    }
+    // Speak the greeting, then start camera for framing phase. Dropped
+    // (muted) or said, the camera starts when it is over.
+    voice.setStage("greeting");
+    voice.say({
+      source: "greeting",
+      text: greetingText,
+      onDone: () => { greetingSpokenRef.current = true; startFramingPhase(); },
+    });
+    // Fallback — if the end is never heard (browser bug), start framing after 12s
+    window.setTimeout(() => {
+      if (!greetingSpokenRef.current) startFramingPhase();
+    }, 12000);
   }
 
   async function startFramingPhase() {
@@ -1942,7 +1923,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           `bent=${inferenceLoop.getFeatures()?.[side === "left" ? "leftElbowBent" : "rightElbowBent"] ?? "?"} | ` +
           `3d: elev=${fmt(w3?.elevDeg)} plane=${fmt(w3?.planeDeg)} elbow=${fmt(w3?.elbowDeg)} | ` +
           `opp=${fmt(inferenceLoop.getFeatures()?.[side === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"])} ` +
-          `wrongArm=${repCoachRef.current.wrongArmNow} reach=${reachRef.current?.stage ?? "-"} path=${pathSidewaysNow() ? "side" : "ok"} ` +
+          `wrongArm=${repCoachRef.current.wrongArmNow} reach=${reachRef.current?.stage ?? "-"} voice=${voice.stage}${voice.speaking() ? "*" : ""} path=${pathSidewaysNow() ? "side" : "ok"} ` +
           `guide=${postureLatchRef.current?.get() ?? "?"} legs=${inferenceLoop.getFeatures()?.posture ?? "?"} shY=${inferenceLoop.getFeatures()?.shoulderCenterY?.toFixed(3) ?? "?"}`);
       }
 
@@ -1963,6 +1944,21 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         awayKindRef.current === "present" && presenceRef.current.present;
       const placedForCoaching = coachable && !pendingIntroRef.current &&
         framingIntelligence.prerequisiteResultRef.current.allMet;
+      // What the session is doing decides who may speak (lib/voice/director.ts):
+      // the director drops or stops any line that doesn't belong to it.
+      {
+        const ph = sessionPhaseRef.current;
+        const stage: VoiceStage = sessionDoneRef.current ? "done"
+          : restScreenRef.current ? "rest"
+          : ph === "idle" ? "idle"
+          : ph === "greeting" ? "greeting"
+          : ph !== "running" ? "positioning"
+          : awayKindRef.current !== "present" || !presenceRef.current.present ? "away"
+          : reachRef.current !== null || reachDue() ? "reach"
+          : !framingIntelligence.prerequisiteResultRef.current.allMet ? "positioning"
+          : "exercise";
+        voice.setStage(stage);
+      }
       if (!placedForCoaching) {
         narratorRef.current.update(null, false);
         ghostReadyStartRef.current = performance.now(); // the demonstration starts when placed
@@ -1987,14 +1983,8 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           const feats = inferenceLoop.getFeatures();
           const straight = feats?.[sdR === "left" ? "leftElbowBent" : "rightElbowBent"] !== true;
           const elev3d = inferenceLoop.getWorld3D()[sdR]?.elevDeg ?? null;
-          const speaking = typeof window !== "undefined" && !!window.speechSynthesis?.speaking;
-          const line = rc.update(snapNow, ghostActiveMetricRef.current, { off: handOffset(frame, sdR), straight, elev3d }, !speaking);
-          if (line && typeof window !== "undefined" && window.speechSynthesis) {
-            const u = new SpeechSynthesisUtterance(line);
-            u.rate = coachRef.current.voiceRate;
-            window.speechSynthesis.speak(u);
-            writeDebugLog("info", "REACH", `"${line}"`);
-          }
+          const line = rc.update(snapNow, ghostActiveMetricRef.current, { off: handOffset(frame, sdR), straight, elev3d }, !voice.busy());
+          if (line) voice.say({ source: "reach", text: line, maxWaitMs: rc.stage === "done" ? 6000 : undefined });
           if (rc.stage === "done") {
             const r = rc.result();
             if (r.offsets.length) handSamplesRef.current = r.offsets;
@@ -2039,22 +2029,18 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           oppositeMetric: flexion ? (feats?.[sd === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"] ?? null) : null,
           startThreshold: p?.startThreshold,
         });
-        // A correction ("that's your left arm") is said over anything else;
-        // other lines wait for silence.
-        const urgent = repCoachRef.current.lastKind === "wrongArm";
-        if (line && urgent && typeof window !== "undefined" && window.speechSynthesis?.speaking) window.speechSynthesis.cancel();
-        if (line && typeof window !== "undefined" && window.speechSynthesis && !window.speechSynthesis.speaking) {
-          const u = new SpeechSynthesisUtterance(line);
-          u.rate = coachRef.current.voiceRate;
-          window.speechSynthesis.speak(u);
-          writeDebugLog("info", "COACHING", `Rep coach: "${line}"`);
+        // A correction ("that's your left arm", "out to the side") is said
+        // over anything lower; other cues wait their turn, briefly.
+        if (line) {
+          const k = repCoachRef.current.lastKind;
+          voice.say({ source: k === "wrongArm" || k === "plane" ? "correction" : "coach", text: line });
         }
 
         // The guide narrates its demonstration (lib/coaching/demoNarrator.ts),
         // on the same clock as the figure: before the first rep, and when it
         // demonstrates again after a long pause (not the quick show between
         // reps, which "And again" covers).
-        if (ghostPhaseInfRef.current === "ready" && typeof window !== "undefined" && window.speechSynthesis) {
+        if (ghostPhaseInfRef.current === "ready") {
           const reps = ghostRepCountRef.current;
           // Don't re-demonstrate while the patient is moving (e.g. trying the
           // wrong arm): hold the demo clock at the start of its wait. It used
@@ -2071,13 +2057,8 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           const sinceReady = (performance.now() - ghostReadyStartRef.current) / 1000;
           const clock = demoClock(reps === 0 ? sinceReady : sinceReady - BETWEEN_REPS_REST_S);
           const narrate = clock && (reps === 0 || clock.cycle >= 1) ? clock : null;
-          const say = narratorRef.current.update(narrate, window.speechSynthesis.speaking);
-          if (say && coachRef.current.demoNarrationOn) {
-            const u = new SpeechSynthesisUtterance(say);
-            u.rate = coachRef.current.voiceRate;
-            window.speechSynthesis.speak(u);
-            writeDebugLog("info", "COACHING", `Guide: "${say}"`);
-          }
+          const say = narratorRef.current.update(narrate, voice.busy());
+          if (say && coachRef.current.demoNarrationOn) voice.say({ source: "guide", text: say });
         } else {
           narratorRef.current.update(null, false);
         }
@@ -2460,7 +2441,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
     setIsPaused(true);
     inferenceLoop.stopLoop();
     cancelAnimationFrame(ghostAnimRef.current);
-    window.speechSynthesis?.cancel();
+    voice.setStage("paused");
     coachingBrain.setVoiceEnabled(false);
     framingIntelligence.cancelPendingEval();
     flushDebugLogToSupabase("pause");
@@ -2658,13 +2639,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           {/* Sound test: says one line through the same voice */}
           <button
             onClick={() => {
-              if (typeof window === "undefined" || !window.speechSynthesis) return;
-              window.speechSynthesis.cancel();
-              const utt = new SpeechSynthesisUtterance(voiceOn ? "Hello, I'm your coach. If you can hear me, your sound is working." : "Voice is muted. Turn the voice on to hear me.");
-              utt.rate = coachRef.current.voiceRate;
-              const pref = window.speechSynthesis.getVoices().find(v => v.lang.startsWith("en") && /Natural|Neural|Premium|Samantha|Karen|Daniel/.test(v.name));
-              if (pref) utt.voice = pref;
-              window.speechSynthesis.speak(utt);
+              voice.say({ source: "test", text: voiceOn ? "Hello, I'm your coach. If you can hear me, your sound is working." : "Voice is muted. Turn the voice on to hear me." });
               writeDebugLog("info", "VOICE", "Sound test");
             }}
             title="Play a short line to check your speakers"

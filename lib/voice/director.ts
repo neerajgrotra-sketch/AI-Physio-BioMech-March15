@@ -1,0 +1,237 @@
+// ============================================================
+// lib/voice/director.ts
+// ============================================================
+// The session director's voice: the one place that decides what is said,
+// when, and what is not said at all (v0.14.0, step 2 of the rebuild).
+//
+// Before this, six parts of the app each spoke on their own (the screen, the
+// AI coach, the framing check, the positioning voice in the rep loop, the rep
+// coach, the guide's narration), each cancelling or checking
+// `speechSynthesis.speaking` in its own way. They talked over each other,
+// carried on after the session ended, and repeated themselves whenever the
+// patient moved about (the owner's runs).
+//
+// Now every part asks: `say({ source, text })`. The director:
+//   - lets a line through only in the stages it belongs to (no rep coaching
+//     while being placed, nothing but "welcome back" style lines while away,
+//     silence after the session is done),
+//   - speaks one line at a time; a waiting line expires if it can't be said
+//     soon enough (a stale "a little higher" is worse than nothing),
+//   - lets only corrections and safety lines interrupt, and only lower ones,
+//   - drops a line said by the same part in the last few seconds,
+//   - keeps a short gap between lines,
+//   - logs every line said, cut or dropped, with the reason.
+// Pure (no browser): the engine and the clock are passed in. Tested by
+// director.test.ts; lib/voice/voice.ts connects it to the browser.
+// ============================================================
+
+/** Who is asking to speak. */
+export type VoiceSource =
+  | "test"        // the Test sound button
+  | "system"      // away / back / closing / pause: about the session itself
+  | "greeting"    // the spoken welcome before the camera starts
+  | "position"    // getting placed in front of the camera
+  | "reach"       // the range check before an arm's first exercise
+  | "intro"       // an exercise's spoken introduction
+  | "correction"  // wrong arm, out to the side: said over anything else
+  | "rep"         // a rep counted or failed
+  | "hold"        // "hold it there"
+  | "count"       // the hold's last seconds, "3, 2, 1"
+  | "coach"       // the rep coach's cues ("a little higher", "and again")
+  | "ai"          // the AI coach's other remarks
+  | "guide";      // the guide's demonstration narration
+
+/** What the session is doing, which decides who may speak. */
+export type VoiceStage =
+  | "idle" | "greeting" | "positioning" | "reach" | "exercise" | "rest" | "away" | "paused" | "done";
+
+export type SayRequest = {
+  source: VoiceSource;
+  text: string;
+  /** Cut a lower-priority line that is being said (default: corrections, system, test). */
+  interrupt?: boolean;
+  /** Longest it may wait to be said, ms (default per source). */
+  maxWaitMs?: number;
+  /** Asked again right before speaking; false drops it (e.g. the patient has started moving). */
+  stillWanted?: () => boolean;
+  /** Called once: true when it was said to the end, false when dropped or cut. */
+  onDone?: (said: boolean) => void;
+};
+
+export interface VoiceEngine {
+  speak(text: string, onEnd: () => void): void;
+  cancel(): void;
+}
+
+export type VoiceLog = (event: "said" | "cut" | "dropped", source: VoiceSource, text: string, why?: string) => void;
+
+export const PRIORITY: Record<VoiceSource, number> = {
+  test: 100, system: 90, correction: 80, greeting: 70, position: 65, reach: 60, intro: 60,
+  rep: 50, hold: 50, count: 45, coach: 40, ai: 30, guide: 20,
+};
+
+/** How long a line may wait before it is stale (ms). */
+export const MAX_WAIT: Record<VoiceSource, number> = {
+  test: 3000, system: 5000, correction: 1500, greeting: 15000, position: 3000, reach: 4000, intro: 8000,
+  rep: 2500, hold: 1500, count: 350, coach: 1500, ai: 4000, guide: 600,
+};
+
+/** The same line from the same part is not said again within this (ms). */
+export const REPEAT_MS: Record<VoiceSource, number> = {
+  test: 0, system: 20000, correction: 2000, greeting: 0, position: 6000, reach: 0, intro: 0,
+  rep: 0, hold: 0, count: 0, coach: 3000, ai: 8000, guide: 0,
+};
+
+const INTERRUPTS: VoiceSource[] = ["test", "system", "correction"];
+
+/** Who may speak in each stage. Anything else is dropped. */
+export const ALLOWED: Record<VoiceStage, VoiceSource[]> = {
+  idle: ["test", "greeting"],
+  greeting: ["test", "greeting"],
+  positioning: ["test", "system", "position", "intro"],
+  reach: ["test", "system", "position", "reach"],
+  exercise: ["test", "system", "position", "intro", "correction", "rep", "hold", "count", "coach", "ai", "guide"],
+  rest: ["test", "system"],
+  away: ["test", "system", "position"], // "step back in front of the camera"
+  paused: ["test"],
+  done: ["test"],
+};
+
+export const GAP_MS = 350;              // silence between two lines
+const WATCHDOG_MIN_MS = 4000;          // if the engine never says it ended
+const MS_PER_CHAR = 90;                // ~11 characters a second, generous
+
+type Queued = SayRequest & { at: number; prio: number };
+type Current = { req: SayRequest; prio: number; endBy: number; token: number };
+
+export class SpeechDirector {
+  stage: VoiceStage = "idle";
+  private muted = false;
+  private current: Current | null = null;
+  private queue: Queued[] = [];
+  private lastSaid = new Map<string, number>(); // source|text -> when
+  private quietSince = -Infinity;
+  private token = 0;
+
+  constructor(
+    private engine: VoiceEngine,
+    private now: () => number,
+    private log: VoiceLog = () => {},
+  ) {}
+
+  setLogger(log: VoiceLog) { this.log = log; }
+  setEngine(engine: VoiceEngine) { this.engine = engine; }
+
+  /** Muted: only the Test sound button speaks. */
+  setMuted(muted: boolean) {
+    if (muted === this.muted) return;
+    this.muted = muted;
+    if (muted) this.clear("muted", (s) => s === "test");
+  }
+
+  /** Moves the session on; lines that don't belong to the new stage stop. */
+  setStage(stage: VoiceStage) {
+    if (stage === this.stage) return;
+    this.stage = stage;
+    this.clear(`stage ${stage}`, (s) => ALLOWED[stage].includes(s));
+  }
+
+  /** Stop everything (rest screens, pause, end). */
+  stopAll(why = "stopped") { this.clear(why, () => false); }
+
+  /** Stop only these parts' lines (one part resetting itself). */
+  stopOwn(sources: VoiceSource[], why = "stopped", cutCurrent = true) {
+    this.clear(why, (s) => !sources.includes(s), cutCurrent);
+  }
+
+  /** Something is being said or waiting to be said. */
+  busy(): boolean { return this.current !== null || this.queue.length > 0; }
+  speaking(): boolean { return this.current !== null; }
+
+  say(req: SayRequest): boolean {
+    const text = req.text.replace(/\s+/g, " ").trim();
+    if (!text) return false;
+    const r = { ...req, text };
+    const t = this.now();
+    if (this.muted && r.source !== "test") return this.drop(r, "muted");
+    if (!ALLOWED[this.stage].includes(r.source)) return this.drop(r, `not in ${this.stage}`);
+    const key = `${r.source}|${text}`;
+    const last = this.lastSaid.get(key);
+    if (REPEAT_MS[r.source] > 0 && last !== undefined && t - last < REPEAT_MS[r.source]) return this.drop(r, "repeat", false);
+    if (this.current?.req.source === r.source && this.current.req.text === text) return this.drop(r, "already saying", false);
+
+    const prio = PRIORITY[r.source];
+    const interrupt = r.interrupt ?? INTERRUPTS.includes(r.source);
+    // One waiting line per part: the newer one replaces it.
+    this.queue = this.queue.filter((q) => {
+      if (q.source !== r.source) return true;
+      this.finish(q, false, "dropped", "replaced");
+      return false;
+    });
+    this.queue.push({ ...r, at: t, prio });
+    this.queue.sort((a, b) => b.prio - a.prio || a.at - b.at);
+    if (this.current && interrupt && prio > this.current.prio) {
+      const c = this.current;
+      this.current = null;
+      this.engine.cancel();
+      this.finish(c.req, false, "cut", `by ${r.source}`);
+      this.quietSince = t - GAP_MS; // say the correction at once
+    }
+    this.tick();
+    return true;
+  }
+
+  /** Called often (the browser adapter runs it every 100 ms): starts the next line. */
+  tick(): void {
+    const t = this.now();
+    if (this.current && t > this.current.endBy) this.ended(this.current.token); // the engine lost it
+    // Stale lines go.
+    this.queue = this.queue.filter((q) => {
+      if (t - q.at <= (q.maxWaitMs ?? MAX_WAIT[q.source])) return true;
+      this.finish(q, false, "dropped", "waited too long");
+      return false;
+    });
+    if (this.current || !this.queue.length || t - this.quietSince < GAP_MS) return;
+    const next = this.queue.shift()!;
+    if (next.stillWanted && !next.stillWanted()) { this.finish(next, false, "dropped", "no longer wanted"); return this.tick(); }
+    const token = ++this.token;
+    this.current = { req: next, prio: next.prio, endBy: t + Math.max(WATCHDOG_MIN_MS, next.text.length * MS_PER_CHAR * 2), token };
+    this.lastSaid.set(`${next.source}|${next.text}`, t);
+    this.log("said", next.source, next.text);
+    this.engine.speak(next.text, () => this.ended(token));
+  }
+
+  private ended(token: number) {
+    if (!this.current || this.current.token !== token) return;
+    const c = this.current;
+    this.current = null;
+    this.quietSince = this.now();
+    c.req.onDone?.(true);
+    this.tick();
+  }
+
+  private clear(why: string, keep: (s: VoiceSource) => boolean, cutCurrent = true) {
+    this.queue = this.queue.filter((q) => {
+      if (keep(q.source)) return true;
+      this.finish(q, false, "dropped", why);
+      return false;
+    });
+    if (cutCurrent && this.current && !keep(this.current.req.source)) {
+      const c = this.current;
+      this.current = null;
+      this.engine.cancel();
+      this.quietSince = this.now();
+      this.finish(c.req, false, "cut", why);
+    }
+  }
+
+  private drop(r: SayRequest, why: string, logIt = true): false {
+    this.finish(r, false, logIt ? "dropped" : null, why);
+    return false;
+  }
+
+  private finish(r: SayRequest, said: boolean, event: "cut" | "dropped" | null, why: string) {
+    if (event) this.log(event, r.source, r.text, why);
+    r.onDone?.(said);
+  }
+}

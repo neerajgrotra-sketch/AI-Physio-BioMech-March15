@@ -24,6 +24,7 @@
 // ============================================================
 
 import { useRef, useState, useCallback } from "react";
+import { voice } from "@/lib/voice/voice";
 import * as poseDetection from "@tensorflow-models/pose-detection";
 
 import { createPoseDetector } from "@/lib/pose/createPoseDetector";
@@ -805,22 +806,9 @@ export function useInferenceLoop() {
                   prereqLastFailureId.current   = failure.id;
                 }
 
-                const speakOnce = (text: string) => {
-                  if (typeof window === "undefined" || !window.speechSynthesis) return;
-                  if (window.speechSynthesis.speaking) return; // don't cut over coaching intro
-                  window.setTimeout(() => {
-                    const utt = new SpeechSynthesisUtterance(text);
-                    utt.rate = 0.92; utt.pitch = 1.0; utt.volume = 1.0;
-                    const voices = window.speechSynthesis.getVoices();
-                    const pref = voices.find(v => v.lang.startsWith("en") && (
-                      v.name.includes("Natural") || v.name.includes("Neural") ||
-                      v.name.includes("Premium") || v.name.includes("Samantha") ||
-                      v.name.includes("Karen")   || v.name.includes("Daniel")
-                    ));
-                    if (pref) utt.voice = pref;
-                    window.speechSynthesis.speak(utt);
-                  }, 150);
-                };
+                // Through the session's one voice (lib/voice): it waits for the
+                // coach to finish rather than cutting over it.
+                const speakOnce = (text: string) => { voice.say({ source: "position", text }); };
 
                 const vs = prereqVoiceStateRef.current;
                 const spokenAt = prereqVoiceSpokenAtMs.current;

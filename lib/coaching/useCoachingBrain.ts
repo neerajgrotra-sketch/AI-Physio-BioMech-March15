@@ -56,6 +56,8 @@ import type { PatientProfile, ExerciseSessionContext } from "@/lib/patient/patie
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { Observation } from "@/lib/coaching/types";
 import { recordMessage, recordVoiceEvent } from "@/lib/debug/movementTimeline";
+import { voice } from "@/lib/voice/voice";
+import type { VoiceSource } from "@/lib/voice/director";
 
 // ============================================================
 // CONSTANTS
@@ -86,67 +88,27 @@ const TRIGGER_PRIORITY: Record<CoachingTrigger, number> = {
 // Automatically cancelled when a new message arrives.
 // ============================================================
 
-let activeSpeechUtterance: SpeechSynthesisUtterance | null = null;
-
-function speakMessage(text: string, rate = 0.95, pitch = 1.0) {
-  if (typeof window === "undefined") return;
-  if (!window.speechSynthesis) return;
-
-  // Cancel any current speech
-  window.speechSynthesis.cancel();
-  activeSpeechUtterance = null;
-
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.rate = rate;
-  utterance.pitch = pitch;
-  utterance.volume = 1.0;
-
-  // Prefer a natural English voice if available
-  const voices = window.speechSynthesis.getVoices();
-  const preferred = voices.find(
-    v => v.lang.startsWith("en") && (
-      v.name.includes("Natural") ||
-      v.name.includes("Neural") ||
-      v.name.includes("Premium") ||
-      v.name.includes("Samantha") ||
-      v.name.includes("Karen") ||
-      v.name.includes("Daniel")
-    )
-  );
-  if (preferred) utterance.voice = preferred;
-
-  activeSpeechUtterance = utterance;
-  window.speechSynthesis.speak(utterance);
-  // Estimate duration: avg ~150 chars/second at rate 0.95
-  const estimatedDurationMs = Math.round((text.length / 15) * (1 / rate) * 1000);
-  recordVoiceEvent({ event: "spoken", text, nowMs: Date.now(), durationEstimateMs: estimatedDurationMs });
+// v0.14.0: everything goes through the session's one voice (lib/voice):
+// it decides whether the line fits the moment, waits its turn, or is dropped.
+// This used to cancel whatever was being said and speak straight away.
+function speakMessage(text: string, source: VoiceSource = "ai") {
+  const ok = voice.say({ source, text });
+  if (ok) {
+    const estimatedDurationMs = Math.round((text.length / 15) * 1000);
+    recordVoiceEvent({ event: "spoken", text, nowMs: Date.now(), durationEstimateMs: estimatedDurationMs });
+  }
 }
 
-function sanitizeForSpeech(text: string): string {
-  // Fix TTS mispronunciation: "reps" → "repetitions"
-  // The TTS engine reads "reps" as "representatives" in sentence context
-  // Catch ALL uses of the word "reps" or "rep" (standalone)
-  let result = text;
-  // Replace standalone "reps" anywhere — must be a whole word
-  // "reps" → "repetitions", "rep" → "repetition" (as standalone word)
-  result = result.replace(/reps/gi, "repetitions");
-  result = result.replace(/(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+rep/gi,
-    (_, n) => n + " repetition");
-  return result;
+/** Which voice a coaching call speaks with: the intro, a failed rep, or a remark. */
+function sourceFor(trigger: string): VoiceSource {
+  return trigger === "exercise_started" ? "intro" : trigger === "rep_failed" ? "rep" : "ai";
 }
 
 function cancelSpeech() {
-  if (typeof window === "undefined") return;
-  if (!window.speechSynthesis) return;
-  // Record cancellation if something was actually speaking
-  if (window.speechSynthesis.speaking && activeSpeechUtterance) {
-    const cancelledText = activeSpeechUtterance.text ?? "";
-    if (cancelledText) {
-      recordVoiceEvent({ event: "cancelled", text: cancelledText, nowMs: Date.now() });
-    }
-  }
-  window.speechSynthesis.cancel();
-  activeSpeechUtterance = null;
+  // Only the coach's own waiting lines; the one being said (the last rep's
+  // praise) finishes, and the next exercise's intro follows it. The session's
+  // other voices (positioning, the range check) are the director's business.
+  voice.stopOwn(["ai", "rep", "hold", "count", "intro"], "coach reset", false);
 }
 
 // ============================================================
@@ -362,7 +324,7 @@ export function useCoachingBrain() {
         const fbMs = Date.now();
         recordMessage({ source: "fallback", trigger, text: fallbackText, tone: "neutral", nowMs: fbMs });
         setPanelState({ message: fallbackText, tone: "neutral", isThinking: false, source: "fallback", setAtMs: fbMs });
-        if (voiceEnabledRef.current) speakMessage(sanitizeForSpeech(fallbackText), 0.95);
+        if (voiceEnabledRef.current) speakMessage(fallbackText, sourceFor(trigger));
       } else {
         setPanelState(prev => ({ ...prev, isThinking: false }));
       }
@@ -465,8 +427,7 @@ export function useCoachingBrain() {
 
       // Speak the message if voice is enabled
       if (voiceEnabledRef.current) {
-        const rate = parsed.tone === "corrective" ? 0.88 : 0.95;
-        speakMessage(sanitizeForSpeech(parsed.text), rate);
+        speakMessage(parsed.text, sourceFor(trigger));
       }
 
       setPanelState({
@@ -500,7 +461,7 @@ export function useCoachingBrain() {
           source: "fallback",
           setAtMs: Date.now()
         });
-        if (voiceEnabledRef.current) speakMessage(sanitizeForSpeech(fallbackText), 0.95);
+        if (voiceEnabledRef.current) speakMessage(fallbackText, sourceFor(trigger));
       } else {
         setPanelState(prev => ({ ...prev, isThinking: false }));
       }
@@ -721,7 +682,7 @@ export function useCoachingBrain() {
           setAtMs: hMs
         });
         if (voiceEnabledRef.current) {
-          speakMessage(sanitizeForSpeech(hesitationCue), 0.92);
+          speakMessage(hesitationCue, "coach");
         }
       }
     }
@@ -777,7 +738,7 @@ export function useCoachingBrain() {
     if (voiceEnabledRef.current) {
       // Counted when the hold is done: praise, then send the arm back down.
       const lower = completedRepNumber + 1 < repTarget ? " Now lower your arm slowly." : ""; // repNumber is 0-indexed
-      speakMessage(sanitizeForSpeech(immediateCue + lower), 0.95);
+      speakMessage(immediateCue + lower, "rep");
     }
 
     repCountAtLastCompletionRef.current = completedRepNumber;
@@ -832,28 +793,15 @@ export function useCoachingBrain() {
       // But don't interrupt if exercise intro was spoken recently (< 4s)
       // Queue it to play after current speech ends instead
       if (voiceEnabledRef.current) {
-        const timeSinceExerciseStart = Date.now() - exerciseStartedAtMsRef.current;
-        const introStillSpeaking = timeSinceExerciseStart < 4000;
-
-        if (introStillSpeaking && window.speechSynthesis?.speaking) {
-          // Queue hold cue to fire after current speech ends
-          const checkAndSpeak = () => {
-            if (!window.speechSynthesis.speaking) {
-              speakMessage(message, 0.9);
-            } else {
-              setTimeout(checkAndSpeak, 200);
-            }
-          };
-          setTimeout(checkAndSpeak, 200);
-        } else {
-          setTimeout(() => speakMessage(message, 0.9), 200);
-        }
+        // "Hold it there" is about now: it waits for a line of its own rank
+        // (the intro, a rep) but cuts the guide's chatter or an AI remark.
+        voice.say({ source: "hold", text: message, interrupt: true });
         // Count the last seconds of a longer hold aloud ("3, 2, 1"), leaving
         // the first ~1.5 s for the hold cue itself. Stops if the hold ends.
         const holdMs = params.holdRequiredMs;
         for (let k = Math.floor((holdMs - 1500) / 1000); k >= 1; k--) {
           setTimeout(() => {
-            if (lastPhaseFedRef.current === "holding" && !window.speechSynthesis?.speaking) speakMessage(String(k), 1.0);
+            if (lastPhaseFedRef.current === "holding") speakMessage(String(k), "count");
           }, holdMs - k * 1000);
         }
       }
