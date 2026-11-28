@@ -10,6 +10,7 @@
 // ============================================================
 
 import { useRef, useState, useCallback } from "react";
+import { voice } from "@/lib/voice/voice";
 
 import { FramingMonitor } from "@/lib/framing/framingMonitor";
 import {
@@ -175,54 +176,24 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // SPEAK FRAMING CUE
   // ----------------------------------------------------------
 
+  // v0.14.0: through the session's one voice (lib/voice). It waits its turn
+  // and is dropped if the patient has started moving by then.
   const speakFramingCue = useCallback((text: string) => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    window.setTimeout(() => {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 0.92; utterance.pitch = 1.0; utterance.volume = 1.0;
-      const voices = window.speechSynthesis.getVoices();
-      const preferred = voices.find(v => v.lang.startsWith("en") && (v.name.includes("Natural") || v.name.includes("Neural") || v.name.includes("Premium") || v.name.includes("Samantha") || v.name.includes("Karen") || v.name.includes("Daniel")));
-      if (preferred) utterance.voice = preferred;
-      window.speechSynthesis.speak(utterance);
-    }, 100);
+    voice.say({ source: "position", text, interrupt: true });
   }, []);
 
   const speakAfterCurrentSpeech = useCallback((text: string) => {
-    if (typeof window === "undefined" || !window.speechSynthesis) return;
-    debugLog("speakAfterCurrentSpeech queued", `speaking=${window.speechSynthesis.speaking}`);
-
-    const doSpeak = () => {
-      if (!preExerciseActiveRef.current) {
-        debugLog("speakAfterCurrentSpeech ABORTED — patient started moving");
-        return;
-      }
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 0.92; utterance.pitch = 1.0; utterance.volume = 1.0;
-      const voices = window.speechSynthesis.getVoices();
-      const preferred = voices.find(v => v.lang.startsWith("en") && (v.name.includes("Natural") || v.name.includes("Neural") || v.name.includes("Premium") || v.name.includes("Samantha") || v.name.includes("Karen") || v.name.includes("Daniel")));
-      if (preferred) utterance.voice = preferred;
-      debugLog("speakAfterCurrentSpeech FIRING", `text="${text}"`);
-      if (debugLoggerRef.current) {
-        debugLoggerRef.current("FRAMING_VOICE", "FRAMING_VOICE", `[FRAMING VOICE] "${text}"`, "pre-exercise framing guidance");
-      }
-      window.speechSynthesis.speak(utterance);
-    };
-
-    const poll = () => {
-      if (!preExerciseActiveRef.current) return;
-      if (window.speechSynthesis.speaking) {
-        window.setTimeout(poll, 300);
-      } else {
-        window.setTimeout(doSpeak, 200);
-      }
-    };
-
-    if (window.speechSynthesis.speaking) {
-      window.setTimeout(poll, 300);
-    } else {
-      window.setTimeout(doSpeak, 200);
-    }
+    debugLog("speakAfterCurrentSpeech queued", `busy=${voice.busy()}`);
+    voice.say({
+      source: "position",
+      text,
+      stillWanted: () => preExerciseActiveRef.current,
+      onDone: (said) => {
+        if (said && debugLoggerRef.current) {
+          debugLoggerRef.current("FRAMING_VOICE", "FRAMING_VOICE", `[FRAMING VOICE] "${text}"`, "pre-exercise framing guidance");
+        }
+      },
+    });
   }, []);
 
   // ----------------------------------------------------------

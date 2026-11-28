@@ -11,7 +11,8 @@ The plan, in order:
 1. AI coach working (v0.13.0): current model, official SDK, both request shapes, latency in the log.
 2. One session director: an explicit state machine (setup -> range check -> demo -> reps -> rest -> paused -> done) that
    alone decides what is said and when (priorities, pacing, one message at a time). The other parts report events to it
-   and stop speaking themselves.
+   and stop speaking themselves. Done in v0.14.0 for speech (`lib/voice`): one voice, stages, priorities, expiry,
+   repeats, every line logged. The rest of the session's logic is still spread across SessionRunner.
 3. The AI coach under the director: every few seconds and at key moments it gets a compact summary (rep n of m, where reps
    stall, drift, pace, what was last said) and writes the line; the director decides when it is spoken. Later: listen to
    the patient (pain -> stop, "say that again"), spot fatigue and suggest target changes to the physio, session summaries.

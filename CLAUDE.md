@@ -223,6 +223,24 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   browser (all tests so far), not for a real patient. Move them behind a server route like `api/session/progress`.
 - `SessionRunner.tsx` (~2,400 lines) and `useInferenceLoop.ts` (~800) are too big; split them when you touch them.
 
+## The session's one voice (v0.14.0, the rebuild's step 2)
+
+- `lib/voice/director.ts` `SpeechDirector` (pure, `director.test.ts`) and `lib/voice/voice.ts` (`voice`, the page's one
+  instance on speechSynthesis, ticked every 100 ms; `forSpeech` turns "reps" into "repetitions"). **Nothing else calls
+  speechSynthesis** (the admin's Coach Lab samples aside): every part asks `voice.say({ source, text })`.
+- Sources, by priority: test, system (away / back / closing), correction (wrong arm, out to the side), greeting, position,
+  reach, intro, rep, hold, count, coach (the rep coach's cues), ai, guide. Only test, system and correction interrupt
+  (and "hold it there"), and only a lower line. One line at a time with a 350 ms gap; one waiting line per source (the
+  newest); a waiting line expires (`MAX_WAIT`: the guide 0.6 s, counts 0.35 s, a coach cue 1.5 s, the intro 8 s); the
+  same line from the same source isn't repeated within `REPEAT_MS` (position 6 s, system 20 s).
+- Stages (`ALLOWED`): idle, greeting, positioning, reach, exercise, rest, away, paused, done. SessionRunner's tick works
+  the stage out every frame (done, rest, greeting, positioning before running, away when not present, reach while a
+  range check is on or due, positioning while not placed, else exercise) and `setStage` stops lines that don't belong
+  (after the session: silence; while placed again: no rep coaching). The greeting, rest, done and pause set it directly.
+- Mute (`setMuted`) lets only the Test sound button speak; the rate is the Coach Lab's voice speed (`setVoiceRate`).
+- The log has a VOICE entry for every line said, cut (by what) or dropped (why); TRACE has `voice=<stage>` (`*` while
+  speaking).
+
 ## The range check (v0.12.0, the owner's idea)
 
 - Before each arm's first forward raise (once per arm per session; not when continuing a paused session; Coach Lab
