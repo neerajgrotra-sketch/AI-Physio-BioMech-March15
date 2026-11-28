@@ -221,7 +221,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Results and debug logs (`session_results`, `exercise_results`, `session_debug_logs`) are written from the browser
   with the anon client, and RLS only lets clinic staff insert them: they save when a physio is signed in on the same
   browser (all tests so far), not for a real patient. Move them behind a server route like `api/session/progress`.
-- `SessionRunner.tsx` (~2,400 lines) and `useInferenceLoop.ts` (~800) are too big; split them when you touch them.
+- `SessionRunner.tsx` (~4,000 lines) and `useInferenceLoop.ts` (~980) are too big; split them when you touch them.
 
 ## The session's one voice (v0.14.0, the rebuild's step 2)
 
@@ -244,6 +244,24 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Mute (`setMuted`) lets only the Test sound button speak; the rate is the Coach Lab's voice speed (`setVoiceRate`).
 - The log has a VOICE entry for every line said, cut (by what) or dropped (why); TRACE has `voice=<stage>` (`*` while
   speaking).
+
+## The AI coach's session record (v0.15.0, the rebuild's step 3)
+
+- `lib/coaching/sessionLedger.ts` `SessionLedger` (pure, `sessionLedger.test.ts`), kept by SessionRunner (`ledgerRef`, new
+  each session): each exercise (`startExercise` before the intro is asked for, `finishExercise`), every rep with its
+  peak, hold and failure reason (`addRep`, from the rep callbacks; a miss's peak is `repPeakRef`, tracked in the tick),
+  the range check (`setRange`) and the last lines the voice said (`noteSaid`, from the voice logger).
+- `summary(now)` goes at the top of **every** AI coaching prompt (`setCoachContext` / `withLive` in useCoachingBrain):
+  exercise i of n, counted / missed, each recent rep in plain words (`explainFailure`: failed_form on a forward raise is
+  "lifted the arm out to the side", so the AI stops answering a side raise with "keep your arm straight", run
+  A-A8452F67), pace, time since the last rep, the previous exercise, and what was recently said ("do not repeat").
+- Between reps the AI is asked for a remark (`coach_note` trigger, `onCoachNote`, prompt `buildCoachNotePrompt`) only
+  when `noteDue()` finds a reason (`NOTE_ASK`: tiring, just making it, two misses in a row, halfway, well above target),
+  at most every two reps, never on the last; it may answer `speak: false`, and the remark is dropped if the patient is
+  mid-rep when it arrives. A long pause between reps (12 s) asks the AI to check in, with the old rotating cue as the
+  fallback.
+- The finale is written by the AI from `sessionSummary()` (two short sentences, no degrees); if it isn't back in 4 s
+  the fixed line is said ("Finale (AI | fixed: …)" in the log).
 
 ## The range check (v0.12.0, the owner's idea)
 

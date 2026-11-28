@@ -18,6 +18,7 @@
 // it prevents over-coaching when the patient is doing well.
 // ============================================================
 
+import { explainFailure } from "@/lib/coaching/sessionLedger";
 import type { ClinicalContext, CoachingTrigger } from "@/lib/coaching/clinicalContextAssembler";
 import type { PatientType } from "@/lib/patient/patientTypes";
 
@@ -181,7 +182,7 @@ ${getFamiliarityInstruction(ctx.prescription.coachingStrings.lift, patientProfil
 ${buildSharedContextBlock(ctx)}
 
 WHAT JUST HAPPENED: Rep failed.
-Failure reason this rep: ${failureReason}
+Failure reason this rep: ${explainFailure(failureReason, ctx.prescription.id)} (${failureReason}). Correct THIS, not something else.
 ${isRepeatedFailure ? `This is a repeated failure. Dominant pattern: ${dominantReason ?? failureReason}.` : "First failure of this exercise."}
 
 DECISION GUIDANCE:
@@ -347,6 +348,26 @@ DECISION GUIDANCE:
 ${RESPONSE_FORMAT}`;
 }
 
+function buildCoachNotePrompt(ctx: ClinicalContext): string {
+  const { patientProfile } = ctx;
+  return `You are a physiotherapy coach watching a patient through the camera, between repetitions.
+
+${getPatientToneInstruction(patientProfile.type)}
+
+${buildSharedContextBlock(ctx)}
+
+WHY YOU ARE ASKED NOW: ${ctx.trigger.note ?? "Something in the session record may be worth a word."}
+
+DECISION GUIDANCE:
+- Base what you say on the LIVE SESSION record above (heights, holds, misses and their reasons), not on general advice.
+- Speak only if it adds something; it is fine to stay silent (speak: false).
+- Never repeat or rephrase what was recently said to the patient.
+- Never mention degrees or numbers of degrees; say "a little higher", "up to head height".
+- One short sentence, at most 12 words.
+
+${RESPONSE_FORMAT}`;
+}
+
 // ============================================================
 // MAIN PROMPT BUILDER
 // ============================================================
@@ -373,6 +394,9 @@ export function buildCoachingPrompt(ctx: ClinicalContext): string {
 
     case "exercise_completing":
       return buildExerciseCompletingPrompt(ctx);
+
+    case "coach_note":
+      return buildCoachNotePrompt(ctx);
 
     default:
       return buildRepCompletedPrompt(ctx);

@@ -41,7 +41,8 @@ export type CoachingTrigger =
   | "observation_ready"       // ObservationBuffer produced stable pattern
   | "hesitation_detected"     // patient stopped moving between reps
   | "exercise_started"        // first time entering this exercise
-  | "exercise_completing";    // final rep just completed
+  | "exercise_completing"     // final rep just completed
+  | "coach_note";             // between reps: the session record shows something worth a word (v0.15.0)
 
 // ============================================================
 // COACHING SILENCE GATE
@@ -84,7 +85,8 @@ export function updateSilenceGate(
     observation_ready:   8000,  // long — these are bonus cues
     hesitation_detected: 5000,  // medium
     exercise_started:    2000,  // short — first rep may come quickly
-    exercise_completing: 3000
+    exercise_completing: 3000,
+    coach_note:          3000
   };
 
   return {
@@ -160,6 +162,7 @@ export type ClinicalContext = {
     observation: Observation | null;
     holdElapsedMs: number | null;
     holdRequiredMs: number | null;
+    note: string | null;       // coach_note: what the remark should be about
   };
 
   // ---- WHAT HAS ALREADY BEEN TRIED ----
@@ -189,6 +192,7 @@ export function assembleClinicalContext(params: {
   holdElapsedMs: number | null;
   holdRequiredMs: number | null;
   nowMs: number;
+  note?: string | null;
 }): ClinicalContext {
   const {
     prescription,
@@ -291,7 +295,8 @@ export function assembleClinicalContext(params: {
       failureReason,
       observation,
       holdElapsedMs,
-      holdRequiredMs
+      holdRequiredMs,
+      note: params.note ?? null
     },
 
     cueHistory: {
