@@ -73,6 +73,7 @@ import { voice, setVoiceRate } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
+import { uploadRecording } from "@/lib/session/recordingUpload";
 import {
   recordSnapshot,
   recordRepCompleted,
@@ -855,6 +856,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
 
   // Save where the patient is (app/api/session/progress: patients are not
   // signed in, so this goes through the server).
+  // Each finished exercise's recording goes up for replay tests (lib/testing/recording.ts).
+  const sendRecordings = useCallback(() => {
+    if (!prescriptionId) return;
+    for (const rec of inferenceLoop.takeRecordings()) {
+      void uploadRecording(prescriptionId, rec, (ok, msg) => writeDebugLog(ok ? "info" : "warning", "RECORDING", msg));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prescriptionId]);
   const postProgress = useCallback((status: "in_progress" | "paused" | "completed", done: number[], reason?: string) => {
     if (!prescriptionId || !prescriptionQueue) return;
     void fetch("/api/session/progress", {
@@ -1177,6 +1186,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const prescription = sessionQueue.getActivePrescription();
     const exerciseCtx = patientContext.getCurrentExerciseContext();
     writeDebugLog("success", "SESSION", `Exercise complete: ${prescription?.name ?? "?"}`);
+    sendRecordings();
     // Lock in the last-known confidence value from feedFrame snapshots.
     // getLandmarkConfidencePct() may already be stale/reset by the time this fires,
     // so we read from liveConfidenceSnapshotRef which was updated every frame.
@@ -1787,6 +1797,8 @@ Keep it to 2–3 natural spoken sentences. No lists.`
     // In framing phase — start inference loop but suppress exercise_started coaching
     // (greeting already explained the protocol). forcePreExerciseCheck handles voice.
     framingIntelligence.forcePreExerciseCheck(null, createEmptyFeatures(), prescription, Date.now());
+    inferenceLoop.setRecording(!!prescriptionId && coachRef.current.recordSessions,
+      { sessionId: prescriptionId ?? null, index: () => sessionQueue.getActiveQueueIndex?.() ?? 0 });
     inferenceLoop.startLoop(video, sessionQueue.getActivePrescription, handleExerciseComplete, stableCoachingCallbacks, framingCallbacks, readinessEvaluator);
     // Start ghost render loop
     // Reset frame smoothing so first exercise anchors cleanly to fresh pose
@@ -2530,12 +2542,15 @@ Keep it to 2–3 natural spoken sentences. No lists.`
     lastSeenMsRef.current = Date.now();
     presenceRef.current.reset(Date.now());
     coachingBrain.setVoiceEnabled(voiceOn);
+    inferenceLoop.setRecording(!!prescriptionId && coachRef.current.recordSessions,
+      { sessionId: prescriptionId ?? null, index: () => sessionQueue.getActiveQueueIndex?.() ?? 0 });
     inferenceLoop.startLoop(video, sessionQueue.getActivePrescription, handleExerciseComplete, stableCoachingCallbacks, framingCallbacks, readinessEvaluator);
     startGhostLoop();
     writeDebugLog("info", "SESSION", "Resumed");
   }
 
   async function endSession(partial = false, mode: { status: "paused" | "completed"; reason?: string } = { status: "paused", reason: "ended" }) {
+    sendRecordings(); // an exercise cut off part way is recorded too
     endModeRef.current = mode;
     setEndDialog(false);
     setAway({ kind: "present" });

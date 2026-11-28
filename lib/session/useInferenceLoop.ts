@@ -34,7 +34,10 @@ import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechani
 import { smoothMovementFeatures } from "@/lib/biomechanics/smoothMovementFeatures";
 import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
 import { applyWorld3DForm, arm3D, type Arm3D, type V3 } from "@/lib/biomechanics/world3d";
-import { createInitialRepState } from "@/lib/interpreter/repStateMachine";
+import { createInitialRepState, dropRepInProgress, holdSlipNow } from "@/lib/interpreter/repStateMachine";
+import { Recorder, type Recording } from "@/lib/testing/recording";
+import { maxPlaneNow } from "@/lib/interpreter/movementInterpreter";
+import { versionLabel } from "@/lib/app/version";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
 import { calibrationKindFor, calibrateThresholds, applyThresholds, FeatureSpikeFilter } from "@/lib/engine/calibration";
 
@@ -327,6 +330,18 @@ export function useInferenceLoop() {
   // in progress is dropped, not failed (the owner's run: stray detections in an
   // empty room started holds and read out "rep failed").
   const frozenRef = useRef<null | "away" | "reposition">(null);
+  // Recordings for replay tests (lib/testing/recording.ts): one per exercise,
+  // taken by the screen when the exercise ends (takeRecordings).
+  const recordOnRef = useRef(false);
+  const recordCtxRef = useRef<{ sessionId: string | null; index: () => number }>({ sessionId: null, index: () => 0 });
+  const recorderRef = useRef<Recorder | null>(null);
+  const recordingsRef = useRef<Recording[]>([]);
+  const MAX_REC_FRAMES = 40000; // ~20 minutes at 30 fps: a long exercise stops recording, not the session
+  const closeRecording = () => {
+    const r = recorderRef.current;
+    recorderRef.current = null;
+    if (r && r.frameCount > 0) recordingsRef.current.push(r.finish());
+  };
   // State mirror of calibrationBaselineRef — exported for ROM score ring
   // (ref is used internally for zero-cost reads in the rAF loop)
   const [calibrationBaseline, setCalibrationBaseline] = useState<number>(0);
@@ -356,6 +371,7 @@ export function useInferenceLoop() {
   // ----------------------------------------------------------
 
   const resetTrackingState = useCallback(() => {
+    closeRecording(); // a new exercise starts a new recording
     exerciseCompleteFiredRef.current = false;
     repStateRef.current = createInitialRepState();
     featureHistoryRef.current.clear();
@@ -576,17 +592,7 @@ export function useInferenceLoop() {
               repStateRef.current.repCount === 0 &&
               (!framingCallbacks.getPrerequisiteResult().allMet || repHoldRef.current);
             if (frozenRef.current && repStateRef.current.phase !== "complete") {
-              const cur = repStateRef.current;
-              output.repState = {
-                ...cur,
-                phase: "ready",
-                enteredTopAtMs: null, enteredLoweringAtMs: null, holdSatisfied: false, hasDescendedFromPeak: false,
-                everReachedTarget: false, everViolatedIsolation: false, everHadBilateralParticipationGap: false,
-                dipStartedAtMs: null, attemptPeak: null, everBadForm: false, formBadSinceMs: null,
-                heldBeforeSlipMs: null, badFormKind: null, liftPath: [],
-                justCompletedRep: false, justFailedRep: false, justCompletedHold: false,
-                lastRepEvaluation: { outcome: "none", reason: null },
-              };
+              output.repState = dropRepInProgress(repStateRef.current);
             } else if (gateClosed) {
               output.repState = {
                 ...repStateRef.current,
@@ -598,6 +604,26 @@ export function useInferenceLoop() {
             }
 
             repStateRef.current = output.repState;
+
+            // ── Recording for replay tests (lib/testing/recording.ts) ──
+            if (recordOnRef.current) {
+              if (!recorderRef.current || recorderRef.current.slug !== (activePrescription.id ?? "")) {
+                closeRecording();
+                recorderRef.current = new Recorder({
+                  app: versionLabel(), sessionId: recordCtxRef.current.sessionId, index: recordCtxRef.current.index(),
+                  prescription: activePrescription, settings: { maxPlaneDeg: maxPlaneNow(), holdSlipMs: holdSlipNow() }, nowMs,
+                });
+              }
+              const rec = recorderRef.current;
+              if (rec.frameCount < MAX_REC_FRAMES) {
+                rec.settings({ maxPlaneDeg: maxPlaneNow(), holdSlipMs: holdSlipNow() });
+                rec.frame(nowMs, normalized, world3dRef.current, {
+                  positioned, repHold: repHoldRef.current, frozen: frozenRef.current !== null,
+                });
+                if (output.repState.justCompletedRep) rec.event(nowMs, "rep", null, output.repState.repCount);
+                if (output.repState.justFailedRep) rec.event(nowMs, "fail", output.repState.lastRepEvaluation.reason ?? "unknown", output.repState.repCount);
+              }
+            }
 
             const currentPhase = output.repState.phase;
             const prevPhase = prevPhaseRef.current;
@@ -940,6 +966,18 @@ export function useInferenceLoop() {
     isCalibrated: () => calibrationCompleteRef.current,
     /** Hold the rep counter before the first rep (the range check). */
     setRepHold: (on: boolean) => { repHoldRef.current = on; },
+    /** Record each exercise for replay tests; `index` gives the exercise's place in the run. */
+    setRecording: (on: boolean, ctx?: { sessionId: string | null; index: () => number }) => {
+      recordOnRef.current = on;
+      if (ctx) recordCtxRef.current = ctx;
+    },
+    /** The finished recordings (and the current one, closed), handed over once. */
+    takeRecordings: (): Recording[] => {
+      closeRecording();
+      const out = recordingsRef.current;
+      recordingsRef.current = [];
+      return out;
+    },
     /** Stop reps (any phase) while the patient is away or being repositioned. */
     setFrozen: (why: null | "away" | "reposition") => { frozenRef.current = why; },
     /** The learned upper-arm length in torso lengths (front-view flexion), or null. */

@@ -19,6 +19,7 @@ export type CoachSettings = {
   postureSwitchSeconds: number;
   // Before the exercise
   reachCheckOn: boolean;
+  recordSessions: boolean;
   // On the camera
   showHandTarget: boolean;
   showElbowMarker: boolean;
@@ -60,6 +61,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   guideOrbitFarDeg: 62,
   postureSwitchSeconds: 4,
   reachCheckOn: true,
+  recordSessions: true,
   showHandTarget: true,
   showElbowMarker: true,
   voiceRate: 0.95,
@@ -89,6 +91,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "How long the patient's legs must be seen in the other posture before the guide sits down or stands up. When the legs can't be seen (a desk, a laptop close by) the guide keeps its posture." },
   { key: "reachCheckOn", group: "Before the exercise", kind: "boolean", label: "Range check before the first rep",
     help: "Before each arm's first forward raise, the patient lifts the arm as high as is comfortable and holds it, once. It records today's comfortable range for the physio and places the hand circle correctly from the first rep. Not a rep; skipped when continuing a paused session." },
+  { key: "recordSessions", group: "Before the exercise", kind: "boolean", label: "Record sessions for testing",
+    help: "Saves the body points the camera tracked (no pictures or video) for each exercise, so the team can replay a real session to check a fix before it reaches patients." },
   { key: "showHandTarget", group: "On the camera", kind: "boolean", label: "Show where the hand should reach",
     help: "A glowing circle where the hand gets to with a straight arm at the target; it turns green with a tick when reached." },
   { key: "showElbowMarker", group: "On the camera", kind: "boolean", label: "Show the elbow marker",

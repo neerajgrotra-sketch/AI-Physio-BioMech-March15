@@ -11,7 +11,10 @@ import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechani
 import { smoothMovementFeatures } from "@/lib/biomechanics/smoothMovementFeatures";
 import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
 import { FeatureHistory } from "@/lib/pose/poseFrameHistory";
-import { createInitialRepState } from "@/lib/interpreter/repStateMachine";
+import { createInitialRepState, dropRepInProgress, setHoldSlipMs, holdSlipNow } from "@/lib/interpreter/repStateMachine";
+import { setMaxPlaneDeg, maxPlaneNow } from "@/lib/interpreter/movementInterpreter";
+import { applyWorld3DForm, type Arm3D } from "@/lib/biomechanics/world3d";
+import { decodeFrames, type Recording, type RecEvent } from "@/lib/testing/recording";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
 import { applyThresholds, calibrateThresholds, calibrationKindFor, FeatureSpikeFilter } from "@/lib/engine/calibration";
 import type { ExercisePrescription } from "@/lib/types/exercise";
@@ -29,9 +32,17 @@ export type ReplayEvent = { t: number; kind: "rep" | "fail" | "hold"; reason?: s
 export function replay(
   prescription: ExercisePrescription,
   frames: PoseFrame[],
-  opts: { positioned?: (i: number) => boolean } = {}
+  opts: {
+    positioned?: (i: number) => boolean;
+    // From a recording (lib/testing/recording.ts), as the live loop had them:
+    world3d?: (i: number) => { right: Arm3D | null; left: Arm3D | null };
+    repHold?: (i: number) => boolean;
+    frozen?: (i: number) => boolean;
+  } = {}
 ) {
   const positioned = opts.positioned ?? (() => true);
+  const repHold = opts.repHold ?? (() => false);
+  const frozen = opts.frozen ?? (() => false);
   const p: ExercisePrescription = structuredClone(prescription);
   let rep = createInitialRepState();
   const history = new FeatureHistory(5);
@@ -48,7 +59,10 @@ export function replay(
     if (frame.personDetected) history.push(extractMovementFeatures(frame));
     else history.clear();
     const f = frame.personDetected ? smoothMovementFeatures(history.getAll()) : emptyMovementFeatures();
-    if (frame.personDetected) view.apply(f);
+    if (frame.personDetected) {
+      view.apply(f);
+      if (opts.world3d) applyWorld3DForm(f, opts.world3d(i), view.currentView());
+    }
 
     if (frame.personDetected && positioned(i) && !calibrated) {
       if (calibrationKindFor(p.target.metric) === "none") calibrated = true;
@@ -74,8 +88,9 @@ export function replay(
     });
     // Position gate, as in the loop: before the first rep, nothing moves
     // until the patient is placed.
-    const gateClosed = rep.phase === "ready" && rep.repCount === 0 && !positioned(i);
-    rep = gateClosed ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false } : out.repState;
+    const gateClosed = rep.phase === "ready" && rep.repCount === 0 && (!positioned(i) || repHold(i));
+    rep = frozen(i) && rep.phase !== "complete" ? dropRepInProgress(rep)
+      : gateClosed ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false } : out.repState;
     metric.push(out.activeMetricValue);
     if (rep.justCompletedRep) events.push({ t: now, kind: "rep" });
     if (rep.justFailedRep) events.push({ t: now, kind: "fail", reason: rep.lastRepEvaluation.reason });
@@ -102,3 +117,29 @@ export function timeline(
 
 export const hold = (v: number) => () => v;
 export const ramp = (a: number, b: number) => (u: number) => a + (b - a) * u;
+
+/**
+ * A recorded exercise, replayed through the same steps with the gates and the
+ * 3D readings the live loop had, and the clinic's form settings it ran with.
+ */
+export function replayRecording(rec: Recording) {
+  const d = decodeFrames(rec);
+  const before = { plane: maxPlaneNow(), slip: holdSlipNow() };
+  setMaxPlaneDeg(rec.settings.maxPlaneDeg);
+  setHoldSlipMs(rec.settings.holdSlipMs);
+  try {
+    const out = replay(rec.prescription, d.map((x) => x.frame), {
+      positioned: (i) => d[i].positioned,
+      repHold: (i) => d[i].repHold,
+      frozen: (i) => d[i].frozen,
+      world3d: (i) => d[i].world3d,
+    });
+    const events: RecEvent[] = out.events
+      .filter((e) => e.kind !== "hold")
+      .map((e) => ({ t: e.t, kind: e.kind as "rep" | "fail", ...(e.kind === "fail" ? { reason: e.reason ?? null } : {}) }));
+    return { ...out, events };
+  } finally {
+    setMaxPlaneDeg(before.plane);
+    setHoldSlipMs(before.slip);
+  }
+}
