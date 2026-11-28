@@ -109,4 +109,43 @@ describe("SpeechDirector", () => {
     expect(done).toEqual([true]);
     expect(r.said).toEqual(["That's one.", "Next exercise."]);
   });
+
+  // The owner's run A-A8452F67 (v0.14.0).
+  it("a hold cuts a long intro the patient has already acted on", () => {
+    const r = rig();
+    r.d.say({ source: "intro", text: "First up: right arm raise. Lift your arm, hold two seconds, six repetitions." });
+    r.d.say({ source: "hold", text: "Hold it there." });
+    expect(r.said).toEqual(["First up: right arm raise. Lift your arm, hold two seconds, six repetitions.", "Hold it there."]);
+  });
+
+  it("the last rep's praise and the finale are still said when the session ends", () => {
+    const r = rig();
+    r.d.say({ source: "celebrate", text: "That's all of them. Well done." });
+    r.d.setStage("done");
+    r.d.say({ source: "celebrate", text: "And that's your whole session done!" });
+    expect(r.log.some((l) => l.startsWith("cut"))).toBe(false);
+    r.finish();
+    r.advance(GAP_MS + 50);
+    expect(r.said).toEqual(["That's all of them. Well done.", "And that's your whole session done!"]);
+  });
+
+  it("the range check's last line finishes as the exercise begins", () => {
+    const r = rig("reach");
+    r.d.say({ source: "reach", text: "Thank you. Now the exercise." });
+    r.d.setStage("exercise");
+    expect(r.log.some((l) => l.startsWith("cut"))).toBe(false);
+  });
+
+  it("a reserved intro keeps the guide waiting until it is said", () => {
+    const r = rig();
+    r.d.reserve("intro", 5000);
+    expect(r.d.busy()).toBe(true);
+    r.d.say({ source: "intro", text: "Next up: left arm raise." });
+    r.finish();
+    r.advance(GAP_MS + 50);
+    expect(r.d.busy()).toBe(false);
+    r.d.reserve("intro", 1000);
+    r.advance(1100);
+    expect(r.d.busy()).toBe(false); // it gave up waiting
+  });
 });

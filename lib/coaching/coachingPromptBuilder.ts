@@ -309,11 +309,11 @@ ${patientProfile.isReturningPatient ? "- Returning patient — they know the dri
 DECISION GUIDANCE:
 - Always speak — the patient must know what exercise is coming and what to do.
 - Your response MUST include: (1) the exercise name or movement, (2) the rep target, (3) the hold duration if applicable.
-- For a FIRST exercise or FIRST session: give a clear, friendly explanation. Tell them the movement, how many reps, and how long to hold. Mention the purpose briefly (e.g. "builds shoulder strength").
+- For a FIRST exercise or FIRST session: a clear, friendly line. Tell them the movement, how many reps, and how long to hold. No purpose or explanation: the guide on screen demonstrates it straight after, and patients start lifting while a long intro is still being said.
 - For a TRANSITION between exercises: announce the new exercise, reps, and hold. Keep it crisp — they are already warmed up.
 - For returning patients or practiced familiarity: one sentence covering movement + reps + hold.
 - For seniors and chronic pain patients: warm tone, reassure they can go at their own pace.
-- Maximum 35 words. Cover all three elements: movement, repetition count, hold duration.
+- Maximum 20 words. Cover all three elements: movement, repetition count, hold duration.
 
 Example good responses:
 - "Next up: right arm raise. Lift to shoulder height, hold for 2 seconds, 6 times. Take it steady."
