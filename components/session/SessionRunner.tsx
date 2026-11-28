@@ -1228,7 +1228,17 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       () => {
         writeDebugLog("success", "SESSION", "All exercises complete");
         sessionDoneRef.current = true; // the rep coach and the guide stop talking (they used to call "that's your left arm" over the summary)
-        voice.setStage("done"); // silence from here
+        voice.setStage("done"); // only the celebration from here
+        {
+          // The owner's run A-A8452F67 ended without a word: the last rep's
+          // praise was cut and the AI's wrap-up dropped. Now the session ends
+          // with a celebration, after the last rep's praise.
+          const first = patientName ? patientName.split(" ")[0] : "";
+          voice.say({
+            source: "celebrate",
+            text: `And that's your whole session done${first ? `, ${first}` : ""}! Brilliant work today. Your physio will see how you got on.`,
+          });
+        }
         writeSessionResults();
         flushDebugLogToSupabase("session_end");
       }
@@ -1687,14 +1697,17 @@ Keep it to 2–3 natural spoken sentences. No lists.`
       text: greetingText,
       onDone: () => { greetingSpokenRef.current = true; startFramingPhase(); },
     });
-    // Fallback — if the end is never heard (browser bug), start framing after 12s
+    // The voice always reports the end (it has its own watchdog). This only
+    // covers a voice that never started; it used to fire at 12 s and start the
+    // camera while a long greeting was still being said (run A-A8452F67).
     window.setTimeout(() => {
-      if (!greetingSpokenRef.current) startFramingPhase();
-    }, 12000);
+      if (!greetingSpokenRef.current && !voice.speaking()) startFramingPhase();
+    }, 30000);
   }
 
   async function startFramingPhase() {
     if (framingConfirmedRef.current) return; // already advanced
+    if (sessionPhaseRef.current === "framing") return; // already started (it ran twice)
     greetingSpokenRef.current = true;
     sessionPhaseRef.current = "framing";
     setSessionPhase("framing");

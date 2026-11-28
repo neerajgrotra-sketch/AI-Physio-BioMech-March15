@@ -101,7 +101,8 @@ function speakMessage(text: string, source: VoiceSource = "ai") {
 
 /** Which voice a coaching call speaks with: the intro, a failed rep, or a remark. */
 function sourceFor(trigger: string): VoiceSource {
-  return trigger === "exercise_started" ? "intro" : trigger === "rep_failed" ? "rep" : "ai";
+  return trigger === "exercise_started" ? "intro" : trigger === "rep_failed" ? "rep"
+    : trigger === "exercise_completing" ? "wrapup" : "ai";
 }
 
 function cancelSpeech() {
@@ -738,7 +739,8 @@ export function useCoachingBrain() {
     if (voiceEnabledRef.current) {
       // Counted when the hold is done: praise, then send the arm back down.
       const lower = completedRepNumber + 1 < repTarget ? " Now lower your arm slowly." : ""; // repNumber is 0-indexed
-      speakMessage(immediateCue + lower, "rep");
+      // The last rep is a celebration, said even as the session ends.
+      speakMessage(immediateCue + lower, lower ? "rep" : "celebrate");
     }
 
     repCountAtLastCompletionRef.current = completedRepNumber;
@@ -825,6 +827,8 @@ export function useCoachingBrain() {
     reset();
     repCountAtLastCompletionRef.current = 0;
     exerciseStartedAtMsRef.current = params.nowMs;
+    // The intro is being written: the guide's narration waits for it.
+    voice.reserve("intro", API_TIMEOUT_MS + 500);
     triggerCoachingDecision({
       trigger: "exercise_started",
       ...params

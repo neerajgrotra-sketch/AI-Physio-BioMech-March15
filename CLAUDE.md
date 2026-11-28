@@ -228,15 +228,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - `lib/voice/director.ts` `SpeechDirector` (pure, `director.test.ts`) and `lib/voice/voice.ts` (`voice`, the page's one
   instance on speechSynthesis, ticked every 100 ms; `forSpeech` turns "reps" into "repetitions"). **Nothing else calls
   speechSynthesis** (the admin's Coach Lab samples aside): every part asks `voice.say({ source, text })`.
-- Sources, by priority: test, system (away / back / closing), correction (wrong arm, out to the side), greeting, position,
-  reach, intro, rep, hold, count, coach (the rep coach's cues), ai, guide. Only test, system and correction interrupt
-  (and "hold it there"), and only a lower line. One line at a time with a 350 ms gap; one waiting line per source (the
+- Sources, by priority: test, system (away / back / closing), correction (wrong arm, out to the side), celebrate (the
+  last rep, the session's finale), greeting, position, reach, hold, rep, count, intro, wrapup (the AI on a finished
+  exercise), coach (the rep coach's cues), ai, guide. Test, system, correction, hold and rep interrupt, and only a lower
+  line (v0.14.1, run A-A8452F67: holds and rep praise were dropped behind a long intro and "and again"). The exercise
+  intro reserves the voice while the AI writes it (`reserve`), so the guide's "watch me first" waits; the intro prompt
+  is 20 words at most. A started line finishes into the next stage where it belongs there too (the greeting as the
+  camera starts, the range check's last line, the last rep's praise and the finale after the session). One line at a time with a 350 ms gap; one waiting line per source (the
   newest); a waiting line expires (`MAX_WAIT`: the guide 0.6 s, counts 0.35 s, a coach cue 1.5 s, the intro 8 s); the
   same line from the same source isn't repeated within `REPEAT_MS` (position 6 s, system 20 s).
 - Stages (`ALLOWED`): idle, greeting, positioning, reach, exercise, rest, away, paused, done. SessionRunner's tick works
   the stage out every frame (done, rest, greeting, positioning before running, away when not present, reach while a
   range check is on or due, positioning while not placed, else exercise) and `setStage` stops lines that don't belong
-  (after the session: silence; while placed again: no rep coaching). The greeting, rest, done and pause set it directly.
+  (after the session: only the celebration; while placed again: no rep coaching). The greeting, rest, done and pause set it directly.
 - Mute (`setMuted`) lets only the Test sound button speak; the rate is the Coach Lab's voice speed (`setVoiceRate`).
 - The log has a VOICE entry for every line said, cut (by what) or dropped (why); TRACE has `voice=<stage>` (`*` while
   speaking).

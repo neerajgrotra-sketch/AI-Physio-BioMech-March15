@@ -38,6 +38,8 @@ export type VoiceSource =
   | "hold"        // "hold it there"
   | "count"       // the hold's last seconds, "3, 2, 1"
   | "coach"       // the rep coach's cues ("a little higher", "and again")
+  | "celebrate"   // the last rep of an exercise, the end of the session
+  | "wrapup"      // the AI's word on a finished exercise, before the next
   | "ai"          // the AI coach's other remarks
   | "guide";      // the guide's demonstration narration
 
@@ -65,36 +67,45 @@ export interface VoiceEngine {
 
 export type VoiceLog = (event: "said" | "cut" | "dropped", source: VoiceSource, text: string, why?: string) => void;
 
+// v0.14.1 (the owner's run A-A8452F67): "hold it there" and the rep's praise
+// were dropped behind a long intro or "and again", so a hold went unannounced
+// and the first rep unpraised. What the patient is doing now outranks what
+// was being said about it: hold > rep > count > intro > the rest, and hold and
+// rep cut anything lower.
 export const PRIORITY: Record<VoiceSource, number> = {
-  test: 100, system: 90, correction: 80, greeting: 70, position: 65, reach: 60, intro: 60,
-  rep: 50, hold: 50, count: 45, coach: 40, ai: 30, guide: 20,
+  test: 100, system: 90, correction: 80, celebrate: 75, greeting: 70, position: 65, reach: 60,
+  hold: 58, rep: 55, count: 54, intro: 50, wrapup: 45, coach: 40, ai: 30, guide: 20,
 };
 
 /** How long a line may wait before it is stale (ms). */
 export const MAX_WAIT: Record<VoiceSource, number> = {
-  test: 3000, system: 5000, correction: 1500, greeting: 15000, position: 3000, reach: 4000, intro: 8000,
-  rep: 2500, hold: 1500, count: 350, coach: 1500, ai: 4000, guide: 600,
+  test: 3000, system: 5000, correction: 1500, greeting: 15000, position: 3000, reach: 6000, intro: 8000,
+  rep: 2500, hold: 1500, count: 350, coach: 1500, ai: 4000, guide: 600, celebrate: 8000, wrapup: 6000,
 };
 
 /** The same line from the same part is not said again within this (ms). */
 export const REPEAT_MS: Record<VoiceSource, number> = {
   test: 0, system: 20000, correction: 2000, greeting: 0, position: 6000, reach: 0, intro: 0,
-  rep: 0, hold: 0, count: 0, coach: 3000, ai: 8000, guide: 0,
+  rep: 0, hold: 0, count: 0, coach: 3000, ai: 8000, guide: 0, celebrate: 0, wrapup: 0,
 };
 
-const INTERRUPTS: VoiceSource[] = ["test", "system", "correction"];
+const INTERRUPTS: VoiceSource[] = ["test", "system", "correction", "hold", "rep"];
 
 /** Who may speak in each stage. Anything else is dropped. */
+// A line that has started may finish in the next stage when it belongs there
+// too: the greeting while the camera starts, the range check's "now the
+// exercise" as the exercise begins, the last rep's praise as the session ends.
 export const ALLOWED: Record<VoiceStage, VoiceSource[]> = {
   idle: ["test", "greeting"],
   greeting: ["test", "greeting"],
-  positioning: ["test", "system", "position", "intro"],
-  reach: ["test", "system", "position", "reach"],
-  exercise: ["test", "system", "position", "intro", "correction", "rep", "hold", "count", "coach", "ai", "guide"],
-  rest: ["test", "system"],
+  positioning: ["test", "system", "greeting", "position", "intro", "celebrate", "wrapup"],
+  reach: ["test", "system", "position", "reach", "celebrate", "wrapup"],
+  exercise: ["test", "system", "position", "reach", "intro", "correction", "rep", "hold", "count", "coach", "ai", "guide",
+    "celebrate", "wrapup"],
+  rest: ["test", "system", "celebrate", "wrapup"],
   away: ["test", "system", "position"], // "step back in front of the camera"
   paused: ["test"],
-  done: ["test"],
+  done: ["test", "celebrate"],
 };
 
 export const GAP_MS = 350;              // silence between two lines
@@ -112,6 +123,7 @@ export class SpeechDirector {
   private lastSaid = new Map<string, number>(); // source|text -> when
   private quietSince = -Infinity;
   private token = 0;
+  private reserved: { source: VoiceSource; until: number } | null = null;
 
   constructor(
     private engine: VoiceEngine,
@@ -144,8 +156,18 @@ export class SpeechDirector {
     this.clear(why, (s) => !sources.includes(s), cutCurrent);
   }
 
-  /** Something is being said or waiting to be said. */
-  busy(): boolean { return this.current !== null || this.queue.length > 0; }
+  /**
+   * A line is on its way (the AI is writing the exercise intro): others that
+   * check busy() wait for it, so the guide's "watch me first" comes after the
+   * intro, not before. Ends when that source speaks, or after `ms`.
+   */
+  reserve(source: VoiceSource, ms: number) { this.reserved = { source, until: this.now() + ms }; }
+
+  /** Something is being said, waiting to be said, or on its way. */
+  busy(): boolean {
+    if (this.reserved && this.now() > this.reserved.until) this.reserved = null;
+    return this.current !== null || this.queue.length > 0 || this.reserved !== null;
+  }
   speaking(): boolean { return this.current !== null; }
 
   say(req: SayRequest): boolean {
@@ -160,6 +182,7 @@ export class SpeechDirector {
     if (REPEAT_MS[r.source] > 0 && last !== undefined && t - last < REPEAT_MS[r.source]) return this.drop(r, "repeat", false);
     if (this.current?.req.source === r.source && this.current.req.text === text) return this.drop(r, "already saying", false);
 
+    if (this.reserved?.source === r.source) this.reserved = null;
     const prio = PRIORITY[r.source];
     const interrupt = r.interrupt ?? INTERRUPTS.includes(r.source);
     // One waiting line per part: the newer one replaces it.
