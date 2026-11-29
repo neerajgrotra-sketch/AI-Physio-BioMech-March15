@@ -1373,7 +1373,7 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
           : inCycle >= 3.2 && inCycle < 5.2 ? "Lower slowly"
           : liftCaption(tg);
         ctx.clearRect(0, 0, c.width, c.height);
-        drawExampleCard({ ctx, W: c.width, H: c.height, full: true, armDeg: lift * tg, targetDeg: tg, seated: st, side: sd, yawDeg: yaw, caption, rgb: { r: 96, g: 190, b: 250 } });
+        drawExampleCard({ ctx, W: c.width, H: c.height, full: true, armDeg: lift * tg, targetDeg: tg, seated: st, side: sd, yawDeg: yaw, caption, rgb: { r: 96, g: 190, b: 250 }, showTargetLine: s.showGuideTargetLine });
       }
       raf = requestAnimationFrame(draw);
     };

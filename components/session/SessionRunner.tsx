@@ -2483,6 +2483,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
             ? Math.max(0, Math.min(180, featsNow?.[abductionGuide ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? metricNow))
             : undefined,
           movement: abductionGuide ? "side" : "forward",
+          showTargetLine: coachRef.current.showGuideTargetLine,
           targetDeg: target,
           seated: seatedNow,
           side: (ghostPrescriptionRef.current?.side ?? "right") as "right" | "left" | "both",

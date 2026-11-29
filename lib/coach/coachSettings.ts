@@ -17,6 +17,7 @@ export type CoachSettings = {
   guideOrbitNearDeg: number;
   guideOrbitFarDeg: number;
   postureSwitchSeconds: number;
+  showGuideTargetLine: boolean;
   // Before the exercise
   reachCheckOn: boolean;
   recordSessions: boolean;
@@ -60,6 +61,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   guideOrbitNearDeg: 18,
   guideOrbitFarDeg: 62,
   postureSwitchSeconds: 4,
+  showGuideTargetLine: true,
   reachCheckOn: true,
   recordSessions: true,
   showHandTarget: true,
@@ -89,6 +91,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "90 is fully side on (best for seeing how high the arm goes)." },
   { key: "postureSwitchSeconds", group: "Guide figure", kind: "number", min: 1, max: 20, step: 0.5, unit: "s", label: "Sit/stand change after",
     help: "How long the patient's legs must be seen in the other posture before the guide sits down or stands up. When the legs can't be seen (a desk, a laptop close by) the guide keeps its posture." },
+  { key: "showGuideTargetLine", group: "Guide figure", kind: "boolean", label: "Show the target line",
+    help: "A dotted line from the guide's shoulder pointing at the target height. The guide's arm still turns green when the patient reaches the target." },
   { key: "reachCheckOn", group: "Before the exercise", kind: "boolean", label: "Range check before the first rep",
     help: "Before each arm's first forward raise, the patient lifts the arm as high as is comfortable and holds it, once. It records today's comfortable range for the physio and places the hand circle correctly from the first rep. Not a rep; skipped when continuing a paused session." },
   { key: "recordSessions", group: "Before the exercise", kind: "boolean", label: "Record sessions for testing",
