@@ -182,11 +182,14 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     voice.say({ source: "position", text, interrupt: true });
   }, []);
 
-  const speakAfterCurrentSpeech = useCallback((text: string) => {
+  // `key`: the positioning problem (its id), so the rep loop's positioning
+  // voice and this one don't say the same thing twice in other words.
+  const speakAfterCurrentSpeech = useCallback((text: string, key?: string) => {
     debugLog("speakAfterCurrentSpeech queued", `busy=${voice.busy()}`);
     voice.say({
       source: "position",
       text,
+      key,
       stillWanted: () => preExerciseActiveRef.current,
       onDone: (said) => {
         if (said && debugLoggerRef.current) {
@@ -245,7 +248,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     if (voiceAttemptCountRef.current < PRE_EXERCISE_MAX_ATTEMPTS) {
       voiceAttemptCountRef.current += 1;
       debugLog(`voice attempt ${voiceAttemptCountRef.current}/${PRE_EXERCISE_MAX_ATTEMPTS}`, message);
-      speakAfterCurrentSpeech(message);
+      speakAfterCurrentSpeech(message, prereqNow.failures[0]?.id);
     } else {
       debugLog("runFramingCheck — max attempts reached, no voice");
     }

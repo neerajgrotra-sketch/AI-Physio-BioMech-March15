@@ -241,6 +241,17 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   the stage out every frame (done, rest, greeting, positioning before running, away when not present, reach while a
   range check is on or due, positioning while not placed, else exercise) and `setStage` stops lines that don't belong
   (after the session: only the celebration; while placed again: no rep coaching). The greeting, rest, done and pause set it directly.
+- Keeping up with the patient (v0.16.1, run A-30156354: "Now lower your arm slowly" was heard as the arm reached rest;
+  the patient lowered within about 1.3 s of the count): a counted rep stops any hold line or count still going
+  (`stopOwn`), its praise is short and no longer says to lower; RepCoach says "And down, slowly." only if the arm is still
+  up `DOWN_AFTER_MS` (1.2 s) after the count, "Good. Try lowering it a little more slowly." after `FAST_DROPS` (2) reps
+  lowered in under `FAST_DROP_MS` (0.7 s), and "And again." only after `AGAIN_AFTER_MS` (2.5 s) at rest. "Hold it there"
+  is said on the first two reps, after a miss, and for holds of 3 s or more. Live AI cues (`coach_note`, `rep_failed`,
+  `hesitation_detected`) go with `fast: true` to `COACH_FAST_MODEL` (default `claude-haiku-5-5`); a failed-rep
+  correction is 10 words at most. An AI remark that misses its moment is kept (`pendingNoteRef`, 15 s) and said at the
+  next pause (1.2 s at rest) or added to the next rep's praise (10 words at most). Position lines carry the problem's id
+  as `key`, so the framing voice and the rep loop's don't repeat one instruction in other words.
+- Each line's real timing is logged when it ends ("Ended [source] N ms, sound after M ms"): online voices can start late.
 - Mute (`setMuted`) lets only the Test sound button speak; the rate is the Coach Lab's voice speed (`setVoiceRate`).
 - The log has a VOICE entry for every line said, cut (by what) or dropped (why); TRACE has `voice=<stage>` (`*` while
   speaking).
@@ -274,6 +285,10 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   gzips in the browser and posts to `app/api/session/recording` (service role, the session id is the key, 4 MB at most)
   into `public.session_recordings` (migration `20261129000000_session_recordings.sql`, applied; RLS: the clinic's staff
   read). RECORDING entries in the log.
+- `scripts/pull-recordings.mjs <A-code | session uuid>` (run with `NODE_USE_ENV_PROXY=1` in a cloud session) saves a
+  session's recordings into `lib/testing/recordings/`; it needs a Supabase secret key, as `SUPABASE_SECRET_KEY` or as the
+  cloud environment's network secret for the project host (header `apikey`). Slivers under 60 frames with no reps are
+  not kept (nor recorded since v0.16.1).
 - `replayRecording` (lib/testing/replay.ts) replays one with its gates, 3D readings and settings; the frozen reset is
   shared with the loop (`dropRepInProgress`). `lib/testing/recordings.test.ts` replays every file in
   `lib/testing/recordings/` (README there: how to pull one, how to name it) and expects the live reps and failure

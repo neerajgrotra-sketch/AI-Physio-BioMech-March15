@@ -20,6 +20,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
 
 const MODEL = process.env.COACH_MODEL || "claude-opus-5-5";
+// Live cues between reps and after a miss (`fast: true`): they must land while
+// they still fit the moment (v0.16.1: Opus took 1.4-4.7 s, the patient was
+// already on the next rep). COACH_FAST_MODEL overrides.
+const FAST_MODEL = process.env.COACH_FAST_MODEL || "claude-haiku-5-5";
 const DEFAULT_MAX_TOKENS = 1000;
 const DEFAULT_SYSTEM = "You are a physiotherapy coaching assistant. Always respond with valid JSON only.";
 
@@ -31,6 +35,7 @@ type Body = {
   messages?: Array<{ role: "user" | "assistant"; content: string }>;
   system?: string;
   maxTokens?: number;
+  fast?: boolean;
 };
 
 export async function POST(req: NextRequest) {
@@ -58,9 +63,10 @@ export async function POST(req: NextRequest) {
   }
 
   const started = Date.now();
+  const model = body.fast ? FAST_MODEL : MODEL;
   try {
     const response = await getClient().beta.messages.create({
-      model: MODEL,
+      model,
       max_tokens: Math.min(Math.max(body.maxTokens ?? DEFAULT_MAX_TOKENS, 64), 4000),
       // Live coaching: short answers, fast. Low effort keeps the reply quick.
       output_config: { effort: "low" },
@@ -87,7 +93,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     if (error instanceof Anthropic.NotFoundError) {
-      return NextResponse.json({ error: `Model not found: ${MODEL}` }, { status: 502 });
+      return NextResponse.json({ error: `Model not found: ${model}` }, { status: 502 });
     }
     if (error instanceof Anthropic.RateLimitError) {
       return NextResponse.json({ error: "Rate limited" }, { status: 429 });

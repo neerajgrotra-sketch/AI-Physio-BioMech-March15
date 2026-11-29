@@ -56,16 +56,19 @@ export type SayRequest = {
   maxWaitMs?: number;
   /** Asked again right before speaking; false drops it (e.g. the patient has started moving). */
   stillWanted?: () => boolean;
+  /** Lines with the same key count as the same line for repeats (two parts saying one instruction in other words). */
+  key?: string;
   /** Called once: true when it was said to the end, false when dropped or cut. */
   onDone?: (said: boolean) => void;
 };
 
 export interface VoiceEngine {
-  speak(text: string, onEnd: () => void): void;
+  /** onStart, where the engine knows it: when sound actually began (online voices start late). */
+  speak(text: string, onEnd: () => void, onStart?: () => void): void;
   cancel(): void;
 }
 
-export type VoiceLog = (event: "said" | "cut" | "dropped", source: VoiceSource, text: string, why?: string) => void;
+export type VoiceLog = (event: "said" | "cut" | "dropped" | "ended", source: VoiceSource, text: string, why?: string) => void;
 
 // v0.14.1 (the owner's run A-A8452F67): "hold it there" and the rep's praise
 // were dropped behind a long intro or "and again", so a hold went unannounced
@@ -113,7 +116,7 @@ const WATCHDOG_MIN_MS = 4000;          // if the engine never says it ended
 const MS_PER_CHAR = 90;                // ~11 characters a second, generous
 
 type Queued = SayRequest & { at: number; prio: number };
-type Current = { req: SayRequest; prio: number; endBy: number; token: number };
+type Current = { req: SayRequest; prio: number; endBy: number; token: number; at: number; soundAt: number | null };
 
 export class SpeechDirector {
   stage: VoiceStage = "idle";
@@ -177,10 +180,10 @@ export class SpeechDirector {
     const t = this.now();
     if (this.muted && r.source !== "test") return this.drop(r, "muted");
     if (!ALLOWED[this.stage].includes(r.source)) return this.drop(r, `not in ${this.stage}`);
-    const key = `${r.source}|${text}`;
+    const key = `${r.source}|${r.key ?? text}`;
     const last = this.lastSaid.get(key);
     if (REPEAT_MS[r.source] > 0 && last !== undefined && t - last < REPEAT_MS[r.source]) return this.drop(r, "repeat", false);
-    if (this.current?.req.source === r.source && this.current.req.text === text) return this.drop(r, "already saying", false);
+    if (this.current?.req.source === r.source && (this.current.req.key ?? this.current.req.text) === (r.key ?? text)) return this.drop(r, "already saying", false);
 
     if (this.reserved?.source === r.source) this.reserved = null;
     const prio = PRIORITY[r.source];
@@ -218,10 +221,12 @@ export class SpeechDirector {
     const next = this.queue.shift()!;
     if (next.stillWanted && !next.stillWanted()) { this.finish(next, false, "dropped", "no longer wanted"); return this.tick(); }
     const token = ++this.token;
-    this.current = { req: next, prio: next.prio, endBy: t + Math.max(WATCHDOG_MIN_MS, next.text.length * MS_PER_CHAR * 2), token };
-    this.lastSaid.set(`${next.source}|${next.text}`, t);
+    this.current = { req: next, prio: next.prio, endBy: t + Math.max(WATCHDOG_MIN_MS, next.text.length * MS_PER_CHAR * 2), token, at: t, soundAt: null };
+    this.lastSaid.set(`${next.source}|${next.key ?? next.text}`, t);
     this.log("said", next.source, next.text);
-    this.engine.speak(next.text, () => this.ended(token));
+    this.engine.speak(next.text, () => this.ended(token), () => {
+      if (this.current?.token === token) this.current.soundAt = this.now();
+    });
   }
 
   private ended(token: number) {
@@ -229,6 +234,10 @@ export class SpeechDirector {
     const c = this.current;
     this.current = null;
     this.quietSince = this.now();
+    // How long it really took, and how late the sound began (v0.16.1: the
+    // owner's run had praise heard well after the moment).
+    this.log("ended", c.req.source, c.req.text,
+      `${this.quietSince - c.at} ms${c.soundAt !== null ? `, sound after ${c.soundAt - c.at} ms` : ""}`);
     c.req.onDone?.(true);
     this.tick();
   }

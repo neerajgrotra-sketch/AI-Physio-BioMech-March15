@@ -340,7 +340,8 @@ export function useInferenceLoop() {
   const closeRecording = () => {
     const r = recorderRef.current;
     recorderRef.current = null;
-    if (r && r.frameCount > 0) recordingsRef.current.push(r.finish());
+    // A sliver (the frames between an exercise ending and the next starting) is not kept.
+    if (r && (r.frameCount >= 60 || r.eventCount > 0)) recordingsRef.current.push(r.finish());
   };
   // State mirror of calibrationBaselineRef — exported for ROM score ring
   // (ref is used internally for zero-cost reads in the rAF loop)
@@ -834,7 +835,7 @@ export function useInferenceLoop() {
 
                 // Through the session's one voice (lib/voice): it waits for the
                 // coach to finish rather than cutting over it.
-                const speakOnce = (text: string) => { voice.say({ source: "position", text }); };
+                const speakOnce = (text: string) => { voice.say({ source: "position", text, key: failure.id }); };
 
                 const vs = prereqVoiceStateRef.current;
                 const spokenAt = prereqVoiceSpokenAtMs.current;

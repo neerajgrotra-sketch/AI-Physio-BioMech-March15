@@ -633,6 +633,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   useEffect(() => {
     voice.setLogger((e, src, text, why) => {
       if (e === "said" && src !== "test") ledgerRef.current.noteSaid(text, src, Date.now());
+      if (e === "ended") { writeDebugLog("info", "VOICE", `Ended [${src}] ${why ?? ""}: "${text.slice(0, 60)}"`); return; }
       writeDebugLog(e === "said" ? "info" : "warning", "VOICE",
         `${e === "said" ? "Said" : e === "cut" ? "Cut" : "Dropped"} [${src}]${why ? ` (${why})` : ""}: "${text.slice(0, 140)}"`);
     });

@@ -66,6 +66,8 @@ import type { VoiceSource } from "@/lib/voice/director";
 const API_TIMEOUT_MS = 5000;
 const HESITATION_THRESHOLD_MS = 12000;
 const MIN_COACHING_INTERVAL_MS = 3000;
+const NOTE_FRESH_MS = 15000; // a kept-back AI remark is said within this, or forgotten
+const NOTE_PAUSE_MS = 1200;  // ...when the patient has rested this long between reps
 const MIN_OBSERVATION_INTERVAL_MS = 15000;
 
 // Priority values — higher number = higher priority
@@ -241,6 +243,12 @@ export function useCoachingBrain() {
   // Hesitation tracking
   const lastRepCompletedAtMsRef = useRef<number | null>(null);
   const hesitationFiredRef = useRef(false);
+  // v0.16.1 (run A-30156354, a patient moving fast): an AI remark that arrives
+  // while the patient is mid-rep waits here for their next pause, or rides on
+  // the next rep's praise, instead of being dropped.
+  const pendingNoteRef = useRef<{ text: string; at: number } | null>(null);
+  const lastRepFailedRef = useRef(false);
+  const readySinceRef = useRef<number | null>(null);
 
   // Phase tracking for clearing
   const lastPhaseFedRef = useRef<string>("ready");
@@ -280,6 +288,8 @@ export function useCoachingBrain() {
     lastObservationCallAtMsRef.current = 0;
     lastRepCompletedAtMsRef.current = null;
     hesitationFiredRef.current = false;
+    pendingNoteRef.current = null;
+    lastRepFailedRef.current = false;
     lastPhaseFedRef.current = "ready";
 
     if (timeoutHandleRef.current !== null) {
@@ -348,6 +358,8 @@ export function useCoachingBrain() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt,
+          // Live cues need to land while they still fit the moment: the fast model.
+          fast: trigger === "coach_note" || trigger === "rep_failed" || trigger === "hesitation_detected",
           system:
             "You are a physiotherapy coaching assistant. You make coaching decisions during live exercise sessions. Always respond with valid JSON only. Be concise — coaching cues must be short."
         })
@@ -412,6 +424,11 @@ export function useCoachingBrain() {
         }
       }
 
+      if (isExpired && trigger === "coach_note") {
+        pendingNoteRef.current = { text: parsed.text, at: Date.now() };
+        setPanelState(prev => ({ ...prev, isThinking: false }));
+        return;
+      }
       if (isExpired) {
         recordMessage({
           source: "ai",
@@ -442,7 +459,14 @@ export function useCoachingBrain() {
 
       // Speak the message if voice is enabled
       if (voiceEnabledRef.current) {
-        speakMessage(parsed.text, sourceFor(trigger));
+        if (trigger === "coach_note") {
+          const text = parsed.text;
+          voice.say({ source: "ai", text, maxWaitMs: 1200, onDone: (said) => {
+            if (!said) pendingNoteRef.current = { text, at: Date.now() };
+          } });
+        } else {
+          speakMessage(parsed.text, sourceFor(trigger));
+        }
       }
 
       setPanelState({
@@ -634,6 +658,15 @@ export function useCoachingBrain() {
 
     lastPhaseFedRef.current = phase;
 
+    // A remark kept back (pendingNoteRef) is said when the patient pauses.
+    readySinceRef.current = phase === "ready" ? (readySinceRef.current ?? nowMs) : null;
+    const note = pendingNoteRef.current;
+    if (note && Date.now() - note.at > NOTE_FRESH_MS) pendingNoteRef.current = null;
+    else if (note && readySinceRef.current !== null && nowMs - readySinceRef.current >= NOTE_PAUSE_MS && !voice.busy() && voiceEnabledRef.current) {
+      pendingNoteRef.current = null;
+      voice.say({ source: "ai", text: note.text, maxWaitMs: 800 });
+    }
+
     // Feed observation buffer
     const observations = observationBufferRef.current.add({
       timestampMs: nowMs,
@@ -751,11 +784,20 @@ export function useCoachingBrain() {
       setAtMs
     });
 
+    lastRepFailedRef.current = false;
     if (voiceEnabledRef.current) {
-      // Counted when the hold is done: praise, then send the arm back down.
-      const lower = completedRepNumber + 1 < repTarget ? " Now lower your arm slowly." : ""; // repNumber is 0-indexed
+      // Counted when the hold is done. The hold's own line is stale now, so it
+      // stops. The praise is short and says nothing about lowering: a patient
+      // moving at their own pace has usually lowered before it could be heard
+      // (run A-30156354: "Now lower your arm slowly" came as the arm reached
+      // rest). The rep coach says "And down, slowly" if the arm stays up.
+      voice.stopOwn(["hold", "count"], "rep counted");
+      const last = completedRepNumber + 1 >= repTarget; // repNumber is 0-indexed
+      const note = pendingNoteRef.current;
+      const ride = !last && note && Date.now() - note.at <= NOTE_FRESH_MS && note.text.split(/\s+/).length <= 10 ? ` ${note.text}` : "";
+      if (ride) pendingNoteRef.current = null;
       // The last rep is a celebration, said even as the session ends.
-      speakMessage(immediateCue + lower, lower ? "rep" : "celebrate");
+      speakMessage(immediateCue + ride, last ? "celebrate" : "rep");
     }
 
     repCountAtLastCompletionRef.current = completedRepNumber;
@@ -779,6 +821,8 @@ export function useCoachingBrain() {
     // holds the timestamp from the previous successful rep.
     lastRepCompletedAtMsRef.current = params.nowMs;
     hesitationFiredRef.current = true; // suppress until patient attempts next rep
+    lastRepFailedRef.current = true;
+    voice.stopOwn(["hold", "count"], "rep missed");
 
     triggerCoachingDecision({
       trigger: "rep_failed",
@@ -812,7 +856,11 @@ export function useCoachingBrain() {
       if (voiceEnabledRef.current) {
         // "Hold it there" is about now: it waits for a line of its own rank
         // (the intro, a rep) but cuts the guide's chatter or an AI remark.
-        voice.say({ source: "hold", text: message, interrupt: true });
+        // Once the patient has the rhythm (two reps in, the last one counted,
+        // a short hold) it isn't said: they know, and it kept the voice busy
+        // when the rep's praise was due (run A-30156354).
+        const knowsIt = params.exerciseContext.repCount >= 2 && !lastRepFailedRef.current && params.holdRequiredMs < 3000;
+        if (!knowsIt) voice.say({ source: "hold", text: message, interrupt: true });
         // Count the last seconds of a longer hold aloud ("3, 2, 1"), leaving
         // the first ~1.5 s for the hold cue itself. Stops if the hold ends.
         const holdMs = params.holdRequiredMs;

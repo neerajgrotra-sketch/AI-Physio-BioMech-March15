@@ -45,7 +45,12 @@ export const STALL_MS = 1500;          // no real progress for this long while l
 export const STALL_PROGRESS_DEG = 3;
 export const NEAR_TARGET_DEG = 5;      // within this of the target, don't say "higher"
 export const FORM_PERSIST_MS = 700;    // a form problem must last this long
-export const AGAIN_AFTER_MS = 1500;    // after the rep, at rest this long -> "And again."
+export const AGAIN_AFTER_MS = 2500;    // after the rep, at rest this long -> "And again." (1.5 s: always stale for a patient who goes straight on)
+// v0.16.1 (run A-30156354): "Now lower your arm slowly" used to follow every
+// rep and was heard as the arm reached rest. Now the coach looks:
+export const DOWN_AFTER_MS = 1200;     // still up this long after the rep counted -> "And down, slowly."
+export const FAST_DROP_MS = 700;       // from counted to down quicker than this...
+export const FAST_DROPS = 2;           // ...this many reps running -> "lower it a little more slowly"
 export const WRONG_ARM_RISE_DEG = 30;  // the other arm this far above its rest = it's being lifted
 export const WRONG_ARM_PERSIST_MS = 400; // quicker than other form cues: it's an obvious mistake
 export const WRONG_ARM_MIN_GAP_MS = 2000;
@@ -53,7 +58,7 @@ export const WRONG_ARM_MIN_GAP_MS = 2000;
 // isolation check; its history explains the v0.6.0 and v0.6.1 failures).
 export const WRONG_ARM_MAX_CALLS = 3;
 export const WRONG_ARM_BACKOFF_MS = 20000;
-const COOLDOWN_MS: Record<string, number> = { higher: 3500, straight: 5000, plane: 5000, better: 4000, wrongArm: 4000 };
+const COOLDOWN_MS: Record<string, number> = { higher: 3500, straight: 5000, plane: 5000, better: 4000, wrongArm: 4000, slower: 20000 };
 
 /** Adjustable from the Coach Lab (lib/coach/coachSettings.ts); defaults = the constants above. */
 export type RepCoachOptions = { stallMs?: number; wrongArmRiseDeg?: number; wrongArmPersistMs?: number; restTauMs?: number };
@@ -94,6 +99,11 @@ export class RepCoach {
   private lastOpp: number | null = null;
   private lastMetric: number | null = null;
   private lastNow: number | null = null;
+  private seenReps = 0;                    // reps counted so far (to see a new one)
+  private countedAt: number | null = null; // when the latest rep counted
+  private downCued = false;
+  private loweredIn: number | null = null; // ms from counted to down, this rep
+  private fastDrops = 0;
 
   reset(): void {
     this.phase = "";
@@ -115,6 +125,11 @@ export class RepCoach {
     this.lastOpp = null;
     this.lastMetric = null;
     this.lastNow = null;
+    this.seenReps = 0;
+    this.countedAt = null;
+    this.downCued = false;
+    this.loweredIn = null;
+    this.fastDrops = 0;
   }
 
   private can(kind: string, now: number): boolean {
@@ -212,6 +227,31 @@ export class RepCoach {
       if (stalled && i.metric < i.target - NEAR_TARGET_DEG && this.can("higher", now)) {
         this.best = { v: i.metric, at: now }; // give them another moment
         return this.say("higher", now, "A little higher.");
+      }
+    }
+
+    // After a rep counts: the arm still up -> send it down; dropped very fast
+    // twice running -> ask for a slower lowering (the controlled way down is
+    // part of the exercise).
+    if (i.repCount > this.seenReps) {
+      this.seenReps = i.repCount;
+      this.countedAt = now;
+      this.downCued = false;
+      this.loweredIn = null;
+    }
+    if (this.countedAt !== null && i.metric !== null && i.repCount < i.repTarget) {
+      const downAt = i.startThreshold ?? i.target - 40;
+      if (this.loweredIn === null && i.metric < downAt) {
+        this.loweredIn = now - this.countedAt;
+        this.fastDrops = this.loweredIn < FAST_DROP_MS ? this.fastDrops + 1 : 0;
+        if (this.fastDrops >= FAST_DROPS && this.can("slower", now)) {
+          this.fastDrops = 0;
+          return this.say("slower", now, "Good. Try lowering it a little more slowly.");
+        }
+      }
+      if (!this.downCued && this.loweredIn === null && now - this.countedAt >= DOWN_AFTER_MS && i.metric >= i.target - 10) {
+        this.downCued = true;
+        return this.say("down", now, "And down, slowly.");
       }
     }
 

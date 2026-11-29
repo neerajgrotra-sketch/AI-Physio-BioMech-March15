@@ -72,6 +72,7 @@ export class Recorder {
   /** The form settings in force (the screen may set the patient's after the first frame). */
   settings(s: Recording["settings"]) { this.rec.settings = s; }
   get frameCount() { return this.rec.frames.length; }
+  get eventCount() { return this.rec.live.events.length; }
 
   frame(nowMs: number, f: PoseFrame, w: { right: Arm3D | null; left: Arm3D | null },
     gates: { positioned: boolean; repHold: boolean; frozen: boolean }) {
