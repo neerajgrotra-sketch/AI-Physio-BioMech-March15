@@ -55,7 +55,29 @@ describe("recordings replay as they were counted", () => {
 // Real sessions (lib/testing/recordings/README.md), pulled from the database by
 // scripts/pull-recordings.mjs and never committed. A file whose outcome was
 // meant to change with a fix gets its new expectation here, keyed by file name.
-const EXPECT: Record<string, { repCount: number; fails?: string[] }> = {};
+type Refs = { right: number | null; left: number | null };
+const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }> = {
+  // v0.16.2: a hold paused by the arm reading out to the side, then lowered,
+  // is a form miss, not a short hold (it used to say "hold the full two seconds").
+  "A-19D3F7EA-0-shoulder_flexion_right.json.gz": {
+    repCount: 6, fails: ["failed_hold", "failed_hold", "failed_form", "failed_hold", "failed_hold", "failed_hold"],
+    why: "the third miss was a hold paused sideways",
+  },
+};
+// The same files replayed with each arm's form references from its range check
+// (v0.16.2; recordings from before it have none). Keyed by file name.
+const WITH_REFS: Record<string, { forwardRef: Refs; straightRef: Refs; repCount: number; fails: string[]; why: string }> = {
+  "A-30156354-1-shoulder_flexion_left.json.gz": {
+    forwardRef: { right: null, left: 65.9 }, straightRef: { right: null, left: 143.6 },
+    repCount: 6, fails: ["failed_hold", "failed_hold"],
+    why: "this left arm read 133-140° held straight: three 'keep your arm straight' misses and one 'out to the side' were false",
+  },
+  "A-19D3F7EA-0-shoulder_flexion_right.json.gz": {
+    forwardRef: { right: 83.2, left: null }, straightRef: { right: 162.2, left: null },
+    repCount: 6, fails: ["failed_hold", "failed_hold", "failed_hold", "failed_hold", "failed_hold"],
+    why: "forward read 83° that day; the remaining misses were holds of about 1.5 s",
+  },
+};
 
 const dir = join(__dirname, "recordings");
 const files = readdirSync(dir).filter((f) => f.endsWith(".json") || f.endsWith(".json.gz"));
@@ -71,5 +93,11 @@ describe("real recorded sessions", () => {
     };
     expect(r.repCount).toBe(want.repCount);
     if (want.fails) expect(r.events.filter((e) => e.kind === "fail").map((e) => e.reason ?? "unknown")).toEqual(want.fails);
+    const w = WITH_REFS[file];
+    if (w) {
+      const rr = replayRecording(rec, { forwardRef: w.forwardRef, straightRef: w.straightRef });
+      expect(rr.repCount).toBe(w.repCount);
+      expect(rr.events.filter((e) => e.kind === "fail").map((e) => e.reason ?? "unknown")).toEqual(w.fails);
+    }
   });
 });

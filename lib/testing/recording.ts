@@ -47,7 +47,12 @@ export type Recording = {
   slug: string;
   startedAt: number;           // epoch ms
   prescription: ExercisePrescription;
-  settings: { maxPlaneDeg: number; holdSlipMs: number };
+  settings: {
+    maxPlaneDeg: number; holdSlipMs: number;
+    // v0.16.2: each arm's form references from the range check (absent in older recordings)
+    forwardRef?: { right: number | null; left: number | null };
+    straightRef?: { right: number | null; left: number | null };
+  };
   frames: number[][];
   live: { events: RecEvent[]; repCount: number };
 };

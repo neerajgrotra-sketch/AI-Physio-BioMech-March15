@@ -317,6 +317,24 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   is right from rep 1; and the gap between BlazePose's 3D angle and the measured one (`AngleBias`, also learned on every
   lift), which raises the geometric circle when the target hasn't been reached yet. REACH log entries, `reach=` on TRACE.
 
+## Each arm's form references (v0.16.2, from the owner's recordings)
+
+- BlazePose's 3D shoulder line swings with how the patient sits, so the same forward raise read 61° / 66° (right / left)
+  in run A-30156354 and 83° / 28° in run A-19D3F7EA, and a straight left arm read 133-140° one day and 160-170° the next.
+  The range check now records, per arm, the 3D plane and elbow readings near the top (`ReachResult.forwardRef`,
+  `straightRef`, median of at least `MIN_REF_SAMPLES` frames); SessionRunner sets them (`setForwardRef`,
+  `setStraightRef`; cleared at each session's start) and the form checks use them:
+  - sideways: `planeLimitFor(side)` = the allowance + (forwardRef − `NOMINAL_FORWARD_DEG` 40), the shift between 0 and
+    `FORWARD_SHIFT_MAX` 25; used at the top, on the way up (liftPath) and by the rep coach and the on-camera cue.
+  - bent: `bentBelow(side)` = straightRef − `BENT_BELOW_REF` 25, between `BENT_FLOOR`
+    115 and `STRAIGHT_ELBOW_DEG` 135.
+  - Replaying run A-30156354's left arm with its references turns its 3 false "keep your arm straight" misses and 1
+    "out to the side" into counted reps (recordings.test.ts `WITH_REFS`). Recordings carry the references in `settings`.
+- A hold that was paused by the form (sideways, elbow) and then lowered fails as that form fault (`failed_form`,
+  `failed_straight_arm`), not `failed_hold`, so the coach corrects the form instead of saying "hold two full seconds".
+- The wrong arm during the range check is called out (the owner's run): the rep coach runs there with phase ready, only
+  its wrong-arm line is spoken (`correction` is allowed in the reach stage) and the check waits while the wrong arm is up.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and

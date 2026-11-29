@@ -12,8 +12,8 @@ import { smoothMovementFeatures } from "@/lib/biomechanics/smoothMovementFeature
 import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
 import { FeatureHistory } from "@/lib/pose/poseFrameHistory";
 import { createInitialRepState, dropRepInProgress, setHoldSlipMs, holdSlipNow } from "@/lib/interpreter/repStateMachine";
-import { setMaxPlaneDeg, maxPlaneNow } from "@/lib/interpreter/movementInterpreter";
-import { applyWorld3DForm, type Arm3D } from "@/lib/biomechanics/world3d";
+import { setMaxPlaneDeg, maxPlaneNow, setForwardRef, forwardRefNow } from "@/lib/interpreter/movementInterpreter";
+import { applyWorld3DForm, setStraightRef, straightRefNow, type Arm3D } from "@/lib/biomechanics/world3d";
 import { decodeFrames, type Recording, type RecEvent } from "@/lib/testing/recording";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
 import { applyThresholds, calibrateThresholds, calibrationKindFor, FeatureSpikeFilter } from "@/lib/engine/calibration";
@@ -122,11 +122,20 @@ export const ramp = (a: number, b: number) => (u: number) => a + (b - a) * u;
  * A recorded exercise, replayed through the same steps with the gates and the
  * 3D readings the live loop had, and the clinic's form settings it ran with.
  */
-export function replayRecording(rec: Recording) {
+export function replayRecording(rec: Recording, opts: {
+  // Try other form references than the ones recorded (to test a change against real runs).
+  forwardRef?: { right: number | null; left: number | null };
+  straightRef?: { right: number | null; left: number | null };
+} = {}) {
   const d = decodeFrames(rec);
-  const before = { plane: maxPlaneNow(), slip: holdSlipNow() };
+  const before = { plane: maxPlaneNow(), slip: holdSlipNow(), fwd: forwardRefNow(), str: straightRefNow() };
   setMaxPlaneDeg(rec.settings.maxPlaneDeg);
   setHoldSlipMs(rec.settings.holdSlipMs);
+  const refs = (o: { right: number | null; left: number | null } | undefined, set: (s: "right" | "left", v: number | null) => void) => {
+    set("right", o?.right ?? null); set("left", o?.left ?? null);
+  };
+  refs(opts.forwardRef ?? rec.settings.forwardRef, setForwardRef);
+  refs(opts.straightRef ?? rec.settings.straightRef, setStraightRef);
   try {
     const out = replay(rec.prescription, d.map((x) => x.frame), {
       positioned: (i) => d[i].positioned,
@@ -141,5 +150,7 @@ export function replayRecording(rec: Recording) {
   } finally {
     setMaxPlaneDeg(before.plane);
     setHoldSlipMs(before.slip);
+    refs(before.fwd, setForwardRef);
+    refs(before.str, setStraightRef);
   }
 }

@@ -78,6 +78,20 @@ export function arm3D(kp: V3[] | undefined | null, side: "right" | "left", minSc
 // (135: a natural, relaxed arm reads 160-175; the forearm hanging from a
 // lifted elbow reads well under 120.)
 export const STRAIGHT_ELBOW_DEG = 135;
+// v0.16.2: the same arm held straight reads 133-140° one run and 150-170° the
+// next (run A-30156354's left arm: 3 straight reps failed at 132-134°). The
+// range check gives each arm's straight reading today; "bent" is then more
+// than BENT_BELOW_REF under it, never stricter than 135 and never looser than
+// BENT_FLOOR (a forearm hanging from a lifted elbow reads 80-110°).
+export const BENT_BELOW_REF = 25;
+export const BENT_FLOOR = 115;
+const straightRef: Record<"right" | "left", number | null> = { right: null, left: null };
+export function setStraightRef(side: "right" | "left", deg: number | null): void { straightRef[side] = deg; }
+export const straightRefNow = () => ({ ...straightRef });
+export function bentBelow(side: "right" | "left"): number {
+  const ref = straightRef[side];
+  return ref === null ? STRAIGHT_ELBOW_DEG : Math.max(BENT_FLOOR, Math.min(STRAIGHT_ELBOW_DEG, ref - BENT_BELOW_REF));
+}
 
 /**
  * Overwrites the form fields (plane, bent elbow) on the features with the
@@ -98,10 +112,10 @@ export function applyWorld3DForm(
     const inRange = a.elevDeg >= 30 && a.elevDeg <= 150;
     if (side === "right") {
       f.rightArmPlaneDeg = a.planeDeg;
-      if (a.elbowDeg !== null) f.rightElbowBent = inRange ? a.elbowDeg < STRAIGHT_ELBOW_DEG : null;
+      if (a.elbowDeg !== null) f.rightElbowBent = inRange ? a.elbowDeg < bentBelow("right") : null;
     } else {
       f.leftArmPlaneDeg = a.planeDeg;
-      if (a.elbowDeg !== null) f.leftElbowBent = inRange ? a.elbowDeg < STRAIGHT_ELBOW_DEG : null;
+      if (a.elbowDeg !== null) f.leftElbowBent = inRange ? a.elbowDeg < bentBelow("left") : null;
     }
   };
   one(w.right, "right");

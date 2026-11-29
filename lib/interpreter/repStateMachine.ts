@@ -280,7 +280,13 @@ export function updateRepState(
         if (nowMs - dipStartedAtMs >= HOLD_DIP_GRACE_MS) {
           // Came down before the hold was done: a failed rep, said now.
           justFailedRep = true;
-          lastRepEvaluation = buildRepEvaluation("failed", "failed_hold");
+          // If the hold was paused by the form (out to the side, elbow bent),
+          // that is what went wrong, not the time: the patient held, just not
+          // the right way (run A-19D3F7EA: 6 "hold it two full seconds" after
+          // holds of 2-3 s with the arm reading sideways).
+          lastRepEvaluation = everBadForm
+            ? buildRepEvaluation("failed", badFormKind === "elbow" ? "failed_straight_arm" : "failed_form")
+            : buildRepEvaluation("failed", "failed_hold");
           holdSatisfied = true; // judged; don't judge again while lowering
           phase = "lowering";
           enteredLoweringAtMs = nowMs;
