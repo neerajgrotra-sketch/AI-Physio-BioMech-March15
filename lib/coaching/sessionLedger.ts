@@ -14,6 +14,8 @@
 // Pure: tested by sessionLedger.test.ts.
 // ============================================================
 
+import { heightPhrase } from "@/lib/coaching/plainHeight";
+
 export type RepRecord = {
   n: number;               // 1-based, counting passes and fails
   ok: boolean;
@@ -137,6 +139,10 @@ export class SessionLedger {
     const lines = [
       `Exercise ${ex.index + 1} of ${ex.total}: ${ex.name}${ex.side ? ` (${ex.side})` : ""}. ` +
         `Target ${deg(ex.target)}${ex.holdMs ? `, hold ${secs(ex.holdMs)}` : ""}, ${ex.repTarget} repetitions.`,
+      // v0.17.0: the height in the words the patient hears everywhere else, so
+      // the AI never guesses ("to shoulder height" for a 110° target).
+      ...(ex.target !== null && ex.slug.startsWith("shoulder")
+        ? [`Say the target height as "${heightPhrase(ex.target)}" (never in degrees).`] : []),
       `Done: ${passed} of ${ex.repTarget} counted, ${ex.reps.length - passed} missed.`,
     ];
     if (ex.range !== null) lines.push(`Comfortable range today (range check): ${deg(ex.range)}.`);

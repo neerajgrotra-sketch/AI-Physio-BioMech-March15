@@ -37,6 +37,8 @@ export type RepCoachInput = {
   wrongPath?: boolean;
   /** One-arm exercises: which arm it is, and the OTHER arm's elevation now. */
   side?: "right" | "left" | "both";
+  /** v0.17.0: "side" for abduction, where wrongPlane means the arm is drifting in front. */
+  movement?: "forward" | "side";
   oppositeMetric?: number | null;
   startThreshold?: number;     // the exercise arm counts as down below this
 };
@@ -208,7 +210,9 @@ export class RepCoach {
     this.planeSince = active && i.wrongPlane ? (this.planeSince ?? now) : null;
     if (this.planeSince !== null && now - this.planeSince >= FORM_PERSIST_MS && this.can("plane", now)) {
       this.planeCued = true;
-      return this.say("plane", now, "Bring your arm in front of you.");
+      return this.say("plane", now, i.movement === "side"
+        ? (i.side === "both" ? "Take your arms out to the sides, not in front." : "Take your arm out to the side, not in front.")
+        : "Bring your arm in front of you.");
     }
     // Acknowledge the correction on the way up.
     if (this.planeCued && i.phase === "lifting" && i.wrongPlane === false && this.can("better", now)) {

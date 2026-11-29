@@ -335,6 +335,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The wrong arm during the range check is called out (the owner's run): the rep coach runs there with phase ready, only
   its wrong-arm line is spoken (`correction` is allowed in the reach stage) and the check waits while the wrong arm is up.
 
+## The full shoulder protocol (v0.17.0, the owner's request)
+
+- Both Arms Raise and the three abduction exercises (Right / Left / Both Arms Out) join the forward raises. Templates
+  tidied (migration `20261129000100_shoulder_templates_tidy.sql`, applied; the owner's decisions): abduction 6 reps,
+  counts at 100°, seated or standing, thumb up; no template intro names a height or a count (the AI and the screens say
+  the height from the actual target, `heightPhrase`; the session record carries it: "Say the target height as …").
+- The range check runs for every shoulder raise: `reachKey(slug, side)` (`forward:` or `side:` + right / left / both),
+  once per key per session. `ReachCheck` takes `kind` ("forward" / "side") and `side` "both" (its words follow:
+  "lift both arms out to the sides…"), and `ReachResult.refs` gives each arm's plane and elbow near the top (`arms` in
+  the sample for a both-arms check). Forward checks set `setForwardRef`, abduction checks `setSideRef`, both
+  `setStraightRef`. The hand circle and the 3D angle bias stay one-arm forward raises only.
+- Abduction form, coaching only for now: `abductionInFront(side, plane)` (under the arm's sideways reading minus
+  `ABDUCTION_FRONT_MARGIN` 40, kept between 25 and 65; under `ABDUCTION_MIN_PLANE` 45 without a range check) makes the
+  rep coach say "Take your arm out to the side, not in front." (`movement: "side"`); no rep fails on it until real
+  recordings show how sideways reads. The rep coach also says "Keep your arm straight" in abduction, and calls the wrong
+  arm in one-arm abduction (`oppositeOf`: the other arm's abduction angle), in the range check too.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and

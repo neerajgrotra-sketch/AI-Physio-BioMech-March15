@@ -238,4 +238,10 @@ describe("RepCoach: a camera dip in the resting arm (owner's v0.8.0 run A-A4D828
     const said = run(c, [...drop(1), ...drop(2)]);
     expect(said.map((x) => x[1])).toContain("Good. Try lowering it a little more slowly.");
   });
+
+  it("abduction drifting in front: 'out to the side, not in front'", () => {
+    const c = new RepCoach();
+    const said = run(c, repeat({ phase: "lifting", metric: 80, wrongPlane: true, movement: "side", side: "right" } as any, 20));
+    expect(said.map((x) => x[1])).toContain("Take your arm out to the side, not in front.");
+  });
 });
