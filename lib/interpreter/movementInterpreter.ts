@@ -1,4 +1,4 @@
-import { nextPath, pathVerdict } from "@/lib/interpreter/liftPath";
+import { nextPath, pathVerdict, nextAbdPath, abdVerdict, emptyAbdPath } from "@/lib/interpreter/liftPath";
 import { nextRest, restSharePerFrame } from "@/lib/interpreter/restEstimate";
 import { updateRepState } from "@/lib/interpreter/repStateMachine";
 import type { MovementFeatures } from "@/lib/types/movement";
@@ -231,9 +231,18 @@ function liftPlane(features: MovementFeatures, prescription: ExercisePrescriptio
 // coach and the caption. Set each frame by the interpreter.
 let pathSideways = false;
 export const pathSidewaysNow = () => pathSideways;
-function getFormIssue(features: MovementFeatures, prescription: ExercisePrescription, sidewaysPath = false): FormIssue {
+// v0.18.0: abduction that went up in front (a forward raise): it won't count.
+let abdFront = false;
+export const abdFrontNow = () => abdFront;
+const isAbduction = (p: ExercisePrescription) => {
+  const m = p.target.metric;
+  return m === "rightShoulderAbductionDeg" || m === "leftShoulderAbductionDeg" || m === "bilateralShoulderAbductionDeg";
+};
+function getFormIssue(features: MovementFeatures, prescription: ExercisePrescription, sidewaysPath = false, inFront = false): FormIssue {
   const m = prescription.target.metric;
   const flexion = m === "rightArmElevationDeg" || m === "leftArmElevationDeg" || m === "bilateralArmElevationDeg";
+  // Abduction lifted in front: a forward raise, whatever the arm does at the top.
+  if (isAbduction(prescription)) return inFront ? "plane" : null;
   if (!flexion) return null;
   // Went up out to the side: a side raise, whatever the arm does at the top.
   if (sidewaysPath) return "plane";
@@ -366,6 +375,17 @@ function interpretRaiseHoldLower(
   const liftPath = nextPath(currentRepState.liftPath ?? [], currentRepState.phase, activeMetricValue, liftPlane(features, prescription));
   const sideways = pathVerdict(liftPath, planeLimitForRx(prescription)) === "sideways";
   pathSideways = sideways;
+  // Abduction: out to the side, or in front (liftPath.ts), judged per arm on the way up.
+  let abdPath = currentRepState.abdPath ?? emptyAbdPath();
+  let inFront = false;
+  if (isAbduction(prescription)) {
+    abdPath = nextAbdPath(abdPath, currentRepState.phase, activeMetricValue, {
+      right: { elev: features.rightArmElevationDeg, out: features.rightArmOutShare ?? null, plane: features.rightArmPlaneDeg },
+      left: { elev: features.leftArmElevationDeg, out: features.leftArmOutShare ?? null, plane: features.leftArmPlaneDeg },
+    });
+    inFront = abdVerdict(abdPath, prescription.side === "left" ? "left" : prescription.side === "both" ? "both" : "right") === "front";
+  }
+  abdFront = inFront;
 
   const updated = updateRepState(
     currentRepState,
@@ -375,9 +395,9 @@ function interpretRaiseHoldLower(
     balanceOk,
     isolationOk,
     bilateralParticipationOk,
-    getFormIssue(features, prescription, sideways)
+    getFormIssue(features, prescription, sideways, inFront)
   );
-  const repState = { ...updated, oppositeRest, liftPath };
+  const repState = { ...updated, oppositeRest, liftPath, abdPath };
 
   let holdRemainingMs: number | null = null;
 

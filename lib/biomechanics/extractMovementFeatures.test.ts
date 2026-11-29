@@ -74,6 +74,14 @@ describe("posture", () => {
     expect(inferPosture([175, null], [1.0, null])).toBe("standing");
     expect(inferPosture([null, null], [null, null])).toBe("unknown");
   });
+
+  it("facing the camera: seated with the knees apart is seated (v0.18.0, run A-556BBB87)", () => {
+    // The thigh's length looked standing (0.62); the knees were half a torso below the hips, twice the hip width apart.
+    expect(inferPosture([null, null], [null, null], { facing: true, thighTorso: 0.62, thighDrop: 0.47, kneeSpread: 2.2 })).toBe("seated");
+    expect(inferPosture([null, null], [null, null], { facing: true, thighTorso: 0.62, thighDrop: 0.66, kneeSpread: 2.0 })).toBe("seated");
+    expect(inferPosture([null, null], [null, null], { facing: true, thighTorso: 0.9, thighDrop: 0.88, kneeSpread: 1.1 })).toBe("standing");
+    expect(inferPosture([null, null], [null, null], { facing: true, thighTorso: 0.62, thighDrop: 0.59, kneeSpread: 1.2 })).toBe("unknown");
+  });
 });
 
 describe("trunk and shoulders", () => {

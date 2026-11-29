@@ -51,6 +51,8 @@ export function explainFailure(reason: string | null, slug = ""): string {
     case "failed_form":
       return slug.startsWith("shoulder_flexion")
         ? "lifted the arm out to the side instead of forward, in front of the body"
+        : slug.startsWith("shoulder_abduction")
+        ? "lifted the arm forward, in front of the body, instead of out to the side"
         : "the movement was not in the right direction";
     case "failed_straight_arm": return "bent the elbow instead of keeping the arm straight";
     case "failed_isolation": return "the other arm lifted as well";

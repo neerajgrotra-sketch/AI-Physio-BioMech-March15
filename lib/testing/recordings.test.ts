@@ -63,6 +63,20 @@ const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }
     repCount: 6, fails: ["failed_hold", "failed_hold", "failed_form", "failed_hold", "failed_hold", "failed_hold"],
     why: "the third miss was a hold paused sideways",
   },
+  // v0.18.0: the owner did forward raises in "both arms out" (reps 1-3); they
+  // counted. Now a lift that goes up in front fails as form (liftPath.ts).
+  "A-556BBB87-5-shoulder_abduction_bilateral.json.gz": {
+    repCount: 3, fails: ["failed_form", "failed_form", "failed_form", "failed_form"],
+    why: "three forward raises and one lifted in front no longer count as arm-out reps",
+  },
+};
+// v0.18.0: forward-raise recordings replayed as the same side's abduction
+// exercise: a forward raise must not count as "arm out". Keyed by the
+// forward-raise file; the value is the abduction file whose prescription is used.
+const AS_ABDUCTION: Record<string, { from: string; maxReps: number }> = {
+  "A-556BBB87-1-shoulder_flexion_right.json.gz": { from: "A-556BBB87-4-shoulder_abduction_right.json.gz", maxReps: 0 },
+  "A-556BBB87-2-shoulder_flexion_bilateral.json.gz": { from: "A-556BBB87-5-shoulder_abduction_bilateral.json.gz", maxReps: 1 },
+  "A-556BBB87-0-shoulder_flexion_left.json.gz": { from: "A-556BBB87-3-shoulder_abduction_left.json.gz", maxReps: 1 },
 };
 // The same files replayed with each arm's form references from its range check
 // (v0.16.2; recordings from before it have none). Keyed by file name.
@@ -93,11 +107,29 @@ describe("real recorded sessions", () => {
     };
     expect(r.repCount).toBe(want.repCount);
     if (want.fails) expect(r.events.filter((e) => e.kind === "fail").map((e) => e.reason ?? "unknown")).toEqual(want.fails);
+    const a = AS_ABDUCTION[file];
+    if (a && files.includes(a.from)) {
+      const ab = JSON.parse(gunzipSync(readFileSync(join(dir, a.from))).toString("utf8")) as Recording;
+      expect(replayRecording({ ...rec, prescription: ab.prescription }).repCount).toBeLessThanOrEqual(a.maxReps);
+    }
     const w = WITH_REFS[file];
     if (w) {
       const rr = replayRecording(rec, { forwardRef: w.forwardRef, straightRef: w.straightRef });
       expect(rr.repCount).toBe(w.repCount);
       expect(rr.events.filter((e) => e.kind === "fail").map((e) => e.reason ?? "unknown")).toEqual(w.fails);
     }
+  });
+});
+
+// v0.18.0: after the last rep the exercise ends within a few seconds, even with
+// a hand resting on the lap above the "back at rest" line (run A-556BBB87: 15 s).
+describe("the last rep ends the exercise", () => {
+  const f = "A-556BBB87-0-shoulder_flexion_left.json.gz";
+  it.skipIf(!files.includes(f))(f, () => {
+    const rec = JSON.parse(gunzipSync(readFileSync(join(dir, f))).toString("utf8")) as Recording;
+    const r = replayRecording(rec);
+    const last = r.events.filter((e) => e.kind === "rep").pop()!;
+    expect(r.completeAt).not.toBeNull();
+    expect(r.completeAt! - last.t).toBeLessThan(3500);
   });
 });

@@ -52,6 +52,8 @@ export type RuntimeRepState = {
   badFormKind?: "plane" | "elbow" | null;
   /** Plane readings while this lift climbed through mid-range (lib/interpreter/liftPath.ts). */
   liftPath?: number[];
+  /** v0.18.0: abduction, each arm's sideways readings on the way up (liftPath.ts). */
+  abdPath?: import("@/lib/interpreter/liftPath").AbdPath;
 
   lastRepEvaluation: RepEvaluation;
 };

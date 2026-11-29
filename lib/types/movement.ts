@@ -41,6 +41,11 @@ export type MovementFeatures = {
   leftArmPlaneDeg: number | null;
   rightElbowBent: boolean | null;
   leftElbowBent: boolean | null;
+  //   *ArmOutShare  how far the elbow is out to the side of the shoulder, in upper-arm lengths (2D,
+  //                 facing the camera): ~0.9 when the arm is out to the side at shoulder height,
+  //                 ~0.3-0.6 for a forward raise at the same height (v0.18.0, run A-556BBB87)
+  rightArmOutShare?: number | null;
+  leftArmOutShare?: number | null;
 
   // Shoulder abduction metrics — separate from flexion elevation.
   // The whole arm from straight down, measured from a front camera.

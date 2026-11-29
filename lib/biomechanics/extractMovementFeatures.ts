@@ -142,14 +142,28 @@ function shoulderAbductionDeg(shoulder: P, wrist: P | null, elbow: P | null): nu
 // in the owner's runs), and the ankles are often out of frame.
 export const SEATED_THIGH_TORSO = 0.45;
 export const STANDING_THIGH_TORSO = 0.6;
+export const SEATED_THIGH_DROP = 0.56;    // knee below hip, torso lengths
+export const STANDING_THIGH_DROP = 0.62;
+export const SEATED_KNEE_SPREAD = 1.6;   // knee width / hip width
 
 export function inferPosture(
   kneeAngles: Array<number | null>,
   thighShinRatios: Array<number | null>,
-  front?: { facing: boolean; thighTorso: number | null }
+  front?: { facing: boolean; thighTorso: number | null; thighDrop?: number | null; kneeSpread?: number | null }
 ): PostureType {
   const ratio = average(thighShinRatios);
   if (front?.facing) {
+    // v0.18.0 (run A-556BBB87): seated with the knees apart (about twice the hip
+    // width), the thigh's LENGTH read 0.6-0.65 torso lengths, "standing", for the
+    // whole session. How far the knees sit BELOW the hips tells: 0.44-0.53 seated
+    // there, a standing thigh hangs nearly straight down (0.65 in the test figures). Knees much
+    // wider than the hips are a sitting position too.
+    const d = front.thighDrop ?? null;
+    if (d !== null) {
+      if (d < SEATED_THIGH_DROP || (front.kneeSpread ?? 0) > SEATED_KNEE_SPREAD) return "seated";
+      if (d > STANDING_THIGH_DROP) return "standing";
+      return "unknown";
+    }
     const t = front.thighTorso;
     if (t !== null) {
       if (t < SEATED_THIGH_TORSO) return "seated";
@@ -332,10 +346,18 @@ export function extractMovementFeatures(frame: PoseFrame): MovementFeatures {
     return a === null ? null : round3(a / torsoLen);
   })();
   const facingFront = shoulderWidthRatio !== null && shoulderWidthRatio > 0.5;
+  const thighDrop = (() => {
+    if (torsoLen === null || torsoLen < 1e-3) return null;
+    const d = [lHip && inFrame(lKn) ? lKn!.y - lHip.y : null, rHip && inFrame(rKn) ? rKn!.y - rHip.y : null];
+    const a = average(d);
+    return a === null ? null : round3(a / torsoLen);
+  })();
+  const kneeSpread = lHip && rHip && inFrame(lKn) && inFrame(rKn) && Math.abs(lHip.x - rHip.x) > 1e-3
+    ? round3(Math.abs(lKn!.x - rKn!.x) / Math.abs(lHip.x - rHip.x)) : null;
   const posture = inferPosture(
     [kneeAngleLeft, kneeAngleRight],
     [ratio(lHip, inFrame(lKn), inFrame(lAn)), ratio(rHip, inFrame(rKn), inFrame(rAn))],
-    { facing: facingFront, thighTorso }
+    { facing: facingFront, thighTorso, thighDrop, kneeSpread }
   );
 
   return {

@@ -31,6 +31,10 @@ export type ExampleCardParams = {
   corner?: "bottom-left" | "bottom-right";
   /** Fill the whole canvas (the guide's own panel) instead of a corner card. */
   full?: boolean;
+  /** v0.18.0: "side" raises the arm out to the side (abduction), in the body's plane; default forward. */
+  movement?: "forward" | "side";
+  /** Both arms: the left arm's own angle (the right uses armDeg), so the guide mirrors each arm. */
+  armDegLeft?: number;
 };
 
 type P3 = { x: number; y: number; z: number }; // x: patient's right (mirrored: screen right), y: down, z: forward
@@ -69,16 +73,23 @@ export function drawExampleCard(p: ExampleCardParams): void {
   const hip = { r: { x: 0.2, y: hipY, z: 0 }, l: { x: -0.2, y: hipY, z: 0 } };
   const head: P3 = { x: 0, y: 0.15, z: 0.02 };
   const upper = 0.58, fore = 0.52, thigh = 0.75, shin = 0.75;
-  const armPts = (s: P3, elev: number, restOnLap: boolean) => {
-    const e = rad(elev);
-    const el = { x: s.x, y: s.y + Math.cos(e) * upper, z: s.z + Math.sin(e) * upper };
+  const sideways = p.movement === "side";
+  // Where a straight arm points at elevation e: forward (z), or out to the side (x, away from the body).
+  const dir = (s: P3, e: number, out: boolean) => out
+    ? { x: Math.sign(s.x) * Math.sin(e), y: Math.cos(e), z: 0 }
+    : { x: 0, y: Math.cos(e), z: Math.sin(e) };
+  const armPts = (s: P3, elev: number, restOnLap: boolean, out = false) => {
+    const d = dir(s, rad(elev), out);
+    const el = { x: s.x + d.x * upper, y: s.y + d.y * upper, z: s.z + d.z * upper };
     if (restOnLap) return { el, wr: { x: el.x * 0.8, y: el.y + 0.05, z: el.z + fore } }; // forearm along the thigh
-    return { el, wr: { x: el.x, y: el.y + Math.cos(e) * fore, z: el.z + Math.sin(e) * fore } };
+    return { el, wr: { x: el.x + d.x * fore, y: el.y + d.y * fore, z: el.z + d.z * fore } };
   };
   const moving = (k: "r" | "l") => side === "both" || (side === "right" ? k === "r" : k === "l");
   const restDeg = seated ? 25 : 4;
   const arms = (["r", "l"] as const).map((k) =>
-    moving(k) ? { k, ...armPts(sh[k], armDeg, false), moving: true } : { k, ...armPts(sh[k], restDeg, seated), moving: false }
+    moving(k)
+      ? { k, ...armPts(sh[k], k === "l" && p.armDegLeft !== undefined ? p.armDegLeft : armDeg, false, sideways), moving: true }
+      : { k, ...armPts(sh[k], restDeg, seated), moving: false }
   );
   const legs = (["r", "l"] as const).map((k) => {
     const h = hip[k];
@@ -140,12 +151,12 @@ export function drawExampleCard(p: ExampleCardParams): void {
   ctx.textAlign = "left";
   ctx.fillText("YOUR GUIDE", x0 + (full ? titlePx * 1.2 : 10), y0 + (full ? titlePx * 1.8 : 18));
 
-  // Target: dashed line from the moving shoulder at the target angle (forward).
-  const reached = armDeg >= targetDeg - 1;
+  // Target: dashed line from the moving shoulder at the target angle (forward, or out to the side).
+  const reached = Math.min(armDeg, side === "both" && p.armDegLeft !== undefined ? p.armDegLeft : armDeg) >= targetDeg - 1;
   for (const a of arms.filter((x) => x.moving)) {
     const s = sh[a.k];
-    const e = rad(targetDeg), len = (upper + fore) * 1.08;
-    const tgt = { x: s.x, y: s.y + Math.cos(e) * len, z: s.z + Math.sin(e) * len };
+    const d = dir(s, rad(targetDeg), sideways), len = (upper + fore) * 1.08;
+    const tgt = { x: s.x + d.x * len, y: s.y + d.y * len, z: s.z + d.z * len };
     const ps = project(s), pt = project(tgt);
     ctx.setLineDash([u * 0.12, u * 0.1]);
     ctx.strokeStyle = col(0.8);
