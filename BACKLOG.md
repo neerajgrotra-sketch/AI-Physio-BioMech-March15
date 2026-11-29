@@ -26,6 +26,33 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## A realistic guide figure (the physio's feedback, 2026-11-29)
+
+- The physio: the guide (the stick figure in `lib/pose/exampleCard.ts`) is fine for a proof of concept but looks childish;
+  they want a real human form.
+- It must keep doing what it does now: mirror the patient's arm during a rep, demonstrate to this patient's target,
+  seated or standing, either arm, the slow walk round (`orbitYaw`). So a filmed physio is out (no mirroring, a clip for
+  every height, arm and posture).
+- Options: (A) a better-drawn, shaded figure on the same canvas (days); (B, recommended) a neutral 3D mannequin, a rigged
+  human model (freely licensed) in a 3D library, posed from the same angles (1-2 weeks; check it runs beside BlazePose on
+  a modest laptop, keep the current figure as the fallback); (C) a lifelike human with face and clothes (heavier, and
+  faces that move slightly wrong look unsettling).
+- First step when picked up: a side-by-side preview page (current figure vs mannequin, a forward raise and a raise out to
+  the side) for the owner and the physio to approve the look.
+
+## The physio's review of the exercise set (2026-11-29)
+
+- Their advice for a one-camera engine: big joint-angle changes in one plane, little self-occlusion; enforce the camera
+  view; angles from limb vectors; smooth the keypoints. All already true here (`positionCoach`, `toBodySpace`, the
+  5-frame average and spike filter). Avoid rotator cuff rotations, side-lying clamshells / open books, ankle circles and
+  scapular squeezes (none here).
+- Their list says shoulder flexion works "front or side"; our recordings say facing the camera is the weak case (depth),
+  which is the rebuild's step 5 (recommend side on).
+- Worth trying: a One-Euro filter instead of the 5-frame average (less lag on fast moves; replay the recordings first).
+- Candidates to add, in order: straight leg raise (side on; needs lying-down posture and a low camera), wall push-ups,
+  step-ups (front or 45°, knee valgus), single-leg stance (front, pelvic drop and sway), calf raises (needs BlazePose's
+  heel and toe points: we keep 17 landmarks), glute bridges, heel slides, bird dogs (floor).
+
 ## A natural voice (owner's request 2026-11-26)
 
 The voice sounds mechanical: everything is spoken by the browser's built-in voice (`speechSynthesis`, about 20 places
