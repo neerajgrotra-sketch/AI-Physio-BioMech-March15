@@ -263,6 +263,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The finale is written by the AI from `sessionSummary()` (two short sentences, no degrees); if it isn't back in 4 s
   the fixed line is said ("Finale (AI | fixed: …)" in the log).
 
+## Recorded sessions as tests (v0.16.0, the rebuild's step 4)
+
+- The rep loop records each exercise (`lib/testing/recording.ts`: `Recorder`, format version 1, `REC_LANDMARKS` order
+  fixed): per frame the 17 landmarks (x, y, score), BlazePose's 3D arm reading, and the gates (placed, rep hold, frozen);
+  the prescription it started from, the form settings in force (`maxPlaneNow`, `holdSlipNow`), and the reps and misses
+  counted live. Body points only, no images. Coach Lab `recordSessions` (on by default); only for sessions with an id.
+- `useInferenceLoop` `setRecording` / `takeRecordings` (a new exercise or a new slug closes the recording; 40,000 frames
+  at most). SessionRunner `sendRecordings` at each exercise's end and on End session; `lib/session/recordingUpload.ts`
+  gzips in the browser and posts to `app/api/session/recording` (service role, the session id is the key, 4 MB at most)
+  into `public.session_recordings` (migration `20261129000000_session_recordings.sql`, applied; RLS: the clinic's staff
+  read). RECORDING entries in the log.
+- `replayRecording` (lib/testing/replay.ts) replays one with its gates, 3D readings and settings; the frozen reset is
+  shared with the loop (`dropRepInProgress`). `lib/testing/recordings.test.ts` replays every file in
+  `lib/testing/recordings/` (README there: how to pull one, how to name it) and expects the live reps and failure
+  reasons, or `EXPECT` for a file a fix was meant to change. **Before changing the measurement or rep logic, add the
+  latest real recordings and keep them passing.**
+
 ## The range check (v0.12.0, the owner's idea)
 
 - Before each arm's first forward raise (once per arm per session; not when continuing a paused session; Coach Lab

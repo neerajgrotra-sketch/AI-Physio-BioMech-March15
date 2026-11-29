@@ -68,6 +68,25 @@ export const HOLD_DIP_GRACE_MS = 300;
 export const HOLD_SLIP_GRACE_MS = 1000;
 let holdSlipMs = HOLD_SLIP_GRACE_MS;
 export function setHoldSlipMs(ms: number): void { holdSlipMs = Math.max(100, ms); }
+export const holdSlipNow = () => holdSlipMs;
+
+/**
+ * While the patient is away or being repositioned (useInferenceLoop
+ * setFrozen): back to ready, the rep in progress dropped, not failed. Shared
+ * by the live loop and the replay (lib/testing/replay.ts).
+ */
+export function dropRepInProgress(cur: RuntimeRepState): RuntimeRepState {
+  return {
+    ...cur,
+    phase: "ready",
+    enteredTopAtMs: null, enteredLoweringAtMs: null, holdSatisfied: false, hasDescendedFromPeak: false,
+    everReachedTarget: false, everViolatedIsolation: false, everHadBilateralParticipationGap: false,
+    dipStartedAtMs: null, attemptPeak: null, everBadForm: false, formBadSinceMs: null,
+    heldBeforeSlipMs: null, badFormKind: null, liftPath: [],
+    justCompletedRep: false, justFailedRep: false, justCompletedHold: false,
+    lastRepEvaluation: { outcome: "none", reason: null },
+  };
+}
 // A lift that peaks at least this far past the start threshold and comes
 // back without reaching the target counts as a failed (too low) rep.
 export const SHORT_ATTEMPT_DEG = 15;

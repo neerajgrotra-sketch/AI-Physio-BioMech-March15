@@ -19,7 +19,7 @@ The plan, in order:
    Done in v0.15.0 for the live record (`SessionLedger`), plain failure reasons, AI remarks between reps when the record
    shows a reason, the AI check-in after a pause, and the AI finale. Still to do: listening to the patient, target
    suggestions for the physio.
-4. Record and replay: save the pose stream of test runs and replay them as tests.
+4. Record and replay: save the pose stream of test runs and replay them as tests. Done in v0.16.0 (`session_recordings`, `lib/testing/recordings.test.ts`); the folder fills as runs are pulled in.
 5. Recommend side on for forward raises; facing the camera stays as a fallback.
 
 # Backlog
