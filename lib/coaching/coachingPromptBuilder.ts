@@ -192,7 +192,7 @@ DECISION GUIDANCE:
 - If patient is struggling (sentiment: struggling or fatigue: significant), be encouraging first, corrective second.
 - If patient is a senior or chronic pain type, never make them feel they did something wrong — frame as "let's try again."
 - Keep the correction specific to the failure reason. Do not give general encouragement after a failure.
-- Maximum 15 words.
+- Maximum 10 words, one short instruction: the patient is already starting the next repetition.
 
 ${RESPONSE_FORMAT}`;
 }

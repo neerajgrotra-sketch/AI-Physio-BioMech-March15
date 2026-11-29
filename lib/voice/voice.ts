@@ -26,7 +26,7 @@ export function forSpeech(text: string): string {
 }
 
 const browserEngine: VoiceEngine = {
-  speak(text, onEnd) {
+  speak(text, onEnd, onStart) {
     if (typeof window === "undefined" || !window.speechSynthesis) { onEnd(); return; }
     const u = new SpeechSynthesisUtterance(forSpeech(text));
     u.rate = rate;
@@ -37,6 +37,7 @@ const browserEngine: VoiceEngine = {
     let done = false;
     const end = () => { if (!done) { done = true; if (current === u) current = null; onEnd(); } };
     u.onend = end;
+    u.onstart = () => onStart?.();
     u.onerror = end;
     current = u;
     // Some browsers stay "speaking" a moment after cancel(); queueing straight

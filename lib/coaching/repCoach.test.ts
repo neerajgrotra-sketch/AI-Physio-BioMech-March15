@@ -206,4 +206,36 @@ describe("RepCoach: a camera dip in the resting arm (owner's v0.8.0 run A-A4D828
     expect(said.some((x) => x.includes("left arm"))).toBe(false);
     expect(c.wrongArmNow).toBe(false);
   });
+
+  // v0.16.1, run A-30156354: the patient lowers on their own; the coach only
+  // speaks about lowering when there is something to say.
+  it("arm lowered straight after the rep: nothing about lowering", () => {
+    const c = new RepCoach();
+    const said = run(c, [
+      ...repeat({ phase: "holding", metric: 130, repCount: 0 }, 5),
+      ...Array.from({ length: 10 }, (_, k) => ({ phase: "lowering", metric: 130 - k * 10, repCount: 1, startThreshold: 60 })),
+      ...repeat({ phase: "ready", metric: 30, repCount: 1, startThreshold: 60 }, 10),
+    ]);
+    expect(said.map((x) => x[1])).toEqual([]);
+  });
+
+  it("arm still up after the rep counted: 'And down, slowly', once", () => {
+    const c = new RepCoach();
+    const said = run(c, [
+      ...repeat({ phase: "holding", metric: 130, repCount: 0 }, 5),
+      ...repeat({ phase: "lowering", metric: 128, repCount: 1, startThreshold: 60 }, 30),
+    ]);
+    expect(said.map((x) => x[1])).toEqual(["And down, slowly."]);
+  });
+
+  it("dropping the arm very fast twice running: ask for a slower lowering", () => {
+    const c = new RepCoach();
+    const drop = (n: number) => [
+      ...repeat({ phase: "holding", metric: 130, repCount: n - 1, startThreshold: 60 }, 10),
+      { phase: "lowering", metric: 90, repCount: n, startThreshold: 60 },
+      ...repeat({ phase: "ready", metric: 20, repCount: n, startThreshold: 60 }, 10),
+    ];
+    const said = run(c, [...drop(1), ...drop(2)]);
+    expect(said.map((x) => x[1])).toContain("Good. Try lowering it a little more slowly.");
+  });
 });
