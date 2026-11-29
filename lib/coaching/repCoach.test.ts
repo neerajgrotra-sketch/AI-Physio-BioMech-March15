@@ -18,6 +18,13 @@ function run(c: RepCoach, frames: Array<Partial<RepCoachInput> & { phase: string
 const repeat = <T,>(x: T, n: number) => Array.from({ length: n }, () => x);
 
 describe("RepCoach", () => {
+  it("leg extension: 'Straighten it a little more'; sit to stand: no push while seated (v0.19.0)", () => {
+    const knee = run(new RepCoach(), [{ phase: "lifting", metric: 120, movement: "knee", target: 165 }, ...repeat({ phase: "lifting", metric: 135, movement: "knee" as const, target: 165 }, 30)]);
+    expect(knee.map((s) => s[1])).toContain("Straighten it a little more.");
+    const sts = run(new RepCoach(), repeat({ phase: "lifting", metric: 95, movement: "stand" as const, target: 170 }, 60));
+    expect(sts).toEqual([]);
+  });
+
   it("a smooth rep up to the target says nothing extra", () => {
     const c = new RepCoach();
     const up = Array.from({ length: 10 }, (_, k) => ({ phase: "lifting", metric: 40 + k * 8 }));

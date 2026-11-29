@@ -52,6 +52,9 @@ export type RuntimeRepState = {
   badFormKind?: "plane" | "elbow" | null;
   /** Plane readings while this lift climbed through mid-range (lib/interpreter/liftPath.ts). */
   liftPath?: number[];
+  /** v0.19.1: a steady higher reading of the other arm, becoming its new rest (restEstimate.ts). */
+  oppositeResettle?: import("@/lib/interpreter/restEstimate").Resettle;
+  lastTimestampMs?: number;
   /** v0.18.0: abduction, each arm's sideways readings on the way up (liftPath.ts). */
   abdPath?: import("@/lib/interpreter/liftPath").AbdPath;
 

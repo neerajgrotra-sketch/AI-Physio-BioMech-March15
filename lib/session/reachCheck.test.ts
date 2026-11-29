@@ -85,4 +85,31 @@ describe("AngleBias", () => {
     expect(said[0]).toBe("Before we begin, let's see how far your arms go today. Lift both arms out to the sides, as high as is comfortable, and hold them there.");
     expect(c.result().refs).toEqual({ right: { plane: 95, elbow: 165 }, left: { plane: 88, elbow: 160 } });
   });
+
+  it("out to the side: a forward lift is asked again, then not recorded (v0.19.1, run A-121F5771)", () => {
+    const c = new ReachCheck({ side: "left", kind: "side", start: 45, target: 100, nowMs: 0 });
+    const lift = [...seg(20, 20, 1500), ...seg(20, 150, 1500), ...seg(150, 150, 3500), ...seg(150, 20, 1500), ...seg(20, 20, 500)];
+    const said: string[] = [];
+    // The elbow only a third of an upper arm out to the side as the arm passes shoulder height: a forward raise.
+    const feed = (path: number[], out: number, t0: number) => path.forEach((m, k) => {
+      const l = c.update(t0 + k * 33, m, { ...S, abd: { left: { elev: Math.min(m, 100), out } } });
+      if (l) said.push(l);
+    });
+    feed(lift, 0.35, 0);
+    expect(said[said.length - 1]).toMatch(/forward lift\. Once more/);
+    expect(c.stage).toBe("intro");
+    feed(lift.slice(45), 0.35, 20000);
+    expect(c.stage).toBe("done");
+    expect(c.result().skipped).toBe("in_front");
+    expect(c.result().peak).toBeNull();
+  });
+
+  it("out to the side, done right: recorded", () => {
+    const c = new ReachCheck({ side: "left", kind: "side", start: 45, target: 100, nowMs: 0 });
+    const lift = [...seg(20, 20, 1500), ...seg(20, 150, 1500), ...seg(150, 150, 3500), ...seg(150, 20, 1500), ...seg(20, 20, 500)];
+    lift.forEach((m, k) => c.update(k * 33, m, { ...S, abd: { left: { elev: Math.min(m, 100), out: 0.9 } } }));
+    expect(c.stage).toBe("done");
+    expect(c.result().skipped).toBeNull();
+    expect(c.result().peak).toBeCloseTo(150, 0);
+  });
 });

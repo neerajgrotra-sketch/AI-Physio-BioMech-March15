@@ -22,7 +22,7 @@
 // Tested by repCoach.test.ts.
 // ============================================================
 
-import { nextRest, restShareFor, REST_TAU_MS } from "@/lib/interpreter/restEstimate";
+import { nextRest, nextResettle, restShareFor, REST_TAU_MS, type Resettle } from "@/lib/interpreter/restEstimate";
 
 export type RepCoachInput = {
   nowMs: number;
@@ -37,8 +37,9 @@ export type RepCoachInput = {
   wrongPath?: boolean;
   /** One-arm exercises: which arm it is, and the OTHER arm's elevation now. */
   side?: "right" | "left" | "both";
-  /** v0.17.0: "side" for abduction, where wrongPlane means the arm is drifting in front. */
-  movement?: "forward" | "side";
+  /** v0.17.0: "side" for abduction, where wrongPlane means the arm is drifting in front.
+   *  v0.19.0: "knee" (leg extension) and "stand" (sit to stand) change the words. */
+  movement?: "forward" | "side" | "knee" | "stand";
   oppositeMetric?: number | null;
   startThreshold?: number;     // the exercise arm counts as down below this
   /** v0.18.0, both-arms exercises: one arm is up and the other still down (the owner's run: no word was said). */
@@ -93,6 +94,7 @@ export class RepCoach {
   private pathCued = false;  // "that went out to the side" was said for this lift
   private wrongArmCalls = 0; // wrong-arm calls since the right arm last lifted
   private oppRest: number | null = null;  // where the other arm rests
+  private oppResettle: Resettle = null;   // a steady higher reading becoming the new rest (v0.19.1)
   private wrongArmSince: number | null = null;
   /** True while the patient is lifting the wrong arm (for the on-screen highlight). */
   wrongArmNow = false;
@@ -123,6 +125,7 @@ export class RepCoach {
     this.planeCued = false;
     this.pathCued = false;
     this.oppRest = null;
+    this.oppResettle = null;
     this.wrongArmSince = null;
     this.wrongArmNow = false;
     this.lastActivityMs = -Infinity;
@@ -177,7 +180,12 @@ export class RepCoach {
       const lifted = this.oppRest !== null && opp > this.oppRest + this.opt.wrongArmRiseDeg;
       // Learned slowly while waiting between reps (lib/interpreter/restEstimate.ts).
       if (this.oppRest === null) this.oppRest = opp;
-      else if (i.phase === "ready") this.oppRest = nextRest(this.oppRest, opp, restShareFor(dt, this.opt.restTauMs));
+      else if (i.phase === "ready") {
+        this.oppRest = nextRest(this.oppRest, opp, restShareFor(dt, this.opt.restTauMs));
+        const rs = nextResettle(this.oppResettle, this.oppRest, opp, dt);
+        this.oppResettle = rs.c;
+        if (rs.adopt !== null) this.oppRest = rs.adopt;
+      }
       this.wrongArmSince = lifted && exerciseArmDown ? (this.wrongArmSince ?? now) : null;
     } else {
       this.wrongArmSince = null;
@@ -237,12 +245,13 @@ export class RepCoach {
     }
 
     // Stalled on the way up.
-    if (i.phase === "lifting" && i.metric !== null) {
+    // Sit to stand: "lifting" is sitting, ready to rise; nothing to push for there.
+    if (i.phase === "lifting" && i.metric !== null && i.movement !== "stand") {
       if (this.best === null || i.metric > this.best.v + STALL_PROGRESS_DEG) this.best = { v: i.metric, at: now };
       const stalled = now - this.best.at >= this.opt.stallMs && now - this.phaseSince >= this.opt.stallMs;
       if (stalled && i.metric < i.target - NEAR_TARGET_DEG && this.can("higher", now)) {
         this.best = { v: i.metric, at: now }; // give them another moment
-        return this.say("higher", now, "A little higher.");
+        return this.say("higher", now, i.movement === "knee" ? "Straighten it a little more." : "A little higher.");
       }
     }
 
@@ -262,12 +271,12 @@ export class RepCoach {
         this.fastDrops = this.loweredIn < FAST_DROP_MS ? this.fastDrops + 1 : 0;
         if (this.fastDrops >= FAST_DROPS && this.can("slower", now)) {
           this.fastDrops = 0;
-          return this.say("slower", now, "Good. Try lowering it a little more slowly.");
+          return this.say("slower", now, i.movement === "stand" ? "Good. Try sitting down a little more slowly." : "Good. Try lowering it a little more slowly.");
         }
       }
       if (!this.downCued && this.loweredIn === null && now - this.countedAt >= DOWN_AFTER_MS && i.metric >= i.target - 10) {
         this.downCued = true;
-        return this.say("down", now, "And down, slowly.");
+        return this.say("down", now, i.movement === "stand" ? "And sit down slowly." : i.movement === "knee" ? "And lower it slowly." : "And down, slowly.");
       }
     }
 

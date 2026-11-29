@@ -63,6 +63,12 @@ const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }
     repCount: 6, fails: ["failed_hold", "failed_hold", "failed_form", "failed_hold", "failed_hold", "failed_hold"],
     why: "the third miss was a hold paused sideways",
   },
+  // v0.19.1: the right arm settled on a higher resting place; the old rest made it look
+  // lifted and two left-arm reps failed "keep the other arm still". Now they count.
+  "A-121F5771-3-shoulder_abduction_left.json.gz": {
+    repCount: 6, fails: ["failed_form", "failed_form", "failed_height", "failed_hold"],
+    why: "the other arm's new resting place is learned; abduction watches its abduction angle",
+  },
   // v0.18.0: the owner did forward raises in "both arms out" (reps 1-3); they
   // counted. Now a lift that goes up in front fails as form (liftPath.ts).
   "A-556BBB87-5-shoulder_abduction_bilateral.json.gz": {

@@ -383,6 +383,43 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - v0.18.1 (the owner's request): Coach Lab "Show the target line" (`showGuideTargetLine`, Guide figure group, default on)
   turns off the guide's dotted target line (`drawExampleCard` `showTargetLine`); the arm still turns green at the target.
 
+## Legs: sit to stand and leg extensions (v0.19.0, the owner's plan: legs, then neck, then hands)
+
+- The counting already worked in simulation (buildSessionPrescription.test.ts: sit-stand-sit one rep, a short stand
+  fails on the hold, one knee of two doesn't count); this release gives them the shoulder exercises' session.
+- The guide (`guideCard` also for `knee_extension_*` and `sit_to_stand`), seen side on (both knees at 70°):
+  `drawExampleCard` `movement: "knee"` (`armDeg` = the knee's interior angle, 90 bent .. 180 straight, `armDegLeft` the
+  left knee; the target line runs from the knee) and `movement: "stand"` (`armDeg` = 0 seated .. 1 standing, from the
+  knees: (metric - 95) / (target - 95); feet planted, the hips rise forward over them with the trunk leaning up to 35°
+  half way; framed on the standing figure so it doesn't jump). The old ghost leg and the text band are gone for them;
+  no arm label. Captions: "Straighten your right knee" / "both knees", "Straighter…", "Stand up tall", "Stand tall",
+  "Sit down slowly".
+- Words: RepCoach `movement` "knee" ("Straighten it a little more.", "And lower it slowly.") and "stand" (no push while
+  seated: in sit to stand "lifting" means seated, ready to rise; "And sit down slowly.", "Try sitting down a little more
+  slowly."); `DemoNarrator` "knee" / "knee-both" / "stand" ("Lean forward, and stand up." "Stand tall. Hold." "And sit down
+  slowly."); the session record tells the AI the target in plain words; a seated lean back (`failed_balance`, torso over
+  20°) is explained as leaning back.
+- Not yet: no wrong-leg check in one-leg extensions; both knees side on can hide the far leg (the template says to turn
+  slightly toward the camera). Real recordings will decide.
+
+## Fixes from run A-121F5771 (v0.19.1)
+
+- The out-to-the-side range check accepted a forward lift (the owner tested it): `ReachCheck` (kind "side") samples each
+  arm's `*ArmOutShare` where it passes shoulder height (`ReachSample.abd`, the same rule as reps, `abdArmVerdict`); in
+  front -> "That looked like a forward lift. Once more, please…" and the check restarts once; in front again ->
+  `skipped: "in_front"`, no range and no references recorded.
+- The other arm's new resting place (restEstimate.ts `nextResettle`): readings over 10° above the rest were ignored, so
+  when the patient moved their resting hand up for good, the resting arm looked lifted ("That's your right arm", two
+  left-arm reps failed isolation). A reading steady within `RESETTLE_STEADY_DEG` 6° for `RESETTLE_MS` 4 s, no more than
+  `RESETTLE_MAX_DEG` 45° above, becomes the new rest (interpreter `oppositeResettle`, RepCoach `oppResettle`; only while
+  waiting between reps). And abduction's isolation check watches the other arm's abduction angle (as the coach does),
+  not its drop-based elevation, which rose 10° whenever the shoulders tilted. Replayed: A-121F5771's Left Arm Out
+  counts 6 (EXPECT).
+- Hand circles: Coach Lab "Show where the hand should reach" now off by default (testers: more confusing than helpful),
+  and one-arm raises only (both arms drew two). The range check still learns the hand position.
+- The AI's "well above the target" remark is no longer asked for: it said "Ease back to just above your shoulder". The
+  between-rep prompt now says never to ask a patient to lift less or stop at the target.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and

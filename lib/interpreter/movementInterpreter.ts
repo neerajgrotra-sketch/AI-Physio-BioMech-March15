@@ -1,5 +1,5 @@
 import { nextPath, pathVerdict, nextAbdPath, abdVerdict, emptyAbdPath } from "@/lib/interpreter/liftPath";
-import { nextRest, restSharePerFrame } from "@/lib/interpreter/restEstimate";
+import { nextRest, nextResettle, restSharePerFrame } from "@/lib/interpreter/restEstimate";
 import { updateRepState } from "@/lib/interpreter/repStateMachine";
 import type { MovementFeatures } from "@/lib/types/movement";
 import type { CoachingCode } from "@/lib/types/coaching";
@@ -137,6 +137,14 @@ export function getEffectiveActiveMetricValue(
 
 /** The other arm's elevation for a one-arm exercise (null if both arms, or not seen). */
 function oppositeArm(features: MovementFeatures, prescription: ExercisePrescription): number | null {
+  // v0.19.1: abduction watches the other arm's abduction angle, as the coach's wrong-arm
+  // call does; the drop-based elevation rose 10° on the resting arm whenever the shoulders
+  // tilted with the working arm high (run A-121F5771).
+  if (isAbduction(prescription)) {
+    if (prescription.side === "right") return features.leftShoulderAbductionDeg;
+    if (prescription.side === "left") return features.rightShoulderAbductionDeg;
+    return null;
+  }
   if (prescription.side === "right") return features.leftArmElevationDeg;
   if (prescription.side === "left") return features.rightArmElevationDeg;
   return null;
@@ -362,8 +370,15 @@ function interpretRaiseHoldLower(
   // (lib/interpreter/restEstimate.ts has the rule and its history).
   const opp = oppositeArm(features, prescription);
   let oppositeRest = currentRepState.oppositeRest ?? null;
+  let oppositeResettle = currentRepState.oppositeResettle ?? null;
+  const dtMs = currentRepState.lastTimestampMs !== undefined ? frameContext.timestampMs - currentRepState.lastTimestampMs : 0;
   if (oppositeRest === null) oppositeRest = opp;
-  else if (currentRepState.phase === "ready") oppositeRest = nextRest(oppositeRest, opp, restSharePerFrame());
+  else if (currentRepState.phase === "ready") {
+    oppositeRest = nextRest(oppositeRest, opp, restSharePerFrame());
+    const rs = nextResettle(oppositeResettle, oppositeRest, opp, dtMs);
+    oppositeResettle = rs.c;
+    if (rs.adopt !== null) oppositeRest = rs.adopt;
+  } else oppositeResettle = null;
   const isolationOk = getIsolationOk(features, prescription, oppositeRest);
   const bilateralParticipationOk = getBilateralParticipationOk(
     features,
@@ -397,7 +412,7 @@ function interpretRaiseHoldLower(
     bilateralParticipationOk,
     getFormIssue(features, prescription, sideways, inFront)
   );
-  const repState = { ...updated, oppositeRest, liftPath, abdPath };
+  const repState = { ...updated, oppositeRest, oppositeResettle, lastTimestampMs: frameContext.timestampMs, liftPath, abdPath };
 
   let holdRemainingMs: number | null = null;
 
