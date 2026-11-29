@@ -30,6 +30,9 @@ export type PositionGuide = {
   issue: PositionIssue | null;
   progress: number;        // 0..1 toward locking in
   silhouette: Silhouette;
+  /** v0.19.2: which way a side-on outline faces on the (mirrored) preview. Right side toward the camera
+   *  shows the patient facing screen-left; the outline always faced right (run A-0FAC12A3). */
+  faces?: "left" | "right";
   setupLine: string;
   videoWidth: number;
   videoHeight: number;
@@ -388,11 +391,12 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       issue: tracked.issue,
       progress: Math.round(tracked.progress * 20) / 20,
       silhouette: silhouetteFor(setup),
+      faces: setup.view === "side" && setup.side === "right" ? "left" : "right",
       setupLine: setupInstruction(setup),
       videoWidth: frame?.sourceWidth ?? 1280,
       videoHeight: frame?.sourceHeight ?? 720,
     };
-    const key = `${guide.state}|${guide.issue?.id ?? ""}|${guide.progress}|${guide.silhouette}|${guide.videoWidth}x${guide.videoHeight}`;
+    const key = `${guide.state}|${guide.issue?.id ?? ""}|${guide.progress}|${guide.silhouette}|${guide.faces}|${guide.videoWidth}x${guide.videoHeight}`;
     if (key !== positionGuideKeyRef.current) {
       positionGuideKeyRef.current = key;
       setPositionGuide(guide);

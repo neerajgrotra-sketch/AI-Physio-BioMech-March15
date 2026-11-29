@@ -417,6 +417,8 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   counts 6 (EXPECT).
 - Hand circles: Coach Lab "Show where the hand should reach" now off by default (testers: more confusing than helpful),
   and one-arm raises only (both arms drew two). The range check still learns the hand position.
+- v0.19.2 (run A-0FAC12A3): the side-on positioning outline always faced screen-right; with the right side toward the
+  camera the mirrored preview shows the patient facing left. `PositionGuide.faces` flips it (`PositionGuideOverlay` `fx`).
 - The AI's "well above the target" remark is no longer asked for: it said "Ease back to just above your shoulder". The
   between-rep prompt now says never to ask a patient to lift less or stop at the target.
 
