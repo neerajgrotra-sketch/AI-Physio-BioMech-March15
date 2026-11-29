@@ -254,7 +254,9 @@ export function evaluatePrerequisites(
   }
 
   // ── Check 5: Bilateral symmetry ───────────────────────────
-  if (failures.length === 0 && prescription.framing?.bilateralSymmetryRequired) {
+  // Not side on (both knees): there one shoulder and wrist always hide behind the other (v0.19.3: "both arms
+  // equally visible" was said in Both Legs Straight).
+  if (failures.length === 0 && prescription.framing?.bilateralSymmetryRequired && !/Knee/i.test(prescription.target.metric)) {
     const pairs: Array<[string, string]> = [
       ["left_shoulder", "right_shoulder"],
       ["left_wrist",    "right_wrist"]
