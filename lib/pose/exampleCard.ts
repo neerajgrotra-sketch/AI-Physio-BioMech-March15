@@ -35,6 +35,8 @@ export type ExampleCardParams = {
   movement?: "forward" | "side";
   /** Both arms: the left arm's own angle (the right uses armDeg), so the guide mirrors each arm. */
   armDegLeft?: number;
+  /** The dotted target line from the shoulder (Coach Lab "Show the target line"); default on. */
+  showTargetLine?: boolean;
 };
 
 type P3 = { x: number; y: number; z: number }; // x: patient's right (mirrored: screen right), y: down, z: forward
@@ -153,7 +155,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
 
   // Target: dashed line from the moving shoulder at the target angle (forward, or out to the side).
   const reached = Math.min(armDeg, side === "both" && p.armDegLeft !== undefined ? p.armDegLeft : armDeg) >= targetDeg - 1;
-  for (const a of arms.filter((x) => x.moving)) {
+  for (const a of arms.filter((x) => x.moving && p.showTargetLine !== false)) {
     const s = sh[a.k];
     const d = dir(s, rad(targetDeg), sideways), len = (upper + fore) * 1.08;
     const tgt = { x: s.x + d.x * len, y: s.y + d.y * len, z: s.z + d.z * len };

@@ -380,6 +380,8 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   under it, for `FORM_PERSIST_MS`).
 - The coach panel scrolls once (thin, `justifyContent: "safe center"`); the welcome plan list no longer scrolls inside it.
 - Not a bug: three range checks said "no lift"; the owner was holding the phone up to take photos.
+- v0.18.1 (the owner's request): Coach Lab "Show the target line" (`showGuideTargetLine`, Guide figure group, default on)
+  turns off the guide's dotted target line (`drawExampleCard` `showTargetLine`); the arm still turns green at the target.
 
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
