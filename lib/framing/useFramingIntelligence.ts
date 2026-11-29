@@ -377,7 +377,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
             id: tracked.issue.id,
             patientMessage: tracked.issue.say,
             retryMessage: tracked.issue.retry,
-            clinicalNote: `position: ${tracked.state} (${tracked.issue.id})`,
+            clinicalNote: `position: ${tracked.state} (${tracked.issue.id})${tracked.issue.detail ? ` ${tracked.issue.detail}` : ""}`,
           }]
         : [],
     };
