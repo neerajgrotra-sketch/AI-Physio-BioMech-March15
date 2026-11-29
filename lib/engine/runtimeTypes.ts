@@ -55,6 +55,8 @@ export type RuntimeRepState = {
   /** v0.19.1: a steady higher reading of the other arm, becoming its new rest (restEstimate.ts). */
   oppositeResettle?: import("@/lib/interpreter/restEstimate").Resettle;
   lastTimestampMs?: number;
+  /** v0.19.3: how far the trunk leans while sitting at rest (degrees), for the balance check. */
+  leanRest?: number | null;
   /** v0.18.0: abduction, each arm's sideways readings on the way up (liftPath.ts). */
   abdPath?: import("@/lib/interpreter/liftPath").AbdPath;
 

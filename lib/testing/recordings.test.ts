@@ -63,6 +63,14 @@ const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }
     repCount: 6, fails: ["failed_hold", "failed_hold", "failed_form", "failed_hold", "failed_hold", "failed_hold"],
     why: "the third miss was a hold paused sideways",
   },
+  // v0.19.3: seated against a reclined chair back the owner leaned 15-20° at rest; seven leg reps failed
+  // "lost balance" on an absolute 20° limit. Leaning is now judged against the lean at rest.
+  "A-0FAC12A3-0-knee_extension_right.json.gz": { repCount: 10, fails: ["failed_height"], why: "lean judged against the lean at rest" },
+  "A-0FAC12A3-1-knee_extension_left.json.gz": { repCount: 10, fails: [], why: "lean judged against the lean at rest" },
+  "A-0FAC12A3-2-knee_extension_bilateral.json.gz": {
+    repCount: 10, fails: ["failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation"],
+    why: "lean judged against the lean at rest",
+  },
   // v0.19.1: the right arm settled on a higher resting place; the old rest made it look
   // lifted and two left-arm reps failed "keep the other arm still". Now they count.
   "A-121F5771-3-shoulder_abduction_left.json.gz": {

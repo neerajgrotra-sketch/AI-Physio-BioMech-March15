@@ -178,6 +178,7 @@ function getIsolationOk(
 // outward lift many patients have (was 60: the owner's run had holds wavering
 // at 55-75° on genuine forward raises). Set from the Coach Lab (setMaxPlaneDeg).
 export const MAX_PLANE_DEG_FLEXION = 75;
+export const LEAN_ABOVE_REST = 12;
 let maxPlaneDeg = MAX_PLANE_DEG_FLEXION;
 export function setMaxPlaneDeg(deg: number): void { maxPlaneDeg = Math.max(30, Math.min(90, deg)); }
 export const maxPlaneNow = () => maxPlaneDeg;
@@ -360,11 +361,19 @@ function interpretRaiseHoldLower(
 ): InterpreterOutput {
   const activeMetricValue = getEffectiveActiveMetricValue(features, prescription);
 
+  // v0.19.3 (run A-0FAC12A3): leaning back is judged against how this patient sits, not an absolute
+  // 20°: seated against a reclined chair back the owner sat at 15-20° and seven leg reps failed "lost
+  // balance". The lean at rest is learned while waiting between reps; a rep may lean LEAN_ABOVE_REST more.
   const maxTorsoLeanDeg = prescription.qualityLimits?.maxTorsoLeanDeg;
+  let leanRest = currentRepState.leanRest ?? null;
+  if (features.torsoLeanDeg !== null && currentRepState.phase === "ready") {
+    leanRest = leanRest === null ? features.torsoLeanDeg : leanRest + (features.torsoLeanDeg - leanRest) * restSharePerFrame();
+  }
+  const leanLimit = maxTorsoLeanDeg === undefined ? undefined : Math.max(maxTorsoLeanDeg, (leanRest ?? 0) + LEAN_ABOVE_REST);
   const balanceOk =
-    maxTorsoLeanDeg === undefined ||
+    leanLimit === undefined ||
     features.torsoLeanDeg === null ||
-    features.torsoLeanDeg <= maxTorsoLeanDeg;
+    features.torsoLeanDeg <= leanLimit;
 
   // Where the other arm rests: learned slowly while waiting for a rep
   // (lib/interpreter/restEstimate.ts has the rule and its history).
@@ -412,7 +421,7 @@ function interpretRaiseHoldLower(
     bilateralParticipationOk,
     getFormIssue(features, prescription, sideways, inFront)
   );
-  const repState = { ...updated, oppositeRest, oppositeResettle, lastTimestampMs: frameContext.timestampMs, liftPath, abdPath };
+  const repState = { ...updated, oppositeRest, oppositeResettle, leanRest, lastTimestampMs: frameContext.timestampMs, liftPath, abdPath };
 
   let holdRemainingMs: number | null = null;
 

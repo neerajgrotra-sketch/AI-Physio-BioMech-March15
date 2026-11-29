@@ -424,6 +424,18 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The AI's "well above the target" remark is no longer asked for: it said "Ease back to just above your shoulder". The
   between-rep prompt now says never to ask a patient to lift less or stop at the target.
 
+## The owner's first leg run (v0.19.3, run A-0FAC12A3)
+
+- Right, left and both knees: 30 of 30 reps counted once placed (positioning took ~40 s after the v0.19.2 fixes).
+- Leaning back is judged against how the patient sits: the lean at rest is learned while waiting between reps
+  (`RuntimeRepState.leanRest`), and a rep may lean `LEAN_ABOVE_REST` 12° more than that, or the exercise's
+  `maxTorsoLeanDeg`, whichever is larger. Seated against a reclined chair back the owner sat at 15-20°, and seven reps
+  had failed "lost balance" on the absolute 20° (EXPECT entries).
+- framingMonitor's "both arms equally visible" check is skipped for knee exercises (side on, one side always hides
+  the other; it was said in Both Legs Straight).
+- Seen, not changed: Both Legs Straight missed 3 reps for "only one side did the movement" (the far knee's score was
+  about half the near one's); to look at with more runs.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and
