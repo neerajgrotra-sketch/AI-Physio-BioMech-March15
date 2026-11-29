@@ -20,6 +20,7 @@ describe("SessionLedger", () => {
     l.noteSaid("Hold it there.", "hold", 9000);
     const s = l.summary(12000);
     expect(s).toContain("Exercise 1 of 2: Right Arm Raise (right)");
+    expect(s).toContain('Say the target height as "just above your shoulder"');
     expect(s).toContain("1 of 6 counted, 1 missed");
     expect(s).toContain("Comfortable range today (range check): 121°");
     expect(s).toContain("missed: lifted the arm out to the side");

@@ -22,7 +22,7 @@ import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ReachCheck, AngleBias } from "@/lib/session/reachCheck";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
-import { pathSidewaysNow, setMaxPlaneDeg, planeLimitFor, setForwardRef } from "@/lib/interpreter/movementInterpreter";
+import { pathSidewaysNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef, abductionInFront } from "@/lib/interpreter/movementInterpreter";
 import { setStraightRef } from "@/lib/biomechanics/world3d";
 import { setHoldSlipMs } from "@/lib/interpreter/repStateMachine";
 import { versionLabel, APP_VERSION, APP_COMMIT, APP_BRANCH } from "@/lib/app/version";
@@ -514,6 +514,18 @@ type RepCycleEntry = {
   encourageThreshold: number | null; repCount: number; detail: string;
 };
 
+/** The range check that belongs to an exercise (one per arm and movement per session), or null. */
+function reachKey(slug: string, side: string | null | undefined): string | null {
+  const kind = slug.startsWith("shoulder_flexion") ? "forward" : slug.startsWith("shoulder_abduction") ? "side" : null;
+  if (!kind) return null;
+  return `${kind}:${side === "left" || side === "right" ? side : "both"}`;
+}
+/** The other arm's reading on the exercise's own scale (for the wrong-arm call). */
+function oppositeOf(feats: any, kind: "forward" | "side", side: "right" | "left"): number | null {
+  const other = side === "left" ? "right" : "left";
+  return feats?.[kind === "side" ? `${other}ShoulderAbductionDeg` : `${other}ArmElevationDeg`] ?? null;
+}
+
 export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, savedStatus, savedProgress, coachSettings: savedCoach }: SessionRunnerProps = {}) {
   const { sessions } = useSessionLibrary();
   const exercises = ACTIVE_EXERCISE_LIBRARY;
@@ -591,9 +603,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // A range check is still to come for the current exercise (before its first rep).
   const reachDue = () => {
     const p = sessionQueue.getActivePrescription();
-    const side = p?.side === "left" ? "left" : p?.side === "right" ? "right" : null;
-    return !!p && !!side && (p.id ?? "").startsWith("shoulder_flexion") && coachRef.current.reachCheckOn &&
-      !runIndexesRef.current && !reachDoneRef.current.has(side) && !sessionDoneRef.current;
+    const k = p ? reachKey(p.id ?? "", p.side) : null;
+    return !!k && coachRef.current.reachCheckOn && !runIndexesRef.current && !reachDoneRef.current.has(k) && !sessionDoneRef.current;
   };
   const prevMetricForHandRef = useRef<number | null>(null);
   // The next exercise's spoken intro waits until the patient is placed (the
@@ -1681,7 +1692,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
 
     sessionDoneRef.current = false;
     ledgerRef.current = new SessionLedger();
-    for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setStraightRef(sd, null); }
+    for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setSideRef(sd, null); setStraightRef(sd, null); }
     deferredIntroRef.current = false;
     const started = sessionQueue.beginSession(combinedQueue);
     if (!started) { writeDebugLog("error", "SESSION", "beginSession returned false"); return; }
@@ -1818,7 +1829,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
     reachDoneRef.current = new Set(); // a fresh start checks the range again
     sessionDoneRef.current = false;
     ledgerRef.current = new SessionLedger();
-    for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setStraightRef(sd, null); }
+    for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setSideRef(sd, null); setStraightRef(sd, null); }
     deferredIntroRef.current = false;
     ghostReadyStartRef.current = performance.now();
     ghostTransitionRef.current = { active: false, startMs: 0, fromGhostT: 0 };
@@ -2059,48 +2070,67 @@ Keep it to 2–3 natural spoken sentences. No lists.`
       // the guide's demonstration and the rep coach wait.
       if (sessionPhaseRef.current === "running" && placedForCoaching) {
         const pR = ghostPrescriptionRef.current;
-        const sdR = pR?.side === "left" ? "left" : pR?.side === "right" ? "right" : null;
-        if (!reachRef.current && pR && sdR && (ghostSlugRef.current ?? "").startsWith("shoulder_flexion") &&
-            coachRef.current.reachCheckOn && !runIndexesRef.current && !reachDoneRef.current.has(sdR) &&
+        // v0.17.0: every shoulder raise (forward or out to the side, one arm
+        // or both) gets its range check; the hand circle and the 3D bias are
+        // still only for one-arm forward raises.
+        const keyR = pR ? reachKey(ghostSlugRef.current ?? "", pR.side) : null;
+        const kindR: "forward" | "side" = (ghostSlugRef.current ?? "").startsWith("shoulder_abduction") ? "side" : "forward";
+        const sideR: "right" | "left" | "both" = pR?.side === "left" ? "left" : pR?.side === "right" ? "right" : "both";
+        const sdR = sideR === "both" ? null : sideR;
+        if (!reachRef.current && pR && keyR &&
+            coachRef.current.reachCheckOn && !runIndexesRef.current && !reachDoneRef.current.has(keyR) &&
             ghostRepCountRef.current === 0 && ghostPhaseInfRef.current === "ready" && inferenceLoop.isCalibrated()) {
-          reachRef.current = new ReachCheck({ side: sdR, start: pR.startThreshold ?? 50, target: pR.targetThreshold ?? 110, nowMs: snapNow });
-          reachDoneRef.current.add(sdR);
+          reachRef.current = new ReachCheck({ side: sideR, kind: kindR, start: pR.startThreshold ?? 50, target: pR.targetThreshold ?? 110, nowMs: snapNow });
+          reachDoneRef.current.add(keyR);
           inferenceLoop.setRepHold(true);
-          writeDebugLog("info", "REACH", `Range check: ${sdR} arm`);
+          writeDebugLog("info", "REACH", `Range check: ${sideR === "both" ? "both arms" : `${sideR} arm`}, ${kindR === "side" ? "out to the side" : "forward"}`);
         }
         const rc = reachRef.current;
-        if (rc && sdR) {
+        if (rc && pR) {
           const feats = inferenceLoop.getFeatures();
-          const straight = feats?.[sdR === "left" ? "leftElbowBent" : "rightElbowBent"] !== true;
-          const elev3d = inferenceLoop.getWorld3D()[sdR]?.elevDeg ?? null;
-          const w3 = inferenceLoop.getWorld3D()[sdR];
+          const armSide = sdR ?? "right";
+          const straight = feats?.[armSide === "left" ? "leftElbowBent" : "rightElbowBent"] !== true;
+          const elev3d = sdR && kindR === "forward" ? inferenceLoop.getWorld3D()[sdR]?.elevDeg ?? null : null;
+          const w3all = inferenceLoop.getWorld3D();
+          const w3 = sdR ? w3all[sdR] : null;
+          const arms = { right: { plane: w3all.right?.planeDeg ?? null, elbow: w3all.right?.elbowDeg ?? null },
+                         left: { plane: w3all.left?.planeDeg ?? null, elbow: w3all.left?.elbowDeg ?? null } };
           // The wrong arm during the range check (the owner's run A-19D3F7EA:
           // nothing was said). The rep coach watches the other arm here too,
           // and only its wrong-arm call is spoken; the check waits meanwhile.
-          const wrongLine = repCoachRef.current.update({
+          const wrongLine = sdR ? repCoachRef.current.update({
             nowMs: snapNow, phase: "ready", metric: ghostActiveMetricRef.current, target: pR?.targetThreshold ?? 110,
             repCount: 0, repTarget: pR?.repTarget ?? 0, elbowBent: null, wrongPlane: null, wrongPath: false, side: sdR,
-            oppositeMetric: feats?.[sdR === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"] ?? null,
+            oppositeMetric: oppositeOf(feats, kindR, sdR),
             startThreshold: pR?.startThreshold,
-          });
+          }) : null;
           if (wrongLine && repCoachRef.current.lastKind === "wrongArm") voice.say({ source: "correction", text: wrongLine });
-          const line = repCoachRef.current.wrongArmNow ? null : rc.update(snapNow, ghostActiveMetricRef.current,
-            { off: handOffset(frame, sdR), straight, elev3d, plane3d: w3?.planeDeg ?? null, elbow3d: w3?.elbowDeg ?? null }, !voice.busy());
+          const line = sdR && repCoachRef.current.wrongArmNow ? null : rc.update(snapNow, ghostActiveMetricRef.current,
+            { off: sdR && kindR === "forward" ? handOffset(frame, sdR) : null, straight, elev3d,
+              plane3d: w3?.planeDeg ?? null, elbow3d: w3?.elbowDeg ?? null, arms: sdR ? undefined : arms }, !voice.busy());
           if (line) voice.say({ source: "reach", text: line, maxWaitMs: rc.stage === "done" ? 6000 : undefined });
           if (rc.stage === "done") {
             const r = rc.result();
-            if (r.offsets.length) handSamplesRef.current = r.offsets;
-            angleBiasRef.current.seed(r.bias);
-            // This arm's "forward" and "straight" as the camera reads them
-            // today: the form checks are judged against them (v0.16.2).
-            setForwardRef(sdR, r.forwardRef);
-            setStraightRef(sdR, r.straightRef);
+            if (sdR && kindR === "forward") {
+              if (r.offsets.length) handSamplesRef.current = r.offsets;
+              angleBiasRef.current.seed(r.bias);
+            }
+            // Each arm's "forward" (or "out to the side") and "straight" as the
+            // camera reads them today: the form checks are judged against them
+            // (v0.16.2; per arm and for abduction since v0.17.0).
+            for (const a of ["right", "left"] as const) {
+              const f = r.refs[a];
+              if (!f) continue;
+              if (kindR === "forward") setForwardRef(a, f.plane); else setSideRef(a, f.plane);
+              setStraightRef(a, f.elbow);
+            }
             const qi = sessionQueue.getActiveQueueIndex?.() ?? 0;
-            if (r.peak !== null) { reachRangeRef.current[qi] = Math.round(r.peak); ledgerRef.current.setRange(sdR, r.peak); }
+            if (r.peak !== null) { reachRangeRef.current[qi] = Math.round(r.peak); ledgerRef.current.setRange(sideR, r.peak); }
+            const refText = (["right", "left"] as const).filter((a) => r.refs[a])
+              .map((a) => `${a} ${kindR === "forward" ? "forward" : "side"}=${r.refs[a]!.plane?.toFixed(1) ?? "?"} straight=${r.refs[a]!.elbow?.toFixed(1) ?? "?"}`).join(", ");
             writeDebugLog("success", "REACH",
-              `Range ${sdR}: ${r.skipped ? "skipped (no lift)" : `peak=${r.peak?.toFixed(1)}° (3d ${r.peak3d?.toFixed(1) ?? "?"}°) target=${pR?.targetThreshold}° reached=${r.reached}`}` +
-              ` | hand samples=${r.offsets.length} bias=${r.bias?.toFixed(1) ?? "?"}` +
-              ` | forward ref=${r.forwardRef?.toFixed(1) ?? "?"} straight ref=${r.straightRef?.toFixed(1) ?? "?"}`);
+              `Range ${sideR} (${kindR}): ${r.skipped ? "skipped (no lift)" : `peak=${r.peak?.toFixed(1)}° (3d ${r.peak3d?.toFixed(1) ?? "?"}°) target=${pR?.targetThreshold}° reached=${r.reached}`}` +
+              ` | hand samples=${r.offsets.length} bias=${r.bias?.toFixed(1) ?? "?"} | refs: ${refText || "none"}`);
             reachRef.current = null;
             inferenceLoop.setRepHold(false);
             ghostReadyStartRef.current = performance.now(); // the guide's demonstration starts now
@@ -2122,6 +2152,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         const feats = inferenceLoop.getFeatures();
         const plane = feats?.[sd === "left" ? "leftArmPlaneDeg" : "rightArmPlaneDeg"] ?? null;
         const flexion = (ghostSlugRef.current ?? "").startsWith("shoulder_flexion");
+        const abduction = (ghostSlugRef.current ?? "").startsWith("shoulder_abduction");
         const line = repCoachRef.current.update({
           nowMs: snapNow,
           phase: ghostPhaseInfRef.current,
@@ -2129,11 +2160,13 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           target: p?.targetThreshold ?? 110,
           repCount: ghostRepCountRef.current,
           repTarget: p?.repTarget ?? 0,
-          elbowBent: flexion ? (feats?.[sd === "left" ? "leftElbowBent" : "rightElbowBent"] ?? null) : null,
-          wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd) : null,
+          elbowBent: flexion || abduction ? (feats?.[sd === "left" ? "leftElbowBent" : "rightElbowBent"] ?? null) : null,
+          wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd)
+            : abduction ? abductionInFront(sd, plane) : null,
           wrongPath: flexion && pathSidewaysNow(),
           side: p?.side === "both" ? "both" : sd,
-          oppositeMetric: flexion ? (feats?.[sd === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"] ?? null) : null,
+          movement: abduction ? "side" : "forward",
+          oppositeMetric: (flexion || abduction) && p?.side !== "both" ? oppositeOf(feats, abduction ? "side" : "forward", sd) : null,
           startThreshold: p?.startThreshold,
         });
         // A correction ("that's your left arm", "out to the side") is said

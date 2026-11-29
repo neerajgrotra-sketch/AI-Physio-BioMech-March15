@@ -192,6 +192,22 @@ export function planeLimitFor(side: "right" | "left"): number {
   const shift = ref === null ? 0 : Math.max(0, Math.min(FORWARD_SHIFT_MAX, ref - NOMINAL_FORWARD_DEG));
   return maxPlaneDeg + shift;
 }
+// v0.17.0, abduction: the arm should go out to the side. A plane reading well
+// under this arm's sideways reading from its range check ("lift it out to the
+// side") means it is drifting in front; without a range check, under
+// ABDUCTION_MIN_PLANE. Coaching only for now (no rep fails on it) until real
+// recordings show how sideways reads.
+export const ABDUCTION_MIN_PLANE = 45;
+export const ABDUCTION_FRONT_MARGIN = 40;
+const sideRef: Record<"right" | "left", number | null> = { right: null, left: null };
+export function setSideRef(side: "right" | "left", deg: number | null): void { sideRef[side] = deg; }
+export const sideRefNow = () => ({ ...sideRef });
+export function abductionInFront(side: "right" | "left", plane: number | null): boolean | null {
+  if (plane === null) return null;
+  const ref = sideRef[side];
+  const limit = ref === null ? ABDUCTION_MIN_PLANE : Math.min(ABDUCTION_MIN_PLANE + 20, Math.max(25, ref - ABDUCTION_FRONT_MARGIN));
+  return plane < limit;
+}
 const planeLimitForRx = (p: ExercisePrescription) =>
   p.side === "right" ? planeLimitFor("right") : p.side === "left" ? planeLimitFor("left") : Math.min(planeLimitFor("right"), planeLimitFor("left"));
 

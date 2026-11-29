@@ -19,9 +19,12 @@
 
 export type ReachStage = "intro" | "up" | "hold" | "down" | "done";
 export type HandOffset = { dx: number; dy: number };
+export type Arm = "right" | "left";
+export type ArmForm = { plane: number | null; elbow: number | null };
 export type ReachSample = {
   off: HandOffset | null; straight: boolean; elev3d: number | null;
   plane3d?: number | null; elbow3d?: number | null; // BlazePose 3D form readings, for this arm's references
+  arms?: Partial<Record<Arm, ArmForm>>;            // both arms at once (a both-arms check)
 };
 export type ReachResult = {
   peak: number | null;        // highest measured angle (the scale reps are judged on)
@@ -32,7 +35,21 @@ export type ReachResult = {
   bias: number | null;        // median (3D - measured) near the top
   forwardRef: number | null;  // this arm's 3D plane reading lifted forward, today (median near the top)
   straightRef: number | null; // this arm's 3D elbow reading held straight, today
+  /** Per arm (both arms on a both-arms check): the plane and elbow readings near the top. */
+  refs: Partial<Record<Arm, ArmForm>>;
 };
+
+/** v0.17.0: forward raises and abduction, one arm or both. */
+export type ReachKind = "forward" | "side";
+function words(kind: ReachKind, side: Arm | "both") {
+  const arm = side === "both" ? "both arms" : `your ${side} arm`;
+  const how = kind === "forward" ? "forward" : side === "both" ? "out to the sides" : "out to the side";
+  return {
+    ask: `Before we begin, let's see how far ${side === "both" ? "your arms go" : `${arm} goes`} today. ` +
+      `Lift ${side === "both" ? "both arms" : "it"} ${how}, as high as is comfortable, and hold ${side === "both" ? "them" : "it"} there.`,
+    remind: `Lift ${arm} ${how}, as high as is comfortable.`,
+  };
+}
 
 export const STEADY_MS = 1200;   // at the top, steady this long...
 export const HOLD_MS = 1500;     // ...then held this long, then "and slowly down"
@@ -62,30 +79,32 @@ export class ReachCheck {
   private diffs: number[] = [];
   private planes: number[] = [];
   private elbows: number[] = [];
+  private armPlanes: Record<Arm, number[]> = { right: [], left: [] };
+  private armElbows: Record<Arm, number[]> = { right: [], left: [] };
   private skipped: ReachResult["skipped"] = null;
   private introSaid = false;
 
   constructor(
-    private o: { side: "right" | "left"; start: number; target: number; nowMs: number }
+    private o: { side: Arm | "both"; start: number; target: number; nowMs: number; kind?: ReachKind }
   ) {
     this.began = o.nowMs;
   }
 
   /** Feed one frame; returns a line to say now, or null. `canSpeak`: nothing else is talking. */
   update(nowMs: number, metric: number | null, s: ReachSample, canSpeak = true): string | null {
-    const side = this.o.side;
+    const w = words(this.o.kind ?? "forward", this.o.side);
     if (this.stage === "done") return null;
     if (this.stage === "intro") {
       if (!this.introSaid) {
         if (!canSpeak) { this.began = nowMs; return null; } // the clock starts once it has been asked
         this.introSaid = true;
         this.began = nowMs;
-        return `Before we begin, let's see how far your ${side} arm goes today. Lift it forward, as high as is comfortable, and hold it there.`;
+        return w.ask;
       }
       if (metric !== null && metric >= this.o.start) { this.stage = "up"; }
       else if (!this.reminded && nowMs - this.began >= REMIND_MS && canSpeak) {
         this.reminded = true;
-        return `Lift your ${side} arm forward, as high as is comfortable.`;
+        return w.remind;
       } else if (nowMs - this.began >= GIVE_UP_MS) {
         this.skipped = "no_lift";
         this.stage = "done";
@@ -103,6 +122,11 @@ export class ReachCheck {
       if (metric >= this.o.target - 10) {
         if (s.plane3d != null) this.planes = [...this.planes, s.plane3d].slice(-90);
         if (s.elbow3d != null) this.elbows = [...this.elbows, s.elbow3d].slice(-90);
+        for (const a of ["right", "left"] as const) {
+          const f = s.arms?.[a];
+          if (f?.plane != null) this.armPlanes[a] = [...this.armPlanes[a], f.plane].slice(-90);
+          if (f?.elbow != null) this.armElbows[a] = [...this.armElbows[a], f.elbow].slice(-90);
+        }
       }
       if (this.peak === null || metric > this.peak) {
         this.peak = metric;
@@ -149,7 +173,20 @@ export class ReachCheck {
       bias: median(this.diffs.slice(-30)),
       forwardRef: this.planes.length >= MIN_REF_SAMPLES ? median(this.planes) : null,
       straightRef: this.elbows.length >= MIN_REF_SAMPLES ? median(this.elbows) : null,
+      refs: this.refs(),
     };
+  }
+
+  private refs(): Partial<Record<Arm, ArmForm>> {
+    const ref = (xs: number[]) => (xs.length >= MIN_REF_SAMPLES ? median(xs) : null);
+    const out: Partial<Record<Arm, ArmForm>> = {};
+    if (this.o.side !== "both") {
+      out[this.o.side] = { plane: ref(this.planes), elbow: ref(this.elbows) };
+    }
+    for (const a of ["right", "left"] as const) {
+      if (this.armPlanes[a].length || this.armElbows[a].length) out[a] = { plane: ref(this.armPlanes[a]), elbow: ref(this.armElbows[a]) };
+    }
+    return out;
   }
 }
 
