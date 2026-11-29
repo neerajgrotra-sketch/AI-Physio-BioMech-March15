@@ -292,7 +292,9 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - `replayRecording` (lib/testing/replay.ts) replays one with its gates, 3D readings and settings; the frozen reset is
   shared with the loop (`dropRepInProgress`). `lib/testing/recordings.test.ts` replays every file in
   `lib/testing/recordings/` (README there: how to pull one, how to name it) and expects the live reps and failure
-  reasons, or `EXPECT` for a file a fix was meant to change. **Before changing the measurement or rep logic, add the
+  reasons, or `EXPECT` for a file a fix was meant to change. **Recording files are never committed** (`.gitignore`:
+  movement data about real people, and the repository is public); pull them with `scripts/pull-recordings.mjs` before
+  running the tests (with none, those tests are skipped). **Before changing the measurement or rep logic, add the
   latest real recordings and keep them passing.**
 
 ## The range check (v0.12.0, the owner's idea)

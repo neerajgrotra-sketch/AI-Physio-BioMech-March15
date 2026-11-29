@@ -52,8 +52,9 @@ describe("recordings replay as they were counted", () => {
   });
 });
 
-// Real sessions (lib/testing/recordings/README.md). A file whose outcome was
-// meant to change with a fix gets its new expectation here.
+// Real sessions (lib/testing/recordings/README.md), pulled from the database by
+// scripts/pull-recordings.mjs and never committed. A file whose outcome was
+// meant to change with a fix gets its new expectation here, keyed by file name.
 const EXPECT: Record<string, { repCount: number; fails?: string[] }> = {};
 
 const dir = join(__dirname, "recordings");
