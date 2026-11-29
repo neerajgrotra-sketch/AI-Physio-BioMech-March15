@@ -26,6 +26,15 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Delete a pending assignment (owner's request 2026-11-29)
+
+- Once a protocol is assigned to a patient and still pending (not started), the admin has no way to remove it.
+- Wanted: a Delete (or Cancel) on the assignment card while it is `pending`, with a confirm step. Decide whether
+  started ones (`in_progress`, `paused`) can be cancelled too; completed ones keep their results.
+- Check what hangs off a `sessions` row before deleting (session blocks and exercises, results, debug logs,
+  recordings: `session_recordings` cascades); RLS already lets the clinic's staff manage their sessions
+  (`physio_manage_sessions`). A soft cancel (a `cancelled` status) may be safer than a hard delete.
+
 ## A natural voice (owner's request 2026-11-26)
 
 The voice sounds mechanical: everything is spoken by the browser's built-in voice (`speechSynthesis`, about 20 places
