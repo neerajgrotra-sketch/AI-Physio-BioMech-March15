@@ -235,6 +235,8 @@ function getExerciseRequirement(id: string | undefined): string {
     case "shoulder_abduction_bilateral": return "Raise both arms out to the sides, elbows straight. Hold at the target, then lower slowly.";
     case "sit_to_stand":               return "Rise to standing fully, hold briefly at full extension, then sit back down with control.";
     case "knee_extension_right":       return "Seated: straighten your right knee fully, hold at full extension, then lower slowly.";
+    case "knee_extension_left":        return "Seated: straighten your left knee fully, hold at full extension, then lower slowly.";
+    case "knee_extension_bilateral":   return "Seated: straighten both knees together, hold at full extension, then lower slowly.";
     default: return "Perform the exercise with slow, controlled movement.";
   }
 }
@@ -2171,7 +2173,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd) : null,
           wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
           side: p?.side === "both" ? "both" : sd,
-          movement: abduction ? "side" : "forward",
+          movement: abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : "forward",
           oppositeMetric: (flexion || abduction) && p?.side !== "both" ? oppositeOf(feats, abduction ? "side" : "forward", sd) : null,
           startThreshold: p?.startThreshold,
           oneArmOnly: (flexion || abduction) && p?.side === "both" ? (() => {
@@ -2209,7 +2211,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           const sinceReady = (performance.now() - ghostReadyStartRef.current) / 1000;
           const clock = demoClock(reps === 0 ? sinceReady : sinceReady - BETWEEN_REPS_REST_S);
           const narrate = clock && (reps === 0 || clock.cycle >= 1) ? clock : null;
-          narratorRef.current.setMovement(abduction ? "side" : "forward", p?.side === "both");
+          narratorRef.current.setMovement(abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : "forward", p?.side === "both");
           const say = narratorRef.current.update(narrate, voice.busy());
           if (say && coachRef.current.demoNarrationOn) voice.say({ source: "guide", text: say });
         } else {
@@ -2234,7 +2236,11 @@ Keep it to 2–3 natural spoken sentences. No lists.`
       // from the front; it used to fall back to the old ghost arm and a band of
       // text over the camera (the owner's run A-556BBB87).
       const abductionGuide = slug.startsWith("shoulder_abduction");
-      const guideCard = frontFlexion || abductionGuide;
+      // v0.19.0: leg extensions and sit to stand too, seen side on (they had the old
+      // ghost leg drawn over the camera and a band of text).
+      const legGuide = slug.startsWith("knee_extension");
+      const standGuide = slug === "sit_to_stand";
+      const guideCard = frontFlexion || abductionGuide || legGuide || standGuide;
       if (guideCard !== guideInPanelRef.current) {
         guideInPanelRef.current = guideCard;
         setGuideInPanel(guideCard);
@@ -2422,7 +2428,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         const wrongPathNow = activeRep && (frontFlexion ? pathSidewaysNow() : abdFrontNow());
         const wrongPlaneNow = wrongPathNow || (frontFlexion && activeRep && plane !== null && plane !== undefined && plane > planeLimitFor(sideNow === "left" ? "left" : "right"));
         // Label the arm to use: before the first rep, and loudly on the wrong arm.
-        if (config.sides.length === 1 && (wrongArm || (repsDone === 0 && (infPhase === "ready" || infPhase === "lifting")))) {
+        if ((frontFlexion || abductionGuide) && config.sides.length === 1 && (wrongArm || (repsDone === 0 && (infPhase === "ready" || infPhase === "lifting")))) {
           drawArmLabel(ctx, frame, sideNow, W, H, wrongArm, now);
         }
         // The guide's viewing angle: side on at the start of a demonstration,
@@ -2438,7 +2444,8 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         // Abduction is seen from the front (the owner: it shows best facing you);
         // both arms forward skip the side-on start, where the arms overlap.
         const bothArms = ghostPrescriptionRef.current?.side === "both";
-        const yawTarget = abductionGuide ? 0
+        const yawTarget = legGuide ? (bothArms ? 70 : 90) : standGuide ? 90
+          : abductionGuide ? 0
           : wrongPlaneNow ? 25
           : clockNow && clockNow.t < 2 && !bothArms ? 90 - (90 - orbit) * (clockNow.t / 2)
           : orbit;
@@ -2455,9 +2462,19 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         const legsNow = infPhase !== "top" && infPhase !== "holding"
           ? (featsNow?.isSeated ? "seated" : featsNow?.isStanding ? "standing" : "unknown")
           : "unknown";
-        const seatedNow = postureLatchRef.current.update(legsNow, snapNow) === "seated";
-        const caption =
-          reaching ? (reaching.stage === "hold" ? "Hold it there" : reaching.stage === "down" ? "Slowly down" : "As high as is comfortable")
+        const seatedNow = postureLatchRef.current.update(legsNow, snapNow) === "seated" || legGuide || standGuide;
+        const legSide = ghostPrescriptionRef.current?.side;
+        const legWord = legSide === "both" ? "both knees" : `your ${legSide === "left" ? "left" : "right"} knee`;
+        const legCaption = legGuide || standGuide
+          ? (infPhase === "holding" || infPhase === "top"
+              ? (holdLeft !== null ? `Hold… ${Math.max(1, Math.ceil(holdLeft / 1000))}` : standGuide ? "Stand tall" : "Hold it there")
+            : infPhase === "lowering" ? (standGuide ? "Sit down slowly" : "Lower slowly")
+            : standGuide ? "Stand up tall"
+            : infPhase === "lifting" && legGuide ? (metricNow !== null && metricNow < target ? "Straighter…" : "That's it")
+            : `Straighten ${legWord}`)
+          : null;
+        const caption = legCaption ??
+          (reaching ? (reaching.stage === "hold" ? "Hold it there" : reaching.stage === "down" ? "Slowly down" : "As high as is comfortable")
           : wrongArm ? `Use your ${sideNow} arm`
           : wrongPathNow ? (abductionGuide ? (bothArms ? "Lower, then out to the sides" : "Lower, then out to the side") : "Lower, then lift in front")
           : wrongPlaneNow ? "Arm in front of you"
@@ -2467,7 +2484,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           : infPhase === "lowering" ? "Lower slowly"
           : infPhase === "lifting" ? (metricNow !== null && metricNow < target ? "Higher…" : "That's it")
           : abductionGuide ? `Out to the side, ${heightPhrase(target)}`
-          : liftCaption(target); // plain words, not degrees (lib/coaching/plainHeight.ts)
+          : liftCaption(target)); // plain words, not degrees (lib/coaching/plainHeight.ts)
         const gc = guideCanvasRef.current;
         const gctx = gc?.getContext("2d") ?? null;
         const GW = 600, GH = 660;
@@ -2476,13 +2493,22 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         if (gctx) drawExampleCard({
           ctx: gctx, W: GW, H: GH, full: true,
           // Mirrors the patient's arm during a rep (each arm on its own for both arms).
-          armDeg: (activeRep || reaching) && metricNow !== null
+          armDeg: standGuide
+            // Sit to stand: how far up, from the knees (about 95 seated, the target standing).
+            ? (activeRep && metricNow !== null ? Math.max(0, Math.min(1, (metricNow - 95) / Math.max(1, target - 95))) : anim.ghostT)
+            : legGuide
+            ? (activeRep && metricNow !== null
+                ? Math.max(60, Math.min(185, bothArms ? (featsNow?.kneeAngleRight ?? metricNow) : metricNow))
+                : 90 + anim.ghostT * (target - 90))
+            : (activeRep || reaching) && metricNow !== null
             ? Math.max(0, Math.min(180, bothArms ? (featsNow?.[abductionGuide ? "rightShoulderAbductionDeg" : "rightArmElevationDeg"] ?? metricNow) : metricNow))
             : anim.ghostT * target,
-          armDegLeft: bothArms && (activeRep || reaching) && metricNow !== null
+          armDegLeft: legGuide && bothArms && activeRep && metricNow !== null
+            ? Math.max(60, Math.min(185, featsNow?.kneeAngleLeft ?? metricNow))
+            : !legGuide && !standGuide && bothArms && (activeRep || reaching) && metricNow !== null
             ? Math.max(0, Math.min(180, featsNow?.[abductionGuide ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? metricNow))
             : undefined,
-          movement: abductionGuide ? "side" : "forward",
+          movement: standGuide ? "stand" : legGuide ? "knee" : abductionGuide ? "side" : "forward",
           showTargetLine: coachRef.current.showGuideTargetLine,
           targetDeg: target,
           seated: seatedNow,

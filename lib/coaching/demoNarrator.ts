@@ -32,7 +32,11 @@ export const REPEAT_DEMO: Line[] = [
 export const MAX_LATE_S = 0.9;
 
 // v0.18.0: the words follow the movement (abduction said "lift it forward").
-const HOW: Record<string, { first: string; repeat: string }> = {
+const HOW: Record<string, { first: string; repeat: string; top?: string; down?: string }> = {
+  "knee": { first: "Straighten your knee, slowly.", repeat: "Like this. Straighten the knee, slowly." },
+  "knee-both": { first: "Straighten both knees, slowly.", repeat: "Like this. Both knees straight, slowly." },
+  "stand": { first: "Lean forward, and stand up.", repeat: "Like this. Lean forward, and stand up.", top: "Stand tall. Hold.", down: "And sit down slowly." },
+  "stand-both": { first: "Lean forward, and stand up.", repeat: "Like this. Lean forward, and stand up.", top: "Stand tall. Hold.", down: "And sit down slowly." },
   "forward": { first: "Arm straight, and lift it forward.", repeat: "Like this. Arm straight, forward and up." },
   "forward-both": { first: "Arms straight, and lift them forward.", repeat: "Like this. Arms straight, forward and up." },
   "side": { first: "Arm straight, and lift it out to the side.", repeat: "Like this. Arm straight, out to the side and up." },
@@ -45,7 +49,7 @@ export class DemoNarrator {
   private how = HOW.forward;
 
   /** Which movement the figure demonstrates (default: one arm forward). */
-  setMovement(movement: "forward" | "side", both = false): void {
+  setMovement(movement: "forward" | "side" | "knee" | "stand", both = false): void {
     this.how = HOW[`${movement}${both ? "-both" : ""}`];
   }
 
@@ -72,6 +76,8 @@ export class DemoNarrator {
     this.next++;
     if (line === FIRST_DEMO[1]) return this.how.first;
     if (line === REPEAT_DEMO[0]) return this.how.repeat;
+    if (line === FIRST_DEMO[2] && this.how.top) return this.how.top;
+    if ((line === FIRST_DEMO[3] || line === REPEAT_DEMO[1]) && this.how.down) return this.how.down;
     return line.text;
   }
 }

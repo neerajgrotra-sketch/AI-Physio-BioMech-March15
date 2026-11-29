@@ -52,4 +52,12 @@ describe("DemoNarrator", () => {
     expect(said).toContain("Arms straight, and lift them out to the sides.");
     expect(said.join(" ")).not.toContain("forward");
   });
+
+  it("sit to stand: stand up, stand tall, sit down slowly (v0.19.0)", () => {
+    const n = new DemoNarrator();
+    n.setMovement("stand");
+    const said: string[] = [];
+    for (let t = 0; t < 6; t += 0.1) { const l = n.update({ cycle: 0, t }, false); if (l) said.push(l); }
+    expect(said).toEqual(["Watch me first.", "Lean forward, and stand up.", "Stand tall. Hold.", "And sit down slowly.", "Your turn."]);
+  });
 });

@@ -383,6 +383,25 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - v0.18.1 (the owner's request): Coach Lab "Show the target line" (`showGuideTargetLine`, Guide figure group, default on)
   turns off the guide's dotted target line (`drawExampleCard` `showTargetLine`); the arm still turns green at the target.
 
+## Legs: sit to stand and leg extensions (v0.19.0, the owner's plan: legs, then neck, then hands)
+
+- The counting already worked in simulation (buildSessionPrescription.test.ts: sit-stand-sit one rep, a short stand
+  fails on the hold, one knee of two doesn't count); this release gives them the shoulder exercises' session.
+- The guide (`guideCard` also for `knee_extension_*` and `sit_to_stand`), seen side on (both knees at 70°):
+  `drawExampleCard` `movement: "knee"` (`armDeg` = the knee's interior angle, 90 bent .. 180 straight, `armDegLeft` the
+  left knee; the target line runs from the knee) and `movement: "stand"` (`armDeg` = 0 seated .. 1 standing, from the
+  knees: (metric - 95) / (target - 95); feet planted, the hips rise forward over them with the trunk leaning up to 35°
+  half way; framed on the standing figure so it doesn't jump). The old ghost leg and the text band are gone for them;
+  no arm label. Captions: "Straighten your right knee" / "both knees", "Straighter…", "Stand up tall", "Stand tall",
+  "Sit down slowly".
+- Words: RepCoach `movement` "knee" ("Straighten it a little more.", "And lower it slowly.") and "stand" (no push while
+  seated: in sit to stand "lifting" means seated, ready to rise; "And sit down slowly.", "Try sitting down a little more
+  slowly."); `DemoNarrator` "knee" / "knee-both" / "stand" ("Lean forward, and stand up." "Stand tall. Hold." "And sit down
+  slowly."); the session record tells the AI the target in plain words; a seated lean back (`failed_balance`, torso over
+  20°) is explained as leaning back.
+- Not yet: no wrong-leg check in one-leg extensions; both knees side on can hide the far leg (the template says to turn
+  slightly toward the camera). Real recordings will decide.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and

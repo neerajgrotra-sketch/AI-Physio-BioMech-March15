@@ -14,7 +14,7 @@
 // Pure: tested by sessionLedger.test.ts.
 // ============================================================
 
-import { heightPhrase } from "@/lib/coaching/plainHeight";
+import { heightPhrase, targetPhrase } from "@/lib/coaching/plainHeight";
 
 export type RepRecord = {
   n: number;               // 1-based, counting passes and fails
@@ -56,7 +56,7 @@ export function explainFailure(reason: string | null, slug = ""): string {
         : "the movement was not in the right direction";
     case "failed_straight_arm": return "bent the elbow instead of keeping the arm straight";
     case "failed_isolation": return "the other arm lifted as well";
-    case "failed_balance": return "lost balance";
+    case "failed_balance": return slug.startsWith("knee_extension") ? "leaned the body back instead of sitting upright" : "lost balance";
     case "failed_bilateral_participation": return "only one side did the movement";
     default: return reason ? reason.replace(/^failed_/, "").replace(/_/g, " ") : "unknown";
   }
@@ -145,6 +145,10 @@ export class SessionLedger {
       // the AI never guesses ("to shoulder height" for a 110° target).
       ...(ex.target !== null && ex.slug.startsWith("shoulder")
         ? [`Say the target height as "${heightPhrase(ex.target)}" (never in degrees).`] : []),
+      // v0.19.0: legs in the same plain words as the screens.
+      ...(ex.target !== null && ex.slug.startsWith("knee_extension")
+        ? [`Say the target as "${targetPhrase("kneeAngleRight", ex.target)}" (never in degrees).`]
+        : ex.slug === "sit_to_stand" ? ["The target is standing up fully, tall, then sitting down with control (never in degrees)."] : []),
       `Done: ${passed} of ${ex.repTarget} counted, ${ex.reps.length - passed} missed.`,
     ];
     if (ex.range !== null) lines.push(`Comfortable range today (range check): ${deg(ex.range)}.`);
