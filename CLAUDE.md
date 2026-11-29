@@ -402,6 +402,24 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Not yet: no wrong-leg check in one-leg extensions; both knees side on can hide the far leg (the template says to turn
   slightly toward the camera). Real recordings will decide.
 
+## Fixes from run A-121F5771 (v0.19.1)
+
+- The out-to-the-side range check accepted a forward lift (the owner tested it): `ReachCheck` (kind "side") samples each
+  arm's `*ArmOutShare` where it passes shoulder height (`ReachSample.abd`, the same rule as reps, `abdArmVerdict`); in
+  front -> "That looked like a forward lift. Once more, please…" and the check restarts once; in front again ->
+  `skipped: "in_front"`, no range and no references recorded.
+- The other arm's new resting place (restEstimate.ts `nextResettle`): readings over 10° above the rest were ignored, so
+  when the patient moved their resting hand up for good, the resting arm looked lifted ("That's your right arm", two
+  left-arm reps failed isolation). A reading steady within `RESETTLE_STEADY_DEG` 6° for `RESETTLE_MS` 4 s, no more than
+  `RESETTLE_MAX_DEG` 45° above, becomes the new rest (interpreter `oppositeResettle`, RepCoach `oppResettle`; only while
+  waiting between reps). And abduction's isolation check watches the other arm's abduction angle (as the coach does),
+  not its drop-based elevation, which rose 10° whenever the shoulders tilted. Replayed: A-121F5771's Left Arm Out
+  counts 6 (EXPECT).
+- Hand circles: Coach Lab "Show where the hand should reach" now off by default (testers: more confusing than helpful),
+  and one-arm raises only (both arms drew two). The range check still learns the hand position.
+- The AI's "well above the target" remark is no longer asked for: it said "Ease back to just above your shoulder". The
+  between-rep prompt now says never to ask a patient to lift less or stop at the target.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and

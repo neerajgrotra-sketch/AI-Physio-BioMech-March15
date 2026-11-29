@@ -17,6 +17,8 @@
 // reachCheck.test.ts.
 // ============================================================
 
+import { abdArmVerdict, ABD_MID_HI, ABD_MID_LO, type AbdSample } from "@/lib/interpreter/liftPath";
+
 export type ReachStage = "intro" | "up" | "hold" | "down" | "done";
 export type HandOffset = { dx: number; dy: number };
 export type Arm = "right" | "left";
@@ -25,12 +27,14 @@ export type ReachSample = {
   off: HandOffset | null; straight: boolean; elev3d: number | null;
   plane3d?: number | null; elbow3d?: number | null; // BlazePose 3D form readings, for this arm's references
   arms?: Partial<Record<Arm, ArmForm>>;            // both arms at once (a both-arms check)
+  /** v0.19.1, out-to-the-side checks: each arm's elevation and sideways share (liftPath.ts), to tell a forward lift. */
+  abd?: Partial<Record<Arm, { elev: number | null; out: number | null }>>;
 };
 export type ReachResult = {
   peak: number | null;        // highest measured angle (the scale reps are judged on)
   peak3d: number | null;      // BlazePose's 3D estimate at the top, when it had one
   reached: boolean;           // the peak made the exercise's target
-  skipped: null | "no_lift";  // the patient never lifted
+  skipped: null | "no_lift" | "in_front";  // never lifted; or lifted in front twice on an out-to-the-side check
   offsets: HandOffset[];      // hand positions when the measured angle was at the target, straight arm
   bias: number | null;        // median (3D - measured) near the top
   forwardRef: number | null;  // this arm's 3D plane reading lifted forward, today (median near the top)
@@ -50,6 +54,10 @@ function words(kind: ReachKind, side: Arm | "both") {
     remind: `Lift ${arm} ${how}, as high as is comfortable.`,
   };
 }
+
+const side2 = (side: Arm | "both") => side === "both"
+  ? "That looked like a forward lift. Once more, please: lift both arms out to the sides, like the guide."
+  : "That looked like a forward lift. Once more, please: lift it out to the side, like the guide.";
 
 export const STEADY_MS = 1200;   // at the top, steady this long...
 export const HOLD_MS = 1500;     // ...then held this long, then "and slowly down"
@@ -83,6 +91,9 @@ export class ReachCheck {
   private armElbows: Record<Arm, number[]> = { right: [], left: [] };
   private skipped: ReachResult["skipped"] = null;
   private introSaid = false;
+  // v0.19.1 (run A-121F5771): an out-to-the-side check accepted a forward lift.
+  private abd: Record<Arm, AbdSample[]> = { right: [], left: [] };
+  private retried = false;
 
   constructor(
     private o: { side: Arm | "both"; start: number; target: number; nowMs: number; kind?: ReachKind }
@@ -128,6 +139,12 @@ export class ReachCheck {
           if (f?.elbow != null) this.armElbows[a] = [...this.armElbows[a], f.elbow].slice(-90);
         }
       }
+      if (this.o.kind === "side") {
+        for (const a of ["right", "left"] as const) {
+          const x = s.abd?.[a];
+          if (x && x.elev !== null && x.out !== null && x.elev >= ABD_MID_LO && x.elev <= ABD_MID_HI) this.abd[a] = [...this.abd[a], { out: x.out, plane: null }].slice(-90);
+        }
+      }
       if (this.peak === null || metric > this.peak) {
         this.peak = metric;
         if (s.elev3d !== null) this.peak3d = s.elev3d;
@@ -155,12 +172,36 @@ export class ReachCheck {
     }
     // down
     if (metric < this.o.start || nowMs - this.downSince! >= DOWN_MS) {
+      // Out to the side, but it went up in front: once more; a second time, it isn't recorded.
+      if (this.o.kind === "side" && this.wentInFront()) {
+        if (!this.retried) {
+          this.retried = true;
+          this.restart(nowMs);
+          return side2(this.o.side);
+        }
+        this.skipped = "in_front";
+        this.peak = null;
+        this.stage = "done";
+        return "That's all right. Let's start the exercise, and lift out to the side, like the guide.";
+      }
       this.stage = "done";
       return this.peak !== null && this.peak >= this.o.target
         ? "Thank you. Now the exercise."
         : "Thank you. We'll work towards a little higher. Now the exercise.";
     }
     return null;
+  }
+
+  private wentInFront(): boolean {
+    const arms: Arm[] = this.o.side === "both" ? ["right", "left"] : [this.o.side];
+    return arms.some((a) => abdArmVerdict(this.abd[a]) === "front");
+  }
+
+  private restart(nowMs: number) {
+    this.stage = "intro"; this.began = nowMs; this.peak = null; this.peak3d = null;
+    this.steadySince = null; this.holdSince = null; this.downSince = null;
+    this.planes = []; this.elbows = []; this.armPlanes = { right: [], left: [] }; this.armElbows = { right: [], left: [] };
+    this.abd = { right: [], left: [] }; this.reminded = true;
   }
 
   result(): ReachResult {
@@ -173,7 +214,7 @@ export class ReachCheck {
       bias: median(this.diffs.slice(-30)),
       forwardRef: this.planes.length >= MIN_REF_SAMPLES ? median(this.planes) : null,
       straightRef: this.elbows.length >= MIN_REF_SAMPLES ? median(this.elbows) : null,
-      refs: this.refs(),
+      refs: this.skipped === "in_front" ? {} : this.refs(),
     };
   }
 

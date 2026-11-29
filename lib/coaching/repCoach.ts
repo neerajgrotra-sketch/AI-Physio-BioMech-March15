@@ -22,7 +22,7 @@
 // Tested by repCoach.test.ts.
 // ============================================================
 
-import { nextRest, restShareFor, REST_TAU_MS } from "@/lib/interpreter/restEstimate";
+import { nextRest, nextResettle, restShareFor, REST_TAU_MS, type Resettle } from "@/lib/interpreter/restEstimate";
 
 export type RepCoachInput = {
   nowMs: number;
@@ -94,6 +94,7 @@ export class RepCoach {
   private pathCued = false;  // "that went out to the side" was said for this lift
   private wrongArmCalls = 0; // wrong-arm calls since the right arm last lifted
   private oppRest: number | null = null;  // where the other arm rests
+  private oppResettle: Resettle = null;   // a steady higher reading becoming the new rest (v0.19.1)
   private wrongArmSince: number | null = null;
   /** True while the patient is lifting the wrong arm (for the on-screen highlight). */
   wrongArmNow = false;
@@ -124,6 +125,7 @@ export class RepCoach {
     this.planeCued = false;
     this.pathCued = false;
     this.oppRest = null;
+    this.oppResettle = null;
     this.wrongArmSince = null;
     this.wrongArmNow = false;
     this.lastActivityMs = -Infinity;
@@ -178,7 +180,12 @@ export class RepCoach {
       const lifted = this.oppRest !== null && opp > this.oppRest + this.opt.wrongArmRiseDeg;
       // Learned slowly while waiting between reps (lib/interpreter/restEstimate.ts).
       if (this.oppRest === null) this.oppRest = opp;
-      else if (i.phase === "ready") this.oppRest = nextRest(this.oppRest, opp, restShareFor(dt, this.opt.restTauMs));
+      else if (i.phase === "ready") {
+        this.oppRest = nextRest(this.oppRest, opp, restShareFor(dt, this.opt.restTauMs));
+        const rs = nextResettle(this.oppResettle, this.oppRest, opp, dt);
+        this.oppResettle = rs.c;
+        if (rs.adopt !== null) this.oppRest = rs.adopt;
+      }
       this.wrongArmSince = lifted && exerciseArmDown ? (this.wrongArmSince ?? now) : null;
     } else {
       this.wrongArmSince = null;

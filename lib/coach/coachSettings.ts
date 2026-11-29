@@ -64,7 +64,9 @@ export const COACH_DEFAULTS: CoachSettings = {
   showGuideTargetLine: true,
   reachCheckOn: true,
   recordSessions: true,
-  showHandTarget: true,
+  // v0.19.1: off by default (the owner's testers found the circles confused more than they helped);
+  // the range check still learns the hand position, so turning it on works from rep 1.
+  showHandTarget: false,
   showElbowMarker: true,
   voiceRate: 0.95,
   demoNarrationOn: true,

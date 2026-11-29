@@ -2114,7 +2114,11 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           if (wrongLine && repCoachRef.current.lastKind === "wrongArm") voice.say({ source: "correction", text: wrongLine });
           const line = sdR && repCoachRef.current.wrongArmNow ? null : rc.update(snapNow, ghostActiveMetricRef.current,
             { off: sdR && kindR === "forward" ? handOffset(frame, sdR) : null, straight, elev3d,
-              plane3d: w3?.planeDeg ?? null, elbow3d: w3?.elbowDeg ?? null, arms: sdR ? undefined : arms }, !voice.busy());
+              plane3d: w3?.planeDeg ?? null, elbow3d: w3?.elbowDeg ?? null, arms: sdR ? undefined : arms,
+              abd: kindR === "side" ? {
+                right: { elev: feats?.rightArmElevationDeg ?? null, out: feats?.rightArmOutShare ?? null },
+                left: { elev: feats?.leftArmElevationDeg ?? null, out: feats?.leftArmOutShare ?? null },
+              } : undefined }, !voice.busy());
           if (line) voice.say({ source: "reach", text: line, maxWaitMs: rc.stage === "done" ? 6000 : undefined });
           if (rc.stage === "done") {
             const r = rc.result();
@@ -2136,7 +2140,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
             const refText = (["right", "left"] as const).filter((a) => r.refs[a])
               .map((a) => `${a} ${kindR === "forward" ? "forward" : "side"}=${r.refs[a]!.plane?.toFixed(1) ?? "?"} straight=${r.refs[a]!.elbow?.toFixed(1) ?? "?"}`).join(", ");
             writeDebugLog("success", "REACH",
-              `Range ${sideR} (${kindR}): ${r.skipped ? "skipped (no lift)" : `peak=${r.peak?.toFixed(1)}° (3d ${r.peak3d?.toFixed(1) ?? "?"}°) target=${pR?.targetThreshold}° reached=${r.reached}`}` +
+              `Range ${sideR} (${kindR}): ${r.skipped ? `skipped (${r.skipped === "in_front" ? "lifted in front twice" : "no lift"})` : `peak=${r.peak?.toFixed(1)}° (3d ${r.peak3d?.toFixed(1) ?? "?"}°) target=${pR?.targetThreshold}° reached=${r.reached}`}` +
               ` | hand samples=${r.offsets.length} bias=${r.bias?.toFixed(1) ?? "?"} | refs: ${refText || "none"}`);
             reachRef.current = null;
             inferenceLoop.setRepHold(false);
@@ -2394,7 +2398,8 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           }
           // Where the hand should reach (testers' request): green once the arm's
           // angle makes the target, or the hand is in the circle with a straight arm.
-          if (c.showHandTarget) {
+          // One-arm raises only (v0.19.1: on both arms the two circles confused the owner's testers).
+          if (c.showHandTarget && config.sides.length === 1) {
             // Learn: the moment the measured angle first makes the target with a
             // straight arm, note where the hand is. The circle then sits there
             // (the middle of the last few), so it matches how reps are counted

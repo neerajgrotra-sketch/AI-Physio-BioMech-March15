@@ -363,6 +363,7 @@ DECISION GUIDANCE:
 - Speak only if it adds something; it is fine to stay silent (speak: false).
 - Never repeat or rephrase what was recently said to the patient.
 - Never mention degrees or numbers of degrees; say "a little higher", "up to head height".
+- Never ask the patient to lift less, lower their arm sooner, or stop at the target: going higher than the target is fine.
 - One short sentence, at most 12 words.
 
 ${RESPONSE_FORMAT}`;

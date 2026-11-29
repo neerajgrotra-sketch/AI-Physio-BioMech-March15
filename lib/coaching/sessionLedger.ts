@@ -129,7 +129,9 @@ export class SessionLedger {
     }
     const passed = this.passes(ex).length;
     if (last.ok && passed === Math.ceil(ex.repTarget / 2)) return "halfway";
-    if (ex.target !== null && peaks.length >= 2 && peaks.slice(-2).every((p) => p - ex.target! >= 20)) return "above_target";
+    // v0.19.1: no remark for lifting well above the target. Asked for "brief praise", the AI said
+    // "That's plenty of height. Ease back to just above your shoulder." (run A-121F5771): it must
+    // never ask a rehab patient to move less than they comfortably can.
     return null;
   }
 
@@ -194,5 +196,5 @@ export const NOTE_ASK: Record<NoteWhy, string> = {
   just_making_it: "The patient is only just reaching the target. A short nudge to lift a little higher next time.",
   repeat_misses: "The last two repetitions were missed. One short, specific tip for the reason they were missed; be kind.",
   halfway: "The patient is halfway through. A short, specific word of encouragement based on how the repetitions have gone.",
-  above_target: "The patient is lifting well above the target. Brief praise; do not push them higher.",
+  above_target: "The patient is lifting well above the target. Brief praise only. Never ask them to lift less or to stop at the target.",
 };
