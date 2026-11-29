@@ -26,6 +26,18 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Live instructor-led sessions (physio's feedback, 2026-11-29)
+
+- Besides the AI coach, an instructor (the physio) runs the session live: they sign in, start a protocol for a patient
+  (or a group), and lead it by video call; the patient's camera analyses each exercise and logs reps, holds, range and
+  form exactly as now, and the instructor sees it live on their side.
+- The instructor's screen: the patient's video, live counts and angles per exercise, the protocol's next step, buttons
+  to move on, repeat or skip, and notes; the AI coach stays quiet (or whispers only to the instructor).
+- Live classes later: an instructor leading yoga or exercise for many people at once, each person's camera monitored
+  and their session logged; the instructor sees a grid with who is keeping up.
+- Needs: video calling (a WebRTC service such as LiveKit, Daily or Twilio), a shared session state between the two
+  sides (Supabase Realtime), the instructor's role and screen, and results saved for real patients.
+
 ## Patient mobility profile (physio's recommendation, 2026-11-29)
 
 - On patient registration and edit, a Mobility section (stored on `patients`, e.g. a `mobility` jsonb, one migration):
