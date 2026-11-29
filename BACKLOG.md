@@ -26,6 +26,80 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Safety checks and a record of the session (the physio's question, 2026-11-29)
+
+- The physio asked how smart the camera can be about the surroundings, lighting and safety, whether that is too much
+  liability, and whether to keep a snapshot or recording in case something happens.
+- The liability is in the promise: never say the space is "safe"; suggestions only ("your chair may have wheels; a fixed
+  chair is safer"), and the physio stays responsible. Have the clinic's lawyer or insurer approve the wording and consent.
+- **First, a prerequisite:** results and logs (`session_results`, `exercise_results`, `session_debug_logs`) save only when
+  a physio is signed in on the same browser (Known gaps in CLAUDE.md): for a real patient nothing is kept. Move them
+  behind a server route like `api/session/progress`, and protect `/api/coach` and `/api/tts`, before relying on any record.
+- Then, safest first:
+  1. A safety checklist the patient confirms before Begin (steady chair without wheels, clear space, shoes or bare feet,
+     someone nearby if the physio asks), saved with a timestamp; the physio can choose the items per patient.
+  2. Lighting and camera checks without AI: frame brightness, a bright window behind, flicker, landmark confidence;
+     plain advice ("turn on a light", "move so the window isn't behind you"). Framing is already the positioning coach.
+  3. Fall and sudden-drop detection: body points dropping fast or the patient on the floor stops the session, asks "Are
+     you OK?", logs it and alerts the physio.
+  4. An AI look at the room (one snapshot when placed, described by Claude), as suggestions only, with the patient's
+     consent since an image of their home goes to the AI.
+- Records: what is kept already (body points per frame, every line said, reps, misses, pauses, walk-aways, with times)
+  is a good factual record. A setup snapshot (one photo when placed) with consent, a stated purpose and retention,
+  stored in Canada, readable by the clinic's physios only (PIPEDA and provincial health privacy). No full video by
+  default (the home and other people in it, breach risk, must be produced on request); opt-in with short retention if
+  wanted.
+
+## The physio as reference model: scripted recordings, then machine learning (the physio's offer, 2026-11-29)
+
+- The physio offered to be the test model for every exercise. Recording them gives three things at once: the correct
+  pattern for each exercise (to score a patient's rep against: path, speed, smoothness, hold), labelled faults (each
+  rep tagged by what was asked) as replay tests the form checks must catch or pass, and, with a goniometer on a few reps,
+  how far our angles are off facing the camera and side on.
+- To build: a Reference recording session in the admin. Pick exercises; the screen and voice script each block ("Right
+  arm raise, facing the camera: 5 good reps", "now 3 with the elbow bent", "now 3 out to the side"; also shrug, trunk
+  lean, too fast, wrong arm); every rep gets its block's label. Each exercise facing the camera and side on, seated and
+  standing, both arms. Keep all 33 BlazePose points for these (patients' recordings keep 17), so hands and feet are there.
+  Optional, with consent: a short private video per block, for review.
+- Recording and storage: Rehably itself in the browser (laptop webcam; a phone on a tripod for side on; 2-3 m of room),
+  the existing recorder, upload route and `session_recordings`. No special software.
+- Analysis: `scripts/pull-recordings.mjs`, then replay through the real rep and form code as tests; analysis scripts
+  (TypeScript, or Python with numpy and pandas) for each rep's angle curve, the thresholds that separate good from
+  faulty, and the goniometer comparison; a report page with charts for the physio to check.
+- Machine learning comes later, once there are recordings from more people (one body only teaches that body): learned
+  checks for compensations and rep quality beside the rules, which stay; scikit-learn or PyTorch, or TensorFlow.js in the
+  browser. The pose model itself is not trained.
+- Before recording: the physio's written consent that their movement data is used to build and test Rehably (the same
+  for any patient whose recordings are kept for training). Recordings stay out of the public repository.
+- About a week for the scripted session and labels.
+
+## A realistic guide figure (the physio's feedback, 2026-11-29)
+
+- The physio: the guide (the stick figure in `lib/pose/exampleCard.ts`) is fine for a proof of concept but looks childish;
+  they want a real human form.
+- It must keep doing what it does now: mirror the patient's arm during a rep, demonstrate to this patient's target,
+  seated or standing, either arm, the slow walk round (`orbitYaw`). So a filmed physio is out (no mirroring, a clip for
+  every height, arm and posture).
+- Options: (A) a better-drawn, shaded figure on the same canvas (days); (B, recommended) a neutral 3D mannequin, a rigged
+  human model (freely licensed) in a 3D library, posed from the same angles (1-2 weeks; check it runs beside BlazePose on
+  a modest laptop, keep the current figure as the fallback); (C) a lifelike human with face and clothes (heavier, and
+  faces that move slightly wrong look unsettling).
+- First step when picked up: a side-by-side preview page (current figure vs mannequin, a forward raise and a raise out to
+  the side) for the owner and the physio to approve the look.
+
+## The physio's review of the exercise set (2026-11-29)
+
+- Their advice for a one-camera engine: big joint-angle changes in one plane, little self-occlusion; enforce the camera
+  view; angles from limb vectors; smooth the keypoints. All already true here (`positionCoach`, `toBodySpace`, the
+  5-frame average and spike filter). Avoid rotator cuff rotations, side-lying clamshells / open books, ankle circles and
+  scapular squeezes (none here).
+- Their list says shoulder flexion works "front or side"; our recordings say facing the camera is the weak case (depth),
+  which is the rebuild's step 5 (recommend side on).
+- Worth trying: a One-Euro filter instead of the 5-frame average (less lag on fast moves; replay the recordings first).
+- Candidates to add, in order: straight leg raise (side on; needs lying-down posture and a low camera), wall push-ups,
+  step-ups (front or 45°, knee valgus), single-leg stance (front, pelvic drop and sway), calf raises (needs BlazePose's
+  heel and toe points: we keep 17 landmarks), glute bridges, heel slides, bird dogs (floor).
+
 ## Delete a pending assignment (owner's request 2026-11-29)
 
 - Once a protocol is assigned to a patient and still pending (not started), the admin has no way to remove it.
