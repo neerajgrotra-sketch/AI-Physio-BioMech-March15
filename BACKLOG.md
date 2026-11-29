@@ -26,6 +26,56 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## The physio investors' three priorities (owner's note 2026-11-29)
+
+1. **A real-looking coach, not a stick figure.** See "A realistic guide figure" below. New since: the owner's reference
+   is the yoga demo's picture of a real person in the target pose. Best of both: a short clip or photo of a real person
+   (the physio, from the reference recording session below) demonstrating each exercise, plus the 3D mannequin for live
+   mirroring of the patient (a filmed person can't mirror, change height or arm). Start with a preview for approval.
+2. **A natural voice, above all when the session starts.** See "A natural voice" below; still not done. Since then the
+   one speech queue exists (`lib/voice`, v0.14.0), and its `VoiceEngine` can play audio clips instead of the browser
+   voice, so a neural voice slots in without touching the rest. Start with the start of the session: the greeting,
+   positioning lines and exercise intros as clips generated once with a neural voice; then the AI's live lines through
+   a real, protected `/api/tts` (today a copy of `/api/coach`); browser voice only as the fallback.
+3. **Learning from the patient's past sessions.** New section below: "Learning across sessions".
+
+## Learning across sessions (physio investors, 2026-11-29)
+
+- Today each session starts from nothing: the greeting gets the last session's title and mobility score (`previousSession`
+  in `app/session/page.tsx`), and the range check, references, arm length and resting places are relearned every time.
+- Wanted, per patient and exercise, from `exercise_results` (and `session_recordings` for detail): last and best peak,
+  comfortable range (`comfortable_range_deg`), holds made, misses by reason, pace, trend over the last few sessions.
+- Uses:
+  - **Encouragement from their own history**: the session record (`SessionLedger`) gets a "last time" block, so the AI
+    says "Last time you reached head height; let's match that", and celebrates a new best. Within the physio's limits:
+    encourage up to their `rom_encourage_degrees`, never past it, never push through pain.
+  - **Better calibration from the start**: start the arm length, form references and resting places from last time
+    (refreshed by today's range check), so the first reps are judged as well as the last.
+  - **Progress suggestions for the physio**, not automatic changes: "Right arm forward: comfortable range up from 118° to
+    132° over 4 sessions; consider raising the target to 120°", accepted in the admin with one click.
+  - **The physio's view**: a chart per exercise over time (range, reps made, misses by reason).
+- Needs first: results saved for real patients (Known gaps: they only save when a physio is signed in) and a stable way
+  to match exercises across protocols (template slug + side).
+
+## Hold-a-pose matching (from the yoga demo the owner shared, 2026-11-29)
+
+- Compare all the relevant joint angles with a reference pose (each with a tolerance) and run a timer while they match;
+  a tick when the hold is done. For the physio's single-leg stance, balance and stretch holds, simple yoga-style poses.
+- The reference: the physio's own pose from a reference recording (see below), or angles typed in the admin. Feedback
+  names the joint furthest off ("lift your knee a little higher").
+
+## Joint angles on screen for physios (from the yoga demo, 2026-11-29)
+
+- A "physio view" switch (Coach Lab or a key on the session screen) that writes each joint's angle beside it on the
+  camera, for in-clinic sessions and demos. Patients keep plain words ("to shoulder height"); degrees for the physio only.
+
+## Posture check (from the "AR tape" video the owner shared, 2026-11-29)
+
+- A still assessment, front then side: shoulder tilt, head forward of the shoulders, pelvic tilt, knees inward, trunk lean,
+  as angles and simple ratios, with a picture and a short report for the physio. Reliable with our 17 points.
+- Centimetres need a scale: the patient's height typed in (then within a few cm), or a known object; a depth sensor
+  otherwise. The video itself is AI-generated, not a working app.
+
 ## Safety checks and a record of the session (the physio's question, 2026-11-29)
 
 - The physio asked how smart the camera can be about the surroundings, lighting and safety, whether that is too much
