@@ -28,7 +28,7 @@ import { setHoldSlipMs } from "@/lib/interpreter/repStateMachine";
 import { versionLabel, APP_VERSION, APP_COMMIT, APP_BRANCH } from "@/lib/app/version";
 import { assignmentCode } from "@/lib/app/assignment";
 import { exerciseSeconds } from "@/lib/app/sessionDuration";
-import { liftCaption, targetPhrase } from "@/lib/coaching/plainHeight";
+import { liftCaption, targetPhrase, heightPhrase } from "@/lib/coaching/plainHeight";
 import { resumePlan, awayState, type AwayState, type SessionProgress } from "@/lib/session/resume";
 import { resolveCoachSettings, orbitYaw } from "@/lib/coach/coachSettings";
 import { effectiveTolerances } from "@/lib/coach/patientTolerances";
@@ -228,9 +228,11 @@ function getExerciseRequirement(id: string | undefined): string {
     case "shoulder_flexion_right":     return "Raise your right arm forward and up. Hold at the target position, then lower slowly.";
     case "shoulder_flexion_left":      return "Raise your left arm forward and up. Hold at the target position, then lower slowly.";
     case "shoulder_flexion_bilateral": return "Raise both arms forward and up together. Hold at the target, then lower slowly.";
-    case "shoulder_abduction_right":   return "Raise your right arm out to the side. Hold level with your shoulder, then lower slowly.";
-    case "shoulder_abduction_left":    return "Raise your left arm out to the side. Hold level with your shoulder, then lower slowly.";
-    case "shoulder_abduction_bilateral": return "Raise both arms out to the sides. Hold level with shoulders, then lower slowly.";
+    // The height is said from the actual target elsewhere (heightPhrase): "level with your shoulder"
+    // was wrong for the 100° target (v0.18.0).
+    case "shoulder_abduction_right":   return "Raise your right arm out to the side, elbow straight. Hold at the target, then lower slowly.";
+    case "shoulder_abduction_left":    return "Raise your left arm out to the side, elbow straight. Hold at the target, then lower slowly.";
+    case "shoulder_abduction_bilateral": return "Raise both arms out to the sides, elbows straight. Hold at the target, then lower slowly.";
     case "sit_to_stand":               return "Rise to standing fully, hold briefly at full extension, then sit back down with control.";
     case "knee_extension_right":       return "Seated: straighten your right knee fully, hold at full extension, then lower slowly.";
     default: return "Perform the exercise with slow, controlled movement.";
@@ -2207,6 +2209,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           const sinceReady = (performance.now() - ghostReadyStartRef.current) / 1000;
           const clock = demoClock(reps === 0 ? sinceReady : sinceReady - BETWEEN_REPS_REST_S);
           const narrate = clock && (reps === 0 || clock.cycle >= 1) ? clock : null;
+          narratorRef.current.setMovement(abduction ? "side" : "forward", p?.side === "both");
           const say = narratorRef.current.update(narrate, voice.busy());
           if (say && coachRef.current.demoNarrationOn) voice.say({ source: "guide", text: say });
         } else {
@@ -2227,9 +2230,14 @@ Keep it to 2–3 natural spoken sentences. No lists.`
       // ghost would sweep the arm sideways (the wrong movement), so step 12
       // draws the front-view ghost arm and a "Reach here" line instead.
       const frontFlexion = slug.startsWith("shoulder_flexion") && inferenceLoop.getFacingView() === "front";
-      if (frontFlexion !== guideInPanelRef.current) {
-        guideInPanelRef.current = frontFlexion;
-        setGuideInPanel(frontFlexion);
+      // v0.18.0: abduction (always facing the camera) gets the guide too, seen
+      // from the front; it used to fall back to the old ghost arm and a band of
+      // text over the camera (the owner's run A-556BBB87).
+      const abductionGuide = slug.startsWith("shoulder_abduction");
+      const guideCard = frontFlexion || abductionGuide;
+      if (guideCard !== guideInPanelRef.current) {
+        guideInPanelRef.current = guideCard;
+        setGuideInPanel(guideCard);
       }
 
       // Phase timing for the ghost (when "ready" and "lowering" began).
@@ -2358,7 +2366,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         ?? ghostPrescriptionRef.current?.targetThreshold
         ?? null;
 
-      if (frontFlexion) {
+      if (guideCard) {
         // Front view: the movement is shown on an "Example" card in the corner
         // (a side-view figure in step with the ghost's timing: demo, rise,
         // hold, lower, invite), and a short target marker beside the raised
@@ -2367,7 +2375,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         const metricNow = ghostActiveMetricRef.current;
         const reaching = reachRef.current;
         for (const side of config.sides) {
-          if (reaching) break; // the range check isn't about the target: no markers
+          if (reaching || !frontFlexion) break; // the range check isn't about the target; the markers are forward-raise geometry
           if (infPhase === "lifting" || infPhase === "top" || infPhase === "holding") {
             angleBiasRef.current.add(metricNow, inferenceLoop.getWorld3D()[side]?.elevDeg ?? null,
               inferenceLoop.getFeatures()?.[side === "left" ? "leftElbowBent" : "rightElbowBent"] !== true);
@@ -2411,8 +2419,8 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         const plane = inferenceLoop.getFeatures()?.[sideNow === "left" ? "leftArmPlaneDeg" : "rightArmPlaneDeg"];
         const holdLeft = ghostHoldRemRef.current;
         const wrongArm = repCoachRef.current.wrongArmNow;
-        const wrongPathNow = activeRep && pathSidewaysNow();
-        const wrongPlaneNow = wrongPathNow || (activeRep && plane !== null && plane !== undefined && plane > planeLimitFor(sideNow === "left" ? "left" : "right"));
+        const wrongPathNow = activeRep && (frontFlexion ? pathSidewaysNow() : abdFrontNow());
+        const wrongPlaneNow = wrongPathNow || (frontFlexion && activeRep && plane !== null && plane !== undefined && plane > planeLimitFor(sideNow === "left" ? "left" : "right"));
         // Label the arm to use: before the first rep, and loudly on the wrong arm.
         if (config.sides.length === 1 && (wrongArm || (repsDone === 0 && (infPhase === "ready" || infPhase === "lifting")))) {
           drawArmLabel(ctx, frame, sideNow, W, H, wrongArm, now);
@@ -2427,8 +2435,12 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         // GUIDE_ORBIT_S, like a physio showing the movement from different
         // angles (the owner's testers' request); smoothed, so it never jumps.
         const orbit = orbitYaw(coachRef.current, now / 1000);
-        const yawTarget = wrongPlaneNow ? 25
-          : clockNow && clockNow.t < 2 ? 90 - (90 - orbit) * (clockNow.t / 2)
+        // Abduction is seen from the front (the owner: it shows best facing you);
+        // both arms forward skip the side-on start, where the arms overlap.
+        const bothArms = ghostPrescriptionRef.current?.side === "both";
+        const yawTarget = abductionGuide ? 0
+          : wrongPlaneNow ? 25
+          : clockNow && clockNow.t < 2 && !bothArms ? 90 - (90 - orbit) * (clockNow.t / 2)
           : orbit;
         guideYawRef.current += (yawTarget - guideYawRef.current) * 0.05;
         // Seated or standing like the patient (kept when the legs are hidden).
@@ -2447,13 +2459,14 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         const caption =
           reaching ? (reaching.stage === "hold" ? "Hold it there" : reaching.stage === "down" ? "Slowly down" : "As high as is comfortable")
           : wrongArm ? `Use your ${sideNow} arm`
-          : wrongPathNow ? "Lower, then lift in front"
+          : wrongPathNow ? (abductionGuide ? (bothArms ? "Lower, then out to the sides" : "Lower, then out to the side") : "Lower, then lift in front")
           : wrongPlaneNow ? "Arm in front of you"
           : activeRep && bent && infPhase !== "lowering" ? "Keep your arm straight"
           : infPhase === "holding" || infPhase === "top"
             ? (holdLeft !== null ? `Hold… ${Math.max(1, Math.ceil(holdLeft / 1000))}` : "Hold it there")
           : infPhase === "lowering" ? "Lower slowly"
           : infPhase === "lifting" ? (metricNow !== null && metricNow < target ? "Higher…" : "That's it")
+          : abductionGuide ? `Out to the side, ${heightPhrase(target)}`
           : liftCaption(target); // plain words, not degrees (lib/coaching/plainHeight.ts)
         const gc = guideCanvasRef.current;
         const gctx = gc?.getContext("2d") ?? null;
@@ -2462,7 +2475,14 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         gctx?.clearRect(0, 0, GW, GH);
         if (gctx) drawExampleCard({
           ctx: gctx, W: GW, H: GH, full: true,
-          armDeg: (activeRep || reaching) && metricNow !== null ? Math.max(0, Math.min(180, metricNow)) : anim.ghostT * target,
+          // Mirrors the patient's arm during a rep (each arm on its own for both arms).
+          armDeg: (activeRep || reaching) && metricNow !== null
+            ? Math.max(0, Math.min(180, bothArms ? (featsNow?.[abductionGuide ? "rightShoulderAbductionDeg" : "rightArmElevationDeg"] ?? metricNow) : metricNow))
+            : anim.ghostT * target,
+          armDegLeft: bothArms && (activeRep || reaching) && metricNow !== null
+            ? Math.max(0, Math.min(180, featsNow?.[abductionGuide ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? metricNow))
+            : undefined,
+          movement: abductionGuide ? "side" : "forward",
           targetDeg: target,
           seated: seatedNow,
           side: (ghostPrescriptionRef.current?.side ?? "right") as "right" | "left" | "both",
@@ -2887,7 +2907,11 @@ Keep it to 2–3 natural spoken sentences. No lists.`
               in a box that doesn't stretch the row, and scrolls if it must);
               stacked, it flows. */}
           <div style={stacked ? { display: "flex", flexDirection: "column", gap: 0 } : {
-            position: "absolute", inset: 12, display: "flex", flexDirection: "column", justifyContent: "center", overflowY: "auto",
+            // One scroll, thin, only if it must ("safe": tall content starts at the top
+            // instead of being cut off above it). The plan list no longer scrolls on its
+            // own inside it (the owner: scroll bars within scroll bars, v0.18.0).
+            position: "absolute", inset: 12, display: "flex", flexDirection: "column", justifyContent: "safe center", overflowY: "auto",
+            scrollbarWidth: "thin",
           }}>
           {/* Where the patient is in the protocol (any number of exercises). */}
           {sessionQueue.sessionStarted && fullQueue.length > 0 && (() => {
@@ -2938,7 +2962,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
               </div>
               <ol style={{
                 margin: 0, padding: "0 4px 0 0", listStyle: "none", display: "flex", flexDirection: "column",
-                gap: combinedQueue.length > 4 ? 8 : 12, maxHeight: isMobile ? "30vh" : "44vh", overflowY: "auto",
+                gap: combinedQueue.length > 4 ? 8 : 12,
               }}>
                 {fullQueue.map((item, i) => {
                   const p = item.prescription as any;
@@ -2949,8 +2973,8 @@ Keep it to 2–3 natural spoken sentences. No lists.`
                     <li key={`${item.id}-${i}`} style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
                       <span aria-label={wasDone ? "done" : undefined} style={{ flexShrink: 0, width: 36, height: 36, borderRadius: 18, background: wasDone ? "#3FB950" : "#2A3352", color: wasDone ? "#08240F" : "#C9D2EE", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 18 }}>{wasDone ? "✓" : i + 1}</span>
                       <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                        <span style={{ fontSize: isMobile ? 18 : 22, fontWeight: 700, color: "white" }}>{p.clinicalName ?? item.displayName}</span>
-                        <span style={{ fontSize: isMobile ? 15 : 18, color: "#AEB8D6" }}>
+                        <span style={{ fontSize: isMobile ? 17 : fullQueue.length > 4 ? 19 : 22, fontWeight: 700, color: "white" }}>{p.clinicalName ?? item.displayName}</span>
+                        <span style={{ fontSize: isMobile ? 14 : fullQueue.length > 4 ? 16 : 18, color: "#AEB8D6" }}>
                           {[`${p.repTarget} reps`, hold ? `hold ${hold} s` : null, targetPhrase(p.target?.metric, target)].filter(Boolean).join(" · ")}
                         </span>
                       </span>

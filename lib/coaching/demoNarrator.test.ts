@@ -43,4 +43,13 @@ describe("DemoNarrator", () => {
     expect(said.map((x) => x[1])).not.toContain("Watch me first.");
     expect(said.map((x) => x[1])).toContain("Up to here. Hold.");
   });
+
+  it("says the movement being shown: out to the side, both arms (v0.18.0)", () => {
+    const n = new DemoNarrator();
+    n.setMovement("side", true);
+    const said: string[] = [];
+    for (let t = 0; t < 6; t += 0.1) { const l = n.update({ cycle: 0, t }, false); if (l) said.push(l); }
+    expect(said).toContain("Arms straight, and lift them out to the sides.");
+    expect(said.join(" ")).not.toContain("forward");
+  });
 });

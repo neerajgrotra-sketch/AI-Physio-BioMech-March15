@@ -31,9 +31,23 @@ export const REPEAT_DEMO: Line[] = [
 // said out of step with the figure.
 export const MAX_LATE_S = 0.9;
 
+// v0.18.0: the words follow the movement (abduction said "lift it forward").
+const HOW: Record<string, { first: string; repeat: string }> = {
+  "forward": { first: "Arm straight, and lift it forward.", repeat: "Like this. Arm straight, forward and up." },
+  "forward-both": { first: "Arms straight, and lift them forward.", repeat: "Like this. Arms straight, forward and up." },
+  "side": { first: "Arm straight, and lift it out to the side.", repeat: "Like this. Arm straight, out to the side and up." },
+  "side-both": { first: "Arms straight, and lift them out to the sides.", repeat: "Like this. Arms straight, out to the sides and up." },
+};
+
 export class DemoNarrator {
   private cycle = -1;
   private next = 0;
+  private how = HOW.forward;
+
+  /** Which movement the figure demonstrates (default: one arm forward). */
+  setMovement(movement: "forward" | "side", both = false): void {
+    this.how = HOW[`${movement}${both ? "-both" : ""}`];
+  }
 
   reset(): void {
     this.cycle = -1;
@@ -56,6 +70,8 @@ export class DemoNarrator {
     const line = lines[this.next];
     if (!line || clock.t < line.at || busy) return null;
     this.next++;
+    if (line === FIRST_DEMO[1]) return this.how.first;
+    if (line === REPEAT_DEMO[0]) return this.how.repeat;
     return line.text;
   }
 }
