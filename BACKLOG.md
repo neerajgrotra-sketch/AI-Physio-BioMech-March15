@@ -26,6 +26,29 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## The physio as reference model: scripted recordings, then machine learning (the physio's offer, 2026-11-29)
+
+- The physio offered to be the test model for every exercise. Recording them gives three things at once: the correct
+  pattern for each exercise (to score a patient's rep against: path, speed, smoothness, hold), labelled faults (each
+  rep tagged by what was asked) as replay tests the form checks must catch or pass, and, with a goniometer on a few reps,
+  how far our angles are off facing the camera and side on.
+- To build: a Reference recording session in the admin. Pick exercises; the screen and voice script each block ("Right
+  arm raise, facing the camera: 5 good reps", "now 3 with the elbow bent", "now 3 out to the side"; also shrug, trunk
+  lean, too fast, wrong arm); every rep gets its block's label. Each exercise facing the camera and side on, seated and
+  standing, both arms. Keep all 33 BlazePose points for these (patients' recordings keep 17), so hands and feet are there.
+  Optional, with consent: a short private video per block, for review.
+- Recording and storage: Rehably itself in the browser (laptop webcam; a phone on a tripod for side on; 2-3 m of room),
+  the existing recorder, upload route and `session_recordings`. No special software.
+- Analysis: `scripts/pull-recordings.mjs`, then replay through the real rep and form code as tests; analysis scripts
+  (TypeScript, or Python with numpy and pandas) for each rep's angle curve, the thresholds that separate good from
+  faulty, and the goniometer comparison; a report page with charts for the physio to check.
+- Machine learning comes later, once there are recordings from more people (one body only teaches that body): learned
+  checks for compensations and rep quality beside the rules, which stay; scikit-learn or PyTorch, or TensorFlow.js in the
+  browser. The pose model itself is not trained.
+- Before recording: the physio's written consent that their movement data is used to build and test Rehably (the same
+  for any patient whose recordings are kept for training). Recordings stay out of the public repository.
+- About a week for the scripted session and labels.
+
 ## A realistic guide figure (the physio's feedback, 2026-11-29)
 
 - The physio: the guide (the stick figure in `lib/pose/exampleCard.ts`) is fine for a proof of concept but looks childish;
