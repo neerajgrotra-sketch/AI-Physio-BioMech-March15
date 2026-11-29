@@ -973,7 +973,9 @@ function getFallbackText(
       if (failureReason === "failed_straight_arm")
         return "Keep your arm straight, and lift it from the shoulder.";
       if (failureReason === "failed_form")
-        return "Raise your arm in front of you, not out to the side.";
+        return prescription.target.metric.includes("ShoulderAbduction")
+          ? (prescription.side === "both" ? "Take your arms out to the sides, not in front of you." : "Take your arm out to the side, not in front of you.")
+          : "Raise your arm in front of you, not out to the side.";
       if (failureReason === "failed_isolation")
         return prescription.coaching.failedIsolation ?? null;
       return prescription.coaching.failedHeight;

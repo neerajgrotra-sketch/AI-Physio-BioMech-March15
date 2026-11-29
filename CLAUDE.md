@@ -335,6 +335,52 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The wrong arm during the range check is called out (the owner's run): the rep coach runs there with phase ready, only
   its wrong-arm line is spoken (`correction` is allowed in the reach stage) and the check waits while the wrong arm is up.
 
+## The full shoulder protocol (v0.17.0, the owner's request)
+
+- Both Arms Raise and the three abduction exercises (Right / Left / Both Arms Out) join the forward raises. Templates
+  tidied (migration `20261129000100_shoulder_templates_tidy.sql`, applied; the owner's decisions): abduction 6 reps,
+  counts at 100°, seated or standing, thumb up; no template intro names a height or a count (the AI and the screens say
+  the height from the actual target, `heightPhrase`; the session record carries it: "Say the target height as …").
+- The range check runs for every shoulder raise: `reachKey(slug, side)` (`forward:` or `side:` + right / left / both),
+  once per key per session. `ReachCheck` takes `kind` ("forward" / "side") and `side` "both" (its words follow:
+  "lift both arms out to the sides…"), and `ReachResult.refs` gives each arm's plane and elbow near the top (`arms` in
+  the sample for a both-arms check). Forward checks set `setForwardRef`, abduction checks `setSideRef`, both
+  `setStraightRef`. The hand circle and the 3D angle bias stay one-arm forward raises only.
+- Abduction form: since v0.18.0 a lift that goes up in front fails (next section); `abductionInFront` and `setSideRef`
+  remain but nothing reads them. The rep coach also says "Keep your arm straight" in abduction, and calls the wrong
+  arm in one-arm abduction (`oppositeOf`: the other arm's abduction angle), in the range check too.
+
+## Abduction out to the side, and the owner's first full protocol run (v0.18.0, run A-556BBB87)
+
+- Out to the side or in front (`lib/interpreter/liftPath.ts` `nextAbdPath`, `abdVerdict`, `abdPath.test.ts`): the owner did
+  forward raises in Both Arms Out and they counted. Where the elbow passes shoulder height (the arm's drop-based
+  elevation `ABD_MID_LO`-`ABD_MID_HI`, 60-110°, while lifting, at the top or holding: facing the camera a forward raise
+  reads high on the abduction angle at once) each arm's `*ArmOutShare` (flexionView: the elbow's sideways offset in
+  upper-arm lengths, 2D) is sampled; its median under `OUT_SIDE` 0.62 = in front (abduction 0.77-0.97 in that run,
+  forward raises 0.25-0.75). The 3D plane is only the fallback (`PLANE_SIDE` 45): it let clear forward raises through.
+  In front -> form issue "plane" -> no hold -> `failed_form` ("lifted the arm forward … instead of out to the side"),
+  `abdFrontNow()` for the coach ("That's in front of you. Lower your arm, and lift it out to the side.") and the guide's
+  caption. Both arms: either arm in front fails. Replayed: today's forward raises judged as abduction fail 28 of 30;
+  run A-30156354's left forward raises read sideways (0.76) and would pass, a known limit.
+- A rep that reached the target and dropped straight back below the start (top -> lifting -> ready) is now judged
+  (`attemptPeak` kept from the top): form, both-arms gap, else `failed_hold`. It used to vanish without a word.
+- The last rep ends the exercise half way down or `LAST_REP_WAIT_MS` (3 s) after the count: a hand on the lap read 52°,
+  above the 33° finish line, and the run sat 15 s. `replay` returns `completeAt` (recordings.test.ts checks it).
+- `handleExerciseComplete` reads `sessionQueue.getActiveQueueIndex()`: the callback is handed to the rep loop once, so
+  `queueIndex` was stale; every exercise was saved as "done 1/6" (resume and rest breaks used the wrong index).
+- Posture facing the camera (`inferPosture`): seated with knees apart read standing (thigh length 0.6-0.65 torso). Now
+  `thighDrop` (knee below hip, torso lengths: seated under `SEATED_THIGH_DROP` 0.56, standing over `STANDING_THIGH_DROP`
+  0.62) and `kneeSpread` (knees over `SEATED_KNEE_SPREAD` 1.6 x the hip width = seated); thigh length is the fallback.
+- The guide shows abduction too (`guideCard` = forward raise facing the camera, or any abduction): `drawExampleCard`
+  `movement: "side"` raises the arm in the body's plane, seen from the front (yaw 0, the owner's request), and
+  `armDegLeft` mirrors each arm on its own in both-arms exercises; both arms forward skip the side-on start (the arms
+  overlapped and looked stuck). The old ghost arm and the text band over the camera are gone for abduction; the hand
+  circle and elbow marker stay forward raises only. `DemoNarrator.setMovement` says "out to the side" / "both arms".
+- Both-arms exercises: "Lift both arms together." (`RepCoachInput.oneArmOnly`: one arm 25° past the start, the other
+  under it, for `FORM_PERSIST_MS`).
+- The coach panel scrolls once (thin, `justifyContent: "safe center"`); the welcome plan list no longer scrolls inside it.
+- Not a bug: three range checks said "no lift"; the owner was holding the phone up to take photos.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and

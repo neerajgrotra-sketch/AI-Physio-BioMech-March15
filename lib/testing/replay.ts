@@ -52,6 +52,7 @@ export function replay(
   let calibStart: number | null = null;
   let calibrated = false;
   const events: ReplayEvent[] = [];
+  let completeAt: number | null = null;
   const metric: Array<number | null> = [];
 
   for (const [i, frame] of frames.entries()) {
@@ -95,9 +96,10 @@ export function replay(
     if (rep.justCompletedRep) events.push({ t: now, kind: "rep" });
     if (rep.justFailedRep) events.push({ t: now, kind: "fail", reason: rep.lastRepEvaluation.reason });
     if (rep.justCompletedHold) events.push({ t: now, kind: "hold" });
+    if (rep.phase === "complete" && completeAt === null) completeAt = now;
   }
 
-  return { repCount: rep.repCount, phase: rep.phase, events, metric, prescription: p, view: view.currentView() };
+  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, metric, prescription: p, view: view.currentView() };
 }
 
 /** A timeline of [durationMs, value-or-function-of-progress] segments, sampled at `fps`. */

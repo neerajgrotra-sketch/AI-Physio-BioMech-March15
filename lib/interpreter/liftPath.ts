@@ -50,3 +50,64 @@ export function pathVerdict(samples: number[], maxPlaneDeg: number): "forward" |
   const median = s[Math.floor(s.length / 2)];
   return median > pathLimit(maxPlaneDeg) ? "sideways" : "forward";
 }
+
+// ------------------------------------------------------------
+// Abduction: out to the side, or a forward raise? (v0.18.0)
+// ------------------------------------------------------------
+// The owner's run A-556BBB87: a forward raise done in an "arm out" exercise
+// counted, because abduction only checked height (a forward raise facing the
+// camera also reads high there). The two differ clearly where the elbow passes
+// shoulder height on the way up: out to the side, the elbow is about a whole
+// upper arm out from the shoulder (0.77-0.97 in that run) and the 3D plane
+// reads 67-87°; a forward raise has it 0.3-0.6 out (plane 14-53°). So while the
+// arm climbs through ABD_MID_LO..ABD_MID_HI (its elevation, whatever the
+// direction), each arm's sideways share and plane are sampled; the lift went up
+// in front if BOTH medians stay under OUT_SIDE and PLANE_SIDE (either one
+// saying "side" is enough: a diagonal lift is still accepted, a clear forward
+// raise is not). Pure, tested by liftPath.test.ts.
+export const ABD_MID_LO = 60;
+export const ABD_MID_HI = 110;
+export const OUT_SIDE = 0.62;
+export const PLANE_SIDE = 45;
+export type AbdSample = { out: number | null; plane: number | null };
+export type AbdPath = { right: AbdSample[]; left: AbdSample[] };
+export const emptyAbdPath = (): AbdPath => ({ right: [], left: [] });
+
+/** One arm's samples through mid-range on the way up; empty again at rest. */
+export function nextAbdPath(
+  path: AbdPath, phase: string, metric: number | null,
+  arms: { right: { elev: number | null; out: number | null; plane: number | null }; left: { elev: number | null; out: number | null; plane: number | null } },
+): AbdPath {
+  if (metric === null) return path;
+  if (phase === "ready" && metric < MID_LO) return path.right.length || path.left.length ? emptyAbdPath() : path;
+  // Also at the top: facing the camera a forward raise reads high on the abduction angle at once
+  // (64 -> 128° within a few frames in run A-556BBB87), before it has been sampled on the way up.
+  if (phase !== "lifting" && phase !== "top" && phase !== "holding") return path;
+  const add = (s: AbdSample[], a: { elev: number | null; out: number | null; plane: number | null }) =>
+    a.elev !== null && a.elev >= ABD_MID_LO && a.elev <= ABD_MID_HI && (a.out !== null || a.plane !== null) && s.length < MAX_SAMPLES
+      ? [...s, { out: a.out, plane: a.plane }] : s;
+  return { right: add(path.right, arms.right), left: add(path.left, arms.left) };
+}
+
+const median = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+
+/** "front" when this arm's lift went up in front, "side" when out to the side, null not judged yet. */
+export function abdArmVerdict(samples: AbdSample[]): "side" | "front" | null {
+  if (samples.length < PATH_MIN_SAMPLES) return null;
+  const outs = samples.map((s) => s.out).filter((x): x is number => x !== null);
+  const planes = samples.map((s) => s.plane).filter((x): x is number => x !== null);
+  // The 2D share decides when there is one: the 3D plane swings with how the
+  // patient sits (CLAUDE.md, "form references") and let two clear forward raises
+  // through in run A-556BBB87. The plane is the fallback.
+  if (outs.length >= PATH_MIN_SAMPLES) return median(outs) >= OUT_SIDE ? "side" : "front";
+  if (planes.length >= PATH_MIN_SAMPLES) return median(planes) >= PLANE_SIDE ? "side" : "front";
+  return null;
+}
+
+/** The exercise's arms: in front if any of them went up in front. */
+export function abdVerdict(path: AbdPath, side: "right" | "left" | "both"): "side" | "front" | null {
+  const arms = side === "both" ? [path.right, path.left] : [path[side]];
+  const v = arms.map(abdArmVerdict);
+  if (v.includes("front")) return "front";
+  return v.every((x) => x === "side") ? "side" : null;
+}

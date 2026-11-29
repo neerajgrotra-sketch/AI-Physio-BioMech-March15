@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { planeLimitFor, setForwardRef, MAX_PLANE_DEG_FLEXION, FORWARD_SHIFT_MAX } from "@/lib/interpreter/movementInterpreter";
+import { planeLimitFor, setForwardRef, MAX_PLANE_DEG_FLEXION, FORWARD_SHIFT_MAX, abductionInFront, setSideRef } from "@/lib/interpreter/movementInterpreter";
 import { bentBelow, setStraightRef, STRAIGHT_ELBOW_DEG, BENT_FLOOR } from "@/lib/biomechanics/world3d";
 
-afterEach(() => { for (const s of ["right", "left"] as const) { setForwardRef(s, null); setStraightRef(s, null); } });
+afterEach(() => { for (const s of ["right", "left"] as const) { setForwardRef(s, null); setSideRef(s, null); setStraightRef(s, null); } });
 
 describe("each arm's form references from the range check (v0.16.2)", () => {
   it("no range check: the plain limits", () => {
@@ -24,5 +24,14 @@ describe("each arm's form references from the range check (v0.16.2)", () => {
     expect(bentBelow("left")).toBe(BENT_FLOOR);
     setStraightRef("right", 170);
     expect(bentBelow("right")).toBe(STRAIGHT_ELBOW_DEG);
+  });
+
+  it("abduction (v0.17.0): drifting in front, judged against the arm's own sideways reading", () => {
+    expect(abductionInFront("right", 30)).toBe(true);   // no range check: under 45
+    expect(abductionInFront("right", 80)).toBe(false);
+    setSideRef("left", 70);                              // sideways reads 70 today
+    expect(abductionInFront("left", 35)).toBe(false);    // within 40 of it
+    expect(abductionInFront("left", 25)).toBe(true);
+    expect(abductionInFront("left", null)).toBe(null);
   });
 });

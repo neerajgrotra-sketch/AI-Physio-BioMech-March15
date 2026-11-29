@@ -207,6 +207,9 @@ export class FlexionViewEstimator {
     f.rightElbowBent = rf.elbowBent;
     f.leftArmPlaneDeg = lf.planeDeg;
     f.leftElbowBent = lf.elbowBent;
+    const share = (out: number | null, arm: ArmLength) => (out === null ? null : Math.round((out / arm.get()) * 100) / 100);
+    f.rightArmOutShare = share(pick(f.rightElbowOut, f.rightElbowOutSw), this.right);
+    f.leftArmOutShare = share(pick(f.leftElbowOut, f.leftElbowOutSw), this.left);
     const both = [f.rightArmElevationDeg, f.leftArmElevationDeg].filter((v): v is number => v !== null);
     f.bilateralArmElevationDeg = both.length
       ? Math.round((both.reduce((a, b) => a + b, 0) / both.length) * 10) / 10

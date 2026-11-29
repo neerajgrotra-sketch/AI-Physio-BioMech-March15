@@ -37,8 +37,12 @@ export type RepCoachInput = {
   wrongPath?: boolean;
   /** One-arm exercises: which arm it is, and the OTHER arm's elevation now. */
   side?: "right" | "left" | "both";
+  /** v0.17.0: "side" for abduction, where wrongPlane means the arm is drifting in front. */
+  movement?: "forward" | "side";
   oppositeMetric?: number | null;
   startThreshold?: number;     // the exercise arm counts as down below this
+  /** v0.18.0, both-arms exercises: one arm is up and the other still down (the owner's run: no word was said). */
+  oneArmOnly?: boolean;
 };
 
 export const STALL_MS = 1500;          // no real progress for this long while lifting
@@ -58,7 +62,7 @@ export const WRONG_ARM_MIN_GAP_MS = 2000;
 // isolation check; its history explains the v0.6.0 and v0.6.1 failures).
 export const WRONG_ARM_MAX_CALLS = 3;
 export const WRONG_ARM_BACKOFF_MS = 20000;
-const COOLDOWN_MS: Record<string, number> = { higher: 3500, straight: 5000, plane: 5000, better: 4000, wrongArm: 4000, slower: 20000 };
+const COOLDOWN_MS: Record<string, number> = { higher: 3500, straight: 5000, plane: 5000, better: 4000, wrongArm: 4000, slower: 20000, both: 4000 };
 
 /** Adjustable from the Coach Lab (lib/coach/coachSettings.ts); defaults = the constants above. */
 export type RepCoachOptions = { stallMs?: number; wrongArmRiseDeg?: number; wrongArmPersistMs?: number; restTauMs?: number };
@@ -82,6 +86,7 @@ export class RepCoach {
   private best: { v: number; at: number } | null = null; // best angle this lift, and when
   private bentSince: number | null = null;
   private planeSince: number | null = null;
+  private oneArmSince: number | null = null;
   private lastSaid: Record<string, number> = {};
   private againForRep = -1;
   private planeCued = false; // "in front of you" was said during this lift
@@ -111,6 +116,7 @@ export class RepCoach {
     this.best = null;
     this.bentSince = null;
     this.planeSince = null;
+    this.oneArmSince = null;
     this.lastSaid = {};
     this.againForRep = -1;
     this.wrongArmCalls = 0;
@@ -194,6 +200,12 @@ export class RepCoach {
       return this.say("wrongArm", now, `That's your ${other} arm. Rest it down and lift your ${i.side} arm.`);
     }
 
+    // Both-arms exercise lifted with one arm (lasting, not a moment's lag).
+    this.oneArmSince = i.oneArmOnly && (active || i.phase === "ready") ? (this.oneArmSince ?? now) : null;
+    if (this.oneArmSince !== null && now - this.oneArmSince >= FORM_PERSIST_MS && this.can("both", now)) {
+      return this.say("both", now, "Lift both arms together.");
+    }
+
     // Form first: it matters more than height. A lift that went up out to
     // the side is a side raise: say so once and ask for a fresh one (moving
     // the arm in front at the top no longer rescues it).
@@ -201,14 +213,18 @@ export class RepCoach {
       if (!this.pathCued) {
         this.pathCued = true;
         this.planeCued = false;
-        return this.say("plane", now, "That's out to the side. Lower your arm, and lift it forward, in front of you.");
+        return this.say("plane", now, i.movement === "side"
+          ? (i.side === "both" ? "That's in front of you. Lower your arms, and lift them out to the sides." : "That's in front of you. Lower your arm, and lift it out to the side.")
+          : "That's out to the side. Lower your arm, and lift it forward, in front of you.");
       }
       return null;
     }
     this.planeSince = active && i.wrongPlane ? (this.planeSince ?? now) : null;
     if (this.planeSince !== null && now - this.planeSince >= FORM_PERSIST_MS && this.can("plane", now)) {
       this.planeCued = true;
-      return this.say("plane", now, "Bring your arm in front of you.");
+      return this.say("plane", now, i.movement === "side"
+        ? (i.side === "both" ? "Take your arms out to the sides, not in front." : "Take your arm out to the side, not in front.")
+        : "Bring your arm in front of you.");
     }
     // Acknowledge the correction on the way up.
     if (this.planeCued && i.phase === "lifting" && i.wrongPlane === false && this.can("better", now)) {

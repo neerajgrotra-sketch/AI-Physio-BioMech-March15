@@ -41,6 +41,7 @@ export function createInitialRepState(): RuntimeRepState {
 // finish), or when it has come at least REARM_SHARE of the way down and
 // starts rising again by REARM_RISE_DEG (a patient who doesn't rest fully).
 export const REARM_SHARE = 0.5;
+export const LAST_REP_WAIT_MS = 3000;
 export const REARM_RISE_DEG = 12;
 
 function judgeRep(
@@ -211,6 +212,8 @@ export function updateRepState(
               ? buildRepEvaluation("failed", badFormKind === "elbow" ? "failed_straight_arm" : "failed_form")
               : prescription.side === "both" && everHadBilateralParticipationGap
               ? buildRepEvaluation("failed", "failed_bilateral_participation")
+              : everReachedTarget && prescription.hold.required
+              ? buildRepEvaluation("failed", "failed_hold")
               : buildRepEvaluation("failed", "failed_height");
         }
         phase = "ready";
@@ -231,6 +234,10 @@ export function updateRepState(
       if (value < prescription.targetThreshold - tolerance) {
         phase = "lifting";
         enteredTopAtMs = null;
+        // It reached the target: if it now goes straight back down, that is a
+        // failed rep, not a twitch (v0.18.0: a forward raise in an abduction
+        // exercise, held at the top and lowered, vanished without a word).
+        attemptPeak = Math.max(attemptPeak ?? value, prescription.targetThreshold);
       } else if (!formOk) {
         // At the height but the wrong way (e.g. out to the side in a forward
         // raise): the hold waits, timed from when the form is right. Going
@@ -321,7 +328,13 @@ export function updateRepState(
       const backAtRest = value <= prescription.finishThreshold;
       const risingAgain = cameDownEnough && value >= low + REARM_RISE_DEG;
 
-      if (backAtRest || risingAgain) {
+      // v0.18.0: after the last rep there is no next rep to wait for. Run
+      // A-556BBB87 sat 15 s after rep 6: a hand resting on the lap read 52°,
+      // above the 33° "back at rest" line. Half way down (or LAST_REP_WAIT_MS
+      // after the count) ends the exercise.
+      const lastRepDone = repCount >= prescription.repTarget &&
+        (cameDownEnough || (enteredLoweringAtMs !== null && nowMs - enteredLoweringAtMs >= LAST_REP_WAIT_MS));
+      if (backAtRest || risingAgain || lastRepDone) {
         if (repCount >= prescription.repTarget) {
           phase = "complete";
         } else {
