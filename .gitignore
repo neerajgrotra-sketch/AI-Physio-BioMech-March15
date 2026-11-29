@@ -3,3 +3,8 @@ node_modules
 .vercel
 .DS_Store
 *.tsbuildinfo
+
+# Session recordings: body-movement data about real people. Kept in the database
+# (public.session_recordings), pulled for tests by scripts/pull-recordings.mjs, never committed.
+lib/testing/recordings/*.json
+lib/testing/recordings/*.json.gz
