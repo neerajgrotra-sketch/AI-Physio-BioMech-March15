@@ -19,7 +19,10 @@
 
 export type ReachStage = "intro" | "up" | "hold" | "down" | "done";
 export type HandOffset = { dx: number; dy: number };
-export type ReachSample = { off: HandOffset | null; straight: boolean; elev3d: number | null };
+export type ReachSample = {
+  off: HandOffset | null; straight: boolean; elev3d: number | null;
+  plane3d?: number | null; elbow3d?: number | null; // BlazePose 3D form readings, for this arm's references
+};
 export type ReachResult = {
   peak: number | null;        // highest measured angle (the scale reps are judged on)
   peak3d: number | null;      // BlazePose's 3D estimate at the top, when it had one
@@ -27,6 +30,8 @@ export type ReachResult = {
   skipped: null | "no_lift";  // the patient never lifted
   offsets: HandOffset[];      // hand positions when the measured angle was at the target, straight arm
   bias: number | null;        // median (3D - measured) near the top
+  forwardRef: number | null;  // this arm's 3D plane reading lifted forward, today (median near the top)
+  straightRef: number | null; // this arm's 3D elbow reading held straight, today
 };
 
 export const STEADY_MS = 1200;   // at the top, steady this long...
@@ -36,6 +41,7 @@ export const REMIND_MS = 12000;  // no lift yet: say it once more
 export const GIVE_UP_MS = 25000; // still no lift: carry on without it
 export const DOWN_MS = 7000;     // lowering takes at most this long
 export const NEAR_TARGET = 5;    // hand positions are noted within this of the target
+export const MIN_REF_SAMPLES = 8; // frames near the top needed for the form references
 
 const median = (xs: number[]) => {
   if (!xs.length) return null;
@@ -54,6 +60,8 @@ export class ReachCheck {
   private downSince: number | null = null;
   private offsets: HandOffset[] = [];
   private diffs: number[] = [];
+  private planes: number[] = [];
+  private elbows: number[] = [];
   private skipped: ReachResult["skipped"] = null;
   private introSaid = false;
 
@@ -90,6 +98,12 @@ export class ReachCheck {
     if (this.stage === "up" || this.stage === "hold") {
       if (Math.abs(metric - this.o.target) <= NEAR_TARGET && s.straight && s.off) this.offsets = [...this.offsets, s.off].slice(-15);
       if (s.elev3d !== null && metric >= this.o.start && s.straight) this.diffs = [...this.diffs, s.elev3d - metric].slice(-60);
+      // Form references from near the top (v0.16.2): how "forward" and
+      // "straight" read for this arm on this camera today.
+      if (metric >= this.o.target - 10) {
+        if (s.plane3d != null) this.planes = [...this.planes, s.plane3d].slice(-90);
+        if (s.elbow3d != null) this.elbows = [...this.elbows, s.elbow3d].slice(-90);
+      }
       if (this.peak === null || metric > this.peak) {
         this.peak = metric;
         if (s.elev3d !== null) this.peak3d = s.elev3d;
@@ -133,6 +147,8 @@ export class ReachCheck {
       skipped: this.skipped,
       offsets: this.offsets.slice(-7),
       bias: median(this.diffs.slice(-30)),
+      forwardRef: this.planes.length >= MIN_REF_SAMPLES ? median(this.planes) : null,
+      straightRef: this.elbows.length >= MIN_REF_SAMPLES ? median(this.elbows) : null,
     };
   }
 }

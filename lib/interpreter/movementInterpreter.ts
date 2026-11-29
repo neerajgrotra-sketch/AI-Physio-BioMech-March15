@@ -174,6 +174,27 @@ let maxPlaneDeg = MAX_PLANE_DEG_FLEXION;
 export function setMaxPlaneDeg(deg: number): void { maxPlaneDeg = Math.max(30, Math.min(90, deg)); }
 export const maxPlaneNow = () => maxPlaneDeg;
 
+// v0.16.2: "forward" as this patient's camera sees each arm today. BlazePose's
+// 3D estimate of the shoulder line swings with how the patient sits, so a
+// forward raise read 61-66° one run and 83° (right) / 28° (left) the next
+// (runs A-30156354, A-19D3F7EA). The range check ("lift it forward") gives
+// each arm's forward reading; where it is above the usual (NOMINAL_FORWARD),
+// the sideways limit moves up by the difference, by FORWARD_SHIFT_MAX at most,
+// so a real side raise still fails. Set by the screen after the range check.
+export const NOMINAL_FORWARD_DEG = 40;
+export const FORWARD_SHIFT_MAX = 25;
+const forwardRef: Record<"right" | "left", number | null> = { right: null, left: null };
+export function setForwardRef(side: "right" | "left", deg: number | null): void { forwardRef[side] = deg; }
+export const forwardRefNow = () => ({ ...forwardRef });
+/** The sideways limit for one arm: the allowance, moved up by its forward reading today. */
+export function planeLimitFor(side: "right" | "left"): number {
+  const ref = forwardRef[side];
+  const shift = ref === null ? 0 : Math.max(0, Math.min(FORWARD_SHIFT_MAX, ref - NOMINAL_FORWARD_DEG));
+  return maxPlaneDeg + shift;
+}
+const planeLimitForRx = (p: ExercisePrescription) =>
+  p.side === "right" ? planeLimitFor("right") : p.side === "left" ? planeLimitFor("left") : Math.min(planeLimitFor("right"), planeLimitFor("left"));
+
 /**
  * Forward raises facing the camera: what is wrong with the arm's form now,
  * if anything. "plane": going out to the side, not forward. "elbow": the
@@ -204,7 +225,7 @@ function getFormIssue(features: MovementFeatures, prescription: ExercisePrescrip
     prescription.side === "right" ? ["right"] : prescription.side === "left" ? ["left"] : ["right", "left"];
   const plane = (s: string) => (s === "right" ? features.rightArmPlaneDeg : features.leftArmPlaneDeg);
   const bent = (s: string) => (s === "right" ? features.rightElbowBent : features.leftElbowBent);
-  if (sides.some((s) => { const p = plane(s); return p !== null && p !== undefined && p > maxPlaneDeg; })) return "plane";
+  if (sides.some((s) => { const p = plane(s); return p !== null && p !== undefined && p > planeLimitFor(s as "right" | "left"); })) return "plane";
   if (sides.some((s) => bent(s) === true)) return "elbow";
   return null;
 }
@@ -327,7 +348,7 @@ function interpretRaiseHoldLower(
   // Forward or out to the side, judged on the way up (liftPath.ts). One-arm
   // raises: the exercise arm's plane; both arms: the wider of the two.
   const liftPath = nextPath(currentRepState.liftPath ?? [], currentRepState.phase, activeMetricValue, liftPlane(features, prescription));
-  const sideways = pathVerdict(liftPath, maxPlaneDeg) === "sideways";
+  const sideways = pathVerdict(liftPath, planeLimitForRx(prescription)) === "sideways";
   pathSideways = sideways;
 
   const updated = updateRepState(

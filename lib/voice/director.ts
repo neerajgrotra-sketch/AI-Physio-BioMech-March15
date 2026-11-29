@@ -102,7 +102,7 @@ export const ALLOWED: Record<VoiceStage, VoiceSource[]> = {
   idle: ["test", "greeting"],
   greeting: ["test", "greeting"],
   positioning: ["test", "system", "greeting", "position", "intro", "celebrate", "wrapup"],
-  reach: ["test", "system", "position", "reach", "celebrate", "wrapup"],
+  reach: ["test", "system", "position", "reach", "correction", "celebrate", "wrapup"], // correction: the wrong arm
   exercise: ["test", "system", "position", "reach", "intro", "correction", "rep", "hold", "count", "coach", "ai", "guide",
     "celebrate", "wrapup"],
   rest: ["test", "system", "celebrate", "wrapup"],

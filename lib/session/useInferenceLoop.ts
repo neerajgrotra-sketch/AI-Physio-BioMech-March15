@@ -36,7 +36,8 @@ import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
 import { applyWorld3DForm, arm3D, type Arm3D, type V3 } from "@/lib/biomechanics/world3d";
 import { createInitialRepState, dropRepInProgress, holdSlipNow } from "@/lib/interpreter/repStateMachine";
 import { Recorder, type Recording } from "@/lib/testing/recording";
-import { maxPlaneNow } from "@/lib/interpreter/movementInterpreter";
+import { maxPlaneNow, forwardRefNow } from "@/lib/interpreter/movementInterpreter";
+import { straightRefNow } from "@/lib/biomechanics/world3d";
 import { versionLabel } from "@/lib/app/version";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
 import { calibrationKindFor, calibrateThresholds, applyThresholds, FeatureSpikeFilter } from "@/lib/engine/calibration";
@@ -617,7 +618,7 @@ export function useInferenceLoop() {
               }
               const rec = recorderRef.current;
               if (rec.frameCount < MAX_REC_FRAMES) {
-                rec.settings({ maxPlaneDeg: maxPlaneNow(), holdSlipMs: holdSlipNow() });
+                rec.settings({ maxPlaneDeg: maxPlaneNow(), holdSlipMs: holdSlipNow(), forwardRef: forwardRefNow(), straightRef: straightRefNow() });
                 rec.frame(nowMs, normalized, world3dRef.current, {
                   positioned, repHold: repHoldRef.current, frozen: frozenRef.current !== null,
                 });

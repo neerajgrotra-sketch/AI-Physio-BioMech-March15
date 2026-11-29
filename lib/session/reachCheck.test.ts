@@ -69,4 +69,12 @@ describe("AngleBias", () => {
     b.reset(); for (let i = 0; i < 10; i++) b.add(60, 50, true); // below 70: ignored
     expect(b.get()).toBe(0);
   });
+
+  it("records this arm's forward and straight readings near the top (v0.16.2)", () => {
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    run(c, [...seg(30, 30, 500), ...seg(30, 125, 1500), ...seg(125, 125, 3500), ...seg(125, 30, 1500), ...seg(30, 30, 500)],
+      { ...S, plane3d: 83, elbow3d: 162 } as typeof S);
+    expect(c.result().forwardRef).toBe(83);
+    expect(c.result().straightRef).toBe(162);
+  });
 });

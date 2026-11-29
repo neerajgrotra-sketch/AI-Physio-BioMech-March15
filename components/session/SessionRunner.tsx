@@ -22,7 +22,8 @@ import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ReachCheck, AngleBias } from "@/lib/session/reachCheck";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
-import { maxPlaneNow, pathSidewaysNow, setMaxPlaneDeg } from "@/lib/interpreter/movementInterpreter";
+import { pathSidewaysNow, setMaxPlaneDeg, planeLimitFor, setForwardRef } from "@/lib/interpreter/movementInterpreter";
+import { setStraightRef } from "@/lib/biomechanics/world3d";
 import { setHoldSlipMs } from "@/lib/interpreter/repStateMachine";
 import { versionLabel, APP_VERSION, APP_COMMIT, APP_BRANCH } from "@/lib/app/version";
 import { assignmentCode } from "@/lib/app/assignment";
@@ -1680,6 +1681,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
 
     sessionDoneRef.current = false;
     ledgerRef.current = new SessionLedger();
+    for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setStraightRef(sd, null); }
     deferredIntroRef.current = false;
     const started = sessionQueue.beginSession(combinedQueue);
     if (!started) { writeDebugLog("error", "SESSION", "beginSession returned false"); return; }
@@ -1816,6 +1818,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
     reachDoneRef.current = new Set(); // a fresh start checks the range again
     sessionDoneRef.current = false;
     ledgerRef.current = new SessionLedger();
+    for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setStraightRef(sd, null); }
     deferredIntroRef.current = false;
     ghostReadyStartRef.current = performance.now();
     ghostTransitionRef.current = { active: false, startMs: 0, fromGhostT: 0 };
@@ -2070,17 +2073,34 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           const feats = inferenceLoop.getFeatures();
           const straight = feats?.[sdR === "left" ? "leftElbowBent" : "rightElbowBent"] !== true;
           const elev3d = inferenceLoop.getWorld3D()[sdR]?.elevDeg ?? null;
-          const line = rc.update(snapNow, ghostActiveMetricRef.current, { off: handOffset(frame, sdR), straight, elev3d }, !voice.busy());
+          const w3 = inferenceLoop.getWorld3D()[sdR];
+          // The wrong arm during the range check (the owner's run A-19D3F7EA:
+          // nothing was said). The rep coach watches the other arm here too,
+          // and only its wrong-arm call is spoken; the check waits meanwhile.
+          const wrongLine = repCoachRef.current.update({
+            nowMs: snapNow, phase: "ready", metric: ghostActiveMetricRef.current, target: pR?.targetThreshold ?? 110,
+            repCount: 0, repTarget: pR?.repTarget ?? 0, elbowBent: null, wrongPlane: null, wrongPath: false, side: sdR,
+            oppositeMetric: feats?.[sdR === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"] ?? null,
+            startThreshold: pR?.startThreshold,
+          });
+          if (wrongLine && repCoachRef.current.lastKind === "wrongArm") voice.say({ source: "correction", text: wrongLine });
+          const line = repCoachRef.current.wrongArmNow ? null : rc.update(snapNow, ghostActiveMetricRef.current,
+            { off: handOffset(frame, sdR), straight, elev3d, plane3d: w3?.planeDeg ?? null, elbow3d: w3?.elbowDeg ?? null }, !voice.busy());
           if (line) voice.say({ source: "reach", text: line, maxWaitMs: rc.stage === "done" ? 6000 : undefined });
           if (rc.stage === "done") {
             const r = rc.result();
             if (r.offsets.length) handSamplesRef.current = r.offsets;
             angleBiasRef.current.seed(r.bias);
+            // This arm's "forward" and "straight" as the camera reads them
+            // today: the form checks are judged against them (v0.16.2).
+            setForwardRef(sdR, r.forwardRef);
+            setStraightRef(sdR, r.straightRef);
             const qi = sessionQueue.getActiveQueueIndex?.() ?? 0;
             if (r.peak !== null) { reachRangeRef.current[qi] = Math.round(r.peak); ledgerRef.current.setRange(sdR, r.peak); }
             writeDebugLog("success", "REACH",
               `Range ${sdR}: ${r.skipped ? "skipped (no lift)" : `peak=${r.peak?.toFixed(1)}° (3d ${r.peak3d?.toFixed(1) ?? "?"}°) target=${pR?.targetThreshold}° reached=${r.reached}`}` +
-              ` | hand samples=${r.offsets.length} bias=${r.bias?.toFixed(1) ?? "?"}`);
+              ` | hand samples=${r.offsets.length} bias=${r.bias?.toFixed(1) ?? "?"}` +
+              ` | forward ref=${r.forwardRef?.toFixed(1) ?? "?"} straight ref=${r.straightRef?.toFixed(1) ?? "?"}`);
             reachRef.current = null;
             inferenceLoop.setRepHold(false);
             ghostReadyStartRef.current = performance.now(); // the guide's demonstration starts now
@@ -2110,7 +2130,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           repCount: ghostRepCountRef.current,
           repTarget: p?.repTarget ?? 0,
           elbowBent: flexion ? (feats?.[sd === "left" ? "leftElbowBent" : "rightElbowBent"] ?? null) : null,
-          wrongPlane: flexion && plane !== null ? plane > maxPlaneNow() : null,
+          wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd) : null,
           wrongPath: flexion && pathSidewaysNow(),
           side: p?.side === "both" ? "both" : sd,
           oppositeMetric: flexion ? (feats?.[sd === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"] ?? null) : null,
@@ -2349,7 +2369,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         const holdLeft = ghostHoldRemRef.current;
         const wrongArm = repCoachRef.current.wrongArmNow;
         const wrongPathNow = activeRep && pathSidewaysNow();
-        const wrongPlaneNow = wrongPathNow || (activeRep && plane !== null && plane !== undefined && plane > maxPlaneNow());
+        const wrongPlaneNow = wrongPathNow || (activeRep && plane !== null && plane !== undefined && plane > planeLimitFor(sideNow === "left" ? "left" : "right"));
         // Label the arm to use: before the first rep, and loudly on the wrong arm.
         if (config.sides.length === 1 && (wrongArm || (repsDone === 0 && (infPhase === "ready" || infPhase === "lifting")))) {
           drawArmLabel(ctx, frame, sideNow, W, H, wrongArm, now);
