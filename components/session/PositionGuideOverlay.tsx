@@ -91,7 +91,9 @@ export default function PositionGuideOverlay({ guide, textInPanel = false }: { g
   const boxW = boxH * fig.aspect;
   const x0 = W / 2 - boxW / 2;
   const y0 = fig.top * H;
-  const pt = ([u, v]: J) => `${x0 + u * boxW},${y0 + v * boxH}`;
+  // The outlines are drawn facing screen-right; flipped when the patient should face left (v0.19.2).
+  const fx = (u: number) => (guide.faces === "left" ? 1 - u : u);
+  const pt = ([u, v]: J) => `${x0 + fx(u) * boxW},${y0 + v * boxH}`;
   const color = COLOR[guide.state];
   const limb = Math.max(6, boxH * 0.07);
   const arrow = guide.issue?.arrow ?? null;
@@ -114,14 +116,14 @@ export default function PositionGuideOverlay({ guide, textInPanel = false }: { g
         <g opacity={0.55}>
           {fig.torso && <polygon points={fig.torso.map(pt).join(" ")} fill="none" stroke="#000" strokeWidth={limb * 0.5 + 8} strokeLinejoin="round" />}
           {bones(fig.bones, limb + 8, "#000")}
-          <circle cx={x0 + fig.head[0] * boxW} cy={y0 + fig.head[1] * boxH} r={fig.head[2] * boxH + 4}
+          <circle cx={x0 + fx(fig.head[0]) * boxW} cy={y0 + fig.head[1] * boxH} r={fig.head[2] * boxH + 4}
             fill="none" stroke="#000" strokeWidth={limb * 0.5 + 8} />
         </g>
         <g opacity={0.9}>
           {fig.torso && <polygon points={fig.torso.map(pt).join(" ")} fill={color} fillOpacity={0.25}
             stroke={color} strokeWidth={limb * 0.5} strokeLinejoin="round" />}
           {bones(fig.bones, limb, color)}
-          <circle cx={x0 + fig.head[0] * boxW} cy={y0 + fig.head[1] * boxH} r={fig.head[2] * boxH}
+          <circle cx={x0 + fx(fig.head[0]) * boxW} cy={y0 + fig.head[1] * boxH} r={fig.head[2] * boxH}
             fill="none" stroke={color} strokeWidth={limb * 0.5} />
           {fig.reach && bones(fig.reach, limb * 0.5, color, `${limb * 0.6} ${limb * 0.9}`)}
         </g>

@@ -54,6 +54,7 @@ export type PositionIssue = {
   id: string;
   say: string;        // spoken and shown
   retry: string;      // a shorter repeat
+  detail?: string;    // for the log only (v0.19.2: what the camera measured)
   arrow: Arrow;       // in DISPLAY terms (screen left/right)
 };
 
@@ -96,6 +97,8 @@ export function positionSetupFor(p: ExercisePrescription): PositionSetup {
   }
   return { view: "front", side, posture, coverage: (p.framing?.requiredCoverage as Coverage) ?? "upper_body", reach: "none" };
 }
+
+export const SIDE_ON_BELOW = 0.45;
 
 export function silhouetteFor(setup: PositionSetup): Silhouette {
   if (setup.view === "front" || setup.view === "either") {
@@ -162,7 +165,10 @@ export function assessPosition(
   const shoulderSpan = lSh && rSh ? Math.abs(lSh.x - rSh.x) : 0;
   const widthRatio = torso > 0 ? shoulderSpan / torso : 0; // ~0.7-0.9 facing, <0.3 side on
   const facingFront = !!(lSh && rSh) && widthRatio > 0.5;
-  const sideOn = !(lSh && rSh) || widthRatio < 0.35;
+  // v0.19.2 (run A-0FAC12A3): 0.35 asked for a near-perfect profile; seated in a swivel chair the owner
+  // could not get past "Turn sideways". Side on is now under SIDE_ON_BELOW; a knee or a stand reads
+  // fine from a slightly turned view.
+  const sideOn = !(lSh && rSh) || widthRatio < SIDE_ON_BELOW;
 
   if (setup.view === "front" && !facingFront) {
     return { ok: false, body: null, issue: issue("face_front", "Turn to face the screen.", "Turn so your whole front faces the screen.", "turn") };
@@ -175,7 +181,7 @@ export function assessPosition(
     const which = setup.side === "right" ? "right" : setup.side === "left" ? "left" : null;
     if (!sideOn) {
       const say = which ? `Turn sideways, so your ${which} side faces the screen.` : "Turn sideways to the screen.";
-      return { ok: false, body: null, issue: issue("turn_side", say, say, "turn") };
+      return { ok: false, body: null, issue: { ...issue("turn_side", say, say, "turn"), detail: `shoulder width/torso ${widthRatio.toFixed(2)}, side on below ${SIDE_ON_BELOW}` } };
     }
     if (which) {
       // The side nearer the camera is the one BlazePose sees best.
