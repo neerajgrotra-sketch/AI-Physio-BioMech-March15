@@ -26,6 +26,30 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Safety checks and a record of the session (the physio's question, 2026-11-29)
+
+- The physio asked how smart the camera can be about the surroundings, lighting and safety, whether that is too much
+  liability, and whether to keep a snapshot or recording in case something happens.
+- The liability is in the promise: never say the space is "safe"; suggestions only ("your chair may have wheels; a fixed
+  chair is safer"), and the physio stays responsible. Have the clinic's lawyer or insurer approve the wording and consent.
+- **First, a prerequisite:** results and logs (`session_results`, `exercise_results`, `session_debug_logs`) save only when
+  a physio is signed in on the same browser (Known gaps in CLAUDE.md): for a real patient nothing is kept. Move them
+  behind a server route like `api/session/progress`, and protect `/api/coach` and `/api/tts`, before relying on any record.
+- Then, safest first:
+  1. A safety checklist the patient confirms before Begin (steady chair without wheels, clear space, shoes or bare feet,
+     someone nearby if the physio asks), saved with a timestamp; the physio can choose the items per patient.
+  2. Lighting and camera checks without AI: frame brightness, a bright window behind, flicker, landmark confidence;
+     plain advice ("turn on a light", "move so the window isn't behind you"). Framing is already the positioning coach.
+  3. Fall and sudden-drop detection: body points dropping fast or the patient on the floor stops the session, asks "Are
+     you OK?", logs it and alerts the physio.
+  4. An AI look at the room (one snapshot when placed, described by Claude), as suggestions only, with the patient's
+     consent since an image of their home goes to the AI.
+- Records: what is kept already (body points per frame, every line said, reps, misses, pauses, walk-aways, with times)
+  is a good factual record. A setup snapshot (one photo when placed) with consent, a stated purpose and retention,
+  stored in Canada, readable by the clinic's physios only (PIPEDA and provincial health privacy). No full video by
+  default (the home and other people in it, breach risk, must be produced on request); opt-in with short retention if
+  wanted.
+
 ## The physio as reference model: scripted recordings, then machine learning (the physio's offer, 2026-11-29)
 
 - The physio offered to be the test model for every exercise. Recording them gives three things at once: the correct
