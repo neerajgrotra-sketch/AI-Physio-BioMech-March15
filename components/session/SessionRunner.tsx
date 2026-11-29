@@ -22,7 +22,7 @@ import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ReachCheck, AngleBias } from "@/lib/session/reachCheck";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
-import { pathSidewaysNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef, abductionInFront } from "@/lib/interpreter/movementInterpreter";
+import { pathSidewaysNow, abdFrontNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef } from "@/lib/interpreter/movementInterpreter";
 import { setStraightRef } from "@/lib/biomechanics/world3d";
 import { setHoldSlipMs } from "@/lib/interpreter/repStateMachine";
 import { versionLabel, APP_VERSION, APP_COMMIT, APP_BRANCH } from "@/lib/app/version";
@@ -1203,7 +1203,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     // Lock in the last-known confidence value from feedFrame snapshots.
     // getLandmarkConfidencePct() may already be stale/reset by the time this fires,
     // so we read from liveConfidenceSnapshotRef which was updated every frame.
-    const completedIdx = sessionQueue.queueIndex;
+    // The queue's live index: this callback is handed to the rep loop once, so
+    // sessionQueue.queueIndex here is the value from when the loop started (v0.18.0:
+    // every exercise was saved as "done 1/6" and rest breaks never matched).
+    const completedIdx = sessionQueue.getActiveQueueIndex();
     {
       const full = fullIndexOf(completedIdx);
       const done = Array.from(new Set([...doneIdxRef.current, full])).sort((a, b) => a - b);
@@ -1222,7 +1225,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     patientContext.completeExercise();
 
     // Check if there's a rest boundary after the current exercise index
-    const currentIndex = sessionQueue.queueIndex;
+    const currentIndex = sessionQueue.getActiveQueueIndex();
     const boundary = restBoundaries.find(b => b.afterIndex === currentIndex);
 
     sessionQueue.advanceQueue(
@@ -2018,7 +2021,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           `bent=${inferenceLoop.getFeatures()?.[side === "left" ? "leftElbowBent" : "rightElbowBent"] ?? "?"} | ` +
           `3d: elev=${fmt(w3?.elevDeg)} plane=${fmt(w3?.planeDeg)} elbow=${fmt(w3?.elbowDeg)} | ` +
           `opp=${fmt(inferenceLoop.getFeatures()?.[side === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"])} ` +
-          `wrongArm=${repCoachRef.current.wrongArmNow} reach=${reachRef.current?.stage ?? "-"} voice=${voice.stage}${voice.speaking() ? "*" : ""} path=${pathSidewaysNow() ? "side" : "ok"} ` +
+          `wrongArm=${repCoachRef.current.wrongArmNow} reach=${reachRef.current?.stage ?? "-"} voice=${voice.stage}${voice.speaking() ? "*" : ""} path=${pathSidewaysNow() ? "side" : abdFrontNow() ? "front" : "ok"} ` +
           `guide=${postureLatchRef.current?.get() ?? "?"} legs=${inferenceLoop.getFeatures()?.posture ?? "?"} shY=${inferenceLoop.getFeatures()?.shoulderCenterY?.toFixed(3) ?? "?"}`);
       }
 
@@ -2161,13 +2164,20 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           repCount: ghostRepCountRef.current,
           repTarget: p?.repTarget ?? 0,
           elbowBent: flexion || abduction ? (feats?.[sd === "left" ? "leftElbowBent" : "rightElbowBent"] ?? null) : null,
-          wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd)
-            : abduction ? abductionInFront(sd, plane) : null,
-          wrongPath: flexion && pathSidewaysNow(),
+          // Abduction: judged on the way up (liftPath.ts), not frame by frame:
+          // near overhead both movements look alike.
+          wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd) : null,
+          wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
           side: p?.side === "both" ? "both" : sd,
           movement: abduction ? "side" : "forward",
           oppositeMetric: (flexion || abduction) && p?.side !== "both" ? oppositeOf(feats, abduction ? "side" : "forward", sd) : null,
           startThreshold: p?.startThreshold,
+          oneArmOnly: (flexion || abduction) && p?.side === "both" ? (() => {
+            const r = feats?.[abduction ? "rightShoulderAbductionDeg" : "rightArmElevationDeg"] ?? null;
+            const l = feats?.[abduction ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? null;
+            const st = p?.startThreshold ?? 40;
+            return r !== null && l !== null && Math.max(r, l) >= st + 25 && Math.min(r, l) < st;
+          })() : false,
         });
         // A correction ("that's your left arm", "out to the side") is said
         // over anything lower; other cues wait their turn, briefly.
