@@ -26,6 +26,41 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Patient mobility profile (physio's recommendation, 2026-11-29)
+
+- On patient registration and edit, a Mobility section (stored on `patients`, e.g. a `mobility` jsonb, one migration):
+  sitting (unsupported / needs back support / wheelchair user), standing (without help / holding support: chair, frame,
+  cane / can't stand), balance (good / needs something to hold / fall risk), the physio's choice for exercises (seated
+  only / standing when able / standing), affected side and limits (e.g. "left shoulder", "no overhead"), a note.
+- Exercises adapt:
+  - Assigning a protocol: standing exercises (sit to stand, single-leg stance, step-ups, calf raises) hidden for "can't
+    stand"; a warning the physio can override for "with support" or "fall risk".
+  - The session: arm exercises seated or standing from the profile (the positioning coach asks for it, the guide sits
+    or stands from the start); "standing when able" invites standing but accepts seated.
+  - Safety: "with support" adds "Hold the back of a sturdy chair with your free hand."; "fall risk" keeps standing
+    exercises off unless the physio turns them on.
+  - The AI coach is told the profile (never pushes a seated-only patient to stand).
+- About 2-3 days with tests. Planned right after the natural voice at the session start.
+
+## Baseline assessment: the first session measures everything (owner's request, 2026-11-29)
+
+- Replaces "Baseline assessment mode" under Other open items.
+- The first session (or any the physio marks as an assessment) is a guided tour of the patient's whole range, chosen
+  from their mobility profile: each arm forward, out to the side and overhead; each knee straightened; sit to stand if
+  they can stand; single-leg stance on each side if balance allows (timed, holding support if needed); later the neck
+  turn and tilt and hand open/close. One comfortable, held movement each (like today's range check), not reps:
+  "As high as is comfortable", never pushed.
+- It records a baseline per movement: comfortable range (degrees, kept for the physio), hold or balance time, symmetry
+  (left vs right), form notes (out to the side, bent elbow, leaning). Saved per patient with the date, and the
+  measurement method (camera view, seated or standing) so later ones compare like with like.
+- A **mobility score** from it (0-100, per region and overall, each movement against age-typical normal ranges), agreed
+  with the physio. Repeated at intervals (e.g. every 2-4 weeks, or when the physio asks) to show change over time: a
+  chart for the physio and a simple "you've improved" view for the patient; the evidence investors and clinics want
+  (ties in with the validation study and the goniometer comparison).
+- It feeds the rest: the targets the physio sets, the calibration of later sessions (learning across sessions), and the
+  suggestions to raise targets.
+- Needs first: results saved for real patients; the mobility profile; for the neck and hands, those exercises built.
+
 ## The physio investors' three priorities (owner's note 2026-11-29)
 
 1. **A real-looking coach, not a stick figure.** See "A realistic guide figure" below. New since: the owner's reference
@@ -293,7 +328,7 @@ blind spots than a single depth camera.
 - Apply `supabase/migrations/20261125000100_security_hardening.sql` (needs the owner's go-ahead; see CLAUDE.md).
 - Protect `/api/coach` and `/api/tts` (open to anyone; OpenAI cost).
 - Portrait session screen to match the mockups (instruction card, ROM dial with target, reps ring, symmetry, timer).
-- Baseline assessment mode (best reach per joint, saved as the patient's starting point).
+- Baseline assessment mode: now its own section above ("Baseline assessment").
 - Tablet / kiosk packaging (installable full-screen web app first).
 - Landing page claims ("94% session completion", "3x more data", "PIPEDA compliant") need backing data or softer
   wording before a public launch.
