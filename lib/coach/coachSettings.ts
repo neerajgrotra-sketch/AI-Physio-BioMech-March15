@@ -18,6 +18,8 @@ export type CoachSettings = {
   guideOrbitFarDeg: number;
   postureSwitchSeconds: number;
   showGuideTargetLine: boolean;
+  /** v0.26.0: who the guide is drawn as (a person; "stick" is the old figure). More to come. */
+  guideCharacter: "woman" | "man" | "stick";
   /** v0.24.0: a sci-fi body scan over the camera when the patient is first placed for an exercise. */
   bodyScanOn: boolean;
   // Before the exercise
@@ -51,7 +53,9 @@ export type SettingDef = {
   group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "Walking away";
   label: string;
   help: string;
-  kind: "number" | "boolean";
+  kind: "number" | "boolean" | "choice";
+  /** For kind "choice": the allowed values and their labels. */
+  options?: { value: string; label: string }[];
   min?: number;
   max?: number;
   step?: number;
@@ -65,6 +69,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   guideOrbitFarDeg: 62,
   postureSwitchSeconds: 4,
   showGuideTargetLine: true,
+  guideCharacter: "woman",
   bodyScanOn: true,
   reachCheckOn: true,
   recordSessions: true,
@@ -88,6 +93,9 @@ export const COACH_DEFAULTS: CoachSettings = {
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
+  { key: "guideCharacter", group: "Guide figure", kind: "choice", label: "The guide",
+    options: [{ value: "woman", label: "Woman" }, { value: "man", label: "Man" }, { value: "stick", label: "Simple figure (the old one)" }],
+    help: "Who demonstrates the exercises in the guide panel." },
   { key: "guideOrbitOn", group: "Guide figure", kind: "boolean", label: "Walk round the patient",
     help: "The guide slowly turns between a three-quarter view and nearly facing the patient during the exercise." },
   { key: "guideOrbitSeconds", group: "Guide figure", kind: "number", min: 6, max: 40, step: 1, unit: "s", label: "Time for one turn",
@@ -148,6 +156,8 @@ export function resolveCoachSettings(saved: unknown): CoachSettings {
     const v = src[d.key];
     if (d.kind === "boolean") {
       if (typeof v === "boolean") (out as any)[d.key] = v;
+    } else if (d.kind === "choice") {
+      if (typeof v === "string" && d.options?.some(o => o.value === v)) (out as any)[d.key] = v;
     } else if (typeof v === "number" && Number.isFinite(v)) {
       (out as any)[d.key] = clamp(v, d.min ?? -Infinity, d.max ?? Infinity);
     }

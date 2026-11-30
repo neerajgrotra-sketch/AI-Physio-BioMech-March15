@@ -10,6 +10,7 @@ describe("coach settings", () => {
     for (const d of COACH_SETTING_DEFS) {
       const v = COACH_DEFAULTS[d.key];
       if (d.kind === "number") { expect(v).toBeGreaterThanOrEqual(d.min!); expect(v).toBeLessThanOrEqual(d.max!); }
+      else if (d.kind === "choice") expect(d.options!.map(o => o.value)).toContain(v);
       else expect(typeof v).toBe("boolean");
     }
   });
@@ -20,6 +21,11 @@ describe("coach settings", () => {
     expect(s.guideOrbitOn).toBe(true);
     expect(s.stallSeconds).toBe(COACH_DEFAULTS.stallSeconds);
     expect((s as any).junk).toBeUndefined();
+  });
+  it("a choice keeps only a listed value", () => {
+    expect(resolveCoachSettings({ guideCharacter: "man" }).guideCharacter).toBe("man");
+    expect(resolveCoachSettings({ guideCharacter: "robot" }).guideCharacter).toBe("woman");
+    expect(resolveCoachSettings({ guideCharacter: 3 }).guideCharacter).toBe("woman");
   });
   it("keeps pairs in order: near <= far, pause < countdown < end", () => {
     const s = resolveCoachSettings({ guideOrbitNearDeg: 50, guideOrbitFarDeg: 40, awayPauseSeconds: 50, awayCountdownSeconds: 20, awayEndSeconds: 30 });

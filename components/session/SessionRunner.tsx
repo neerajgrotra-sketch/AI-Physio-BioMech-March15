@@ -2730,6 +2730,7 @@ At most two short natural spoken sentences. No lists.`
             : undefined,
           movement: standGuide ? "stand" : legGuide ? "knee" : abductionGuide ? "side" : "forward",
           showTargetLine: coachRef.current.showGuideTargetLine,
+          character: coachRef.current.guideCharacter,
           targetDeg: target,
           seated: seatedNow,
           side: (ghostPrescriptionRef.current?.side ?? "right") as "right" | "left" | "both",

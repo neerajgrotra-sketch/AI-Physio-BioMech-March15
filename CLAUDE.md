@@ -593,6 +593,17 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## The guide as a person (v0.26.0, the owner's request)
+
+- The guide figure is drawn as a person in a flat illustration style (our own, from the owner's yoga-illustration reference):
+  `drawExampleCard` `character` "woman" (default) / "man" / "stick" (the old figure). `LOOKS` in `lib/pose/exampleCard.ts`
+  holds each look (skin, hair, top, legwear, shoes, sleeve, shoulder / waist / hip widths, bun); `drawPerson` draws the
+  same 3D skeleton as tapered limbs, a curved torso, feet and a head with hair and a face, sorted by depth, far-side limbs
+  shaded, the moving limbs outlined in the guide colour (green at the target).
+- Coach Lab "The guide" (`guideCharacter`, Guide figure group): the first `kind: "choice"` setting (`options`;
+  `resolveCoachSettings` keeps only a listed value). A fuller library of characters is to come; add a look to `LOOKS`
+  and an option to the setting.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and
