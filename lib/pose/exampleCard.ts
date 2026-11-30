@@ -41,7 +41,18 @@ export type ExampleCardParams = {
   armDegLeft?: number;
   /** The dotted target line from the shoulder (Coach Lab "Show the target line"); default on. */
   showTargetLine?: boolean;
+  /** v0.26.0 (the owner: "a real human-like figure, not a stick figure"): a woman or a man drawn with a body, clothes
+   *  and a face on the same skeleton; "stick" is the old figure. Default woman. */
+  character?: "woman" | "man" | "stick";
 };
+
+/** The two guide characters' looks (our own flat style; a library can come later, Coach Lab). */
+const LOOKS = {
+  woman: { skin: "#E7B38E", skinShade: "#C99372", hair: "#7A3F22", top: "#1FB5A8", topShade: "#16897F", legs: "#5A6070",
+    legsShade: "#454A58", shoe: "#F1F3F7", sleeve: false, shoulders: 0.66, waist: 0.46, hips: 0.56, bun: true },
+  man: { skin: "#D9A07A", skinShade: "#B98261", hair: "#2E211A", top: "#3459A8", topShade: "#25427F", legs: "#3D4350",
+    legsShade: "#2D323C", shoe: "#2A2E37", sleeve: true, shoulders: 0.8, waist: 0.6, hips: 0.58, bun: false },
+} as const;
 
 type P3 = { x: number; y: number; z: number }; // x: patient's right (mirrored: screen right), y: down, z: forward
 
@@ -133,29 +144,30 @@ export function drawExampleCard(p: ExampleCardParams): void {
   });
 
   // Segments to draw, sorted far to near.
-  type Seg = { a: P3; b: P3; w: number; style: "body" | "move" | "chair" };
+  type Part = "torso" | "shoulders" | "hips" | "thigh" | "shin" | "upper" | "fore" | "chair";
+  type Seg = { a: P3; b: P3; w: number; style: "body" | "move" | "chair"; part: Part };
   const segs: Seg[] = [];
   const mid = (a: P3, b: P3): P3 => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
   if (seated || standMove) {
     const seatY = hipY + 0.08;
     const c = [[-0.35, 0.85], [0.35, 0.85], [0.35, -0.1], [-0.35, -0.1]].map(([x, z]) => ({ x, y: seatY, z }));
-    for (let i = 0; i < 4; i++) segs.push({ a: c[i], b: c[(i + 1) % 4], w: 0.05, style: "chair" });
-    for (const q of c) segs.push({ a: q, b: { ...q, y: seatY + 0.8 }, w: 0.05, style: "chair" });
-    segs.push({ a: { x: -0.35, y: seatY, z: -0.1 }, b: { x: -0.35, y: seatY - 1.0, z: -0.15 }, w: 0.05, style: "chair" });
-    segs.push({ a: { x: 0.35, y: seatY, z: -0.1 }, b: { x: 0.35, y: seatY - 1.0, z: -0.15 }, w: 0.05, style: "chair" });
-    segs.push({ a: { x: -0.35, y: seatY - 1.0, z: -0.15 }, b: { x: 0.35, y: seatY - 1.0, z: -0.15 }, w: 0.05, style: "chair" });
+    for (let i = 0; i < 4; i++) segs.push({ a: c[i], b: c[(i + 1) % 4], w: 0.05, style: "chair", part: "chair" });
+    for (const q of c) segs.push({ a: q, b: { ...q, y: seatY + 0.8 }, w: 0.05, style: "chair", part: "chair" });
+    segs.push({ a: { x: -0.35, y: seatY, z: -0.1 }, b: { x: -0.35, y: seatY - 1.0, z: -0.15 }, w: 0.05, style: "chair", part: "chair" });
+    segs.push({ a: { x: 0.35, y: seatY, z: -0.1 }, b: { x: 0.35, y: seatY - 1.0, z: -0.15 }, w: 0.05, style: "chair", part: "chair" });
+    segs.push({ a: { x: -0.35, y: seatY - 1.0, z: -0.15 }, b: { x: 0.35, y: seatY - 1.0, z: -0.15 }, w: 0.05, style: "chair", part: "chair" });
   }
-  segs.push({ a: mid(sh.r, sh.l), b: mid(hip.r, hip.l), w: 0.5, style: "body" });   // torso
-  segs.push({ a: sh.r, b: sh.l, w: 0.14, style: "body" });
-  segs.push({ a: hip.r, b: hip.l, w: 0.14, style: "body" });
+  segs.push({ a: mid(sh.r, sh.l), b: mid(hip.r, hip.l), w: 0.5, style: "body", part: "torso" });   // torso
+  segs.push({ a: sh.r, b: sh.l, w: 0.14, style: "body", part: "shoulders" });
+  segs.push({ a: hip.r, b: hip.l, w: 0.14, style: "body", part: "hips" });
   for (const L of legs) {
-    segs.push({ a: L.h, b: L.knee, w: 0.17, style: standMove ? "move" : "body" });
-    segs.push({ a: L.knee, b: L.ankle, w: 0.15, style: legMove && L.moving ? "move" : "body" });
+    segs.push({ a: L.h, b: L.knee, w: 0.17, style: standMove ? "move" : "body", part: "thigh" });
+    segs.push({ a: L.knee, b: L.ankle, w: 0.15, style: legMove && L.moving ? "move" : "body", part: "shin" });
   }
   for (const a of arms) {
     const s = sh[a.k];
-    segs.push({ a: s, b: a.el, w: 0.14, style: a.moving ? "move" : "body" });
-    segs.push({ a: a.el, b: a.wr, w: 0.12, style: a.moving ? "move" : "body" });
+    segs.push({ a: s, b: a.el, w: 0.14, style: a.moving ? "move" : "body", part: "upper" });
+    segs.push({ a: a.el, b: a.wr, w: 0.12, style: a.moving ? "move" : "body", part: "fore" });
   }
 
   // Centre the figure (body and chair, raised arm included) between the
@@ -220,6 +232,17 @@ export function drawExampleCard(p: ExampleCardParams): void {
   let headDrawn = false;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  const who = p.character ?? "woman";
+  if (who !== "stick") {
+    drawPerson(LOOKS[who]);
+    ctx.restore();
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    ctx.font = `${full ? 800 : 600} ${captionPx}px Inter, system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText(caption, x0 + cw / 2, y0 + ch - (full ? captionPx * 0.8 : 10), cw - 20);
+    ctx.restore();
+    return;
+  }
   for (const { sg, d } of drawn) {
     if (!headDrawn && d > headP.depth) {
       drawHead(); headDrawn = true;
@@ -234,6 +257,123 @@ export function drawExampleCard(p: ExampleCardParams): void {
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
   if (!headDrawn) drawHead();
+
+  // ── The character: a body with clothes on the same skeleton, far to near ───────────
+  function drawPerson(look: (typeof LOOKS)[keyof typeof LOOKS]) {
+    const hl = reached ? "rgba(63,185,80,0.9)" : col(0.85);   // glow round the moving limb
+    // A tapered limb from a to b (widths in torso lengths), with round ends.
+    const limb = (a3: P3, b3: P3, wa: number, wb: number, fill: string, glow: boolean) => {
+      const a = project(a3), b = project(b3);
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len, ra = (wa * u) / 2, rb = (wb * u) / 2;
+      const path = () => {
+        ctx.beginPath();
+        ctx.moveTo(a.x + nx * ra, a.y + ny * ra); ctx.lineTo(b.x + nx * rb, b.y + ny * rb);
+        ctx.arc(b.x, b.y, rb, Math.atan2(ny, nx), Math.atan2(ny, nx) + Math.PI, true);
+        ctx.lineTo(a.x - nx * ra, a.y - ny * ra);
+        ctx.arc(a.x, a.y, ra, Math.atan2(-ny, -nx), Math.atan2(-ny, -nx) + Math.PI, true);
+        ctx.closePath();
+      };
+      if (glow) { path(); ctx.strokeStyle = hl; ctx.lineWidth = Math.max(3, u * 0.09); ctx.stroke(); }
+      path(); ctx.fillStyle = fill; ctx.fill();
+    };
+    const facing = Math.abs(Math.cos(yaw));                     // 1 facing / back, 0 side on
+    const width = (front: number, side: number) => side + (front - side) * facing;
+    type Item = { d: number; draw: () => void };
+    const items: Item[] = [];
+    const depthOf = (...q: P3[]) => q.reduce((t, x) => t + project(x).depth, 0) / q.length;
+    // Chair behind everything near it.
+    for (const sg of segs.filter((x) => x.part === "chair")) {
+      items.push({ d: depthOf(sg.a, sg.b) - 0.2, draw: () => {
+        const a = project(sg.a), b = project(sg.b);
+        ctx.strokeStyle = "rgba(235,240,255,0.22)"; ctx.lineWidth = Math.max(1.5, 0.05 * u);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      } });
+    }
+    // Legs: thigh and shin in the trousers / leggings, a shoe.
+    for (const L of legs) {
+      const far = depthOf(L.h, L.ankle) < depthOf(hip.r, hip.l) - 0.05;
+      const cloth = far ? look.legsShade : look.legs;
+      const moveLeg = (legMove && L.moving) || standMove;
+      items.push({ d: depthOf(L.h, L.knee), draw: () => limb(L.h, L.knee, 0.27, 0.2, cloth, standMove) });
+      items.push({ d: depthOf(L.knee, L.ankle), draw: () => {
+        limb(L.knee, L.ankle, 0.2, 0.14, cloth, moveLeg && !standMove);
+        // The foot points forward from the ankle (along the shin's forward direction when the leg is straight out).
+        const toe = { x: L.ankle.x, y: L.ankle.y + 0.04, z: L.ankle.z + 0.24 };
+        limb(L.ankle, toe, 0.13, 0.11, look.shoe, false);
+      } });
+    }
+    // Torso: shoulders to hips, shaped (shoulders, waist, hips), in the top.
+    {
+      const sM = mid(sh.r, sh.l), hM = mid(hip.r, hip.l), wM = mid(sM, hM);
+      items.push({ d: depthOf(sM, hM), draw: () => {
+        const sP = project(sM), wP = project(wM), hP = project(hM);
+        const dx = hP.x - sP.x, dy = hP.y - sP.y, len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len, ny = dx / len;
+        const w = (k: number) => (width(k, 0.36) * u) / 2;
+        const pts = [[sP, w(look.shoulders)], [wP, w(look.waist)], [hP, w(look.hips)]] as const;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0].x + nx * pts[0][1], pts[0][0].y + ny * pts[0][1]);
+        ctx.quadraticCurveTo(pts[1][0].x + nx * pts[1][1], pts[1][0].y + ny * pts[1][1], pts[2][0].x + nx * pts[2][1], pts[2][0].y + ny * pts[2][1]);
+        ctx.lineTo(pts[2][0].x - nx * pts[2][1], pts[2][0].y - ny * pts[2][1]);
+        ctx.quadraticCurveTo(pts[1][0].x - nx * pts[1][1], pts[1][0].y - ny * pts[1][1], pts[0][0].x - nx * pts[0][1], pts[0][0].y - ny * pts[0][1]);
+        ctx.closePath();
+        ctx.fillStyle = look.top; ctx.fill();
+        // Shoulders rounded off.
+        for (const k of ["r", "l"] as const) {
+          const q = project(sh[k]); ctx.beginPath(); ctx.arc(q.x, q.y, (0.17 * u), 0, Math.PI * 2); ctx.fillStyle = look.top; ctx.fill();
+        }
+        // Neck.
+        limb(sM, { x: sM.x, y: sM.y - 0.22, z: sM.z + 0.02 }, 0.17, 0.15, look.skin, false);
+      } });
+    }
+    // Arms: upper arm (sleeve or skin), forearm and hand.
+    for (const a of arms) {
+      const s3 = sh[a.k];
+      const far = depthOf(s3, a.wr) < depthOf(sh.r, sh.l) - 0.05;
+      const skin = far ? look.skinShade : look.skin;
+      const sleeve = far ? look.topShade : look.top;
+      items.push({ d: depthOf(s3, a.el) + 0.01, draw: () => {
+        limb(s3, a.el, 0.18, 0.14, look.sleeve ? sleeve : skin, a.moving);
+        if (look.sleeve) limb(s3, mid(s3, a.el), 0.2, 0.18, sleeve, false);
+      } });
+      items.push({ d: depthOf(a.el, a.wr) + 0.01, draw: () => {
+        limb(a.el, a.wr, 0.14, 0.11, skin, a.moving);
+        const hp = project(a.wr); ctx.beginPath(); ctx.arc(hp.x, hp.y, 0.085 * u, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
+      } });
+    }
+    // Head: face, hair, and eyes when it looks your way.
+    items.push({ d: headP.depth, draw: () => {
+      const r = u * 0.26;
+      const fwd = project({ x: head.x, y: head.y, z: head.z + 1 });
+      const fx = (fwd.x - headP.x), fz = Math.cos(yaw);   // screen direction of the face, and how much it faces you
+      const back = { x: headP.x - Math.sign(fx || 1) * Math.min(1, Math.abs(fx) / u) * r * 0.75, y: headP.y };
+      // Hair behind (the bun, at the back of the head).
+      if (look.bun) { ctx.beginPath(); ctx.arc(back.x, headP.y - r * 0.55, r * 0.42, 0, Math.PI * 2); ctx.fillStyle = look.hair; ctx.fill(); }
+      ctx.beginPath(); ctx.arc(headP.x, headP.y, r, 0, Math.PI * 2); ctx.fillStyle = look.skin; ctx.fill();
+      // Hair cap over the top and back of the head.
+      ctx.save(); ctx.beginPath(); ctx.arc(headP.x, headP.y, r * 1.02, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = look.hair;
+      const shift = Math.max(-1, Math.min(1, fx / u)) * r * 0.55;
+      ctx.beginPath(); ctx.ellipse(headP.x - shift, headP.y - r * (look.bun ? 0.55 : 0.6), r * 1.15, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      // Eyes and a smile when the face is towards you; a nose bump from the side.
+      const ex = headP.x + Math.max(-1, Math.min(1, fx / u)) * r * 0.45;
+      if (fz > 0.25) {
+        ctx.fillStyle = "#2B2B33";
+        const spread = r * 0.36 * fz;
+        for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.arc(ex + sgn * spread, headP.y + r * 0.05, r * 0.08, 0, Math.PI * 2); ctx.fill(); }
+        ctx.strokeStyle = "#B4574E"; ctx.lineWidth = Math.max(1, r * 0.08);
+        ctx.beginPath(); ctx.arc(ex, headP.y + r * 0.3, r * 0.2 * fz, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+      } else {
+        const nx2 = headP.x + Math.sign(fx || 1) * r * 0.98;
+        ctx.beginPath(); ctx.arc(nx2, headP.y + r * 0.12, r * 0.13, 0, Math.PI * 2); ctx.fillStyle = look.skin; ctx.fill();
+        ctx.fillStyle = "#2B2B33"; ctx.beginPath(); ctx.arc(headP.x + Math.sign(fx || 1) * r * 0.55, headP.y, r * 0.08, 0, Math.PI * 2); ctx.fill();
+      }
+    } });
+    items.sort((m, n) => m.d - n.d).forEach((it) => it.draw());
+  }
+
   function drawHead() {
     ctx.fillStyle = "rgba(235,240,255,0.95)";
     ctx.beginPath(); ctx.arc(headP.x, headP.y, u * 0.27, 0, Math.PI * 2); ctx.fill();

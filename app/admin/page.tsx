@@ -1435,7 +1435,7 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
           : inCycle >= 3.2 && inCycle < 5.2 ? "Lower slowly"
           : liftCaption(tg);
         ctx.clearRect(0, 0, c.width, c.height);
-        drawExampleCard({ ctx, W: c.width, H: c.height, full: true, armDeg: lift * tg, targetDeg: tg, seated: st, side: sd, yawDeg: yaw, caption, rgb: { r: 96, g: 190, b: 250 }, showTargetLine: s.showGuideTargetLine });
+        drawExampleCard({ ctx, W: c.width, H: c.height, full: true, armDeg: lift * tg, targetDeg: tg, seated: st, side: sd, yawDeg: yaw, caption, rgb: { r: 96, g: 190, b: 250 }, showTargetLine: s.showGuideTargetLine, character: s.guideCharacter });
       }
       raf = requestAnimationFrame(draw);
     };
@@ -1553,7 +1553,12 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
                           {changed && <button onClick={() => set(d.key, COACH_DEFAULTS[d.key] as never)} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 11, cursor: "pointer", padding: 0 }}>default</button>}
                         </div>
                       </div>
-                      {d.kind === "boolean" ? (
+                      {d.kind === "choice" ? (
+                        <select id={`cs-${d.key}`} value={v as string} onChange={e => set(d.key, e.target.value as never)}
+                          style={{ fontSize: 13, padding: "6px 8px", borderRadius: 6, border: `1px solid ${C.border}`, background: C.bg, color: C.text, fontFamily: "inherit", cursor: "pointer" }}>
+                          {d.options?.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        </select>
+                      ) : d.kind === "boolean" ? (
                         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.textMuted, cursor: "pointer" }}>
                           <input id={`cs-${d.key}`} type="checkbox" checked={v as boolean} onChange={e => set(d.key, e.target.checked as never)} />
                           {(v as boolean) ? "On" : "Off"}
