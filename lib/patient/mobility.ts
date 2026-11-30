@@ -73,6 +73,18 @@ export function armPosture(m: Mobility, templatePosture: string | null | undefin
   return templatePosture === "seated" || templatePosture === "standing" ? templatePosture : "either";
 }
 
+/**
+ * Whether the session asks the patient to stand for the arm exercises (v0.22.0, the owner's
+ * decision): once a session, "firm" when the physio set standing, "soft" for standing when able;
+ * never when they can't stand. The patient may always choose to sit.
+ */
+export function standAsk(m: Mobility): "firm" | "soft" | null {
+  if (!canStand(m)) return null;
+  if (m.exercisePosture === "standing") return "firm";
+  if (m.exercisePosture === "standing_when_able") return "soft";
+  return null;
+}
+
 /** Exercises done standing up (now: sit to stand; later step-ups, calf raises, single-leg stance). */
 export const STANDING_EXERCISES = new Set(["sit_to_stand"]);
 

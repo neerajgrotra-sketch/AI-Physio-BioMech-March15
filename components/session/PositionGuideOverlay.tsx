@@ -84,7 +84,7 @@ export const POSITION_COLOR = COLOR;
  * places themselves), so the camera shows only the outline, the side arrows,
  * the hold ring and a small arrow badge, no text.
  */
-export default function PositionGuideOverlay({ guide, textInPanel = false }: { guide: PositionGuide; textInPanel?: boolean }) {
+export default function PositionGuideOverlay({ guide, textInPanel = false, onSitTap }: { guide: PositionGuide; textInPanel?: boolean; onSitTap?: () => void }) {
   const { videoWidth: W, videoHeight: H } = guide;
   const fig = FIGURES[guide.silhouette];
   const boxH = (fig.bottom - fig.top) * H;
@@ -140,6 +140,24 @@ export default function PositionGuideOverlay({ guide, textInPanel = false }: { g
             })}
           </g>
         )}
+
+        {/* v0.22.0: the I'll sit button, pressed by holding a hand on it (or tapped). */}
+        {guide.sitButton && (() => {
+          const b = guide.sitButton;
+          const cx = b.x * W, cy = b.y * H, r = b.r * H, c = 2 * Math.PI * (r + 10);
+          return (
+            <g style={{ pointerEvents: "auto", cursor: "pointer" }} onClick={onSitTap} role="button" aria-label="I'll sit">
+              <circle cx={cx} cy={cy} r={r} fill="rgba(8,17,31,0.78)" stroke="#9DB8FF" strokeWidth={6} />
+              <circle cx={cx} cy={cy} r={r + 10} fill="none" stroke="#4ADE80" strokeWidth={10} strokeLinecap="round"
+                strokeDasharray={`${c * b.progress} ${c}`} transform={`rotate(-90 ${cx} ${cy})`} />
+              <text x={cx} y={cy - r * 0.12} textAnchor="middle" fontSize={r * 0.62}>🪑</text>
+              <text x={cx} y={cy + r * 0.48} textAnchor="middle" fontSize={r * 0.3} fontWeight={700} fill="#fff"
+                fontFamily="system-ui, sans-serif">I&apos;ll sit</text>
+              <text x={cx} y={cy + r + r * 0.42} textAnchor="middle" fontSize={Math.max(18, r * 0.2)} fill="#fff"
+                fontFamily="system-ui, sans-serif" stroke="rgba(0,0,0,0.6)" strokeWidth={4} paintOrder="stroke">hold your hand here</text>
+            </g>
+          );
+        })()}
 
         {guide.state === "hold_still" && (
           <g transform={`translate(${W / 2 + boxW / 2 + ringR * 1.6}, ${H * 0.45})`}>
