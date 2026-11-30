@@ -113,3 +113,15 @@ describe("AngleBias", () => {
     expect(c.result().peak).toBeCloseTo(150, 0);
   });
 });
+
+describe("v0.24.1: when the body scan plays", () => {
+  it("atTop: only once the arm is up and steady (not while resting or lifting)", () => {
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    run(c, seg(30, 30, 2000));
+    expect(c.atTop).toBe(false);                         // asked, arm resting
+    run(c, seg(30, 120, 900), S, 2000);
+    expect(c.atTop).toBe(false);                         // still rising
+    run(c, seg(120, 120, 1500), S, 2900);
+    expect(c.atTop).toBe(true);                          // up and steady / holding
+  });
+});

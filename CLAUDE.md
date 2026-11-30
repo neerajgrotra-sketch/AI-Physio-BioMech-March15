@@ -539,6 +539,10 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   brackets, faint scan lines, "SCANNING… n%", then "✓ SCAN COMPLETE" in green with a soft Web Audio chime (quiet; not
   when the voice is muted). Mirrored like the preview, mapped like PoseCanvasOverlay; reads `ghostFrameRef`. A look only.
   Coach Lab "Body scan animation" (`bodyScanOn`, Before the exercise, default on).
+- v0.24.1 (run A-C37EA57B, the owner: the scan must go with "raise your arm and hold", which patients take as the
+  calibration): arm exercises (those with a quick check, `reachKey`) scan during the quick check's lift and hold
+  (`ReachCheck.atTop`: up and steady for 0.5 s, or holding; `startScan(STEADY_MS + HOLD_MS)`, completed early when the arm
+  comes down, `scanTimeRef`); only exercises without a quick check (legs, sit to stand) scan on being placed.
 
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
