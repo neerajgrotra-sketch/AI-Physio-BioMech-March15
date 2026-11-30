@@ -1,0 +1,164 @@
+// ============================================================
+// lib/session/standInvite.ts
+// ============================================================
+// Asking the patient to stand for the arm exercises (v0.22.0, the owner's
+// decisions): once a session, when the physio set "standing" (firm) or
+// "standing when able" (soft). The patient's comfort and safety come first:
+// standing up is praised and the session moves on; choosing to sit (the
+// "I'll sit" button, touched with a hand or tapped, or simply staying seated
+// for a while) is accepted kindly. After that nothing is enforced: standing
+// up mid-exercise is acknowledged, sitting down is fine and not remarked on.
+// Pure. Tested by standInvite.test.ts.
+// ============================================================
+
+export type StandMode = "firm" | "soft";
+export type Posture = "seated" | "standing";
+
+export const STAND_STEADY_MS = 1500;   // standing this long counts as standing up
+export const SWITCH_STEADY_MS = 3000;  // a change of posture after the choice
+export const SIT_ACCEPT_MS: Record<StandMode, number> = { soft: 20000, firm: 30000 }; // still seated: they chose to sit
+export const ACK_GAP_MS = 45000;       // "you're standing now" at most this often
+export const HIP_SHIFT = 0.45;         // hips rising / dropping this many torso lengths = standing up / sitting down
+
+/** One frame's reading: the legs' posture (often unknown when the knees are out of the picture), the hips' height. */
+export type PostureFrame = {
+  legs: "seated" | "standing" | "unknown";
+  hipY: number | null;    // 0 top .. 1 bottom of the frame
+  torso: number | null;   // torso length, frame heights
+};
+
+/**
+ * A steady seated / standing. From the legs when they are seen; otherwise from
+ * the hips moving up or down by HIP_SHIFT torso lengths from where they were
+ * in the last steady posture (leaning toward the camera doesn't lift the hips).
+ */
+export class PostureWatch {
+  private value: Posture | null = null;
+  private refHip: number | null = null;
+  private otherSince: number | null = null;
+  private firstSeen: number | null = null;
+  constructor(private steadyMs: number) {}
+
+  get(): Posture | null { return this.value; }
+  setSteady(ms: number) { this.steadyMs = ms; }
+
+  private raw(f: PostureFrame): Posture | null {
+    if (f.legs !== "unknown") return f.legs;
+    if (this.value === null || f.hipY === null || this.refHip === null || !f.torso || f.torso < 1e-3) return this.value;
+    const up = (this.refHip - f.hipY) / f.torso;
+    if (this.value === "seated" && up > HIP_SHIFT) return "standing";
+    if (this.value === "standing" && up < -HIP_SHIFT) return "seated";
+    return this.value;
+  }
+
+  /** Feed a frame; returns the posture it just switched to, if any. */
+  update(nowMs: number, f: PostureFrame): Posture | null {
+    if (this.value === null) {
+      // Start from the legs, or assume seated once the hips have been seen for a second with no leg reading.
+      if (f.legs !== "unknown") { this.value = f.legs; this.refHip = f.hipY; return null; }
+      if (f.hipY === null) return null;
+      this.firstSeen ??= nowMs;
+      if (nowMs - this.firstSeen >= 1000) { this.value = "seated"; this.refHip = f.hipY; }
+      return null;
+    }
+    const r = this.raw(f);
+    if (r === this.value) {
+      this.otherSince = null;
+      if (f.hipY !== null) this.refHip = this.refHip === null ? f.hipY : this.refHip * 0.95 + f.hipY * 0.05;
+      return null;
+    }
+    this.otherSince ??= nowMs;
+    if (nowMs - this.otherSince >= this.steadyMs) {
+      this.value = r;
+      this.refHip = f.hipY ?? this.refHip;
+      this.otherSince = null;
+      return r;
+    }
+    return null;
+  }
+}
+
+export type InviteLine = { text: string; key: string };
+export type InviteStep = {
+  /** Still waiting for the patient to stand or choose to sit: the exercise holds. */
+  pending: boolean;
+  /** Something to say now (praise or acceptance). The ask itself is `ask`. */
+  say?: InviteLine;
+  /** Why the step ended or what changed, for the log. */
+  event?: string;
+};
+
+export function askLines(mode: StandMode, support: string | null): { ask: string; retry: string } {
+  const pre = support ? `${support} ` : "";
+  return mode === "firm"
+    ? { ask: `${pre}Please stand up for these arm exercises. If you need to sit, touch the I'll sit button with your hand.`,
+        retry: "Stand up when you're ready, or touch I'll sit." }
+    : { ask: `${pre}If you can, please stand up for these arm exercises. To stay seated, touch the I'll sit button with your hand.`,
+        retry: "Stand up if you can, or touch I'll sit." };
+}
+
+export const LINES = {
+  stood: "Great job standing up! Let's begin.",
+  sit: "That's fine, we'll do them seated.",
+  stoodLater: "Great, you're standing now. Nice work!",
+};
+
+export class StandInvite {
+  state: "waiting" | "asking" | "done" = "waiting";
+  choice: Posture | null = null;
+  readonly watch = new PostureWatch(STAND_STEADY_MS);
+  private askedAt = 0;
+  private lastAck = -Infinity;
+  readonly ask: string;
+  readonly retry: string;
+
+  constructor(readonly mode: StandMode, support: string | null = null) {
+    const l = askLines(mode, support);
+    this.ask = l.ask;
+    this.retry = l.retry;
+  }
+
+  /**
+   * Every frame of an arm exercise. `ready`: the patient is placed well enough
+   * to be asked (in view, the right way round). `tap`: the I'll sit button was
+   * touched. Only the first `ready` frame starts the ask (once a session).
+   */
+  update(nowMs: number, f: PostureFrame, ready: boolean, tap = false): InviteStep {
+    const switched = this.watch.update(nowMs, f);
+    const now = this.watch.get();
+
+    if (this.state === "waiting") {
+      if (!ready) return { pending: false };
+      if (now === "standing") return this.finish("standing", nowMs, "already standing");
+      this.state = "asking";
+      this.askedAt = nowMs;
+      return { pending: true, event: "asked" };
+    }
+
+    if (this.state === "asking") {
+      if (now === "standing") return this.finish("standing", nowMs, "stood up");
+      if (tap) return this.finish("seated", nowMs, "tapped I'll sit");
+      if (nowMs - this.askedAt >= SIT_ACCEPT_MS[this.mode]) return this.finish("seated", nowMs, "stayed seated");
+      return { pending: true };
+    }
+
+    // Done: nothing is enforced; standing up is praised, sitting down is fine.
+    if (switched === "standing") {
+      if (nowMs - this.lastAck >= ACK_GAP_MS) {
+        this.lastAck = nowMs;
+        return { pending: false, say: { text: LINES.stoodLater, key: "stood_later" }, event: "stood up mid-session" };
+      }
+      return { pending: false, event: "stood up mid-session (praised recently)" };
+    }
+    if (switched === "seated") return { pending: false, event: "sat down mid-session" };
+    return { pending: false };
+  }
+
+  private finish(choice: Posture, nowMs: number, why: string): InviteStep {
+    this.state = "done";
+    this.choice = choice;
+    this.watch.setSteady(SWITCH_STEADY_MS);
+    if (choice === "standing") this.lastAck = nowMs;
+    return { pending: false, say: choice === "standing" ? { text: LINES.stood, key: "stood" } : { text: LINES.sit, key: "sit_ok" }, event: why };
+  }
+}

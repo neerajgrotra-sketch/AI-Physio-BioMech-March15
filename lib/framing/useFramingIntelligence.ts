@@ -34,10 +34,14 @@ export type PositionGuide = {
    *  shows the patient facing screen-left; the outline always faced right (run A-0FAC12A3). */
   faces?: "left" | "right";
   setupLine: string;
+  /** v0.22.0: the "I'll sit" button the patient touches with a hand (display coords), and its ring. */
+  sitButton?: TapButton & { progress: number };
   videoWidth: number;
   videoHeight: number;
 };
 import type { PrerequisiteResult } from "@/lib/framing/framingMonitor";
+import { StandInvite, type StandMode, type Posture } from "@/lib/session/standInvite";
+import { HandTap, type TapButton } from "@/lib/session/handTap";
 import { FramingEvaluator } from "@/lib/framing/framingEvaluator";
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import type { FramingPanelState } from "@/lib/framing/framingTypes";
@@ -159,6 +163,12 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // positioning started over between right and left arm raises).
   const positionFamilyRef = useRef<string | null>(null);
   const [positionGuide, setPositionGuide] = useState<PositionGuide | null>(null);
+  // v0.22.0: asking to stand for the arm exercises, once a session (lib/session/standInvite.ts),
+  // the hand-pressed "I'll sit" button, and how long each exercise was done seated / standing.
+  const standRef = useRef<StandInvite | null>(null);
+  const handTapRef = useRef(new HandTap());
+  const sitTappedRef = useRef(false);
+  const postureTimeRef = useRef<Record<string, { seated: number; standing: number; last: number | null }>>({});
   const positionGuideKeyRef = useRef<string>("");
 
   // Live refs — updated every frame so delayed checks read current data
@@ -358,7 +368,13 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
 
     // Positioning coach, every frame: the first thing to fix, steadied
     // over time; "met" only once the patient is placed and has held still.
-    const setup = positionSetupFor(prescription);
+    let setup = positionSetupFor(prescription);
+    // Arm exercises with a stand invite: posture is the patient's choice (never enforced). While
+    // asking, the upper body is enough; once they stand, the whole body (the testers: a standing
+    // patient was checked with the half figure).
+    const isArm = /ArmElevationDeg|ShoulderAbductionDeg/.test(prescription.target?.metric ?? "");
+    const invite = isArm ? standRef.current : null;
+    if (invite) setup = { ...setup, posture: "either", coverage: invite.choice === "standing" ? "full_body" : "upper_body" };
     if (positionForIdRef.current !== prescription.id) {
       positionForIdRef.current = prescription.id;
       const family = setupFamily(setup);
@@ -369,8 +385,39 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     }
     // The preview is mirrored (front camera): see CameraViewport.
     const assessment = assessPosition(frame, setup, { mirrored: true });
-    const tracked = positionTrackerRef.current.update(assessment, nowMs);
-    const prereqResult: PrerequisiteResult = {
+    let tracked = positionTrackerRef.current.update(assessment, nowMs);
+
+    let sitButton: PositionGuide["sitButton"];
+    let standPending = false;
+    if (invite) {
+      const asking = invite.state === "asking";
+      const tap = asking ? handTapRef.current.update(nowMs, frame) : { progress: 0, pressed: false };
+      const clicked = sitTappedRef.current;
+      sitTappedRef.current = false;
+      const step = invite.update(nowMs,
+        { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength },
+        tracked.state === "locked", tap.pressed || (asking && clicked));
+      if (step.event) {
+        debugLog("STAND", `${step.event}${invite.choice ? ` (choice: ${invite.choice})` : ""}, posture ${invite.watch.get() ?? "?"}`);
+        if (tap.pressed) debugLog("STAND", "I'll sit pressed with a hand");
+      }
+      if (step.say) voice.say({ source: "celebrate", text: step.say.text, key: step.say.key });
+      standPending = step.pending;
+      if (standPending && handTapRef.current.button) sitButton = { ...handTapRef.current.button, progress: tap.progress };
+      if (standPending) {
+        tracked = { ...tracked, state: "adjusting", progress: 0,
+          issue: { id: "stand_choice", say: invite.mode === "firm" ? "Please stand up, or touch I'll sit with your hand." : "Stand up if you can, or touch I'll sit with your hand.", retry: invite.retry, arrow: "stand" } };
+      }
+      // Seated / standing time per exercise, once chosen and placed (for the physio's result).
+      const pt = (postureTimeRef.current[prescription.id] ??= { seated: 0, standing: 0, last: null });
+      const now = invite.watch.get();
+      if (invite.state === "done" && now && tracked.state === "locked" && pt.last !== null) pt[now] += Math.min(500, nowMs - pt.last);
+      pt.last = nowMs;
+    }
+
+    const prereqResult: PrerequisiteResult = standPending
+      ? { allMet: false, failures: [{ id: "stand_choice", patientMessage: standRef.current!.ask, retryMessage: standRef.current!.retry, clinicalNote: "stand invite: waiting to stand or for I'll sit" }] }
+      : {
       allMet: tracked.state === "locked",
       failures: tracked.issue
         ? [{
@@ -390,13 +437,14 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       state: tracked.state,
       issue: tracked.issue,
       progress: Math.round(tracked.progress * 20) / 20,
-      silhouette: silhouetteFor(setup),
+      silhouette: silhouetteFor(standPending ? { ...setup, posture: "standing", coverage: "full_body" } : setup),
+      sitButton,
       faces: setup.view === "side" && setup.side === "right" ? "left" : "right",
       setupLine: setupInstruction(setup),
       videoWidth: frame?.sourceWidth ?? 1280,
       videoHeight: frame?.sourceHeight ?? 720,
     };
-    const key = `${guide.state}|${guide.issue?.id ?? ""}|${guide.progress}|${guide.silhouette}|${guide.faces}|${guide.videoWidth}x${guide.videoHeight}`;
+    const key = `${guide.state}|${guide.issue?.id ?? ""}|${guide.progress}|${guide.silhouette}|${guide.faces}|${guide.videoWidth}x${guide.videoHeight}|${sitButton ? `${sitButton.x.toFixed(2)},${sitButton.y.toFixed(2)},${sitButton.r.toFixed(2)},${sitButton.progress.toFixed(1)}` : ""}`;
     if (key !== positionGuideKeyRef.current) {
       positionGuideKeyRef.current = key;
       setPositionGuide(guide);
@@ -492,7 +540,28 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
 
   }, [runFramingCheck]);
 
+  /** v0.22.0: ask to stand once this session (null: don't ask). */
+  const configureStandInvite = useCallback((mode: StandMode | null, support: string | null) => {
+    standRef.current = mode ? new StandInvite(mode, support) : null;
+    handTapRef.current.reset();
+    postureTimeRef.current = {};
+    if (mode) debugLog("STAND", `will ask to stand (${mode})`);
+  }, []);
+  /** The I'll sit button tapped on the screen (mouse or touch) instead of with a hand. */
+  const tapSit = useCallback(() => { sitTappedRef.current = true; }, []);
+  /** How an exercise was done: standing, seated or mixed (null: not watched). */
+  const takePosture = useCallback((prescriptionId: string): Posture | "mixed" | null => {
+    const pt = postureTimeRef.current[prescriptionId];
+    const total = pt ? pt.seated + pt.standing : 0;
+    if (!pt || total < 2000) return null;
+    const share = pt.standing / total;
+    return share >= 0.8 ? "standing" : share <= 0.2 ? "seated" : "mixed";
+  }, []);
+
   return {
+    configureStandInvite,
+    tapSit,
+    takePosture,
     framingPanelState,
     shouldPauseExercise: false,
     evaluateFraming,

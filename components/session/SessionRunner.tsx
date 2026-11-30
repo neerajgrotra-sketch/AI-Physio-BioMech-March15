@@ -70,7 +70,7 @@ import { dispatchGhostDraw } from "@/lib/pose/ghostDrawers";
 
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import MovementTimelinePanel from "@/components/debug/MovementTimelinePanel";
-import { supportLine } from "@/lib/patient/mobility";
+import { standAsk, supportLine } from "@/lib/patient/mobility";
 import { voice, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
@@ -1219,7 +1219,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const safetySaidRef = useRef(false);
   const saySafety = useCallback((p: import("@/lib/types/exercise").ExercisePrescription | null | undefined) => {
     if (!p || safetySaidRef.current) return;
-    const standing = p.posture === "standing" || p.template === "rise_hold_lower";
+    // Arm exercises with a stand invite say the support line in the invite itself (v0.22.0).
+    const invited = !!standAsk(initialPatientProfile?.mobility ?? {});
+    const standing = p.template === "rise_hold_lower" || (p.posture === "standing" && !invited);
     const line = standing ? supportLine(initialPatientProfile?.mobility ?? {}) : null;
     if (!line) return;
     safetySaidRef.current = true;
@@ -1559,6 +1561,8 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
             : null,
           landmark_confidence_pct: exerciseLandmarkConfidenceRef.current[i] ?? null,
           comfortable_range_deg: reachRangeRef.current[i] ?? null,
+          // v0.22.0: done standing, seated or mixed (arm exercises with a stand invite).
+          posture: queueItem ? framingIntelligence.takePosture(queueItem.prescription.id) : null,
         };
       });
 
@@ -1877,6 +1881,11 @@ Keep it to 2–3 natural spoken sentences. No lists.`
     repCoachRef.current.reset();
     narratorRef.current.reset();
     postureLatchRef.current = null;
+    {
+      // v0.22.0: ask once to stand for the arm exercises when the physio set standing (or when able).
+      const m = initialPatientProfile?.mobility ?? {};
+      framingIntelligence.configureStandInvite(standAsk(m), supportLine(m));
+    }
     handSamplesRef.current = [];
     reachRef.current = null;
     inferenceLoop.setRepHold(false);
@@ -3280,7 +3289,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
                   style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", display: "block", opacity: exerciseOnScreen ? 1 : 0, transition: "opacity 0.5s ease" }}
                 />
                 {/* Positioning coach: until the patient is placed and still (before the first rep) */}
-                {positioningOnScreen && <PositionGuideOverlay guide={framingIntelligence.positionGuide!} textInPanel />}
+                {positioningOnScreen && <PositionGuideOverlay guide={framingIntelligence.positionGuide!} textInPanel onSitTap={framingIntelligence.tapSit} />}
                 {welcomeOnScreen && (
                   <div style={{
                     position: "absolute", inset: 0, borderRadius: 18, background: "#141A2E", overflowY: "auto",

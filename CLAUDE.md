@@ -470,6 +470,25 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   seated keeps the upper body.
 - "Standing when able" runs as either (no posture check, no spoken invitation yet).
 
+## Asking to stand (v0.22.0, the owner's decisions)
+
+- `lib/session/standInvite.ts` `StandInvite` (pure, `standInvite.test.ts`): when the profile says "standing" (`firm`) or
+  "standing when able" (`soft`) and the patient can stand (`standAsk` in mobility.ts), the first arm exercise asks ONCE a
+  session, after the patient is placed: "If you can, please stand up…" (the support line first for patients who need
+  support). Standing up (`PostureWatch`: the legs, or the hips rising `HIP_SHIFT` 0.45 torso lengths when the knees are
+  out of the picture, steady 1.5 s) -> "Great job standing up! Let's begin."; the I'll sit button, or staying seated
+  `SIT_ACCEPT_MS` (20 s soft, 30 s firm) -> "That's fine, we'll do them seated." Then nothing is enforced: arm exercises
+  with an invite take posture "either" (upper body, or the whole body once they chose to stand); standing up later is
+  praised ("Great, you're standing now", at most every 45 s), sitting down is not remarked on. Patient comfort and safety
+  first: a "firm" setting can still be declined.
+- The I'll sit button (`lib/session/handTap.ts`, `handTap.test.ts`): drawn on the camera beside the patient, above the
+  shoulder (`placeButton`), pressed by holding a wrist on it for `DWELL_MS` 1.2 s (a green ring fills), or tapped
+  (`PositionGuideOverlay` `onSitTap` -> `tapSit`). Wired in `useFramingIntelligence.evaluateFraming`
+  (`configureStandInvite`, called in handleCameraReady); while asking the prerequisite fails as `stand_choice`, so the
+  gate's voice says the ask and repeats the short line. STAND entries in the log.
+- Each arm exercise's posture is saved as `exercise_results.posture` (standing / seated / mixed, `takePosture`; migration
+  `20261130000100_exercise_posture.sql`, applied) and shown on the admin result ("done standing").
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and
