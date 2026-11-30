@@ -27,12 +27,19 @@ export function placeChoices(frame: PoseFrame | null, n: number, side: "left" | 
   const rad = Math.max(0.38 * sw, 0.05 * H);
   const gap = rad * 2.7; // room for each ring
   const m = 8;
-  const bx = Math.min(W - rad - m, Math.max(rad + m, mx + s * 1.75 * sw));
-  const top = my - 1.1 * sw;
-  return Array.from({ length: n }, (_, i) => {
-    const by = Math.min(H - rad - m, Math.max(rad + m, top + i * gap));
-    return { x: bx / W, y: by / H, r: rad / H, side };
-  });
+  const clampX = (x: number) => Math.min(W - rad - m, Math.max(rad + m, x));
+  const clampY = (y: number) => Math.min(H - rad - m, Math.max(rad + m, y));
+  const top = my - 0.55 * sw; // v0.25.3: lower, clear of the question banner and easier to reach
+  const near = clampX(mx + s * 1.75 * sw);   // the chosen (dominant) side
+  const far = clampX(mx - s * 1.75 * sw);    // the other side
+  // v0.25.3 (the owner: the column ran under the rep count): the first button on the other side, the rest stacked
+  // on the chosen side, so three never share one column.
+  if (n >= 3) {
+    return Array.from({ length: n }, (_, i) => i === 0
+      ? { x: far / W, y: clampY(top + gap * 0.5) / H, r: rad / H, side: (side === "right" ? "left" : "right") as "left" | "right" }
+      : { x: near / W, y: clampY(top + (i - 1) * gap) / H, r: rad / H, side });
+  }
+  return Array.from({ length: n }, (_, i) => ({ x: near / W, y: clampY(top + i * gap) / H, r: rad / H, side }));
 }
 
 export class HandChoice {
