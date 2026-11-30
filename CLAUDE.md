@@ -489,6 +489,26 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Each arm exercise's posture is saved as `exercise_results.posture` (standing / seated / mixed, `takePosture`; migration
   `20261130000100_exercise_posture.sql`, applied) and shown on the admin result ("done standing").
 
+## Fixes from run A-D72C855F (v0.22.1, the owner's first full run of every template: 66 of 66 reps)
+
+- Hold countdown: a hold of 2 s or more is counted and the count replaces the hold phrase ("Hold. 3" or just "3" once
+  they have the rhythm, then "2", "1"; useCoachingBrain `onHoldStarted`; count lines wait up to 700 ms). "Hold it there"
+  took ~1.4 s of a 3 s hold, so only "1" was ever heard.
+- One placement for the whole protocol (the owner's request): `planSetup` (positionCoach.ts) gives every exercise the
+  largest coverage any exercise in the session needs and head room for standing up / arms overhead (`room`); the setup
+  line says "Keep your feet in the picture: later exercises need them" (`forLater`). `useFramingIntelligence.setPlan`,
+  called in handleCameraReady with the queue.
+- Fewer interruptions once placed (`PositionIssue.soft`, tolerated by the tracker when locked): the head leaving the top
+  (and too close) in sit to stand while standing up, top room kept only for later exercises, feet in arm exercises
+  or kept only for later. A straightened knee in leg extensions no longer reads as standing (thigh level = seated:
+  "Please sit down" was said in Both Legs Straight). Side on is under `SIDE_ON_BELOW` 0.5 (0.46-0.48 failed again and
+  again); "either" keeps 0.45 so half turned still can't pass.
+- The guide faces the way the patient faces side on (`drawExampleCard` `faceLeft`, from the nose against the shoulders,
+  `guideFacesLeftRef`): it was backwards in one-leg extensions and sit to stand. Every forward raise keeps the guide in
+  its panel whatever the view: standing up and turning side on brought back the old ghost and a band of text.
+- The range check says it isn't an exercise ("First, a quick check, not counted…", "that's the check done", the guide's
+  caption "Quick check: …"), and a both-arms check is skipped when each arm had its own (`reachDone`).
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and

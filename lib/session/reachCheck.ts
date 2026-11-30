@@ -49,7 +49,8 @@ function words(kind: ReachKind, side: Arm | "both") {
   const arm = side === "both" ? "both arms" : `your ${side} arm`;
   const how = kind === "forward" ? "forward" : side === "both" ? "out to the sides" : "out to the side";
   return {
-    ask: `Before we begin, let's see how far ${side === "both" ? "your arms go" : `${arm} goes`} today. ` +
+    // v0.22.1 (the owner: patients couldn't tell the check from the exercise): say it isn't counted.
+    ask: `First, a quick check, not counted: how far ${side === "both" ? "your arms go" : `${arm} goes`} today. ` +
       `Lift ${side === "both" ? "both arms" : "it"} ${how}, as high as is comfortable, and hold ${side === "both" ? "them" : "it"} there.`,
     remind: `Lift ${arm} ${how}, as high as is comfortable.`,
   };
@@ -186,8 +187,8 @@ export class ReachCheck {
       }
       this.stage = "done";
       return this.peak !== null && this.peak >= this.o.target
-        ? "Thank you. Now the exercise."
-        : "Thank you. We'll work towards a little higher. Now the exercise.";
+        ? "Thank you, that's the check done. Now the exercise."
+        : "Thank you, that's the check done. We'll work towards a little higher. Now the exercise.";
     }
     return null;
   }

@@ -19,7 +19,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
     const said = run(c, [...seg(30, 30, 2000), ...seg(30, 125, 1500), ...seg(125, 125, 3500), ...seg(125, 30, 1500), ...seg(30, 30, 500)], { ...S, elev3d: 0 });
     expect(said[0]).toMatch(/right arm.*as high as is comfortable/);
     expect(said).toContain("That's great. And slowly down.");
-    expect(said[said.length - 1]).toBe("Thank you. Now the exercise.");
+    expect(said[said.length - 1]).toBe("Thank you, that's the check done. Now the exercise.");
     expect(c.stage).toBe("done");
     const r = c.result();
     expect(r.peak).toBeCloseTo(125, 0);
@@ -82,7 +82,7 @@ describe("AngleBias", () => {
     const c = new ReachCheck({ side: "both", kind: "side", start: 55, target: 100, nowMs: 0 });
     const said = run(c, [...seg(30, 30, 500), ...seg(30, 115, 1500), ...seg(115, 115, 3500), ...seg(115, 30, 1500), ...seg(30, 30, 500)],
       { ...S, off: null, arms: { right: { plane: 95, elbow: 165 }, left: { plane: 88, elbow: 160 } } } as unknown as typeof S);
-    expect(said[0]).toBe("Before we begin, let's see how far your arms go today. Lift both arms out to the sides, as high as is comfortable, and hold them there.");
+    expect(said[0]).toBe("First, a quick check, not counted: how far your arms go today. Lift both arms out to the sides, as high as is comfortable, and hold them there.");
     expect(c.result().refs).toEqual({ right: { plane: 95, elbow: 165 }, left: { plane: 88, elbow: 160 } });
   });
 

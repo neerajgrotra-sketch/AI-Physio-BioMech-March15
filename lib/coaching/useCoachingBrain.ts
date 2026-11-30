@@ -860,14 +860,20 @@ export function useCoachingBrain() {
         // a short hold) it isn't said: they know, and it kept the voice busy
         // when the rep's praise was due (run A-30156354).
         const knowsIt = params.exerciseContext.repCount >= 2 && !lastRepFailedRef.current && params.holdRequiredMs < 3000;
-        if (!knowsIt) voice.say({ source: "hold", text: message, interrupt: true });
-        // Count the last seconds of a longer hold aloud ("3, 2, 1"), leaving
-        // the first ~1.5 s for the hold cue itself. Stops if the hold ends.
+        // v0.22.1 (run A-D72C855F): a hold of 2 s or more is COUNTED, and the count replaces the hold
+        // phrase. "Hold it there" took ~1.4 s of a 3 s hold, so "3" and "2" waited behind it and expired:
+        // only "1" was ever heard. Now "Hold. 3" (or just "3" once they have the rhythm), then "2", "1".
         const holdMs = params.holdRequiredMs;
-        for (let k = Math.floor((holdMs - 1500) / 1000); k >= 1; k--) {
-          setTimeout(() => {
-            if (lastPhaseFedRef.current === "holding") speakMessage(String(k), "count");
-          }, holdMs - k * 1000);
+        const secs = Math.floor(holdMs / 1000);
+        if (secs >= 2) {
+          voice.say({ source: "hold", text: knowsIt ? String(secs) : `Hold. ${secs}`, interrupt: true });
+          for (let k = secs - 1; k >= 1; k--) {
+            setTimeout(() => {
+              if (lastPhaseFedRef.current === "holding") speakMessage(String(k), "count");
+            }, holdMs - k * 1000);
+          }
+        } else if (!knowsIt) {
+          voice.say({ source: "hold", text: message, interrupt: true });
         }
       }
 

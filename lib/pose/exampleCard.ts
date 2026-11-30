@@ -24,6 +24,8 @@ export type ExampleCardParams = {
   seated: boolean;
   /** Which arm moves (both for bilateral). */
   side: "right" | "left" | "both";
+  /** Side on: face screen-left (true) or right (false), as the patient does; default from `side`. */
+  faceLeft?: boolean;
   /** 0 = facing, 35 = three-quarter, 90 = side on. */
   yawDeg: number;
   caption: string;
@@ -58,7 +60,8 @@ export function drawExampleCard(p: ExampleCardParams): void {
   const col = (a: number) => `rgba(${rgb.r},${rgb.g},${rgb.b},${a})`;
 
   // Turn so the moving arm is on the near side when seen side on.
-  const turn = side === "left" ? 1 : -1;
+  // `faceLeft` (side on): the way the patient faces on screen, which wins (v0.22.1).
+  const turn = p.faceLeft !== undefined ? (p.faceLeft ? -1 : 1) : side === "left" ? 1 : -1;
   const yaw = rad(p.yawDeg) * turn;
   const u = full ? ch / 4.4 : ch / 4.9;                                   // pixels per torso length
   const cx = x0 + cw / 2, topY = y0 + ch * 0.12;

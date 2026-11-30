@@ -46,6 +46,11 @@ export type PositionSetup = {
   posture: "seated" | "standing" | "either";
   coverage: Coverage;
   reach: Reach;
+  /** v0.22.1 (the owner: place the patient once for the whole protocol): head room the later
+   *  exercises need too (standing up, arms overhead), checked before the patient is placed. */
+  room?: Reach[];
+  /** The whole body is asked for because a later exercise needs it (this one doesn't). */
+  forLater?: boolean;
 };
 
 export type Arrow = "left" | "right" | "back" | "closer" | "turn" | "tilt_up" | "tilt_down" | "sit" | "stand" | null;
@@ -55,6 +60,8 @@ export type PositionIssue = {
   say: string;        // spoken and shown
   retry: string;      // a shorter repeat
   detail?: string;    // for the log only (v0.19.2: what the camera measured)
+  /** v0.22.1: once placed, this doesn't stop the exercise (it is about room this movement doesn't use). */
+  soft?: boolean;
   arrow: Arrow;       // in DISPLAY terms (screen left/right)
 };
 
@@ -100,7 +107,25 @@ export function positionSetupFor(p: ExercisePrescription): PositionSetup {
   return { view: "front", side, posture, coverage: (p.framing?.requiredCoverage as Coverage) ?? "upper_body", reach: "none" };
 }
 
-export const SIDE_ON_BELOW = 0.45;
+// v0.22.1: 0.5 (was 0.45; run A-D72C855F read 0.46-0.48 again and again, side on in a swivel chair).
+export const SIDE_ON_BELOW = 0.5;
+
+const COVER_RANK: Record<string, number> = { upper_body: 0, torso_and_hips: 1, full_body: 2 };
+
+/**
+ * One placement for the whole protocol (v0.22.1, the owner's request): the camera is set up once
+ * for everything the session will need, so the patient only turns their chair between exercises.
+ * Coverage is the largest any exercise needs, and the head room includes standing up and arms
+ * overhead when any exercise has them.
+ */
+export function planSetup(own: PositionSetup, plan: PositionSetup[]): PositionSetup {
+  if (!plan.length) return own;
+  let coverage = own.coverage;
+  for (const q of plan) if ((COVER_RANK[q.coverage] ?? 0) > (COVER_RANK[coverage] ?? 0)) coverage = q.coverage;
+  const room = Array.from(new Set(plan.map((q) => q.reach).filter((r) => r === "stand_up" || r === "arm_up_forward" || r === "arm_up_side")))
+    .filter((r) => r !== own.reach);
+  return { ...own, coverage, room, forLater: coverage !== own.coverage };
+}
 
 export function silhouetteFor(setup: PositionSetup): Silhouette {
   if (setup.view === "front" || setup.view === "either") {
@@ -114,9 +139,10 @@ export function silhouetteFor(setup: PositionSetup): Silhouette {
 /** The camera-setup line shown before the patient steps in. */
 export function setupInstruction(setup: PositionSetup): string {
   const where = setup.posture === "seated" ? "Sit on a chair" : setup.posture === "standing" ? "Stand" : "Sit or stand";
-  if (setup.view === "front" || setup.view === "either") return `${where} facing the screen, and fit yourself inside the outline.`;
+  const later = setup.forLater ? " Keep your feet in the picture: later exercises need them." : "";
+  if (setup.view === "front" || setup.view === "either") return `${where} facing the screen, and fit yourself inside the outline.${later}`;
   const s = setup.side === "right" ? "your right side" : setup.side === "left" ? "your left side" : "one side";
-  return `${where} side-on, with ${s} toward the screen, and fit yourself inside the outline.`;
+  return `${where} side-on, with ${s} toward the screen, and fit yourself inside the outline.${later}`;
 }
 
 // ── One frame ───────────────────────────────────────────────
@@ -170,7 +196,8 @@ export function assessPosition(
   // v0.19.2 (run A-0FAC12A3): 0.35 asked for a near-perfect profile; seated in a swivel chair the owner
   // could not get past "Turn sideways". Side on is now under SIDE_ON_BELOW; a knee or a stand reads
   // fine from a slightly turned view.
-  const sideOn = !(lSh && rSh) || widthRatio < SIDE_ON_BELOW;
+  // "Either" keeps a gap between side on and facing (0.45-0.5): half turned can't be measured.
+  const sideOn = !(lSh && rSh) || widthRatio < (setup.view === "side" ? SIDE_ON_BELOW : 0.45);
 
   if (setup.view === "front" && !facingFront) {
     return { ok: false, body: null, issue: issue("face_front", "Turn to face the screen.", "Turn so your whole front faces the screen.", "turn") };
@@ -216,6 +243,12 @@ export function assessPosition(
   let needTop = headTop;
   if (setup.reach === "arm_up_forward" || setup.reach === "arm_up_side") needTop = Math.min(headTop, shMid.y - arm);
   if (setup.reach === "stand_up") needTop = headTop - torso * 0.75;
+  const ownTop = needTop;
+  // Head room for the protocol's later exercises (planSetup): asked for only until placed.
+  for (const r of setup.room ?? []) {
+    if (r === "stand_up") needTop = Math.min(needTop, headTop - torso * 0.75);
+    if (r === "arm_up_forward" || r === "arm_up_side") needTop = Math.min(needTop, shMid.y - arm);
+  }
 
   const lowest = (names: string[]): number | null => {
     const ys = names.map((n) => at(n)?.y).filter((v): v is number => typeof v === "number");
@@ -244,15 +277,20 @@ export function assessPosition(
     const room = setup.reach === "stand_up" ? "room to stand up" : setup.reach.startsWith("arm") ? "your arms above your head" : feetWord;
     return {
       ok: false, body: null,
-      issue: issue("too_close", `Move further from the camera, so I can see ${room}.`, "A little further back from the camera, please.", "back"),
+      issue: { ...issue("too_close", `Move further from the camera, so I can see ${room}.`, "A little further back from the camera, please.", "back"), soft: setup.reach === "stand_up" },
     };
   }
+  // Once placed (v0.22.1, run A-D72C855F: "lots of interruptions on tilting the camera"): the head
+  // leaving the top while standing up in sit to stand, room kept only for later exercises, and feet
+  // an arm exercise doesn't use no longer stop the exercise.
+  const softTop = setup.reach === "stand_up" || ownTop >= M;
+  const softBottom = setup.reach.startsWith("arm") || !!setup.forLater;
   if (topOut) {
     const what = setup.reach.startsWith("arm") ? "your raised arms" : setup.reach === "stand_up" ? "your head when you stand" : "your head";
-    return { ok: false, body: null, issue: issue("tilt_up", `Tilt the camera up a little, so I can see ${what}.`, "Tilt the camera up a little more.", "tilt_up") };
+    return { ok: false, body: null, issue: { ...issue("tilt_up", `Tilt the camera up a little, so I can see ${what}.`, "Tilt the camera up a little more.", "tilt_up"), soft: softTop } };
   }
   if (bottomOut) {
-    return { ok: false, body: null, issue: issue("tilt_down", `Tilt the camera down a little, so I can see ${feetWord}.`, "Tilt the camera down a little more.", "tilt_down") };
+    return { ok: false, body: null, issue: { ...issue("tilt_down", `Tilt the camera down a little, so I can see ${feetWord}.`, "Tilt the camera down a little more.", "tilt_down"), soft: softBottom } };
   }
 
   // 4. Not too far: the needed span (body plus the movement's reach)
@@ -312,7 +350,15 @@ export function assessPosition(
 
   // 6. Seated / standing.
   const f = extractMovementFeatures(frame);
-  if (setup.posture === "seated" && f.isStanding) {
+  // Leg extensions: a straightened knee reads "standing" from the knee angle (run A-D72C855F told a
+  // patient doing Both Legs Straight to sit down). Seated, the thigh stays level; standing, it hangs down.
+  const thighLevel = (() => {
+    const h = mid(at("left_hip"), at("right_hip")), k = mid(at("left_knee"), at("right_knee"));
+    if (!h || !k) return null;
+    const len = dist(h, k);
+    return len > 1e-3 ? (k.y - h.y) / len < 0.7 : null;
+  })();
+  if (setup.posture === "seated" && f.isStanding && !(setup.reach === "leg_forward" && thighLevel !== false)) {
     return { ok: false, body: null, issue: issue("sit_down", "Please sit down on your chair.", "Sit down on the chair before we start.", "sit") };
   }
   if (setup.posture === "standing" && f.isSeated) {
@@ -377,7 +423,7 @@ export class PositionTracker {
 
   update(a: PositionAssessment, nowMs: number): TrackedPosition {
     if (this.locked) {
-      if (a.ok || (a.issue && TOLERATED_WHEN_LOCKED.has(a.issue.id))) {
+      if (a.ok || (a.issue && (TOLERATED_WHEN_LOCKED.has(a.issue.id) || a.issue.soft))) {
         this.badSince = null;
         return { state: "locked", issue: null, progress: 1 };
       }
