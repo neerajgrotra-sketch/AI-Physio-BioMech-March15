@@ -230,7 +230,7 @@ const COMMON_LINES = [
   "Hold it there.", "And again.", "Good form on the first one.", "Halfway there.", "One more.", "That's all of them. Well done.",
   "And down, slowly.", "A little higher.", "Keep your arm straight.", "Straighten it a little more.", "And lower it slowly.",
   "Turn sideways, so your right side faces the screen.", "Turn sideways, so your left side faces the screen.", "Turn to face the screen.",
-  "3", "2", "1",
+  "5", "4", "3", "2", "1", "Hold. 2", "Hold. 3", "Hold. 4", "Hold. 5",
 ];
 
 function getExerciseRequirement(id: string | undefined): string {
@@ -534,6 +534,13 @@ function reachKey(slug: string, side: string | null | undefined): string | null 
   if (!kind) return null;
   return `${kind}:${side === "left" || side === "right" ? side : "both"}`;
 }
+/** v0.22.1 (the owner: too many checks, confused with the exercises): a both-arms check is skipped
+ *  when each arm has had its own check for that movement this session. */
+function reachDone(done: Set<string>, k: string): boolean {
+  if (done.has(k)) return true;
+  const [kind, side] = k.split(":");
+  return side === "both" && done.has(`${kind}:right`) && done.has(`${kind}:left`);
+}
 /** The other arm's reading on the exercise's own scale (for the wrong-arm call). */
 function oppositeOf(feats: any, kind: "forward" | "side", side: "right" | "left"): number | null {
   const other = side === "left" ? "right" : "left";
@@ -618,13 +625,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const reachDue = () => {
     const p = sessionQueue.getActivePrescription();
     const k = p ? reachKey(p.id ?? "", p.side) : null;
-    return !!k && coachRef.current.reachCheckOn && !runIndexesRef.current && !reachDoneRef.current.has(k) && !sessionDoneRef.current;
+    return !!k && coachRef.current.reachCheckOn && !runIndexesRef.current && !reachDone(reachDoneRef.current, k) && !sessionDoneRef.current;
   };
   const prevMetricForHandRef = useRef<number | null>(null);
   // The next exercise's spoken intro waits until the patient is placed (the
   // owner's run: "raise your left arm" played over the positioning voice).
   const pendingIntroRef = useRef(false);
   const guideYawRef = useRef(90);                 // the guide figure's current viewing angle
+  const guideFacesLeftRef = useRef<boolean | null>(null); // side on: which way the patient faces on screen
   const postureLatchRef = useRef<PostureLatch | null>(null); // steady seated / standing for the guide
   const ghostPhaseSeenRef = useRef<string>("");   // phase timing for the ghost
   const ghostLowerStartRef = useRef<number>(0);   // when lowering began  // when ready phase started, for animation after wait
@@ -1885,6 +1893,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
       // v0.22.0: ask once to stand for the arm exercises when the physio set standing (or when able).
       const m = initialPatientProfile?.mobility ?? {};
       framingIntelligence.configureStandInvite(standAsk(m), supportLine(m));
+      framingIntelligence.setPlan(sessionQueue.getActiveQueue().map((it) => it.prescription).filter(Boolean));
     }
     handSamplesRef.current = [];
     reachRef.current = null;
@@ -2141,7 +2150,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         const sideR: "right" | "left" | "both" = pR?.side === "left" ? "left" : pR?.side === "right" ? "right" : "both";
         const sdR = sideR === "both" ? null : sideR;
         if (!reachRef.current && pR && keyR &&
-            coachRef.current.reachCheckOn && !runIndexesRef.current && !reachDoneRef.current.has(keyR) &&
+            coachRef.current.reachCheckOn && !runIndexesRef.current && !reachDone(reachDoneRef.current, keyR) &&
             ghostRepCountRef.current === 0 && ghostPhaseInfRef.current === "ready" && inferenceLoop.isCalibrated()) {
           reachRef.current = new ReachCheck({ side: sideR, kind: kindR, start: pR.startThreshold ?? 50, target: pR.targetThreshold ?? 110, nowMs: snapNow });
           reachDoneRef.current.add(keyR);
@@ -2300,7 +2309,22 @@ Keep it to 2–3 natural spoken sentences. No lists.`
       // ghost leg drawn over the camera and a band of text).
       const legGuide = slug.startsWith("knee_extension");
       const standGuide = slug === "sit_to_stand";
-      const guideCard = frontFlexion || abductionGuide || legGuide || standGuide;
+      // v0.22.1 (run A-D72C855F): every forward raise keeps the guide, whatever the view. Turning side on
+      // (the patient stood up and turned) brought back the old ghost and a big band of text over the camera.
+      const guideCard = slug.startsWith("shoulder_flexion") || abductionGuide || legGuide || standGuide;
+      // Side on, the guide faces the way the patient faces on the (mirrored) screen: nose ahead of the
+      // shoulders. It faced a fixed way per side and was backwards in one-leg extensions and sit to stand.
+      {
+        const L = frame.landmarks;
+        const ok = (q?: { score?: number }) => !!q && (q.score ?? 1) >= 0.35;
+        const sh = ok(L.left_shoulder) && ok(L.right_shoulder) ? (L.left_shoulder!.x + L.right_shoulder!.x) / 2
+          : ok(L.left_shoulder) ? L.left_shoulder!.x : ok(L.right_shoulder) ? L.right_shoulder!.x : null;
+        const head = ok(L.nose) ? L.nose!.x : null;
+        if (sh !== null && head !== null && Math.abs(head - sh) > 0.015) {
+          // Raw image x; the preview is mirrored, so raw-right is screen-left.
+          guideFacesLeftRef.current = head > sh;
+        }
+      }
       if (guideCard !== guideInPanelRef.current) {
         guideInPanelRef.current = guideCard;
         setGuideInPanel(guideCard);
@@ -2535,7 +2559,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
             : `Straighten ${legWord}`)
           : null;
         const caption = legCaption ??
-          (reaching ? (reaching.stage === "hold" ? "Hold it there" : reaching.stage === "down" ? "Slowly down" : "As high as is comfortable")
+          (reaching ? `Quick check: ${reaching.stage === "hold" ? "hold it there" : reaching.stage === "down" ? "slowly down" : "as high as is comfortable"}`
           : wrongArm ? `Use your ${sideNow} arm`
           : wrongPathNow ? (abductionGuide ? (bothArms ? "Lower, then out to the sides" : "Lower, then out to the side") : "Lower, then lift in front")
           : wrongPlaneNow ? "Arm in front of you"
@@ -2574,6 +2598,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           targetDeg: target,
           seated: seatedNow,
           side: (ghostPrescriptionRef.current?.side ?? "right") as "right" | "left" | "both",
+          faceLeft: legGuide || standGuide ? guideFacesLeftRef.current ?? undefined : undefined,
           yawDeg: guideYawRef.current,
           caption,
           rgb: { r: 96, g: 190, b: 250 },

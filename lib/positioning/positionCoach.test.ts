@@ -216,3 +216,23 @@ describe("arm forward with camera_position either / front", () => {
     expect(FLEX_R.view).toBe("side");
   });
 });
+
+describe("v0.22.1: one placement for the protocol, fewer interruptions", () => {
+  it("planSetup takes the largest coverage and keeps room for standing up", async () => {
+    const { planSetup } = await import("./positionCoach");
+    const arm = { view: "front", side: "right", posture: "seated", coverage: "upper_body", reach: "arm_up_side" } as const;
+    const sts = { view: "side", side: "center", posture: "seated", coverage: "full_body", reach: "stand_up" } as const;
+    const s = planSetup({ ...arm }, [{ ...arm }, { ...sts }]);
+    expect(s.coverage).toBe("full_body");
+    expect(s.room).toContain("stand_up");
+    expect(s.forLater).toBe(true);
+    expect(planSetup({ ...sts }, [{ ...arm }, { ...sts }]).forLater).toBe(false);
+  });
+});
+
+describe("v0.22.1: a straightened knee is not standing", () => {
+  it("Both Legs Straight: legs out straight while seated doesn't ask to sit down", () => {
+    const a = assessPosition(at(place(seatedSide(175, 175), 0.7, 560, 430)), { ...KNEE_R, side: "both" });
+    expect(a.issue?.id).not.toBe("sit_down");
+  });
+});

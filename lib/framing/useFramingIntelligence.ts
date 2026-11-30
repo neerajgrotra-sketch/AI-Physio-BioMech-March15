@@ -14,7 +14,8 @@ import { voice } from "@/lib/voice/voice";
 
 import { FramingMonitor } from "@/lib/framing/framingMonitor";
 import {
-  assessPosition, positionSetupFor, PositionTracker, silhouetteFor, setupInstruction,
+  assessPosition, positionSetupFor, planSetup, PositionTracker, silhouetteFor, setupInstruction,
+  type PositionSetup,
   type PositionIssue, type PositionState, type Silhouette,
 } from "@/lib/positioning/positionCoach";
 
@@ -166,6 +167,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // v0.22.0: asking to stand for the arm exercises, once a session (lib/session/standInvite.ts),
   // the hand-pressed "I'll sit" button, and how long each exercise was done seated / standing.
   const standRef = useRef<StandInvite | null>(null);
+  // v0.22.1: every exercise's set-up, so the first placement suits the whole protocol (planSetup).
+  const planRef = useRef<PositionSetup[]>([]);
   const handTapRef = useRef(new HandTap());
   const sitTappedRef = useRef(false);
   const postureTimeRef = useRef<Record<string, { seated: number; standing: number; last: number | null }>>({});
@@ -368,13 +371,13 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
 
     // Positioning coach, every frame: the first thing to fix, steadied
     // over time; "met" only once the patient is placed and has held still.
-    let setup = positionSetupFor(prescription);
+    let setup = planSetup(positionSetupFor(prescription), planRef.current);
     // Arm exercises with a stand invite: posture is the patient's choice (never enforced). While
     // asking, the upper body is enough; once they stand, the whole body (the testers: a standing
     // patient was checked with the half figure).
     const isArm = /ArmElevationDeg|ShoulderAbductionDeg/.test(prescription.target?.metric ?? "");
     const invite = isArm ? standRef.current : null;
-    if (invite) setup = { ...setup, posture: "either", coverage: invite.choice === "standing" ? "full_body" : "upper_body" };
+    if (invite) setup = { ...setup, posture: "either", coverage: invite.choice === "standing" ? "full_body" : setup.coverage };
     if (positionForIdRef.current !== prescription.id) {
       positionForIdRef.current = prescription.id;
       const family = setupFamily(setup);
@@ -547,6 +550,11 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     postureTimeRef.current = {};
     if (mode) debugLog("STAND", `will ask to stand (${mode})`);
   }, []);
+  /** The session's exercises, so positioning places the patient once for all of them (v0.22.1). */
+  const setPlan = useCallback((prescriptions: ExercisePrescription[]) => {
+    planRef.current = prescriptions.map(positionSetupFor);
+    debugLog("position plan", planRef.current.map((q) => `${q.view}/${q.coverage}/${q.reach}`).join(", "));
+  }, []);
   /** The I'll sit button tapped on the screen (mouse or touch) instead of with a hand. */
   const tapSit = useCallback(() => { sitTappedRef.current = true; }, []);
   /** How an exercise was done: standing, seated or mixed (null: not watched). */
@@ -560,6 +568,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
 
   return {
     configureStandInvite,
+    setPlan,
     tapSit,
     takePosture,
     framingPanelState,

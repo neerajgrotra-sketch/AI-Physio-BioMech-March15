@@ -83,7 +83,7 @@ export const PRIORITY: Record<VoiceSource, number> = {
 /** How long a line may wait before it is stale (ms). */
 export const MAX_WAIT: Record<VoiceSource, number> = {
   test: 3000, system: 5000, correction: 1500, greeting: 15000, position: 3000, reach: 6000, intro: 8000,
-  rep: 2500, hold: 1500, count: 350, coach: 1500, ai: 4000, guide: 600, celebrate: 8000, wrapup: 6000,
+  rep: 2500, hold: 1500, count: 700, coach: 1500, ai: 4000, guide: 600, celebrate: 8000, wrapup: 6000,
 };
 
 /** The same line from the same part is not said again within this (ms). */
