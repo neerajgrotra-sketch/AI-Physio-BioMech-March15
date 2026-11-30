@@ -679,7 +679,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const scannedRef = useRef<Set<number>>(new Set());
-  const guideFacesLeftRef = useRef<boolean | null>(null); // side on: which way the patient faces on screen
+  const guideFacesLeftRef = useRef<boolean | null>(null);
+  const preExerciseRef = useRef(false);            // a quick check is due or running: no counters yet
+  const [preExercise, setPreExercise] = useState(false); // side on: which way the patient faces on screen
   const postureLatchRef = useRef<PostureLatch | null>(null); // steady seated / standing for the guide
   const ghostPhaseSeenRef = useRef<string>("");   // phase timing for the ghost
   const ghostLowerStartRef = useRef<number>(0);   // when lowering began  // when ready phase started, for animation after wait
@@ -2215,6 +2217,12 @@ At most two short natural spoken sentences. No lists.`
       // The rep counter stays held from the start of the exercise until its
       // range check is done, so a patient can't start reps before it.
       inferenceLoop.setRepHold(reachRef.current !== null || reachDue());
+      {
+        // v0.25.3 (the owner: "0" and "0 / 6" showed during the scan and quick check): the score ring and rep count
+        // appear once the exercise itself has started.
+        const pre = reachRef.current !== null || reachDue();
+        if (pre !== preExerciseRef.current) { preExerciseRef.current = pre; setPreExercise(pre); }
+      }
       // Nobody to coach: the session is over, the exercise is done, or the
       // patient isn't in front of the camera (the owner's run: "that's your
       // left arm" over the session summary and while out of view).
@@ -2745,9 +2753,9 @@ At most two short natural spoken sentences. No lists.`
       });
 
       // ── 13. ROM score ring (top-left) ─────────────────────────────────────
-      // Always shown: the owner relies on the percentage to see compliance at a
-      // glance (v0.8.2 hid it with the guide in its own panel; restored v0.8.4).
-      {
+      // Shown once the exercise has started: the owner relies on the percentage to see compliance at a
+      // glance (v0.8.2 hid it with the guide in its own panel; restored v0.8.4), but not during the quick check (v0.25.3).
+      if (!preExerciseRef.current && !(scanTimeRef.current && performance.now() - scanTimeRef.current.at < scanTimeRef.current.ms + 1200)) {
         const romPct    = score;
         const romRadius = Math.min(W, H) * 0.13;
         const romStrokeW = romRadius * 0.14;
@@ -3509,7 +3517,7 @@ At most two short natural spoken sentences. No lists.`
                   </div>
                 )}
                 {/* Big rep count and one instruction line, readable from across the room. */}
-                {exerciseOnScreen && currentPrescription && (
+                {exerciseOnScreen && currentPrescription && !preExercise && scanAt === null && (
                   <div style={{
                     position: "absolute", top: 12, right: 12, pointerEvents: "none",
                     background: "rgba(11,16,32,0.82)", borderRadius: 16, padding: isMobile ? "6px 12px" : "10px 20px",
