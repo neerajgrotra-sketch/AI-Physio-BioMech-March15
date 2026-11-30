@@ -16,7 +16,11 @@ export type Posture = "seated" | "standing";
 
 export const STAND_STEADY_MS = 1500;   // standing this long counts as standing up
 export const SWITCH_STEADY_MS = 3000;  // a change of posture after the choice
-export const SIT_ACCEPT_MS: Record<StandMode, number> = { soft: 20000, firm: 30000 }; // still seated: they chose to sit
+// Still seated this long after the ask: they chose to sit. v0.25.2 (run A-72FF7C2C): 20 s ran out while the patient
+// was still moving back into place, so it felt like the button had fired by itself.
+export const SIT_ACCEPT_MS: Record<StandMode, number> = { soft: 35000, firm: 45000 };
+/** v0.25.2: the ask waits until the camera has settled (it was garbled while tracking started) and knows the posture. */
+export const ASK_AFTER_MS = 2500;
 export const ACK_GAP_MS = 45000;       // "you're standing now" at most this often
 export const HIP_SHIFT = 0.45;         // hips rising / dropping this many torso lengths = standing up / sitting down
 
@@ -88,14 +92,16 @@ export type InviteStep = {
   event?: string;
 };
 
-export function askLines(mode: StandMode, support: string | null): { ask: string; retry: string } {
+export function askLines(mode: StandMode, support: string | null, seenSitting = true): { ask: string; retry: string } {
   const pre = support ? `${support} ` : "";
-  // v0.25.1 (the owner's words): say why (the profile) and what the camera sees, then both choices.
+  // v0.25.1 (the owner's words): say why (the profile) and what the camera sees, then both choices. "I can see you're
+  // sitting" only when the camera has seen it (v0.25.2: it was said with the posture still unknown).
+  const seen = seenSitting ? ", and I can see you're sitting" : "";
   return mode === "firm"
-    ? { ask: `${pre}Your physio has set these exercises standing, and I can see you're sitting. If it's safe, please stand up. Or touch I'll sit to stay seated.`,
-        retry: "Stand up if it's safe, or touch I'll sit." }
-    : { ask: `${pre}Your profile says you can do these exercises standing, and I can see you're sitting. If it's safe, please stand up. Or touch I'll sit to stay seated.`,
-        retry: "Stand up if you can, or touch I'll sit." };
+    ? { ask: `${pre}Your physio has set these exercises standing${seen}. If it's safe, please stand up. Or hold your hand on I'll sit to stay seated.`,
+        retry: "Stand up if it's safe, or hold your hand on I'll sit." }
+    : { ask: `${pre}Your profile says you can do these exercises standing${seen}. If it's safe, please stand up. Or hold your hand on I'll sit to stay seated.`,
+        retry: "Stand up if you can, or hold your hand on I'll sit." };
 }
 
 export const LINES = {
@@ -109,11 +115,12 @@ export class StandInvite {
   choice: Posture | null = null;
   readonly watch = new PostureWatch(STAND_STEADY_MS);
   private askedAt = 0;
+  private seenSince: number | null = null;
   private lastAck = -Infinity;
-  readonly ask: string;
-  readonly retry: string;
+  ask: string;
+  retry: string;
 
-  constructor(readonly mode: StandMode, support: string | null = null) {
+  constructor(readonly mode: StandMode, private support: string | null = null) {
     const l = askLines(mode, support);
     this.ask = l.ask;
     this.retry = l.retry;
@@ -129,8 +136,14 @@ export class StandInvite {
     const now = this.watch.get();
 
     if (this.state === "waiting") {
-      if (!ready) return { pending: false };
+      if (!ready) { this.seenSince = null; return { pending: false }; }
+      this.seenSince ??= nowMs;
+      // Wait for the camera to settle and the posture to be known (or ASK_AFTER_MS more with no reading).
+      if (nowMs - this.seenSince < ASK_AFTER_MS || (now === null && nowMs - this.seenSince < 2 * ASK_AFTER_MS)) return { pending: true };
       if (now === "standing") return this.finish("standing", nowMs, "already standing");
+      const l = askLines(this.mode, this.support, now === "seated");
+      this.ask = l.ask;
+      this.retry = l.retry;
       this.state = "asking";
       this.askedAt = nowMs;
       return { pending: true, event: "asked" };

@@ -413,8 +413,11 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       standPending = step.pending;
       if (standPending && handTapRef.current.button) sitButton = { ...handTapRef.current.button, progress: tap.progress };
       if (standPending) {
+        const settling = invite.state === "waiting";
         tracked = { ...tracked, state: "adjusting", progress: 0,
-          issue: { id: "stand_choice", say: invite.mode === "firm" ? "Please stand up, or touch I'll sit with your hand." : "Stand up if you can, or touch I'll sit with your hand.", retry: invite.retry, arrow: "stand" } };
+          issue: settling
+            ? { id: "stand_wait", say: "One moment…", retry: "", arrow: null }
+            : { id: "stand_choice", say: invite.mode === "firm" ? "Please stand up, or hold your hand on I'll sit." : "Stand up if you can, or hold your hand on I'll sit.", retry: invite.retry, arrow: "stand" } };
       }
       // Seated / standing time per exercise, once chosen and placed (for the physio's result).
       const pt = (postureTimeRef.current[prescription.id] ??= { seated: 0, standing: 0, last: null });
@@ -423,8 +426,12 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       pt.last = nowMs;
     }
 
+    // While the camera settles (v0.25.2) nothing is said: an empty message is never spoken.
+    const settlingNow = standPending && standRef.current?.state === "waiting";
     const prereqResult: PrerequisiteResult = standPending
-      ? { allMet: false, failures: [{ id: "stand_choice", patientMessage: standRef.current!.ask, retryMessage: standRef.current!.retry, clinicalNote: "stand invite: waiting to stand or for I'll sit" }] }
+      ? { allMet: false, failures: [settlingNow
+          ? { id: "stand_wait", patientMessage: "", retryMessage: "", clinicalNote: "stand invite: camera settling" }
+          : { id: "stand_choice", patientMessage: standRef.current!.ask, retryMessage: standRef.current!.retry, clinicalNote: "stand invite: waiting to stand or for I'll sit" }] }
       : {
       allMet: tracked.state === "locked",
       failures: tracked.issue
