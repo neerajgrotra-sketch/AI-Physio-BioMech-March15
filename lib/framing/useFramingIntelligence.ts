@@ -401,12 +401,15 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       if (!asking || clickP >= 1) sitTappedRef.current = null;
       const step = invite.update(nowMs,
         { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength },
-        tracked.state === "locked", tap.pressed);
+        // v0.25.1 (the owner: placed, then asked to stand and placed again): asked as soon as the patient is
+        // seen, before positioning, so they are placed once, in the posture they chose.
+        !!frame?.personDetected && tracked.issue?.id !== "no_person", tap.pressed);
       if (step.event) {
         debugLog("STAND", `${step.event}${invite.choice ? ` (choice: ${invite.choice})` : ""}, posture ${invite.watch.get() ?? "?"}`);
         if (tap.pressed) debugLog("STAND", hand.pressed ? "I'll sit pressed with a hand" : "I'll sit clicked");
       }
-      if (step.say) voice.say({ source: "celebrate", text: step.say.text, key: step.say.key });
+      // "system", so "Perfect, let's begin" waits for it (it used to come first).
+      if (step.say) voice.say({ source: "system", text: step.say.text, key: step.say.key });
       standPending = step.pending;
       if (standPending && handTapRef.current.button) sitButton = { ...handTapRef.current.button, progress: tap.progress };
       if (standPending) {

@@ -73,7 +73,8 @@ const ICON: Record<Exclude<Arrow, null>, string> = {
   left: "⬅", right: "➡", back: "↩", closer: "↪", turn: "⟳", tilt_up: "⬆", tilt_down: "⬇", sit: "⬇", stand: "⬆",
 };
 
-const COLOR = { adjusting: "#f0b429", hold_still: "#58a6ff", locked: "#3fb950" } as const;
+// v0.25.1 (the owner: "why blue? green means confirmed"): holding still is green too.
+const COLOR = { adjusting: "#f0b429", hold_still: "#3fb950", locked: "#3fb950" } as const;
 
 export const POSITION_ICON = ICON;
 export const POSITION_COLOR = COLOR;
@@ -149,9 +150,9 @@ export default function PositionGuideOverlay({ guide, textInPanel = false, onSit
             <g style={{ pointerEvents: "auto", cursor: "pointer" }} onClick={onSitTap} role="button" aria-label="I'll sit">
               <circle cx={cx} cy={cy} r={r} fill="rgba(8,17,31,0.78)" stroke="#9DB8FF" strokeWidth={6} />
               {/* The ring, like the hold ring: a faint track that fills green; full = accepted (v0.23.1). */}
-              <circle cx={cx} cy={cy} r={r + 12} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth={14} />
-              <circle cx={cx} cy={cy} r={r + 12} fill="none" stroke="#4ADE80" strokeWidth={14} strokeLinecap="round"
-                strokeDasharray={`${2 * Math.PI * (r + 12) * b.progress} ${2 * Math.PI * (r + 12)}`} transform={`rotate(-90 ${cx} ${cy})`} />
+              <circle cx={cx} cy={cy} r={r + 18} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth={24} />
+              <circle cx={cx} cy={cy} r={r + 18} fill="none" stroke="#4ADE80" strokeWidth={24} strokeLinecap="round"
+                strokeDasharray={`${2 * Math.PI * (r + 18) * b.progress} ${2 * Math.PI * (r + 18)}`} transform={`rotate(-90 ${cx} ${cy})`} />
               <text x={cx} y={cy - r * 0.12} textAnchor="middle" fontSize={r * 0.62}>🪑</text>
               <text x={cx} y={cy + r * 0.48} textAnchor="middle" fontSize={r * 0.3} fontWeight={700} fill="#fff"
                 fontFamily="system-ui, sans-serif">I&apos;ll sit</text>

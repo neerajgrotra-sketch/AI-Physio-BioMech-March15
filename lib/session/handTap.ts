@@ -12,7 +12,7 @@
 
 import type { PoseFrame, PoseLandmark } from "@/lib/types/pose";
 
-export const DWELL_MS = 1200;   // hold the hand on the button this long
+export const DWELL_MS = 1000;   // hold the hand on the button this long (v0.25.1: was 1.2 s)
 export const GAP_MS = 250;      // a brief miss (a tracking blip) doesn't restart it
 export const MIN_SCORE = 0.35;
 
@@ -38,10 +38,12 @@ export function placeButton(frame: PoseFrame | null, mirrored = true, fixedSide?
   // v0.24.2 (the owner: it jumped from side to side): a fixed side, the patient's dominant hand; without one,
   // the side with more room, kept once chosen (HandTap).
   const side = fixedSide ? (fixedSide === "right" ? 1 : -1) : W - mx >= mx ? 1 : -1;
-  const rad = Math.max(0.5 * sw, 0.06 * H);
+  // v0.25.1 (the owner: top corner, a stretch for patients who can't reach high; small; moving): bigger, and at
+  // chest height beside the patient, out of a resting hand's way.
+  const rad = Math.max(0.6 * sw, 0.08 * H);
   const m = 8;
   const bx = Math.min(W - rad - m, Math.max(rad + m, mx + side * 1.7 * sw));
-  const by = Math.min(H - rad - m, Math.max(rad + m, my - 1.0 * sw));
+  const by = Math.min(H - rad - m, Math.max(rad + m, my + 0.5 * sw));
   return { x: bx / W, y: by / H, r: rad / H, side: side > 0 ? "right" : "left" };
 }
 
@@ -53,7 +55,7 @@ export function handOn(frame: PoseFrame | null, b: TapButton, mirrored = true): 
     const p = seen(w);
     if (!p) continue;
     const x = (mirrored ? 1 - p.x : p.x) * W, y = p.y * H;
-    if (Math.hypot(x - b.x * W, y - b.y * H) <= b.r * H * 1.25) return true;
+    if (Math.hypot(x - b.x * W, y - b.y * H) <= b.r * H * 1.4) return true;
   }
   return false;
 }
@@ -82,10 +84,10 @@ export class HandTap {
       // Keep the first side chosen, so the button never jumps across the patient.
       if (target && !this.side) this.side = target.side;
       if (target) {
+        // It stays where it was put (v0.25.1: it drifted as the patient moved); only a real move of the
+        // patient (more than a sixth of the frame) brings it along.
         const b = this.button;
-        this.button = !b || Math.hypot(b.x - target.x, b.y - target.y) > 0.25
-          ? target
-          : { x: b.x * 0.9 + target.x * 0.1, y: b.y * 0.9 + target.y * 0.1, r: b.r * 0.9 + target.r * 0.1, side: target.side };
+        if (!b || Math.hypot(b.x - target.x, b.y - target.y) > 0.16) this.button = target;
       }
     }
     const held = this.since === null ? 0 : nowMs - this.since;

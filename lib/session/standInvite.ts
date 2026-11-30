@@ -90,15 +90,16 @@ export type InviteStep = {
 
 export function askLines(mode: StandMode, support: string | null): { ask: string; retry: string } {
   const pre = support ? `${support} ` : "";
+  // v0.25.1 (the owner's words): say why (the profile) and what the camera sees, then both choices.
   return mode === "firm"
-    ? { ask: `${pre}Please stand up for these arm exercises. If you need to sit, touch the I'll sit button with your hand.`,
-        retry: "Stand up when you're ready, or touch I'll sit." }
-    : { ask: `${pre}If you can, please stand up for these arm exercises. To stay seated, touch the I'll sit button with your hand.`,
+    ? { ask: `${pre}Your physio has set these exercises standing, and I can see you're sitting. If it's safe, please stand up. Or touch I'll sit to stay seated.`,
+        retry: "Stand up if it's safe, or touch I'll sit." }
+    : { ask: `${pre}Your profile says you can do these exercises standing, and I can see you're sitting. If it's safe, please stand up. Or touch I'll sit to stay seated.`,
         retry: "Stand up if you can, or touch I'll sit." };
 }
 
 export const LINES = {
-  stood: "Great job standing up! Let's begin.",
+  stood: "Great job standing up!",
   sit: "That's fine, we'll do them seated.",
   stoodLater: "Great, you're standing now. Nice work!",
 };

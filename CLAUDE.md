@@ -560,6 +560,21 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   applied; with the results, or after them through `app/api/session/feedback`), shown on the admin result ("Patient
   said"), and remembered: `history.lastFeedback` ("felt hard: check in gently") goes into the next greeting.
 
+## The start of a session, smoothed (v0.25.1, the owner's walkthrough of run A-72FF7C2C)
+
+- No silence after Begin: an opener ("Good afternoon, Neeraj. One moment while I get your session ready.",
+  `openerLine`, made ahead when the page loads) is said at once; the AI greeting follows without greeting again (two short
+  sentences) and always ends with the fixed `cameraLine` ("Your camera will turn on now. Sit where I can see you from head
+  to feet…", from the protocol's plan). It used to be ~5.6 s of silence (AI 2.7 s + voice 3 s), and the old ending said
+  "upper body" while the plan wanted the whole body.
+- The stand question is asked as soon as the patient is seen, before positioning (`invite.update(…, ready)` = person seen),
+  so they are placed once, in the posture they chose: "Your profile says you can do these exercises standing, and I can see
+  you're sitting. If it's safe, please stand up. Or touch I'll sit to stay seated." (firm: "Your physio has set…"). Its
+  reply goes out as `system`, so "Perfect — I can see you clearly. Let's begin." comes after it (it came first).
+- Holding still is green, not blue (`PositionGuideOverlay` `COLOR.hold_still`).
+- The I'll sit button: chest height beside the patient (`my + 0.5 sw`, no stretching up), bigger (`0.6 sw`), stays put
+  unless the patient really moves (over 0.16 of the frame), a thicker ring, more slack (1.4 r), `DWELL_MS` 1 s.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and
