@@ -36,6 +36,7 @@
 //    which always fires.
 // ============================================================
 
+import { countdownLine } from "@/lib/voice/countdown";
 import { useRef, useState, useCallback } from "react";
 
 import { ObservationBuffer } from "@/lib/coaching/ObservationBuffer";
@@ -791,7 +792,8 @@ export function useCoachingBrain() {
       // moving at their own pace has usually lowered before it could be heard
       // (run A-30156354: "Now lower your arm slowly" came as the arm reached
       // rest). The rep coach says "And down, slowly" if the arm stays up.
-      voice.stopOwn(["hold", "count"], "rep counted");
+      // v0.23.3: the countdown line is left to finish (it ends about when the hold does); the praise follows it.
+      voice.stopOwn(["hold", "count"], "rep counted", false);
       const last = completedRepNumber + 1 >= repTarget; // repNumber is 0-indexed
       const note = pendingNoteRef.current;
       const ride = !last && note && Date.now() - note.at <= NOTE_FRESH_MS && note.text.split(/\s+/).length <= 10 ? ` ${note.text}` : "";
@@ -866,12 +868,9 @@ export function useCoachingBrain() {
         const holdMs = params.holdRequiredMs;
         const secs = Math.floor(holdMs / 1000);
         if (secs >= 2) {
-          voice.say({ source: "hold", text: knowsIt ? String(secs) : `Hold. ${secs}`, interrupt: true });
-          for (let k = secs - 1; k >= 1; k--) {
-            setTimeout(() => {
-              if (lastPhaseFedRef.current === "holding") speakMessage(String(k), "count");
-            }, holdMs - k * 1000);
-          }
+          // v0.23.3 (run A-1B0CD2D1): ONE line, paced by the voice itself. Separate numbers each took ~1.2 s to
+          // play and queued behind one another, so in a 2 s hold the "1" was dropped or cut every time.
+          voice.say({ source: "hold", text: countdownLine(secs, !knowsIt), interrupt: true });
         } else if (!knowsIt) {
           voice.say({ source: "hold", text: message, interrupt: true });
         }
