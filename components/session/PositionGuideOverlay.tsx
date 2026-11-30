@@ -144,12 +144,14 @@ export default function PositionGuideOverlay({ guide, textInPanel = false, onSit
         {/* v0.22.0: the I'll sit button, pressed by holding a hand on it (or tapped). */}
         {guide.sitButton && (() => {
           const b = guide.sitButton;
-          const cx = b.x * W, cy = b.y * H, r = b.r * H, c = 2 * Math.PI * (r + 10);
+          const cx = b.x * W, cy = b.y * H, r = b.r * H;
           return (
             <g style={{ pointerEvents: "auto", cursor: "pointer" }} onClick={onSitTap} role="button" aria-label="I'll sit">
               <circle cx={cx} cy={cy} r={r} fill="rgba(8,17,31,0.78)" stroke="#9DB8FF" strokeWidth={6} />
-              <circle cx={cx} cy={cy} r={r + 10} fill="none" stroke="#4ADE80" strokeWidth={10} strokeLinecap="round"
-                strokeDasharray={`${c * b.progress} ${c}`} transform={`rotate(-90 ${cx} ${cy})`} />
+              {/* The ring, like the hold ring: a faint track that fills green; full = accepted (v0.23.1). */}
+              <circle cx={cx} cy={cy} r={r + 12} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth={14} />
+              <circle cx={cx} cy={cy} r={r + 12} fill="none" stroke="#4ADE80" strokeWidth={14} strokeLinecap="round"
+                strokeDasharray={`${2 * Math.PI * (r + 12) * b.progress} ${2 * Math.PI * (r + 12)}`} transform={`rotate(-90 ${cx} ${cy})`} />
               <text x={cx} y={cy - r * 0.12} textAnchor="middle" fontSize={r * 0.62}>🪑</text>
               <text x={cx} y={cy + r * 0.48} textAnchor="middle" fontSize={r * 0.3} fontWeight={700} fill="#fff"
                 fontFamily="system-ui, sans-serif">I&apos;ll sit</text>

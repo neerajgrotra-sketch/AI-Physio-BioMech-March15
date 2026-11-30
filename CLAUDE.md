@@ -480,7 +480,8 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   first: a "firm" setting can still be declined.
 - The I'll sit button (`lib/session/handTap.ts`, `handTap.test.ts`): drawn on the camera beside the patient, above the
   shoulder (`placeButton`), pressed by holding a wrist on it for `DWELL_MS` 1.2 s (a green ring fills), or tapped
-  (`PositionGuideOverlay` `onSitTap` -> `tapSit`). Wired in `useFramingIntelligence.evaluateFraming`
+  (`PositionGuideOverlay` `onSitTap` -> `tapSit`; since v0.23.1 a click fills the same ring over `DWELL_MS` and counts
+  only when it is full, the testers' request; the ring has a faint track like the hold ring). Wired in `useFramingIntelligence.evaluateFraming`
   (`configureStandInvite`, called in handleCameraReady); while asking the prerequisite fails as `stand_choice`, so the
   gate's voice says the ask and repeats the short line. STAND entries in the log.
 - Each arm exercise's posture is saved as `exercise_results.posture` (standing / seated / mixed, `takePosture`; migration

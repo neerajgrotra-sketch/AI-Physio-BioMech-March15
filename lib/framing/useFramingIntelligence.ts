@@ -42,7 +42,7 @@ export type PositionGuide = {
 };
 import type { PrerequisiteResult } from "@/lib/framing/framingMonitor";
 import { StandInvite, type StandMode, type Posture } from "@/lib/session/standInvite";
-import { HandTap, type TapButton } from "@/lib/session/handTap";
+import { HandTap, DWELL_MS, type TapButton } from "@/lib/session/handTap";
 import { FramingEvaluator } from "@/lib/framing/framingEvaluator";
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import type { FramingPanelState } from "@/lib/framing/framingTypes";
@@ -170,7 +170,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // v0.22.1: every exercise's set-up, so the first placement suits the whole protocol (planSetup).
   const planRef = useRef<PositionSetup[]>([]);
   const handTapRef = useRef(new HandTap());
-  const sitTappedRef = useRef(false);
+  const sitTappedRef = useRef<number | null>(null); // when the I'll sit button was clicked (its ring then fills)
   const postureTimeRef = useRef<Record<string, { seated: number; standing: number; last: number | null }>>({});
   const positionGuideKeyRef = useRef<string>("");
 
@@ -394,15 +394,17 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     let standPending = false;
     if (invite) {
       const asking = invite.state === "asking";
-      const tap = asking ? handTapRef.current.update(nowMs, frame) : { progress: 0, pressed: false };
-      const clicked = sitTappedRef.current;
-      sitTappedRef.current = false;
+      const hand = asking ? handTapRef.current.update(nowMs, frame) : { progress: 0, pressed: false };
+      // v0.23.1 (the owner's testers): a click fills the ring too, and counts only when it is full.
+      const clickP = asking && sitTappedRef.current !== null ? Math.min(1, (nowMs - sitTappedRef.current) / DWELL_MS) : 0;
+      const tap = { progress: Math.max(hand.progress, clickP), pressed: hand.pressed || clickP >= 1 };
+      if (!asking || clickP >= 1) sitTappedRef.current = null;
       const step = invite.update(nowMs,
         { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength },
-        tracked.state === "locked", tap.pressed || (asking && clicked));
+        tracked.state === "locked", tap.pressed);
       if (step.event) {
         debugLog("STAND", `${step.event}${invite.choice ? ` (choice: ${invite.choice})` : ""}, posture ${invite.watch.get() ?? "?"}`);
-        if (tap.pressed) debugLog("STAND", "I'll sit pressed with a hand");
+        if (tap.pressed) debugLog("STAND", hand.pressed ? "I'll sit pressed with a hand" : "I'll sit clicked");
       }
       if (step.say) voice.say({ source: "celebrate", text: step.say.text, key: step.say.key });
       standPending = step.pending;
@@ -556,7 +558,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     debugLog("position plan", planRef.current.map((q) => `${q.view}/${q.coverage}/${q.reach}`).join(", "));
   }, []);
   /** The I'll sit button tapped on the screen (mouse or touch) instead of with a hand. */
-  const tapSit = useCallback(() => { sitTappedRef.current = true; }, []);
+  // A click starts the ring on the loop's clock (useInferenceLoop nowMs is Date.now()).
+  const tapSit = useCallback(() => { sitTappedRef.current ??= Date.now(); }, []);
   /** How an exercise was done: standing, seated or mixed (null: not watched). */
   const takePosture = useCallback((prescriptionId: string): Posture | "mixed" | null => {
     const pt = postureTimeRef.current[prescriptionId];
