@@ -129,6 +129,20 @@ const EXERCISE_TYPE_META: Record<string, { label: string; accent: string; accent
   custom:             { label: "Custom",              accent: C.blue,   accentDim: C.blueDim,   icon: "⚡" },
 };
 
+/** The Exercise Library's order of types; the protocol builder's dropdown groups the same way (v0.23.2). */
+const TYPE_ORDER = ["shoulder_flexion", "shoulder_abduction", "sit_to_stand", "knee_extension", "knee_flexion", "custom"];
+const SIDE_RANK = (slug: string) => (/_right$/.test(slug) ? 0 : /_left$/.test(slug) ? 1 : /_bilateral$/.test(slug) ? 2 : 3);
+/** Templates grouped by type (library order, unknown types last), Right, Left, Both within each. */
+function groupTemplates<T extends { exercise_type: string; slug?: string | null; display_name: string; clinical_name?: string | null }>(list: T[]) {
+  const rank = (t: string) => { const i = TYPE_ORDER.indexOf(t); return i < 0 ? TYPE_ORDER.length : i; };
+  const types = Array.from(new Set(list.map((t) => t.exercise_type))).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  return types.map((type) => ({
+    type,
+    items: list.filter((t) => t.exercise_type === type).sort((a, b) =>
+      SIDE_RANK(a.slug ?? "") - SIDE_RANK(b.slug ?? "") || (a.clinical_name ?? a.display_name).localeCompare(b.clinical_name ?? b.display_name)),
+  }));
+}
+
 function getTypeMeta(type: string) {
   return EXERCISE_TYPE_META[type] ?? { label: type, accent: C.blue, accentDim: C.blueDim, icon: "⚡" };
 }
@@ -1126,7 +1140,7 @@ function SessionTemplatesTab({ showToast }: { showToast: (msg: string, ok?: bool
       supabase.from("exercise_templates").select("*").order("display_name"),
       supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, clinical_name, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min))").order("created_at", { ascending: false }),
     ]);
-    if (et) { setExerciseTemplates(et); if (et.length > 0) setSelectedExTemplateId(et[0].id); }
+    if (et) { setExerciseTemplates(et); const first = groupTemplates(et as ExerciseTemplate[])[0]?.items[0]; if (first) setSelectedExTemplateId(first.id); }
     if (st) setSavedTemplates(st.map((t: Record<string, unknown>) => ({
       id: t.id as string, title: t.title as string, objective: t.objective as string | null,
       estimated_duration_mins: t.estimated_duration_mins as number, tags: (t.tags as string[]) ?? [],
@@ -1306,7 +1320,11 @@ function SessionTemplatesTab({ showToast }: { showToast: (msg: string, ok?: bool
               <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 16 }}>
                 <SectionHeader title="Exercises" />
                 <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
-                  <div style={{ flex: 1 }}><Select value={selectedExTemplateId} onChange={setSelectedExTemplateId}>{exerciseTemplates.map(t => <option key={t.id} value={t.id}>{t.clinical_name ?? t.display_name}{!t.is_vanilla ? " (Custom)" : ""} · {t.default_reps} reps · {msToSeconds(t.default_hold_ms)}s hold</option>)}</Select></div>
+                  <div style={{ flex: 1 }}><Select value={selectedExTemplateId} onChange={setSelectedExTemplateId}>{groupTemplates(exerciseTemplates).map(g => (
+                    <optgroup key={g.type} label={getTypeMeta(g.type).label}>
+                      {g.items.map(t => <option key={t.id} value={t.id}>{t.clinical_name ?? t.display_name}{!t.is_vanilla ? " (Custom)" : ""} · {t.default_reps} reps · {msToSeconds(t.default_hold_ms)}s hold</option>)}
+                    </optgroup>
+                  ))}</Select></div>
                   <Btn onClick={addExercise} variant="primary">+ Add</Btn>
                 </div>
                 {exercises.length === 0 ? <div style={{ textAlign: "center", padding: "20px 0", color: C.textDim, fontSize: 13, border: `1px dashed ${C.border}`, borderRadius: 8 }}>No exercises added yet.</div> : (
@@ -1630,7 +1648,7 @@ function ExerciseLibraryTab({ showToast }: { showToast: (msg: string, ok?: boole
 
   // Group by type (only when sortBy = "type" and groupByType enabled)
   const showGroups = groupByType && sortBy === "type" && typeFilter === "all";
-  const typeOrder = ["shoulder_flexion", "shoulder_abduction", "sit_to_stand", "knee_extension", "knee_flexion", "custom"];
+  const typeOrder = TYPE_ORDER;
   const groups: { type: string; label: string; accent: string; items: ExerciseTemplate[] }[] = showGroups
     ? typeOrder
         .map(type => ({
