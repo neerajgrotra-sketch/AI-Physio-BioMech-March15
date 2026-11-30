@@ -70,6 +70,7 @@ import { dispatchGhostDraw } from "@/lib/pose/ghostDrawers";
 
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import MovementTimelinePanel from "@/components/debug/MovementTimelinePanel";
+import { supportLine } from "@/lib/patient/mobility";
 import { voice, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
@@ -1208,9 +1209,24 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       setSessionPhase("running");
       ghostReadyStartRef.current = performance.now(); // the ghost's demo starts now, not at Begin
       writeDebugLog("info", "SESSION", "Session running — firing exercise_started");
+      saySafety(sessionQueue.getActivePrescription());
       stableCoachingCallbacks.onExerciseStarted(Date.now());
     }, 1500);
   }, [framingIntelligence.prerequisiteResult, stableCoachingCallbacks]);
+
+  // v0.21.0: before the first exercise done standing, a patient who needs support is told to have
+  // something sturdy to hold (their mobility profile). Once a session.
+  const safetySaidRef = useRef(false);
+  const saySafety = useCallback((p: import("@/lib/types/exercise").ExercisePrescription | null | undefined) => {
+    if (!p || safetySaidRef.current) return;
+    const standing = p.posture === "standing" || p.template === "rise_hold_lower";
+    const line = standing ? supportLine(initialPatientProfile?.mobility ?? {}) : null;
+    if (!line) return;
+    safetySaidRef.current = true;
+    writeDebugLog("info", "SESSION", `Safety: ${line}`);
+    voice.say({ source: "system", text: line });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ============================================================
   // EXERCISE COMPLETE
@@ -1252,6 +1268,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     sessionQueue.advanceQueue(
       (nextItem: QueueItem, nextIndex: number) => {
         writeDebugLog("info", "SESSION", "Advancing to: " + nextItem.displayName);
+        saySafety(nextItem.prescription);
         inferenceLoop.resetTrackingState();
 
         const startNextExercise = () => {

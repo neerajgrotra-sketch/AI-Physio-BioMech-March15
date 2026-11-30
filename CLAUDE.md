@@ -453,6 +453,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Coach Lab: "Natural voice (Marin)" (`naturalVoice`, Voice group, default on); the voice samples there use it too.
 - `lib/coaching/useRealVoiceCoaching.ts` (unused, an older attempt at an OpenAI voice) is gone.
 
+## Patient mobility profile (v0.21.0, the physio's recommendation)
+
+- `patients.mobility` jsonb (migration `20261130000000_patient_mobility.sql`, applied; `{}` for existing patients):
+  sitting, standing, balance, exercisePosture (seated / standing_when_able / standing), affectedSide, limits. Rules in
+  `lib/patient/mobility.ts` (pure, `mobility.test.ts`): `cleanMobility`, `armPosture`, `exerciseCheck` (standing
+  exercises, `STANDING_EXERCISES`: not for "can't stand" or wheelchair users; a warning for support or fall risk),
+  `supportLine`, `mobilitySummary`.
+- Admin: a Mobility section on the patient form (create and edit), shown on the patient's page; on Assign Protocol each
+  exercise shows the warning and, for arm exercises, whether it runs seated or standing for this patient.
+- Session page: arm exercises get `patientPosition` from `armPosture` (the template's posture without a profile);
+  `patientProfile.mobility`; the summary goes to the AI coach with the clinical notes ("never ask them to stand").
+  SessionRunner `saySafety`: before the first standing exercise, the support line once, for patients who need it.
+- Positioning (physio testers: a standing patient was checked with the half figure, "let me see your hips"): arm
+  exercises done standing now need the whole body, feet included (`coverage: "full_body"`, the standing outline);
+  seated keeps the upper body.
+- "Standing when able" runs as either (no posture check, no spoken invitation yet).
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and
