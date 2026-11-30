@@ -589,7 +589,9 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The exercise intro waits up to 15 s (`MAX_WAIT.intro`): it expired behind the quick check's closing lines and wasn't said.
 - v0.25.3 (the owner: "0" and "0 / 6" showed during the scan): the score ring and the REPS card appear only once the
   exercise has started: not while a quick check is due or running (`preExercise` / `preExerciseRef`, from the tick that
-  holds the rep counter), nor during a body scan (`scanAt`, `scanTimeRef`).
+  holds the rep counter), nor during a body scan (`scanAt`, `scanTimeRef`). The feedback question hides the exercise layer and the REPS card
+  (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
+  side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 

@@ -80,8 +80,10 @@ export default function FeedbackOverlay({ frameRef, side, onPick }: {
           ctx.fillText(FEEDBACK[i].emoji, cx, cy + r * 0.33);
           ctx.font = `700 ${Math.max(14, Math.round(r * 0.36))}px system-ui, sans-serif`;
           ctx.fillStyle = "#fff";
-          const lx = cx + (side === "right" ? -1 : 1) * (r + 22);
-          ctx.textAlign = side === "right" ? "right" : "left";
+          // The label sits on the inside of each button (towards the patient).
+          const outward = (b.side ?? side) === "right" ? 1 : -1;
+          const lx = cx - outward * (r + 22);
+          ctx.textAlign = outward > 0 ? "right" : "left";
           ctx.fillText(FEEDBACK[i].label, lx, cy + 6);
         });
       }

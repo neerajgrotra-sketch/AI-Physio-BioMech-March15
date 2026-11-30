@@ -2947,7 +2947,8 @@ At most two short natural spoken sentences. No lists.`
     (sessionPhase === "framing" || sessionPhase === "running") &&
     inferenceLoop.repCount === 0;
   // The exercise layer (skeleton, ghost demo): only once running and placed.
-  const exerciseOnScreen = sessionPhase === "running" && !positioningOnScreen;
+  // v0.25.3: the feedback question hides the exercise layer (skeleton, guide marks, score ring) and the rep count.
+  const exerciseOnScreen = sessionPhase === "running" && !positioningOnScreen && !feedbackAsk;
 
   const instructionBody = currentPrescription
     ? getExerciseRequirement(currentPrescription.id) + " Target: " + currentPrescription.repTarget + " rep(s)." + holdLine
@@ -3517,7 +3518,7 @@ At most two short natural spoken sentences. No lists.`
                   </div>
                 )}
                 {/* Big rep count and one instruction line, readable from across the room. */}
-                {exerciseOnScreen && currentPrescription && !preExercise && scanAt === null && (
+                {exerciseOnScreen && currentPrescription && !preExercise && scanAt === null && !feedbackAsk && (
                   <div style={{
                     position: "absolute", top: 12, right: 12, pointerEvents: "none",
                     background: "rgba(11,16,32,0.82)", borderRadius: 16, padding: isMobile ? "6px 12px" : "10px 20px",

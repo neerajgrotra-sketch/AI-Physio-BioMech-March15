@@ -14,12 +14,16 @@ function frame(wrist?: { x: number; y: number }): PoseFrame {
 }
 
 describe("hand choice (end-of-session feedback)", () => {
-  it("three buttons in a column on the chosen side, first one highest, apart from each other", () => {
+  it("three buttons: the first on the other side, two stacked on the chosen side, apart from each other", () => {
     const b = placeChoices(frame(), 3, "right")!;
-    expect(b.every((x) => x.x > 0.5)).toBe(true);
-    expect(b[0].y).toBeLessThan(b[1].y);
+    expect(b[0].x).toBeLessThan(0.5);
+    expect(b[1].x).toBeGreaterThan(0.5);
+    expect(b[2].x).toBeGreaterThan(0.5);
     expect(b[1].y).toBeLessThan(b[2].y);
-    expect((b[1].y - b[0].y) * 720).toBeGreaterThan(b[0].r * 720 * 2); // no overlap
+    expect((b[2].y - b[1].y) * 720).toBeGreaterThan(b[1].r * 720 * 2); // no overlap
+    const lefty = placeChoices(frame(), 3, "left")!;
+    expect(lefty[0].x).toBeGreaterThan(0.5);
+    expect(lefty[1].x).toBeLessThan(0.5);
   });
 
   it("picks the button the hand is held on, after the dwell", () => {
