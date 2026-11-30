@@ -14,6 +14,7 @@
 // Pure: tested by sessionLedger.test.ts.
 // ============================================================
 
+import type { PatientHistory } from "@/lib/patient/history";
 import { heightPhrase, targetPhrase } from "@/lib/coaching/plainHeight";
 
 export type RepRecord = {
@@ -70,6 +71,10 @@ export class SessionLedger {
   private said: { text: string; source: string; at: number }[] = [];
   private lastNoteRep = 0;
   private pendingRange: Record<string, number> = {};
+
+  /** v0.23.0: the patient's earlier sessions (lib/patient/history.ts), so the AI can speak to progress. */
+  private history: PatientHistory | null = null;
+  setHistory(h: PatientHistory | null) { this.history = h && h.sessions ? h : null; }
 
   get current(): ExerciseRecord | null { return this.exercises[this.exercises.length - 1] ?? null; }
 
@@ -166,6 +171,12 @@ export class SessionLedger {
     } else {
       lines.push(`No repetitions yet (${secs(now - ex.startedAt)} since the exercise started).`);
     }
+    const past = this.history?.exercises[ex.slug];
+    if (past) {
+      lines.push(`Earlier sessions (use for encouragement, compare in plain words, never in degrees): ` +
+        `done ${past.times} time${past.times === 1 ? "" : "s"} before; last time averaged ${deg(past.lastAvg)}; best repetition ever ${deg(past.best)}` +
+        `${past.trend !== null && Math.abs(past.trend) >= 3 ? (past.trend > 0 ? "; it has been improving" : "; a little lower lately") : ""}.`);
+    }
     const prev = this.exercises[this.exercises.length - 2];
     if (prev) lines.push(`Previous exercise: ${prev.name}, ${this.passes(prev).length} of ${prev.repTarget} counted.`);
     if (this.said.length) {
@@ -185,8 +196,22 @@ export class SessionLedger {
       return `${ex.name}: ${p.length} of ${ex.repTarget} counted` +
         (peaks.length ? `, highest ${deg(Math.max(...peaks))} against a target of ${deg(ex.target)}` : "") +
         (ex.range !== null ? `, comfortable range ${deg(ex.range)}` : "") +
-        (misses.length ? `; missed ${misses.length} (${[...new Set(misses)].join("; ")})` : "; none missed");
-    }).join("\n");
+        (misses.length ? `; missed ${misses.length} (${[...new Set(misses)].join("; ")})` : "; none missed") +
+        this.compare(ex, peaks);
+    }).join("\n") + (this.history ? `\n${this.history.streak >= 2 ? `The patient is on a ${this.history.streak}-day streak.` : `Sessions in the last 7 days before today: ${this.history.thisWeek}.`}` : "");
+  }
+
+  /** Today against earlier sessions, for the finale. */
+  private compare(ex: ExerciseRecord, peaks: number[]): string {
+    const past = this.history?.exercises[ex.slug];
+    if (!past || !peaks.length) return "";
+    const top = Math.max(...peaks);
+    const avgToday = peaks.reduce((a, b) => a + b, 0) / peaks.length;
+    const bits = [
+      past.best !== null && top >= past.best + 2 ? "a NEW PERSONAL BEST today" : null,
+      past.lastAvg !== null ? (avgToday >= past.lastAvg + 3 ? "higher on average than last time" : avgToday <= past.lastAvg - 3 ? "a little lower than last time" : "about the same as last time") : null,
+    ].filter(Boolean);
+    return bits.length ? ` (compared with earlier sessions: ${bits.join(", ")})` : "";
   }
 }
 

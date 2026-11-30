@@ -1,0 +1,90 @@
+// ============================================================
+// lib/session/resultsPayload.ts
+// ============================================================
+// What the session screen may save as a session's results (v0.23.0). Results
+// used to be written from the browser with the anon client, and row level
+// security lets only clinic staff insert them, so they only saved when a
+// physio was signed in on the same browser: never for a real patient. They
+// now go through app/api/session/results (service role, the session id is
+// the key, the patient and clinic come from the session row). This module
+// keeps only known fields with sane values, so the route never writes
+// whatever a browser sends. Pure. Tested by resultsPayload.test.ts.
+// ============================================================
+
+export type CleanSession = {
+  started_at: string;
+  completed_at: string;
+  duration_ms: number;
+  mobility_score: number | null;
+  claude_summary: string | null;
+};
+
+export type CleanExercise = {
+  slug: string | null;
+  sequence_order: number;
+  reps_prescribed: number;
+  reps_attempted: number;
+  reps_successful: number;
+  reps_failed: number;
+  hold_compliance_rate: number | null;
+  avg_hold_ms: number | null;
+  avg_metric_degrees: number | null;
+  target_metric_degrees: number | null;
+  failed_hold_count: number;
+  failed_height_count: number;
+  failed_balance_count: number;
+  failed_isolation_count: number;
+  movement_timeline: unknown[] | null;
+  landmark_confidence_pct: number | null;
+  comfortable_range_deg: number | null;
+  posture: "standing" | "seated" | "mixed" | null;
+};
+
+const num = (v: unknown, lo: number, hi: number): number | null =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null;
+const int = (v: unknown, lo: number, hi: number): number => Math.round(num(v, lo, hi) ?? 0);
+const iso = (v: unknown): string | null => {
+  if (typeof v !== "string") return null;
+  const t = Date.parse(v);
+  return Number.isNaN(t) ? null : new Date(t).toISOString();
+};
+
+export function cleanSession(raw: any): CleanSession | null {
+  const started = iso(raw?.started_at), completed = iso(raw?.completed_at);
+  if (!started || !completed) return null;
+  return {
+    started_at: started,
+    completed_at: completed,
+    duration_ms: int(raw?.duration_ms, 0, 6 * 3600_000),
+    mobility_score: num(raw?.mobility_score, 0, 100),
+    claude_summary: typeof raw?.claude_summary === "string" ? raw.claude_summary.slice(0, 8000) : null,
+  };
+}
+
+export function cleanExercise(raw: any, i: number): CleanExercise {
+  const timeline = Array.isArray(raw?.movement_timeline) ? raw.movement_timeline.slice(0, 200) : null;
+  return {
+    slug: typeof raw?.slug === "string" && /^[a-z0-9_]{1,80}$/.test(raw.slug) ? raw.slug : null,
+    sequence_order: int(raw?.sequence_order ?? i, 0, 200),
+    reps_prescribed: int(raw?.reps_prescribed, 0, 500),
+    reps_attempted: int(raw?.reps_attempted, 0, 500),
+    reps_successful: int(raw?.reps_successful, 0, 500),
+    reps_failed: int(raw?.reps_failed, 0, 500),
+    hold_compliance_rate: num(raw?.hold_compliance_rate, 0, 1),
+    avg_hold_ms: num(raw?.avg_hold_ms, 0, 600_000),
+    avg_metric_degrees: num(raw?.avg_metric_degrees, -360, 360),
+    target_metric_degrees: num(raw?.target_metric_degrees, -360, 360),
+    failed_hold_count: int(raw?.failed_hold_count, 0, 500),
+    failed_height_count: int(raw?.failed_height_count, 0, 500),
+    failed_balance_count: int(raw?.failed_balance_count, 0, 500),
+    failed_isolation_count: int(raw?.failed_isolation_count, 0, 500),
+    movement_timeline: timeline && timeline.length ? timeline : null,
+    landmark_confidence_pct: num(raw?.landmark_confidence_pct, 0, 100),
+    comfortable_range_deg: num(raw?.comfortable_range_deg, -360, 360),
+    posture: raw?.posture === "standing" || raw?.posture === "seated" || raw?.posture === "mixed" ? raw.posture : null,
+  };
+}
+
+export function cleanExercises(raw: unknown): CleanExercise[] {
+  return Array.isArray(raw) ? raw.slice(0, 100).map(cleanExercise) : [];
+}

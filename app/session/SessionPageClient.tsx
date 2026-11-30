@@ -22,6 +22,7 @@ export interface SessionPageClientProps {
   patientName?: string;
   patientId?: string;
   previousSession?: { mobilityScore: number; sessionTitle: string; claudeSummary: string };
+  pastSessions?: import("@/lib/patient/history").PastSession[];
   error?: string;
   /** Saved status and progress, to offer resuming (lib/session/resume.ts). */
   savedStatus?: string | null;
@@ -96,6 +97,7 @@ export default function SessionPageClient({
   patientName,
   patientId,
   previousSession,
+  pastSessions,
   error,
   savedStatus,
   savedProgress,
@@ -137,6 +139,7 @@ export default function SessionPageClient({
         prescriptionId={prescriptionId}
         patientId={patientId}
         previousSession={previousSession}
+        pastSessions={pastSessions}
         savedStatus={savedStatus}
         savedProgress={savedProgress}
         coachSettings={coachSettings}

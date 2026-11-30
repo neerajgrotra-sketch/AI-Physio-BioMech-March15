@@ -218,9 +218,6 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 
 - `/api/coach` is open to anyone (patients use it without logging in), so it can run up the Claude bill. It needs the
   check `/api/tts` got in v0.20.0 (a real session id or a signed-in user, and a rate limit).
-- Results and debug logs (`session_results`, `exercise_results`, `session_debug_logs`) are written from the browser
-  with the anon client, and RLS only lets clinic staff insert them: they save when a physio is signed in on the same
-  browser (all tests so far), not for a real patient. Move them behind a server route like `api/session/progress`.
 - `SessionRunner.tsx` (~4,000 lines) and `useInferenceLoop.ts` (~980) are too big; split them when you touch them.
 
 ## The session's one voice (v0.14.0, the rebuild's step 2)
@@ -508,6 +505,21 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   its panel whatever the view: standing up and turning side on brought back the old ghost and a band of text.
 - The range check says it isn't an exercise ("First, a quick check, not counted…", "that's the check done", the guide's
   caption "Quick check: …"), and a both-arms check is skipped when each arm had its own (`reachDone`).
+
+## Results for real patients, and the coach's memory (v0.23.0, the owner's request)
+
+- Results and debug logs go through the server: `app/api/session/results` (session_results + exercise_results; fields
+  kept by `lib/session/resultsPayload.ts`, `resultsPayload.test.ts`; each exercise's `template_id` from its slug) and
+  `app/api/session/log`. Service role, the session id is the key, the patient and clinic come from the session row.
+  They used to be written from the browser with the anon client, which RLS only allowed while a physio was signed in.
+- `lib/patient/history.ts` (pure, `history.test.ts`): `app/session/page.tsx` loads the patient's last 30 results
+  (`pastSessions`; rows without a template are matched to the session's exercises by order); SessionRunner builds
+  `buildHistory` in the browser (the patient's own days): streak, days since, sessions this week, per exercise the last
+  average, best rep ever, best range and trend. Used by: the greeting prompt (`historyFacts`; a streak mentioned briefly,
+  a long gap welcomed back without guilt), the welcome and greeting screens (`welcomeLine`, "🔥 3 days in a row"), the AI
+  coach's session record (`SessionLedger.setHistory`: earlier sessions for the current exercise), a live "That's your
+  best yet! Brilliant." once per exercise for a counted rep `PB_MARGIN` 2° above every earlier best (`isPersonalBest`,
+  HISTORY in the log), and the finale (`sessionSummary` compares with earlier sessions and names a new personal best).
 
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 

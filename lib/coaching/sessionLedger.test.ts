@@ -51,3 +51,17 @@ describe("SessionLedger", () => {
     expect(l.sessionSummary()).toContain("Right Arm Raise: 6 of 6 counted, highest 112° against a target of 110°; none missed");
   });
 });
+
+describe("v0.23.0: earlier sessions in the record", () => {
+  it("the summary and the finale compare with earlier sessions", async () => {
+    const { buildHistory } = await import("@/lib/patient/history");
+    const h = buildHistory([{ at: new Date(Date.now() - 86400000).toISOString(), score: 90,
+      exercises: [{ slug: "shoulder_flexion_right", repsSuccessful: 6, repsPrescribed: 6, avgPeak: 120, bestPeak: 125, range: null }] }]);
+    const l = new SessionLedger();
+    l.setHistory(h);
+    l.startExercise({ index: 0, total: 1, name: "Right Arm Raise", slug: "shoulder_flexion_right", side: "right", target: 110, holdMs: 2000, repTarget: 6, at: 0 });
+    expect(l.summary(1000)).toContain("best repetition ever 125°");
+    l.addRep({ ok: true, reason: null, peak: 131, heldMs: 2000, at: 5000 });
+    expect(l.sessionSummary()).toContain("NEW PERSONAL BEST");
+  });
+});

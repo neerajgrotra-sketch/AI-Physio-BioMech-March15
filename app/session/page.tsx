@@ -6,6 +6,7 @@
 // No Supabase calls ever reach the browser.
 
 import { armPosture, cleanMobility, mobilitySummary, type Mobility } from '@/lib/patient/mobility';
+import type { PastSession } from '@/lib/patient/history';
 import { getServiceClient } from '@/lib/supabase/serviceClient';
 import SessionPageClient from './SessionPageClient';
 import { buildPrescription } from '@/lib/sessions/buildSessionPrescription';
@@ -233,6 +234,59 @@ export default async function SessionPage({ searchParams }: PageProps) {
     }
   }
 
+  // ── The patient's recent sessions, for the coach's memory (v0.23.0, lib/patient/history.ts) ──
+  // Each exercise result names its template since v0.23.0; older rows are matched to the
+  // session's exercises by their order.
+  let pastSessions: PastSession[] = [];
+  if (patientId) {
+    try {
+      const { data: past } = await supabase
+        .from('session_results')
+        .select('started_at, mobility_score, prescription_id, exercise_results(template_id, sequence_order, reps_successful, reps_prescribed, avg_metric_degrees, comfortable_range_deg, posture, movement_timeline)')
+        .eq('patient_id', patientId)
+        .order('started_at', { ascending: false })
+        .limit(30);
+      const rows = (past ?? []) as any[];
+      const templateIds = new Set<string>();
+      for (const r of rows) for (const e of r.exercise_results ?? []) if (e.template_id) templateIds.add(e.template_id);
+      const needOrder = Array.from(new Set(rows.filter((r) => (r.exercise_results ?? []).some((e: any) => !e.template_id)).map((r) => r.prescription_id).filter(Boolean)));
+      const orderBySession = new Map<string, string[]>();
+      if (needOrder.length) {
+        const { data: blocks } = await supabase
+          .from('session_blocks')
+          .select('session_id, sequence_order, session_block_exercises(sequence_order, exercise_templates(slug))')
+          .in('session_id', needOrder);
+        for (const b of ((blocks ?? []) as any[]).sort((a, b) => a.sequence_order - b.sequence_order)) {
+          const list = orderBySession.get(b.session_id) ?? [];
+          for (const e of [...(b.session_block_exercises ?? [])].sort((a: any, b: any) => a.sequence_order - b.sequence_order)) list.push(e.exercise_templates?.slug ?? '');
+          orderBySession.set(b.session_id, list);
+        }
+      }
+      const slugById = new Map<string, string>();
+      if (templateIds.size) {
+        const { data: tmpl } = await supabase.from('exercise_templates').select('id, slug').in('id', Array.from(templateIds));
+        for (const t of tmpl ?? []) slugById.set(t.id, t.slug);
+      }
+      pastSessions = rows.map((r) => ({
+        at: r.started_at,
+        score: r.mobility_score ?? null,
+        exercises: (r.exercise_results ?? []).map((e: any) => {
+          const peaks = (Array.isArray(e.movement_timeline) ? e.movement_timeline : [])
+            .filter((t: any) => t?.outcome === 'success' && typeof t?.peakRomDeg === 'number').map((t: any) => t.peakRomDeg as number);
+          return {
+            slug: (e.template_id ? slugById.get(e.template_id) : orderBySession.get(r.prescription_id)?.[e.sequence_order]) ?? '',
+            repsSuccessful: e.reps_successful ?? 0,
+            repsPrescribed: e.reps_prescribed ?? 0,
+            avgPeak: e.avg_metric_degrees ?? null,
+            bestPeak: peaks.length ? Math.max(...peaks) : null,
+            range: e.comfortable_range_deg ?? null,
+            posture: e.posture ?? null,
+          };
+        }).filter((e: any) => e.slug),
+      }));
+    } catch { pastSessions = []; }
+  }
+
   // ── Map DB rows → ExercisePrescription[] ────────────────────────────────
   // Arm exercises run seated or standing as the patient's mobility profile says (v0.21.0); the
   // template's posture stands when there is no profile. Knees and sit to stand keep their own set-up.
@@ -292,6 +346,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       patientName={patientName}
       patientId={patientId}
       previousSession={previousSession ?? undefined}
+      pastSessions={pastSessions}
       savedStatus={(data as { status?: string }).status ?? null}
       savedProgress={((data as { progress?: SessionProgress | null }).progress) ?? null}
       coachSettings={coachSettings}
