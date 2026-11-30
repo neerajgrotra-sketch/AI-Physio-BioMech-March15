@@ -14,10 +14,11 @@ function frame(wrist?: { x: number; y: number }): PoseFrame {
 }
 
 describe("hand tap button", () => {
-  it("sits beside the patient, above the shoulder, inside the frame", () => {
+  it("sits beside the patient at chest height (v0.25.1: no stretching up), inside the frame", () => {
     const b = placeButton(frame())!;
     expect(b).not.toBeNull();
-    expect(b.y).toBeLessThan(0.5);
+    expect(b.y).toBeGreaterThan(0.5);   // below the shoulders
+    expect(b.y).toBeLessThan(0.8);      // above the resting hands
     expect(Math.abs(b.x - 0.5)).toBeGreaterThan(0.2);
     expect(b.x - (b.r * 720) / 1280).toBeGreaterThan(0);
   });

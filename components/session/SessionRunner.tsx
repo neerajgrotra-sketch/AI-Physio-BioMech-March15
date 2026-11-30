@@ -71,6 +71,7 @@ import { dispatchGhostDraw } from "@/lib/pose/ghostDrawers";
 
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import MovementTimelinePanel from "@/components/debug/MovementTimelinePanel";
+import { positionSetupFor } from "@/lib/positioning/positionCoach";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import { voice, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
@@ -931,6 +932,25 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     () => (runIndexes ? runIndexes.map((i) => fullQueue[i]).filter(Boolean) : fullQueue),
     [fullQueue, runIndexes]
   );
+  // v0.25.1 (the owner's walkthrough: a long silence after Begin felt broken): an opener said the moment Begin is
+  // pressed, made ahead when the page loads, and a fixed closing line that says the camera is starting.
+  const openerLine = useMemo(() => {
+    const h = new Date().getHours();
+    const tod = h < 12 ? "morning" : h < 17 ? "afternoon" : "evening";
+    const first = patientName ? patientName.split(" ")[0] : "";
+    return `Good ${tod}${first ? `, ${first}` : ""}. One moment while I get your session ready.`;
+  }, [patientName]);
+  const cameraLine = useMemo(() => {
+    const full = combinedQueue.some((q) => positionSetupFor(q.prescription).coverage === "full_body");
+    return full
+      ? "Your camera will turn on now. Sit where I can see you from head to feet, and fit inside the outline on the screen."
+      : "Your camera will turn on now. Fit your upper body inside the outline on the screen.";
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [combinedQueue]);
+  useEffect(() => {
+    if (prescriptionId && coach.naturalVoice) preloadLines([openerLine, cameraLine]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prescriptionId, openerLine, cameraLine]);
   const queueLenRef = useRef(0);
   queueLenRef.current = combinedQueue.length;
   const restBoundaries = useMemo(
@@ -1849,6 +1869,9 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     sessionPhaseRef.current = "greeting";
     setSessionPhase("greeting");
     greetingSpokenRef.current = false;
+    voice.setStage("greeting");
+    voice.say({ source: "greeting", text: openerLine });
+    setGreetingCaption(openerLine);
 
     // Build greeting text
     const firstName = patientName ? patientName.split(" ")[0] : "there";
@@ -1886,7 +1909,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          system: `You are a warm, professional physiotherapy AI assistant. Generate a spoken session greeting of 2–3 sentences maximum. Be warm but efficient — patients are standing ready to exercise. Do not use markdown. Speak naturally as if talking to someone face-to-face.`,
+          system: `You are a warm, professional physiotherapy AI assistant. The patient has already been greeted by name ("Good ${timeOfDay}, ${firstName}"). Continue with at most two short spoken sentences (35 words in all): do NOT say hello, good morning or their name again. Do not use markdown. Speak naturally, face to face. Do not mention the camera or positioning: that is said after you.`,
           messages: [{
             role: "user",
             content: `Generate a greeting for:
@@ -1894,24 +1917,25 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
 - Time of day: ${timeOfDay}
 - Today's exercises: ${exerciseNames}
 - Previous session: ${prevContext}
-- End with this framing instruction: "${framingHint}"
 
-Keep it to 2–3 natural spoken sentences. No lists.`
+At most two short natural spoken sentences. No lists.`
           }]
         })
       });
       const data = await resp.json();
-      greetingText = data.text || (data.content?.[0]?.text ?? `Good ${timeOfDay}, ${firstName}. Today we'll work through ${exerciseNames}. ${framingHint}`);
+      greetingText = data.text || (data.content?.[0]?.text ?? `Today we'll work through ${exerciseNames}.`);
     } catch {
-      greetingText = `Good ${timeOfDay}, ${firstName}. Today we'll work through ${exerciseNames}. ${prevContext} ${framingHint}`;
+      greetingText = `Today we'll work through ${exerciseNames}.`;
     }
+    void framingHint;
+    // Always end with what happens next, in fixed words (v0.25.1).
+    greetingText = `${greetingText.trim()} ${cameraLine}`;
 
     writeDebugLog("info", "GREETING", "Speaking greeting", greetingText.slice(0, 100));
-    setGreetingCaption(greetingText.replace(/\s+/g, " ").trim());
+    setGreetingCaption(`${openerLine} ${greetingText}`.replace(/\s+/g, " ").trim());
 
     // Speak the greeting, then start camera for framing phase. Dropped
     // (muted) or said, the camera starts when it is over.
-    voice.setStage("greeting");
     voice.say({
       source: "greeting",
       text: greetingText,
@@ -3234,7 +3258,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
           {!welcomeOnScreen && positioningOnScreen && framingIntelligence.positionGuide && (() => {
             const g = framingIntelligence.positionGuide;
             const col = POSITION_COLOR[g.state];
-            const ink = g.state === "adjusting" ? "#1A1200" : g.state === "hold_still" ? "#04162E" : "#08240F";
+            const ink = g.state === "adjusting" ? "#1A1200" : "#08240F";
             const arrow = g.issue?.arrow ?? null;
             const steps = positioningSteps(g.issue?.id ?? null, g.state === "locked");
             const first = combinedQueue[sessionQueue.queueIndex] ?? combinedQueue[0];
