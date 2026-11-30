@@ -17,7 +17,7 @@ export const GAP_MS = 250;      // a brief miss (a tracking blip) doesn't restar
 export const MIN_SCORE = 0.35;
 
 /** The button: centre (x by width, y by height) and radius (in frame heights). */
-export type TapButton = { x: number; y: number; r: number };
+export type TapButton = { x: number; y: number; r: number; side?: "left" | "right" };
 
 const seen = (p: PoseLandmark | undefined) => (p && (p.score ?? 1) >= MIN_SCORE ? p : null);
 
@@ -25,7 +25,7 @@ const seen = (p: PoseLandmark | undefined) => (p && (p.score ?? 1) >= MIN_SCORE 
  * Where the button goes for this frame: beside the patient on the side with
  * more room, out from the shoulder by about the arm's reach at 45° up.
  */
-export function placeButton(frame: PoseFrame | null, mirrored = true): TapButton | null {
+export function placeButton(frame: PoseFrame | null, mirrored = true, fixedSide?: "left" | "right"): TapButton | null {
   if (!frame?.personDetected) return null;
   const W = frame.sourceWidth ?? 1280, H = frame.sourceHeight ?? 720;
   const l = seen(frame.landmarks.left_shoulder), r = seen(frame.landmarks.right_shoulder);
@@ -35,12 +35,14 @@ export function placeButton(frame: PoseFrame | null, mirrored = true): TapButton
   const sw = Math.hypot(lx - rx, ly - ry);
   if (sw < 0.04 * H) return null;
   const mx = (lx + rx) / 2, my = (ly + ry) / 2;
-  const side = W - mx >= mx ? 1 : -1;
+  // v0.24.2 (the owner: it jumped from side to side): a fixed side, the patient's dominant hand; without one,
+  // the side with more room, kept once chosen (HandTap).
+  const side = fixedSide ? (fixedSide === "right" ? 1 : -1) : W - mx >= mx ? 1 : -1;
   const rad = Math.max(0.5 * sw, 0.06 * H);
   const m = 8;
   const bx = Math.min(W - rad - m, Math.max(rad + m, mx + side * 1.7 * sw));
   const by = Math.min(H - rad - m, Math.max(rad + m, my - 1.0 * sw));
-  return { x: bx / W, y: by / H, r: rad / H };
+  return { x: bx / W, y: by / H, r: rad / H, side: side > 0 ? "right" : "left" };
 }
 
 /** Is a wrist on the button (with a little slack)? */
@@ -64,9 +66,9 @@ export class HandTap {
   button: TapButton | null = null;
   private since: number | null = null;
   private lastOn = -Infinity;
-  constructor(private dwellMs = DWELL_MS, private mirrored = true) {}
+  constructor(private dwellMs = DWELL_MS, private mirrored = true, private side?: "left" | "right") {}
 
-  reset() { this.button = null; this.since = null; this.lastOn = -Infinity; }
+  reset(side?: "left" | "right") { this.button = null; this.since = null; this.lastOn = -Infinity; if (side) this.side = side; }
 
   /** Feed a frame; `progress` 0..1 fills the ring, `pressed` once on the frame it completes. */
   update(nowMs: number, frame: PoseFrame | null): { progress: number; pressed: boolean } {
@@ -76,12 +78,14 @@ export class HandTap {
       this.lastOn = nowMs;
     } else if (nowMs - this.lastOn > GAP_MS) {
       this.since = null;
-      const target = placeButton(frame, this.mirrored);
+      const target = placeButton(frame, this.mirrored, this.side);
+      // Keep the first side chosen, so the button never jumps across the patient.
+      if (target && !this.side) this.side = target.side;
       if (target) {
         const b = this.button;
         this.button = !b || Math.hypot(b.x - target.x, b.y - target.y) > 0.25
           ? target
-          : { x: b.x * 0.9 + target.x * 0.1, y: b.y * 0.9 + target.y * 0.1, r: b.r * 0.9 + target.r * 0.1 };
+          : { x: b.x * 0.9 + target.x * 0.1, y: b.y * 0.9 + target.y * 0.1, r: b.r * 0.9 + target.r * 0.1, side: target.side };
       }
     }
     const held = this.since === null ? 0 : nowMs - this.since;

@@ -17,6 +17,7 @@ export type CleanSession = {
   duration_ms: number;
   mobility_score: number | null;
   claude_summary: string | null;
+  patient_feedback?: "great" | "okay" | "hard";
 };
 
 export type CleanExercise = {
@@ -58,6 +59,7 @@ export function cleanSession(raw: any): CleanSession | null {
     duration_ms: int(raw?.duration_ms, 0, 6 * 3600_000),
     mobility_score: num(raw?.mobility_score, 0, 100),
     claude_summary: typeof raw?.claude_summary === "string" ? raw.claude_summary.slice(0, 8000) : null,
+    ...(raw?.patient_feedback === "great" || raw?.patient_feedback === "okay" || raw?.patient_feedback === "hard" ? { patient_feedback: raw.patient_feedback } : {}),
   };
 }
 

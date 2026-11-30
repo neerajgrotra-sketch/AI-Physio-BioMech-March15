@@ -239,7 +239,11 @@ export class RepCoach {
       this.planeCued = false;
       return this.say("better", now, "That's better.");
     }
-    this.bentSince = active && i.elbowBent ? (this.bentSince ?? now) : null;
+    // v0.24.2 (run A-53D1C598): only once the arm is at least half way up. At the start of a lift the camera's
+    // 3D elbow briefly reads bent, and "Keep your arm straight" was said under a second into a straight lift.
+    const st = i.startThreshold ?? 0;
+    const halfUp = i.metric === null || i.target == null ? true : i.metric >= st + 0.5 * (i.target - st);
+    this.bentSince = active && i.elbowBent && halfUp ? (this.bentSince ?? now) : null;
     if (this.bentSince !== null && now - this.bentSince >= FORM_PERSIST_MS && this.can("straight", now)) {
       return this.say("straight", now, "Keep your arm straight.");
     }

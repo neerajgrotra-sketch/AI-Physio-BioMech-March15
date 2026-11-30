@@ -40,3 +40,11 @@ describe("patient history", () => {
     expect(historyFacts(h)[0]).toContain("first");
   });
 });
+
+describe("v0.24.2: the patient's own answer", () => {
+  it("remembers how the last session felt", () => {
+    const h = buildHistory([{ at: at(1), score: 90, exercises: [], feedback: "hard" }, { at: at(3), score: 90, exercises: [], feedback: "great" }], now);
+    expect(h.lastFeedback).toBe("hard");
+    expect(historyFacts(h).join(" ")).toContain("felt hard");
+  });
+});

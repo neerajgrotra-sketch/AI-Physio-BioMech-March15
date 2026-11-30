@@ -20,7 +20,7 @@ export type PastExercise = {
   range: number | null;      // the comfortable range from the quick check
   posture?: string | null;
 };
-export type PastSession = { at: string; score: number | null; exercises: PastExercise[] };
+export type PastSession = { at: string; score: number | null; exercises: PastExercise[]; feedback?: "great" | "okay" | "hard" | null };
 
 export type ExerciseHistory = {
   slug: string;
@@ -39,6 +39,8 @@ export type PatientHistory = {
   daysSince: number | null;  // whole days since the last session (0 = today)
   streak: number;            // days in a row with a session, up to today or yesterday
   thisWeek: number;          // sessions in the last 7 days
+  /** v0.24.2: how the patient said the last session felt (great / okay / hard), if they answered. */
+  lastFeedback: "great" | "okay" | "hard" | null;
   exercises: Record<string, ExerciseHistory>;
 };
 
@@ -50,7 +52,7 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.le
 
 export function buildHistory(sessions: PastSession[], now: Date = new Date()): PatientHistory {
   const list = sessions.filter((s) => !Number.isNaN(Date.parse(s.at))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  const empty: PatientHistory = { sessions: 0, lastAt: null, daysSince: null, streak: 0, thisWeek: 0, exercises: {} };
+  const empty: PatientHistory = { sessions: 0, lastAt: null, daysSince: null, streak: 0, thisWeek: 0, lastFeedback: null, exercises: {} };
   if (!list.length) return empty;
 
   const lastAt = list[0].at;
@@ -85,7 +87,8 @@ export function buildHistory(sessions: PastSession[], now: Date = new Date()): P
       trend: lastAvg !== null && before !== null ? Math.round(lastAvg - before) : null,
     };
   });
-  return { sessions: list.length, lastAt, daysSince, streak, thisWeek, exercises };
+  const lastFeedback = list.find((x) => x.feedback)?.feedback ?? null;
+  return { sessions: list.length, lastAt, daysSince, streak, thisWeek, lastFeedback, exercises };
 }
 
 /** A counted rep beats every earlier session's best (only once there is a past to beat). */
@@ -112,6 +115,8 @@ export function historyFacts(h: PatientHistory | null, slugs: string[] = []): st
     `${h.sessions} earlier session${h.sessions === 1 ? "" : "s"}; the last ${h.daysSince === 0 ? "earlier today" : h.daysSince === 1 ? "yesterday" : `${h.daysSince} days ago`}.`,
     h.streak >= 2 ? `On a ${h.streak}-day streak.` : `${h.thisWeek} session${h.thisWeek === 1 ? "" : "s"} in the last 7 days.`,
   ];
+  if (h.lastFeedback === "hard") out.push("Last time the patient said the session felt hard: check in gently and reassure them.");
+  if (h.lastFeedback === "great") out.push("Last time the patient said the session felt great.");
   for (const slug of slugs) {
     const e = h.exercises[slug];
     if (!e) continue;

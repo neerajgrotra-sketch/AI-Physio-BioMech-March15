@@ -283,14 +283,15 @@ export function assessPosition(
   // Once placed (v0.22.1, run A-D72C855F: "lots of interruptions on tilting the camera"): the head
   // leaving the top while standing up in sit to stand, room kept only for later exercises, and feet
   // an arm exercise doesn't use no longer stop the exercise.
+  // v0.24.2 (the owner): moving back fixes it as well as tilting, so the words offer both.
   const softTop = setup.reach === "stand_up" || ownTop >= M;
   const softBottom = setup.reach.startsWith("arm") || !!setup.forLater;
   if (topOut) {
     const what = setup.reach.startsWith("arm") ? "your raised arms" : setup.reach === "stand_up" ? "your head when you stand" : "your head";
-    return { ok: false, body: null, issue: { ...issue("tilt_up", `Tilt the camera up a little, so I can see ${what}.`, "Tilt the camera up a little more.", "tilt_up"), soft: softTop } };
+    return { ok: false, body: null, issue: { ...issue("tilt_up", `Move back a little, or tilt the camera up, so I can see ${what} inside the outline.`, "Move back a little, or tilt the camera up.", "tilt_up"), soft: softTop } };
   }
   if (bottomOut) {
-    return { ok: false, body: null, issue: { ...issue("tilt_down", `Tilt the camera down a little, so I can see ${feetWord}.`, "Tilt the camera down a little more.", "tilt_down"), soft: softBottom } };
+    return { ok: false, body: null, issue: { ...issue("tilt_down", `Move back a little, or tilt the camera down, so I can see ${feetWord} inside the outline.`, "Move back a little, or tilt the camera down.", "tilt_down"), soft: softBottom } };
   }
 
   // 4. Not too far: the needed span (body plus the movement's reach)

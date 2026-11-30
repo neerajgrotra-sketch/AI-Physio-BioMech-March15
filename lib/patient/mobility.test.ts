@@ -32,3 +32,14 @@ describe("patient mobility profile (v0.21.0)", () => {
     expect(s).toContain("limits: no overhead");
   });
 });
+
+describe("v0.24.2: dominant hand", () => {
+  it("keeps it, and puts hand buttons on that side unless it is the affected side", async () => {
+    const { cleanMobility, buttonSide } = await import("./mobility");
+    expect(cleanMobility({ dominantHand: "left" }).dominantHand).toBe("left");
+    expect(cleanMobility({ dominantHand: "both" }).dominantHand).toBeUndefined();
+    expect(buttonSide({})).toBe("right");
+    expect(buttonSide({ dominantHand: "left" })).toBe("left");
+    expect(buttonSide({ dominantHand: "right", affectedSide: "right" })).toBe("left");
+  });
+});

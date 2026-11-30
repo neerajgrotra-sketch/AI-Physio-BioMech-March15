@@ -69,6 +69,7 @@ interface SessionResult {
   id: string; prescription_id: string | null; patient_id: string | null;
   started_at: string; completed_at: string | null; duration_ms: number | null;
   mobility_score: number | null; claude_summary: string | null;
+  patient_feedback?: "great" | "okay" | "hard" | null; // the patient's own answer at the end (v0.24.2)
   exercise_results: ExerciseResult[];
 }
 
@@ -346,7 +347,7 @@ function PatientFormPanel({ initial, onSave, onCancel, saving, title }: { initia
       <SectionHeader title="Mobility" />
       <div style={{ fontSize: 12, color: C.textDim, marginTop: -6 }}>How the patient sits, stands and balances. Exercises adapt to it: arm exercises run seated or standing, and standing exercises warn or are left out.</div>
       {([
-        ["sitting", "Sitting"], ["standing", "Standing"], ["balance", "Balance"], ["exercisePosture", "Exercise position"], ["affectedSide", "Affected side"],
+        ["sitting", "Sitting"], ["standing", "Standing"], ["balance", "Balance"], ["exercisePosture", "Exercise position"], ["affectedSide", "Affected side"], ["dominantHand", "Dominant hand"],
       ] as const).map(([key, label]) => (
         <Field key={key} label={label}>
           <Select value={(form.mobility as Record<string, string | undefined>)[key] ?? ""} onChange={v => setMobility(cleanMobility({ ...form.mobility, [key]: v || undefined }))}>
@@ -436,6 +437,11 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, onClose }: { prescr
                 </div>
                 {/* Session meta */}
                 <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "20px", display: "flex", flexDirection: "column", gap: 10 }}>
+                  {result.patient_feedback && (
+                    <div title="The patient's own answer to &quot;How was today's session?&quot;"><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Patient said</div>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: result.patient_feedback === "hard" ? C.red : result.patient_feedback === "great" ? C.green : C.text, marginTop: 2 }}>
+                        {result.patient_feedback === "great" ? "😊 Great" : result.patient_feedback === "okay" ? "😐 Okay" : "😞 Hard"}</div></div>
+                  )}
                   {result.duration_ms && (
                     <div><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Duration</div><div style={{ fontSize: 15, fontWeight: 700, color: C.text, marginTop: 2 }}>{formatDuration(result.duration_ms)}</div></div>
                   )}
