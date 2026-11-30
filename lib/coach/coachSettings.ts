@@ -26,6 +26,7 @@ export type CoachSettings = {
   showElbowMarker: boolean;
   // Voice
   voiceRate: number;
+  naturalVoice: boolean;
   demoNarrationOn: boolean;
   // Watching the other arm
   wrongArmRiseDeg: number;
@@ -69,6 +70,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   showHandTarget: false,
   showElbowMarker: true,
   voiceRate: 0.95,
+  naturalVoice: true,
   demoNarrationOn: true,
   wrongArmRiseDeg: 30,
   wrongArmSeconds: 0.4,
@@ -103,6 +105,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "A glowing circle where the hand gets to with a straight arm at the target; it turns green with a tick when reached." },
   { key: "showElbowMarker", group: "On the camera", kind: "boolean", label: "Show the elbow marker",
     help: "A short bar at the height the elbow must reach, with a dot on the patient's elbow (labelled only when the hand circle is off)." },
+  { key: "naturalVoice", group: "Voice", kind: "boolean", label: "Natural voice (Marin)",
+    help: "A natural human-sounding voice for everything the coach says. Off uses the computer's built-in voice. If the natural voice is slow or unavailable, the built-in voice says the line instead." },
   { key: "voiceRate", group: "Voice", kind: "number", min: 0.7, max: 1.2, step: 0.05, unit: "×", label: "Speaking speed",
     help: "1 is normal speed; lower is slower and clearer for older patients." },
   { key: "demoNarrationOn", group: "Voice", kind: "boolean", label: "Talk through the demonstration",

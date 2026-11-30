@@ -1384,7 +1384,8 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
   const set = <K extends keyof CoachSettings>(k: K, v: CoachSettings[K]) => setSettings((p) => resolveCoachSettings({ ...p, [k]: v }));
   const dirty = JSON.stringify(settings) !== JSON.stringify(saved);
 
-  const speak = (text: string) => {
+  const sampleAudio = useRef<HTMLAudioElement | null>(null);
+  const speakBrowser = (text: string) => {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -1392,6 +1393,19 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
     const pref = window.speechSynthesis.getVoices().find(v => v.lang.startsWith("en") && /Natural|Neural|Premium|Samantha|Karen|Daniel/.test(v.name));
     if (pref) u.voice = pref;
     window.speechSynthesis.speak(u);
+  };
+  // v0.20.0: the samples use the natural voice (Marin, /api/tts: signed-in staff may use it) when it is on.
+  const speak = async (text: string) => {
+    sampleAudio.current?.pause();
+    if (!settings.naturalVoice) { speakBrowser(text); return; }
+    try {
+      const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+      if (!r.ok) throw new Error(String(r.status));
+      const a = new Audio(URL.createObjectURL(await r.blob()));
+      a.playbackRate = Math.max(0.7, Math.min(1.3, settings.voiceRate / 0.95));
+      sampleAudio.current = a;
+      await a.play();
+    } catch { speakBrowser(text); }
   };
 
   async function save(next: CoachSettings) {

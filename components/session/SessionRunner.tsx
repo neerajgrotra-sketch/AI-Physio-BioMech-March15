@@ -70,7 +70,7 @@ import { dispatchGhostDraw } from "@/lib/pose/ghostDrawers";
 
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import MovementTimelinePanel from "@/components/debug/MovementTimelinePanel";
-import { voice, setVoiceRate } from "@/lib/voice/voice";
+import { voice, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
@@ -222,6 +222,15 @@ function formatPhase(phase: string): string {
   };
   return labels[phase] ?? "Tracking";
 }
+
+// Lines nearly every session says, fetched ahead for the natural voice (v0.20.0).
+const COMMON_LINES = [
+  "That's it. Hold still for a moment.", "Perfect — I can see you clearly. Let's begin.", "Step into view of the camera.",
+  "Hold it there.", "And again.", "Good form on the first one.", "Halfway there.", "One more.", "That's all of them. Well done.",
+  "And down, slowly.", "A little higher.", "Keep your arm straight.", "Straighten it a little more.", "And lower it slowly.",
+  "Turn sideways, so your right side faces the screen.", "Turn sideways, so your left side faces the screen.", "Turn to face the screen.",
+  "3", "2", "1",
+];
 
 function getExerciseRequirement(id: string | undefined): string {
   switch (id) {
@@ -646,6 +655,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // clinic's speaking rate, and every line it says, cuts or drops is logged.
   useEffect(() => { voice.setMuted(!voiceOn); }, [voiceOn]);
   useEffect(() => { setVoiceRate(coach.voiceRate); }, [coach.voiceRate]);
+  // v0.20.0: the natural voice (Marin); /api/tts answers only for this session's id.
+  useEffect(() => { setNaturalVoice(coach.naturalVoice); }, [coach.naturalVoice]);
+  useEffect(() => { setVoiceSession(prescriptionId ?? null); }, [prescriptionId]);
+  useEffect(() => {
+    setNaturalLog((what) => writeDebugLog("warning", "VOICE", what));
+    return () => setNaturalLog(undefined);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     voice.setLogger((e, src, text, why) => {
       if (e === "said" && src !== "test") ledgerRef.current.noteSaid(text, src, Date.now());
@@ -1690,6 +1707,19 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     sessionStartedAtMsRef.current = Date.now();
     globalDebugLog = []; // clear buffer from any previous session
     writeDebugLog("info", "SESSION", `Beginning — ${combinedQueue.length} exercise(s), patient: ${patientProfile.type}`, `app ${versionLabel()}`);
+    // Fetch the lines every session says, and each exercise's own coaching lines, ahead of time,
+    // so the natural voice plays them without a wait (v0.20.0).
+    {
+      const lines = new Set<string>(COMMON_LINES);
+      for (const it of combinedQueue) {
+        const c = (it.prescription as any)?.coaching ?? {};
+        for (const v of Object.values(c)) {
+          if (typeof v === "string" && v.length <= 160) lines.add(v);
+          else if (Array.isArray(v)) v.forEach((x) => typeof x === "string" && x.length <= 160 && lines.add(x));
+        }
+      }
+      preloadLines([...lines].slice(0, 80));
+    }
     exerciseLandmarkConfidenceRef.current = {};
     exercisePeakMetricsRef.current = {};
     exerciseHoldDurationsRef.current = {};

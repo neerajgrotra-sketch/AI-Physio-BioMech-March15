@@ -12,7 +12,7 @@ The other Supabase projects named ai-physio are old; nothing uses them.
 
 Next.js 14 (App Router) + React 18 + TypeScript, Supabase (auth + Postgres), Claude (the AI coach: `app/api/coach`,
 official `@anthropic-ai/sdk`, model `claude-opus-5-5` at low effort, `COACH_MODEL` overrides; until v0.13.0 it named a
-retired model and every call returned 404, so only fallback lines were heard), OpenAI (speech, `app/api/tts`), `@tensorflow-models/pose-detection` with the BlazePose `mediapipe` runtime in the browser.
+retired model and every call returned 404, so only fallback lines were heard), OpenAI (speech: `app/api/tts`, the natural voice "marin", v0.20.0), `@tensorflow-models/pose-detection` with the BlazePose `mediapipe` runtime in the browser.
 
 ## Commands
 
@@ -216,8 +216,8 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 
 ## Known gaps (not yet fixed)
 
-- `/api/coach` and `/api/tts` are open to anyone (patients use them without logging in), so they can run up the OpenAI
-  bill. They need a check, such as a valid session id and a rate limit.
+- `/api/coach` is open to anyone (patients use it without logging in), so it can run up the Claude bill. It needs the
+  check `/api/tts` got in v0.20.0 (a real session id or a signed-in user, and a rate limit).
 - Results and debug logs (`session_results`, `exercise_results`, `session_debug_logs`) are written from the browser
   with the anon client, and RLS only lets clinic staff insert them: they save when a physio is signed in on the same
   browser (all tests so far), not for a real patient. Move them behind a server route like `api/session/progress`.
@@ -435,6 +435,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   the other; it was said in Both Legs Straight).
 - Seen, not changed: Both Legs Straight missed 3 reps for "only one side did the movement" (the far knee's score was
   about half the near one's); to look at with more runs.
+
+## The natural voice (v0.20.0, the owner chose OpenAI's "marin" from samples)
+
+- `app/api/tts/route.ts` (was a copy of /api/coach, open to anyone): one line in, mp3 out, from OpenAI's speech model
+  (`REHABLY_TTS_MODEL`, default `gpt-4o-mini-tts`; `REHABLY_VOICE`, default `marin`) with a warm-physio instruction.
+  Answers only a real session id (checked with the service role, remembered for an hour) or a signed-in user (the Coach
+  Lab samples); lines up to 600 characters; at most 400 lines an hour per session or user (per server instance).
+  Needs `OPENAI_API_KEY` in Vercel.
+- `lib/voice/naturalEngine.ts` `NaturalEngine` (the director's engine, `naturalEngine.test.ts`): plays each line's audio,
+  cached by text; falls back to the browser voice when the audio fails or takes over `FETCH_TIMEOUT_MS` 3.5 s (a late
+  audio is never played), and a cancelled line is never played. `voice.ts`: `setNaturalVoice`, `setVoiceSession` (the
+  session id for /api/tts), `preloadLines`, `setNaturalLog` (VOICE warnings in the log when it falls back). The Coach
+  Lab speed maps to `playbackRate` (0.95 = the voice's own pace).
+- SessionRunner: on Begin it fetches `COMMON_LINES` and every exercise's coaching strings ahead (up to 80 lines), so the
+  usual lines play at once; the AI's lines (greeting, intros, remarks) are fetched when said.
+- Coach Lab: "Natural voice (Marin)" (`naturalVoice`, Voice group, default on); the voice samples there use it too.
+- `lib/coaching/useRealVoiceCoaching.ts` (unused, an older attempt at an OpenAI voice) is gone.
 
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
