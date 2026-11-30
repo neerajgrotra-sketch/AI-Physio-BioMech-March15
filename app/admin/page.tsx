@@ -398,7 +398,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, onClose }: { prescr
             <div style={{ fontSize: 16, fontWeight: 700, color: C.text }}>{sessionTitle}</div>
             <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Session Results</div>
           </div>
-          <button onClick={onClose} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 20, cursor: "pointer", padding: 4 }}>✕</button>
+          <button onClick={onClose} aria-label="Close patient profile" style={{ background: "none", border: "none", color: C.textMuted, fontSize: 20, cursor: "pointer", padding: 4 }}>✕</button>
         </div>
 
         <div style={{ flex: 1, overflowY: "auto", padding: "24px" }}>
@@ -630,6 +630,10 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
   const [selectedTemplate, setSelectedTemplate] = useState<SessionTemplate | null>(null);
   const [tagFilter, setTagFilter] = useState<string>("");
   const [search, setSearch] = useState("");
+  const [exerciseSearch, setExerciseSearch] = useState("");
+  const [warningsOnly, setWarningsOnly] = useState(false);
+  const [openExercise, setOpenExercise] = useState<number | null>(null);
+  const [assignError, setAssignError] = useState(false);
   const [overrides, setOverrides] = useState<{ reps: number; hold_ms: number; note: string; rom_target: number | null; rom_encourage: number | null; }[]>([]);
   const [saving, setSaving] = useState(false);
   // Per-patient tolerances for each exercise (lib/coach/patientTolerances.ts):
@@ -647,13 +651,23 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
   }, []);
 
   const filteredTemplates = templates.filter(t => {
-    const matchSearch = search === "" || t.title.toLowerCase().includes(search.toLowerCase());
+    const query = search.trim().toLowerCase();
+    const matchSearch = [t.title, t.objective ?? "", ...t.tags, ...t.exercises.map(ex => ex.exercise_template?.display_name ?? "")]
+      .some(value => value.toLowerCase().includes(query));
     const matchTag = tagFilter === "" || t.tags.includes(tagFilter);
     return matchSearch && matchTag;
   });
 
   const selectTemplate = (t: SessionTemplate) => {
+    if (t.id === selectedTemplate?.id) {
+      setStep("override");
+      return;
+    }
     setSelectedTemplate(t);
+    setExerciseSearch("");
+    setWarningsOnly(false);
+    setOpenExercise(null);
+    setAssignError(false);
     setOverrides(t.exercises.map(ex => ({
       reps: ex.default_reps ?? ex.exercise_template?.default_reps ?? 6,
       hold_ms: ex.default_hold_ms ?? ex.exercise_template?.default_hold_ms ?? 2000,
@@ -666,11 +680,11 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
   };
 
   const assign = async () => {
-    if (!selectedTemplate) return;
+    if (!selectedTemplate?.exercises.length || saving || assignError) return;
     setSaving(true);
     try {
       const { data: session, error: sErr } = await supabase
-        .from("sessions").insert({ title: selectedTemplate.title, objective: selectedTemplate.objective, patient_id: patient.id, physio_id: null, estimated_duration_mins: protocolMinutes(selectedTemplate.exercises) || 1, status: "pending", source_protocol_id: selectedTemplate.id }).select().single();
+        .from("sessions").insert({ title: selectedTemplate.title, objective: selectedTemplate.objective, patient_id: patient.id, physio_id: null, estimated_duration_mins: estimatedMinutes || 1, status: "pending", source_protocol_id: selectedTemplate.id }).select().single();
       if (sErr) throw sErr;
       const { data: block, error: bErr } = await supabase.from("session_blocks").insert({ session_id: session.id, protocol_id: selectedTemplate.id, sequence_order: 0, rest_before_ms: 0 }).select().single();
       if (bErr) throw bErr;
@@ -679,40 +693,61 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
       );
       if (eErr) throw eErr;
       onAssign();
-    } catch (err) { console.error("Assign failed:", err); }
+    } catch (err) {
+      console.error("Assign failed:", err);
+      setAssignError(true);
+    }
     finally { setSaving(false); }
   };
 
   const allTags = Array.from(new Set(templates.flatMap(t => t.tags))).sort();
 
+  const rows = (selectedTemplate?.exercises ?? []).map((exercise, index) => ({
+    exercise,
+    index,
+    name: exercise.exercise_template?.display_name ?? "Exercise",
+    mobility: exerciseCheck(exercise.exercise_template?.slug ?? "", patient.mobility ?? {}),
+  }));
+  const warningCount = rows.filter(row => row.mobility.warning).length;
+  const visibleRows = rows.filter(row =>
+    row.name.toLowerCase().includes(exerciseSearch.trim().toLowerCase()) && (!warningsOnly || row.mobility.warning)
+  );
+  const estimatedMinutes = sessionMinutes(overrides.map(ex => ({ reps: ex.reps, holdMs: ex.hold_ms })));
+  const workspace: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 14, height: "100%", minHeight: 0 };
+  const searchInput: React.CSSProperties = {
+    flex: "1 1 180px", minWidth: 0, background: C.surface, color: C.text, fontFamily: "inherit",
+    border: `1px solid ${C.border}`, borderRadius: 8, padding: "9px 12px", fontSize: 13,
+  };
+
   if (step === "pick") return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <div style={workspace}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>Assign Protocol to {patient.full_name}</div>
-        <button onClick={onCancel} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 18, cursor: "pointer" }}>✕</button>
+        <h2 style={{ fontSize: 22, color: C.text, margin: 0 }}>Choose a protocol</h2>
+        <Btn onClick={onCancel}>Back to sessions</Btn>
       </div>
-      <div style={{ display: "flex", gap: 8 }}>
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search templates…" style={{ flex: 1, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: "7px 12px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
-        <select value={tagFilter} onChange={e => setTagFilter(e.target.value)} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: "7px 12px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none", cursor: "pointer" }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <input type="search" aria-label="Search protocols" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search protocols or exercises…" style={searchInput} />
+        <select aria-label="Filter protocols by tag" value={tagFilter} onChange={e => setTagFilter(e.target.value)} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 6, padding: "7px 12px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none", cursor: "pointer" }}>
           <option value="">All tags</option>
           {allTags.map(t => <option key={t} value={t}>{t}</option>)}
         </select>
       </div>
       {filteredTemplates.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "32px 0", color: C.textDim, fontSize: 13 }}>No templates match your filter.</div>
+        <div style={{ textAlign: "center", padding: "32px 0", color: C.textDim, fontSize: 13 }}>{templates.length ? "No protocols match your search." : "No protocols available. Create one in the Protocols tab."}</div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 400, overflowY: "auto" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, overflowY: "auto" }}>
           {filteredTemplates.map(t => (
-            <div key={t.id} onClick={() => selectTemplate(t)} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "14px 16px", cursor: "pointer" }} onMouseEnter={e => (e.currentTarget.style.borderColor = C.borderFocus)} onMouseLeave={e => (e.currentTarget.style.borderColor = C.border)}>
+            <button type="button" key={t.id} disabled={!t.exercises.length} onClick={() => selectTemplate(t)} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "14px 16px", cursor: t.exercises.length ? "pointer" : "default", textAlign: "left", fontFamily: "inherit", flexShrink: 0 }}>
               <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
                 <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{t.title}</div>
                 <span style={{ fontSize: 11, color: C.textDim, whiteSpace: "nowrap" as const }}>{t.exercises.length} ex · about {protocolMinutes(t.exercises)} min</span>
               </div>
+              {!t.exercises.length && <div style={{ fontSize: 12, color: C.textMuted }}>Add exercises before assigning</div>}
               {t.objective && <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 6 }}>{t.objective}</div>}
               <div style={{ display: "flex", gap: 4, flexWrap: "wrap" as const }}>
                 {t.tags.map(tag => <span key={tag} style={{ fontSize: 10, padding: "2px 6px", borderRadius: 4, background: C.blueDim, color: C.blue, fontWeight: 600 }}>{tag}</span>)}
               </div>
-            </div>
+            </button>
           ))}
         </div>
       )}
@@ -720,14 +755,27 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
   );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <button onClick={() => setStep("pick")} style={{ background: "none", border: "none", color: C.blue, cursor: "pointer", fontSize: 13, padding: 0 }}>← Back</button>
-        <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{selectedTemplate?.title}</div>
+    <div style={workspace}>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+        <div style={{ minWidth: 0 }}>
+          <h2 style={{ fontSize: 22, margin: "0 0 4px", color: C.text, overflowWrap: "anywhere" }}>{selectedTemplate?.title}</h2>
+          <div style={{ fontSize: 13, color: C.textMuted }}>{rows.length} exercises · about {estimatedMinutes} min</div>
+        </div>
+        <Btn onClick={() => setStep("pick")} disabled={saving || assignError}>Change protocol</Btn>
       </div>
-      <div style={{ fontSize: 12, color: C.textMuted }}>Adjust reps, hold duration, ROM targets and how forgiving the coach is, per exercise, for {patient.full_name}.</div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 480, overflowY: "auto" }}>
-        {selectedTemplate?.exercises.sort((a, b) => a.sequence_order - b.sequence_order).map((ex, i) => {
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <input type="search" aria-label="Find an exercise" placeholder="Find an exercise…" value={exerciseSearch} onChange={e => setExerciseSearch(e.target.value)} style={searchInput} />
+        {warningCount > 0 && (
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: C.text }}>
+            <input type="checkbox" checked={warningsOnly} onChange={e => setWarningsOnly(e.target.checked)} />
+            Mobility warnings ({warningCount})
+          </label>
+        )}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", flex: 1, gap: 8, minHeight: 0, overflowY: "auto" }}>
+        {visibleRows.length === 0 && <p role="status" style={{ color: C.textMuted, fontSize: 13 }}>No exercises match your filters.</p>}
+        {visibleRows.map(({ exercise: ex, index: i, name, mobility }) => {
+          const expanded = openExercise === i;
           const romStart = ex.exercise_template?.rom_start_degrees ?? 0;
           const romNorm = ex.exercise_template?.rom_norm_degrees ?? null;
           const romMax = ex.exercise_template?.rom_max_degrees ?? romNorm ?? 180;
@@ -736,110 +784,129 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
           const currentTarget = overrides[i]?.rom_target ?? romMin ?? romNorm ?? null;
           const currentEncourage = overrides[i]?.rom_encourage ?? null;
           return (
-            <div key={ex.id} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "12px 14px" }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 8 }}>{i + 1}. {ex.exercise_template?.display_name}</div>
-              <div style={{ display: "flex", gap: 12, marginBottom: hasRom ? 12 : 0 }}>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Reps</label>
-                  <input type="number" value={overrides[i]?.reps ?? 6} min={1} max={30} onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, reps: parseInt(e.target.value) || 1 } : o))} style={{ width: "100%", marginTop: 4, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4, padding: "5px 8px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <label style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Hold (s)</label>
-                  <input type="number" value={msToSeconds(overrides[i]?.hold_ms ?? 2000)} min={0} max={10} step={0.5} onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, hold_ms: secondsToMs(e.target.value) } : o))} style={{ width: "100%", marginTop: 4, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4, padding: "5px 8px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
-                </div>
-                <div style={{ flex: 2 }}>
-                  <label style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Clinical Note</label>
-                  <input value={overrides[i]?.note ?? ""} placeholder="Optional note…" onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, note: e.target.value } : o))} style={{ width: "100%", marginTop: 4, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4, padding: "5px 8px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
-                </div>
-              </div>
-              {hasRom && (
-                <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-                      <label style={{ fontSize: 11, color: C.orange, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 600 }}>Expected ROM — hold fires here</label>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: C.orange }}>{currentTarget ?? "—"}°</span>
-                    </div>
-                    <input type="range" min={romStart} max={romNorm ?? romMax} step={5} value={currentTarget ?? (romMin ?? romNorm ?? romStart)} onChange={e => { const val = parseInt(e.target.value); setOverrides(prev => prev.map((o, j) => { if (j !== i) return o; const newEncourage = o.rom_encourage !== null && o.rom_encourage <= val ? null : o.rom_encourage; return { ...o, rom_target: val, rom_encourage: newEncourage }; })); }} style={{ width: "100%", accentColor: C.orange, cursor: "pointer" }} />
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: C.textDim, marginTop: 2 }}>
-                      <span>{romStart}° (rest)</span>
-                      {romNorm !== null && <span>norm {romNorm}°</span>}
-                    </div>
+            <section key={ex.id} style={{ background: expanded ? C.surface : C.bg, border: `1px solid ${expanded ? C.borderFocus : C.border}`, borderRadius: 10 }}>
+              <button type="button" aria-expanded={expanded} aria-controls={expanded ? `exercise-settings-${i}` : undefined} onClick={event => {
+                const row = event.currentTarget;
+                setOpenExercise(expanded ? null : i);
+                if (!expanded) requestAnimationFrame(() => row.scrollIntoView({ block: "nearest" }));
+              }} style={{ width: "100%", display: "flex", alignItems: "flex-start", gap: 12, background: "none", border: 0, borderRadius: 10, padding: "12px 14px", color: C.text, fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
+                <span aria-hidden="true" style={{ minWidth: 24, color: C.blue, fontSize: 12, fontWeight: 700 }}>{i + 1}</span>
+                <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+                  <strong style={{ display: "block", fontSize: 14 }}>{name}</strong>
+                  <span style={{ display: "block", marginTop: 3, color: C.textMuted, fontSize: 12 }}>{overrides[i]?.reps} reps · {msToSeconds(overrides[i]?.hold_ms ?? 0)}s hold</span>
+                  {mobility.warning && <span style={{ display: "block", marginTop: 4, color: mobility.allowed ? "#925414" : C.red, fontSize: 12, fontWeight: 600 }}>{mobility.warning}</span>}
+                </span>
+                <span aria-hidden="true" style={{ color: C.blue, fontSize: 15 }}>{expanded ? "−" : "+"}</span>
+              </button>
+              {expanded && (
+                <div id={`exercise-settings-${i}`} style={{ padding: "0 14px 14px" }}>
+                <div style={{ display: "flex", gap: 12, marginBottom: hasRom ? 12 : 0 }}>
+                  <div style={{ flex: 1 }}>
+                    <label style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Reps</label>
+                    <input type="number" value={overrides[i]?.reps ?? 6} min={1} max={30} onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, reps: parseInt(e.target.value) || 1 } : o))} style={{ width: "100%", marginTop: 4, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4, padding: "5px 8px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
                   </div>
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-                      <label style={{ fontSize: 11, color: C.green, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 600 }}>Encourage-to ROM</label>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: currentEncourage !== null ? C.green : C.textDim }}>{currentEncourage !== null ? `${currentEncourage}°` : "Not set"}</span>
-                        {currentEncourage !== null && <button onClick={() => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, rom_encourage: null } : o))} style={{ background: "none", border: "none", color: C.textDim, cursor: "pointer", fontSize: 11, padding: "0 2px", fontFamily: "inherit" }}>clear</button>}
+                  <div style={{ flex: 1 }}>
+                    <label style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Hold (s)</label>
+                    <input type="number" value={msToSeconds(overrides[i]?.hold_ms ?? 2000)} min={0} max={10} step={0.5} onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, hold_ms: secondsToMs(e.target.value) } : o))} style={{ width: "100%", marginTop: 4, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4, padding: "5px 8px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
+                  </div>
+                  <div style={{ flex: 2 }}>
+                    <label style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Clinical Note</label>
+                    <input value={overrides[i]?.note ?? ""} placeholder="Optional note…" onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, note: e.target.value } : o))} style={{ width: "100%", marginTop: 4, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4, padding: "5px 8px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
+                  </div>
+                </div>
+                {hasRom && (
+                  <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                        <label style={{ fontSize: 11, color: C.orange, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 600 }}>Expected ROM — hold fires here</label>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: C.orange }}>{currentTarget ?? "—"}°</span>
+                      </div>
+                      <input type="range" min={romStart} max={romNorm ?? romMax} step={5} value={currentTarget ?? (romMin ?? romNorm ?? romStart)} onChange={e => { const val = parseInt(e.target.value); setOverrides(prev => prev.map((o, j) => { if (j !== i) return o; const newEncourage = o.rom_encourage !== null && o.rom_encourage <= val ? null : o.rom_encourage; return { ...o, rom_target: val, rom_encourage: newEncourage }; })); }} style={{ width: "100%", accentColor: C.orange, cursor: "pointer" }} />
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: C.textDim, marginTop: 2 }}>
+                        <span>{romStart}° (rest)</span>
+                        {romNorm !== null && <span>norm {romNorm}°</span>}
                       </div>
                     </div>
-                    <input type="range" min={currentTarget ?? romMin ?? romStart} max={romMax} step={5} value={currentEncourage ?? (currentTarget !== null ? Math.min((currentTarget ?? 0) + 10, romMax) : romMax)} onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, rom_encourage: parseInt(e.target.value) } : o))} style={{ width: "100%", accentColor: C.green, cursor: "pointer", opacity: currentEncourage !== null ? 1 : 0.4 }} />
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                        <label style={{ fontSize: 11, color: C.green, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 600 }}>Encourage-to ROM</label>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: currentEncourage !== null ? C.green : C.textDim }}>{currentEncourage !== null ? `${currentEncourage}°` : "Not set"}</span>
+                          {currentEncourage !== null && <button onClick={() => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, rom_encourage: null } : o))} style={{ background: "none", border: "none", color: C.textDim, cursor: "pointer", fontSize: 11, padding: "0 2px", fontFamily: "inherit" }}>clear</button>}
+                        </div>
+                      </div>
+                      <input type="range" min={currentTarget ?? romMin ?? romStart} max={romMax} step={5} value={currentEncourage ?? (currentTarget !== null ? Math.min((currentTarget ?? 0) + 10, romMax) : romMax)} onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, rom_encourage: parseInt(e.target.value) } : o))} style={{ width: "100%", accentColor: C.green, cursor: "pointer", opacity: currentEncourage !== null ? 1 : 0.4 }} />
+                    </div>
                   </div>
+                )}
+                {/* v0.21.0: what the patient's mobility profile means for this exercise. */}
+                {(() => {
+                  const slug = ex.exercise_template?.slug ?? "";
+                  const posture = slug.startsWith("shoulder_") && !isEmpty(patient.mobility ?? {}) ? armPosture(patient.mobility, null) : null;
+                  if (!posture) return null;
+                  return (
+                    <div style={{ fontSize: 12, marginTop: 6, color: C.textMuted }}>
+  
+                      {posture && <div>Runs {posture === "either" ? "seated or standing (standing when able)" : posture} for this patient.</div>}
+                    </div>
+                  );
+                })()}
+                {/* How forgiving the coach is for this patient (per exercise). */}
+                {(() => {
+                  const slug = ex.exercise_template?.slug ?? "";
+                  const flexion = slug.startsWith("shoulder_flexion");
+                  const oneArm = /_(right|left)$/.test(slug) && (slug.startsWith("shoulder_flexion") || slug.startsWith("shoulder_abduction"));
+                  const shown = TOLERANCE_DEFS.filter(d => d.key === "holdSlipSeconds" || (d.key === "sidewaysAllowanceDeg" && flexion) || (d.key === "otherArmAllowanceDeg" && oneArm));
+                  const mine = tols[i] ?? {};
+                  const eff = effectiveTolerances(mine, clinic);
+                  const preset = presetOf(mine);
+                  const setOne = (k: ToleranceKey, v: number | undefined) => setTols(prev => prev.map((t, j) => { if (j !== i) return t; const n = { ...t }; if (v === undefined) delete n[k]; else n[k] = v; return n; }));
+                  return (
+                    <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px dashed ${C.border}` }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" as const, marginBottom: 6 }}>
+                        <span style={{ fontSize: 11, color: C.textDim, fontWeight: 700, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>How forgiving</span>
+                        <div style={{ display: "flex", gap: 4 }}>
+                          {(Object.keys(PRESETS) as PresetName[]).map(name => (
+                            <button key={name} title={PRESETS[name].help} onClick={() => setTols(prev => prev.map((t, j) => j === i ? { ...PRESETS[name].values } : t))}
+                              style={{ fontSize: 11, padding: "3px 10px", borderRadius: 12, cursor: "pointer", fontFamily: "inherit", fontWeight: 600, border: `1px solid ${preset === name ? C.blue : C.border}`, background: preset === name ? C.blueDim : C.surface, color: preset === name ? C.blue : C.textMuted }}>
+                              {PRESETS[name].label}
+                            </button>
+                          ))}
+                          {preset === "custom" && <span style={{ fontSize: 11, padding: "3px 8px", color: C.orange, fontWeight: 600 }}>Custom</span>}
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        {shown.map(d => {
+                          const k = d.key as ToleranceKey;
+                          const own = mine[k] !== undefined;
+                          return (
+                            <label key={k} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 12, color: C.textMuted }}>
+                              <span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                                <span>{d.label}</span>
+                                <span style={{ color: own ? C.blue : C.textDim, fontWeight: 700 }}>
+                                  {eff[k]}{d.unit === "°" ? "°" : ` ${d.unit ?? ""}`}{own ? "" : " (clinic)"}
+                                  {own && <button onClick={(e) => { e.preventDefault(); setOne(k, undefined); }} style={{ marginLeft: 6, background: "none", border: "none", color: C.textDim, cursor: "pointer", fontSize: 11, padding: 0 }}>reset</button>}
+                                </span>
+                              </span>
+                              <input type="range" min={d.min} max={d.max} step={d.step} value={eff[k]} onChange={e => setOne(k, Number(e.target.value))} style={{ width: "100%", accentColor: C.blue, cursor: "pointer" }} />
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
                 </div>
               )}
-              {/* v0.21.0: what the patient's mobility profile means for this exercise. */}
-              {(() => {
-                const slug = ex.exercise_template?.slug ?? "";
-                const check = exerciseCheck(slug, patient.mobility ?? {});
-                const posture = slug.startsWith("shoulder_") && !isEmpty(patient.mobility ?? {}) ? armPosture(patient.mobility, null) : null;
-                if (!check.warning && !posture) return null;
-                return (
-                  <div style={{ fontSize: 12, marginTop: 6, color: check.allowed ? C.textMuted : C.red }}>
-                    {check.warning && <div style={{ color: check.allowed ? "#B7791F" : C.red, fontWeight: 600 }}>{check.warning}</div>}
-                    {posture && <div>Runs {posture === "either" ? "seated or standing (standing when able)" : posture} for this patient.</div>}
-                  </div>
-                );
-              })()}
-              {/* How forgiving the coach is for this patient (per exercise). */}
-              {(() => {
-                const slug = ex.exercise_template?.slug ?? "";
-                const flexion = slug.startsWith("shoulder_flexion");
-                const oneArm = /_(right|left)$/.test(slug) && (slug.startsWith("shoulder_flexion") || slug.startsWith("shoulder_abduction"));
-                const shown = TOLERANCE_DEFS.filter(d => d.key === "holdSlipSeconds" || (d.key === "sidewaysAllowanceDeg" && flexion) || (d.key === "otherArmAllowanceDeg" && oneArm));
-                const mine = tols[i] ?? {};
-                const eff = effectiveTolerances(mine, clinic);
-                const preset = presetOf(mine);
-                const setOne = (k: ToleranceKey, v: number | undefined) => setTols(prev => prev.map((t, j) => { if (j !== i) return t; const n = { ...t }; if (v === undefined) delete n[k]; else n[k] = v; return n; }));
-                return (
-                  <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px dashed ${C.border}` }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" as const, marginBottom: 6 }}>
-                      <span style={{ fontSize: 11, color: C.textDim, fontWeight: 700, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>How forgiving</span>
-                      <div style={{ display: "flex", gap: 4 }}>
-                        {(Object.keys(PRESETS) as PresetName[]).map(name => (
-                          <button key={name} title={PRESETS[name].help} onClick={() => setTols(prev => prev.map((t, j) => j === i ? { ...PRESETS[name].values } : t))}
-                            style={{ fontSize: 11, padding: "3px 10px", borderRadius: 12, cursor: "pointer", fontFamily: "inherit", fontWeight: 600, border: `1px solid ${preset === name ? C.blue : C.border}`, background: preset === name ? C.blueDim : C.surface, color: preset === name ? C.blue : C.textMuted }}>
-                            {PRESETS[name].label}
-                          </button>
-                        ))}
-                        {preset === "custom" && <span style={{ fontSize: 11, padding: "3px 8px", color: C.orange, fontWeight: 600 }}>Custom</span>}
-                      </div>
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                      {shown.map(d => {
-                        const k = d.key as ToleranceKey;
-                        const own = mine[k] !== undefined;
-                        return (
-                          <label key={k} style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 12, color: C.textMuted }}>
-                            <span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                              <span>{d.label}</span>
-                              <span style={{ color: own ? C.blue : C.textDim, fontWeight: 700 }}>
-                                {eff[k]}{d.unit === "°" ? "°" : ` ${d.unit ?? ""}`}{own ? "" : " (clinic)"}
-                                {own && <button onClick={(e) => { e.preventDefault(); setOne(k, undefined); }} style={{ marginLeft: 6, background: "none", border: "none", color: C.textDim, cursor: "pointer", fontSize: 11, padding: 0 }}>reset</button>}
-                              </span>
-                            </span>
-                            <input type="range" min={d.min} max={d.max} step={d.step} value={eff[k]} onChange={e => setOne(k, Number(e.target.value))} style={{ width: "100%", accentColor: C.blue, cursor: "pointer" }} />
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
+            </section>
           );
         })}
       </div>
-      <Btn onClick={assign} variant="primary" disabled={saving} fullWidth>{saving ? "Assigning…" : `Assign Protocol to ${patient.full_name}`}</Btn>
+      <div style={{ paddingTop: 12, borderTop: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+        {assignError && <div role="alert" style={{ flexBasis: "100%", color: C.red, fontSize: 13 }}>Could not complete the assignment. Check the patient’s sessions before trying again.</div>}
+        <Btn onClick={onCancel} disabled={saving}>Back to sessions</Btn>
+        <Btn onClick={assign} variant="primary" disabled={saving || assignError}>{saving ? "Assigning…" : `Assign to ${patient.full_name}`}</Btn>
+      </div>
     </div>
   );
 }
@@ -885,7 +952,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(15,17,23,0.40)", zIndex: 200, display: "flex", justifyContent: "flex-end" }} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={{ width: "min(600px, 100vw)", height: "100vh", background: C.surface, borderLeft: `1px solid ${C.border}`, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div style={{ width: assigning ? "min(920px, 100vw)" : "min(720px, 100vw)", height: "100dvh", background: C.surface, borderLeft: `1px solid ${C.border}`, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <div style={{ padding: "20px 24px", borderBottom: `1px solid ${C.border}`, display: "flex", alignItems: "center", gap: 16, flexShrink: 0 }}>
           <PatientPhoto photoUrl={patient.photo_url} name={patient.full_name} size={56} />
           <div style={{ flex: 1 }}>
@@ -897,21 +964,21 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
             </div>
           </div>
           <div style={{ display: "flex", gap: 6 }}>
-            <Btn onClick={onEdit} small>Edit</Btn>
+            {!assigning && <Btn onClick={() => setAssigning(true)} variant="primary" small>+ Assign Protocol</Btn>}
             <button onClick={onClose} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 20, cursor: "pointer", padding: 4 }}>✕</button>
           </div>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 1, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
+        {!assigning && <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 1, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
           {[{ label: "Total", value: patientSessions.length }, { label: "Completed", value: completedSessions.length, color: C.green }, { label: "Pending", value: pendingSessions.length, color: C.blue }, { label: "Rate", value: patientSessions.length > 0 ? `${Math.round(completedSessions.length / patientSessions.length * 100)}%` : "—", color: C.blue }].map(({ label, value, color }) => (
             <div key={label} style={{ padding: "12px 16px", textAlign: "center", background: C.bg }}>
               <div style={{ fontSize: 22, fontWeight: 700, color: color ?? C.text }}>{value}</div>
               <div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>{label}</div>
             </div>
           ))}
-        </div>
-        <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px" }}>
+        </div>}
+        <div style={{ flex: 1, minHeight: 0, overflowY: assigning ? "hidden" : "auto", padding: "20px clamp(12px, 3vw, 24px)" }}>
           {assigning ? (
-            <AssignSessionPanel patient={patient} templates={templates} onAssign={() => { setAssigning(false); onRefresh(); }} onCancel={() => setAssigning(false)} />
+            <AssignSessionPanel patient={patient} templates={templates} onAssign={() => { setAssigning(false); onRefresh(); }} onCancel={() => { setAssigning(false); onRefresh(); }} />
           ) : (
             <>
               {mobilitySummary(patient.mobility) && (
@@ -929,7 +996,6 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
               <div>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>Sessions</div>
-                  <Btn onClick={() => setAssigning(true)} variant="primary" small>+ Assign Protocol</Btn>
                 </div>
                 {patientSessions.length > 0 && (
                   <div style={{ display: "flex", gap: 4, marginBottom: 14, background: C.bg, borderRadius: 24, padding: 4, width: "fit-content", border: `1px solid ${C.border}` }}>
