@@ -230,7 +230,7 @@ const COMMON_LINES = [
   "Hold it there.", "And again.", "Good form on the first one.", "Halfway there.", "One more.", "That's all of them. Well done.",
   "And down, slowly.", "A little higher.", "Keep your arm straight.", "Straighten it a little more.", "And lower it slowly.",
   "Turn sideways, so your right side faces the screen.", "Turn sideways, so your left side faces the screen.", "Turn to face the screen.",
-  "5", "4", "3", "2", "1", "Hold. 2", "Hold. 3", "Hold. 4", "Hold. 5",
+  "Hold… 2… 1.", "Hold… 3… 2… 1.", "Hold… 4… 3… 2… 1.", "Hold… 5… 4… 3… 2… 1.", "2… 1.", "3… 2… 1.", "4… 3… 2… 1.", "5… 4… 3… 2… 1.",
 ];
 
 function getExerciseRequirement(id: string | undefined): string {

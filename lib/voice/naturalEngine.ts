@@ -19,6 +19,11 @@
 import type { VoiceEngine } from "./director";
 
 export const FETCH_TIMEOUT_MS = 3500;
+/** v0.23.3 (run A-1B0CD2D1): a long line takes longer to make. The AI's ~280-character greeting wasn't back in
+ *  3.5 s and was read by the robotic browser voice, then Marin took over. Long lines get more time. */
+export const MS_PER_CHAR_WAIT = 25;
+export const MAX_WAIT_MS = 12000;
+export const waitFor = (text: string) => Math.min(MAX_WAIT_MS, FETCH_TIMEOUT_MS + Math.max(0, text.length - 60) * MS_PER_CHAR_WAIT);
 
 export type Player = { play(onStart: () => void, onEnd: () => void): void; stop(): void };
 export type NaturalDeps = {
@@ -68,7 +73,7 @@ export class NaturalEngine implements VoiceEngine {
       this.d.log?.(`natural voice ${why}: browser voice`);
       this.d.fallback.speak(text, onEnd, onStart);
     };
-    const timer = setTimeout(() => useFallback("slow"), FETCH_TIMEOUT_MS);
+    const timer = setTimeout(() => useFallback("slow"), waitFor(text));
     this.audioFor(text).then((url) => {
       clearTimeout(timer);
       if (settled || token !== this.token) return; // cancelled, or the fallback already spoke

@@ -522,6 +522,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   best yet! Brilliant." once per exercise for a counted rep `PB_MARGIN` 2° above every earlier best (`isPersonalBest`,
   HISTORY in the log), and the finale (`sessionSummary` compares with earlier sessions and names a new personal best).
 
+## Voice fixes from run A-1B0CD2D1 (v0.23.3)
+
+- The greeting started in the robotic browser voice, then Marin took over: the AI's ~280-character greeting wasn't back
+  from /api/tts within 3.5 s. `NaturalEngine` now waits `waitFor(text)` (3.5 s + 25 ms a character over 60, at most 12 s).
+- The hold countdown is ONE line paced by the voice (`lib/voice/countdown.ts` `countdownLine`: "Hold… 3… 2… 1.", or
+  "3… 2… 1." once they have the rhythm; preloaded in `COMMON_LINES`), and a counted rep no longer cuts it
+  (`stopOwn(..., false)`: queued lines go, the playing one finishes, the praise follows). Separate numbers each took about
+  1.2 s to play, so in a 2 s hold the "1" was dropped or cut every time.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and
