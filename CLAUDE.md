@@ -575,6 +575,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The I'll sit button: chest height beside the patient (`my + 0.5 sw`, no stretching up), bigger (`0.6 sw`), stays put
   unless the patient really moves (over 0.16 of the frame), a thicker ring, more slack (1.4 r), `DWELL_MS` 1 s.
 
+## The stand question and the I'll sit button, safer (v0.25.2, run A-72FF7C2C again)
+
+- The ask waits `ASK_AFTER_MS` (2.5 s) after the patient is first seen, and for the posture (up to 5 s): asked ~1 s after
+  the camera started, while tracking warmed up, it played garbled. Meanwhile the prerequisite is `stand_wait` with an
+  empty message (never spoken). "…and I can see you're sitting" only when the camera has seen it (`askLines(…, seenSitting)`).
+  Both versions of the ask, its short repeat and the replies are made ahead on Begin (`preloadLines`).
+- Staying seated counts as choosing to sit only after `SIT_ACCEPT_MS` 35 s (firm 45 s): 20 s ran out while the patient was
+  still moving back, which looked like the button firing by itself (the log: "stayed seated", no press).
+- The button (`handTap.ts`): smaller (`0.42 sw`); `handOn` needs the wrist inside it AND nearer to it than its own elbow
+  (an elbow crossing it never counts); the body must stay put while the ring fills (shoulders moving over 0.3 sw restart it);
+  `DWELL_MS` 1.5 s. The words say "hold your hand on I'll sit".
+- The exercise intro waits up to 15 s (`MAX_WAIT.intro`): it expired behind the quick check's closing lines and wasn't said.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and

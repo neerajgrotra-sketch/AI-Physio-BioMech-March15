@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { StandInvite, PostureWatch, SIT_ACCEPT_MS, LINES, type PostureFrame } from "./standInvite";
+import { StandInvite, PostureWatch, SIT_ACCEPT_MS, ASK_AFTER_MS, LINES, type PostureFrame } from "./standInvite";
 
 const seated: PostureFrame = { legs: "seated", hipY: 0.9, torso: 0.3 };
 const standing: PostureFrame = { legs: "standing", hipY: 0.6, torso: 0.3 };
 const hipsOnly = (hipY: number): PostureFrame => ({ legs: "unknown", hipY, torso: 0.3 });
+const S = ASK_AFTER_MS + 100; // the camera settles before the ask
 
 function run(inv: StandInvite, from: number, to: number, f: PostureFrame, ready = true, tapAt?: number) {
   const out = [];
@@ -12,57 +13,61 @@ function run(inv: StandInvite, from: number, to: number, f: PostureFrame, ready 
 }
 
 describe("StandInvite", () => {
-  it("asks once placed, then praises standing up", () => {
+  it("waits for the camera to settle, asks, then praises standing up", () => {
     const inv = new StandInvite("soft");
-    expect(inv.update(0, seated, false).pending).toBe(false); // not placed yet: not asked
-    const a = run(inv, 33, 3000, seated);
-    expect(a[0].pending).toBe(true);
-    expect(a[0].event).toBe("asked");
-    const b = run(inv, 3033, 6000, standing);
-    const said = b.find((s) => s.say);
-    expect(said?.say?.text).toBe(LINES.stood);
+    expect(inv.update(0, seated, false).pending).toBe(false); // not seen yet: not asked
+    const a = run(inv, 33, S + 500, seated);
+    expect(a.find((s) => s.event === "asked")!.t).toBeGreaterThanOrEqual(ASK_AFTER_MS);
+    expect(inv.ask).toContain("I can see you're sitting");
+    const b = run(inv, S + 600, S + 4000, standing);
+    expect(b.find((s) => s.say)?.say?.text).toBe(LINES.stood);
     expect(inv.choice).toBe("standing");
     expect(b[b.length - 1].pending).toBe(false);
   });
 
-  it("the I'll sit tap is accepted kindly", () => {
+  it("doesn't claim to see sitting when the posture is unknown", () => {
+    const inv = new StandInvite("soft");
+    run(inv, 0, 3 * ASK_AFTER_MS, { legs: "unknown", hipY: null, torso: null });
+    expect(inv.state).toBe("asking");
+    expect(inv.ask).not.toContain("sitting");
+  });
+
+  it("the I'll sit press is accepted kindly", () => {
     const inv = new StandInvite("firm");
-    const a = run(inv, 0, 4000, seated, true, 2000);
-    const said = a.find((s) => s.say);
-    expect(said?.say?.text).toBe(LINES.sit);
+    const a = run(inv, 0, S + 4000, seated, true, S + 2000);
+    expect(a.find((s) => s.say)?.say?.text).toBe(LINES.sit);
     expect(inv.choice).toBe("seated");
   });
 
-  it("staying seated is taken as choosing to sit", () => {
+  it("staying seated is taken as choosing to sit, but not while still settling in", () => {
     const inv = new StandInvite("soft");
-    const a = run(inv, 0, SIT_ACCEPT_MS.soft + 500, seated);
+    const early = run(inv, 0, S + 20000, seated);
+    expect(early.some((s) => s.say)).toBe(false); // 20 s used to accept it while the patient moved back
+    const a = run(inv, S + 20033, S + SIT_ACCEPT_MS.soft + 500, seated);
     expect(a.find((s) => s.say)?.say?.text).toBe(LINES.sit);
-    expect(a[a.length - 1].pending).toBe(false);
   });
 
   it("asks only once a session, and never enforces after", () => {
     const inv = new StandInvite("soft");
-    run(inv, 0, 4000, seated, true, 1000);
+    run(inv, 0, S + 2000, seated, true, S + 1000);
     expect(inv.state).toBe("done");
-    // Later exercises: never pending again, whatever the posture.
-    expect(run(inv, 5000, 20000, seated).every((s) => !s.pending)).toBe(true);
+    expect(run(inv, S + 3000, S + 20000, seated).every((s) => !s.pending)).toBe(true);
   });
 
   it("standing up mid-session is praised; sitting down again is not remarked on", () => {
     const inv = new StandInvite("soft");
-    run(inv, 0, 2000, seated, true, 500);
-    const up = run(inv, 3000, 8000, standing);
+    run(inv, 0, S + 1500, seated, true, S + 500);
+    const up = run(inv, S + 3000, S + 8000, standing);
     expect(up.find((s) => s.say)?.say?.text).toBe(LINES.stoodLater);
-    const down = run(inv, 9000, 14000, seated);
+    const down = run(inv, S + 9000, S + 14000, seated);
     expect(down.some((s) => s.say)).toBe(false);
     expect(down.some((s) => s.event === "sat down mid-session")).toBe(true);
   });
 
-  it("someone already standing when asked is praised at once", () => {
+  it("someone already standing when asked is praised", () => {
     const inv = new StandInvite("firm");
-    const a = run(inv, 0, 500, standing);
-    expect(a[0].say?.text).toBe(LINES.stood);
-    expect(a.every((s) => !s.pending)).toBe(true);
+    const a = run(inv, 0, S + 500, standing);
+    expect(a.find((s) => s.say)?.say?.text).toBe(LINES.stood);
   });
 });
 
@@ -70,8 +75,8 @@ describe("PostureWatch", () => {
   it("reads standing up from the hips when the knees are out of the picture", () => {
     const w = new PostureWatch(1500);
     for (let t = 0; t <= 1500; t += 33) w.update(t, hipsOnly(0.85));
-    expect(w.get()).toBe("seated"); // assumed with no leg reading
-    for (let t = 1500; t <= 4000; t += 33) w.update(t, hipsOnly(0.85 - 0.3 * 0.6)); // hips up 0.6 torso lengths
+    expect(w.get()).toBe("seated");
+    for (let t = 1500; t <= 4000; t += 33) w.update(t, hipsOnly(0.85 - 0.3 * 0.6));
     expect(w.get()).toBe("standing");
   });
 

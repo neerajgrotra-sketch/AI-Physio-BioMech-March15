@@ -72,6 +72,7 @@ import { dispatchGhostDraw } from "@/lib/pose/ghostDrawers";
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import MovementTimelinePanel from "@/components/debug/MovementTimelinePanel";
 import { positionSetupFor } from "@/lib/positioning/positionCoach";
+import { askLines, LINES as STAND_LINES } from "@/lib/session/standInvite";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import { voice, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
@@ -1828,6 +1829,15 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     // so the natural voice plays them without a wait (v0.20.0).
     {
       const lines = new Set<string>(COMMON_LINES);
+      {
+        // v0.25.2: the stand question is made ahead too (made on the spot, it played garbled as the camera started).
+        const m = initialPatientProfile?.mobility ?? {};
+        const mode = standAsk(m);
+        if (mode) {
+          for (const seen of [true, false]) { const l = askLines(mode, supportLine(m), seen); lines.add(l.ask); lines.add(l.retry); }
+          Object.values(STAND_LINES).forEach((t) => lines.add(t));
+        }
+      }
       for (const it of combinedQueue) {
         const c = (it.prescription as any)?.coaching ?? {};
         for (const v of Object.values(c)) {

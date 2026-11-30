@@ -12,7 +12,9 @@
 
 import type { PoseFrame, PoseLandmark } from "@/lib/types/pose";
 
-export const DWELL_MS = 1000;   // hold the hand on the button this long (v0.25.1: was 1.2 s)
+// Hold the hand on the button this long. v0.25.2 (run A-72FF7C2C, the owner: "it needs to be held for the green circle to
+// complete"): 1.5 s, and only a hand reaching into it, with the body still, counts.
+export const DWELL_MS = 1500;
 export const GAP_MS = 250;      // a brief miss (a tracking blip) doesn't restart it
 export const MIN_SCORE = 0.35;
 
@@ -40,24 +42,45 @@ export function placeButton(frame: PoseFrame | null, mirrored = true, fixedSide?
   const side = fixedSide ? (fixedSide === "right" ? 1 : -1) : W - mx >= mx ? 1 : -1;
   // v0.25.1 (the owner: top corner, a stretch for patients who can't reach high; small; moving): bigger, and at
   // chest height beside the patient, out of a resting hand's way.
-  const rad = Math.max(0.6 * sw, 0.08 * H);
+  const rad = Math.max(0.42 * sw, 0.06 * H); // v0.25.2: 0.6 sw was "massive"
   const m = 8;
   const bx = Math.min(W - rad - m, Math.max(rad + m, mx + side * 1.7 * sw));
   const by = Math.min(H - rad - m, Math.max(rad + m, my + 0.5 * sw));
   return { x: bx / W, y: by / H, r: rad / H, side: side > 0 ? "right" : "left" };
 }
 
-/** Is a wrist on the button (with a little slack)? */
+/**
+ * Is a hand on the button? The wrist must be inside it AND nearer to it than its own elbow (v0.25.2: an elbow crossing
+ * the button while the patient moved back counted). Display coordinates.
+ */
 export function handOn(frame: PoseFrame | null, b: TapButton, mirrored = true): boolean {
   if (!frame?.personDetected) return false;
   const W = frame.sourceWidth ?? 1280, H = frame.sourceHeight ?? 720;
-  for (const w of [frame.landmarks.left_wrist, frame.landmarks.right_wrist]) {
-    const p = seen(w);
-    if (!p) continue;
-    const x = (mirrored ? 1 - p.x : p.x) * W, y = p.y * H;
-    if (Math.hypot(x - b.x * W, y - b.y * H) <= b.r * H * 1.4) return true;
+  const bx = b.x * W, by = b.y * H, r = b.r * H;
+  for (const s of ["left", "right"] as const) {
+    const w = seen(frame.landmarks[`${s}_wrist`]);
+    if (!w) continue;
+    const x = (mirrored ? 1 - w.x : w.x) * W, y = w.y * H;
+    const dW = Math.hypot(x - bx, y - by);
+    if (dW > r * 1.1) continue;
+    const e = seen(frame.landmarks[`${s}_elbow`]);
+    if (e) {
+      const ex = (mirrored ? 1 - e.x : e.x) * W, ey = e.y * H;
+      if (Math.hypot(ex - bx, ey - by) < dW + 0.25 * r) continue; // the elbow, not the hand, is at the button
+    }
+    return true;
   }
   return false;
+}
+
+/** Where the shoulders' middle is (display pixels), to tell a still patient from one moving. */
+function bodyAt(frame: PoseFrame | null, mirrored: boolean): { x: number; y: number; sw: number } | null {
+  if (!frame?.personDetected) return null;
+  const W = frame.sourceWidth ?? 1280, H = frame.sourceHeight ?? 720;
+  const l = seen(frame.landmarks.left_shoulder), r = seen(frame.landmarks.right_shoulder);
+  if (!l || !r) return null;
+  const lx = (mirrored ? 1 - l.x : l.x) * W, rx = (mirrored ? 1 - r.x : r.x) * W;
+  return { x: (lx + rx) / 2, y: ((l.y + r.y) / 2) * H, sw: Math.hypot(lx - rx, (l.y - r.y) * H) };
 }
 
 /**
@@ -73,10 +96,19 @@ export class HandTap {
   reset(side?: "left" | "right") { this.button = null; this.since = null; this.lastOn = -Infinity; if (side) this.side = side; }
 
   /** Feed a frame; `progress` 0..1 fills the ring, `pressed` once on the frame it completes. */
+  private bodyStart: { x: number; y: number; sw: number } | null = null;
+
   update(nowMs: number, frame: PoseFrame | null): { progress: number; pressed: boolean } {
     const on = this.button ? handOn(frame, this.button, this.mirrored) : false;
+    // The body must stay put while the hand is held there: moving into place isn't a press (v0.25.2).
+    const body = bodyAt(frame, this.mirrored);
+    if (on && this.since !== null && body && this.bodyStart
+      && Math.hypot(body.x - this.bodyStart.x, body.y - this.bodyStart.y) > 0.3 * this.bodyStart.sw) {
+      this.since = nowMs;
+      this.bodyStart = body;
+    }
     if (on) {
-      this.since ??= nowMs;
+      if (this.since === null) { this.since = nowMs; this.bodyStart = body; }
       this.lastOn = nowMs;
     } else if (nowMs - this.lastOn > GAP_MS) {
       this.since = null;

@@ -72,3 +72,34 @@ describe("v0.24.2: the button stays on one side", () => {
     expect(tap.button!.side).toBe(first);
   });
 });
+
+describe("v0.25.2: only a deliberate press counts", () => {
+  it("an elbow crossing the button (hand further in) does not press it", () => {
+    const tap = new HandTap();
+    tap.update(0, frame());
+    const b = tap.button!;
+    // Elbow on the button, wrist just inside its edge but nearer the body than the elbow.
+    const f = frame({ x: 1 - (b.x - (b.r * 720 * 0.9) / 1280), y: b.y });
+    f.landmarks.right_elbow = { x: 1 - b.x, y: b.y, score: 0.9 };
+    let pressed = false;
+    for (let t = 33; t < 4000; t += 33) pressed ||= tap.update(t, f).pressed;
+    expect(pressed).toBe(false);
+  });
+
+  it("moving the body while the hand is there restarts the ring", () => {
+    const tap = new HandTap();
+    tap.update(0, frame());
+    const b = tap.button!;
+    let pressedAt = -1;
+    for (let t = 33; t < 5000 && pressedAt < 0; t += 33) {
+      const f = frame({ x: 1 - b.x, y: b.y });
+      if (t < 1200) { // shuffling back for the first 1.2 s
+        const d = (t % 400) < 200 ? 0.06 : -0.06;
+        f.landmarks.left_shoulder = { ...f.landmarks.left_shoulder!, x: 0.6 + d };
+        f.landmarks.right_shoulder = { ...f.landmarks.right_shoulder!, x: 0.4 + d };
+      }
+      if (tap.update(t, f).pressed) pressedAt = t;
+    }
+    expect(pressedAt).toBeGreaterThan(1000 + DWELL_MS - 100); // restarted at the last real move, ~1 s in
+  });
+});
