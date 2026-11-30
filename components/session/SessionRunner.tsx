@@ -38,6 +38,7 @@ import CameraViewport, {
 } from "@/components/camera/CameraViewport";
 import PoseCanvasOverlay from "@/components/camera/PoseCanvasOverlay";
 import BodyScanOverlay, { SCAN_MS } from "@/components/session/BodyScanOverlay";
+import FeedbackOverlay, { type Feedback } from "@/components/session/FeedbackOverlay";
 import PatientProfileSelector from "@/components/session/PatientProfileSelector";
 
 import { useSessionLibrary } from "@/components/providers/SessionLibraryProvider";
@@ -71,7 +72,7 @@ import { dispatchGhostDraw } from "@/lib/pose/ghostDrawers";
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import MovementTimelinePanel from "@/components/debug/MovementTimelinePanel";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
-import { standAsk, supportLine } from "@/lib/patient/mobility";
+import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import { voice, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
@@ -635,6 +636,30 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // owner's run: "raise your left arm" played over the positioning voice).
   const pendingIntroRef = useRef(false);
   const guideYawRef = useRef(90);                 // the guide figure's current viewing angle
+  // v0.24.2 (the physio's request): "How was today's session?" at the end, answered with a hand or a touch.
+  const [feedbackAsk, setFeedbackAsk] = useState(false);
+  const feedbackRef = useRef<Feedback | null>(null);
+  const feedbackSentRef = useRef(false);           // included in the saved results, or sent after
+  const resultIdRef = useRef<string | null>(null);  // the saved session_results row
+  const sendFeedback = useCallback(() => {
+    const f = feedbackRef.current;
+    if (!f || feedbackSentRef.current || !resultIdRef.current || !prescriptionId) return;
+    feedbackSentRef.current = true;
+    fetch("/api/session/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: prescriptionId, resultId: resultIdRef.current, feedback: f }) })
+      .then((r) => writeDebugLog(r.ok ? "success" : "error", "RESULTS", `Feedback saved: ${f}${r.ok ? "" : ` (failed ${r.status})`}`))
+      .catch(() => writeDebugLog("error", "RESULTS", "Feedback not saved"));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prescriptionId]);
+  const onFeedback = useCallback((f: Feedback, how: "hand" | "touch") => {
+    feedbackRef.current = f;
+    writeDebugLog("success", "SESSION", `Patient feedback: ${f} (${how})`);
+    voice.say({ source: "celebrate", text: f === "hard" ? "Thank you for telling me. Your physio will see it." : "Thank you!" });
+    sendFeedback();
+    window.setTimeout(() => setFeedbackAsk(false), 1200);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendFeedback]);
+
   // v0.24.0: the body scan (BodyScanOverlay), once per exercise when the patient is first placed.
   const [scanAt, setScanAt] = useState<number | null>(null);
   const [scanMs, setScanMs] = useState(SCAN_MS);
@@ -1392,8 +1417,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
             if (said) return;
             said = true;
             writeDebugLog("info", "COACHING", `Finale (${from})`);
-            voice.say({ source: "celebrate", text });
+            // v0.24.2: then "how was it?", answered on the camera (FeedbackOverlay) for up to 30 s.
+            voice.say({ source: "celebrate", text: `${text} How was today's session? Touch a face with your hand.` });
           };
+          feedbackRef.current = null;
+          feedbackSentRef.current = false;
+          resultIdRef.current = null;
+          setFeedbackAsk(true);
+          window.setTimeout(() => setFeedbackAsk(false), 30000);
           const timer = window.setTimeout(() => finale(fixed, "fixed: the AI took too long"), 4000);
           fetch("/api/coach", {
             method: "POST",
@@ -1598,17 +1629,26 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
         };
       });
 
+      if (feedbackRef.current) feedbackSentRef.current = true; // goes with the results
       const res = await fetch("/api/session/results", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId: prescriptionId,
-          session: { started_at: startedAt, completed_at: completedAt, duration_ms: durationMs, mobility_score: mobilityScore, claude_summary: aiSummary },
+          session: { started_at: startedAt, completed_at: completedAt, duration_ms: durationMs, mobility_score: mobilityScore, claude_summary: aiSummary,
+            ...(feedbackRef.current ? { patient_feedback: feedbackRef.current } : {}) },
           exercises: exerciseRows,
         }),
       });
       const out = await res.json().catch(() => ({}));
-      if (res.ok) writeDebugLog("success", "RESULTS", `Results saved — ${exerciseRows.length} exercises`, `id=${out.id}`);
+      if (res.ok) {
+        writeDebugLog("success", "RESULTS", `Results saved — ${exerciseRows.length} exercises`, `id=${out.id}`);
+        if (feedbackRef.current && !feedbackSentRef.current) {
+          // Sent with the results only if it was chosen before they went; otherwise now.
+          resultIdRef.current = out.id ?? null;
+          sendFeedback();
+        } else resultIdRef.current = out.id ?? null;
+      }
       else writeDebugLog("error", "RESULTS", `Saving results failed (${res.status})`, out.error ?? "");
 
 
@@ -1928,7 +1968,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
     {
       // v0.22.0: ask once to stand for the arm exercises when the physio set standing (or when able).
       const m = initialPatientProfile?.mobility ?? {};
-      framingIntelligence.configureStandInvite(standAsk(m), supportLine(m));
+      framingIntelligence.configureStandInvite(standAsk(m), supportLine(m), buttonSide(m));
       framingIntelligence.setPlan(sessionQueue.getActiveQueue().map((it) => it.prescription).filter(Boolean));
     }
     handSamplesRef.current = [];
@@ -3370,6 +3410,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
                   style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", display: "block", opacity: exerciseOnScreen ? 1 : 0, transition: "opacity 0.5s ease" }}
                 />
                 <BodyScanOverlay frameRef={ghostFrameRef} startedAt={scanAt} durationMs={scanMs} sound={voiceOn} />
+                {feedbackAsk && <FeedbackOverlay frameRef={ghostFrameRef} side={buttonSide(initialPatientProfile?.mobility ?? {})} onPick={onFeedback} />}
                 {/* Positioning coach: until the patient is placed and still (before the first rep) */}
                 {positioningOnScreen && <PositionGuideOverlay guide={framingIntelligence.positionGuide!} textInPanel onSitTap={framingIntelligence.tapSit} />}
                 {welcomeOnScreen && (
@@ -4226,7 +4267,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
       )}
 
       {/* ── POST-SESSION SUMMARY OVERLAY ── */}
-      {sessionSummary && (
+      {sessionSummary && !feedbackAsk && (
         <SessionSummaryOverlay
           summary={sessionSummary}
           patientName={patientName}

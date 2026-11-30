@@ -21,6 +21,7 @@ export type Standing = "independent" | "with_support" | "cannot";
 export type Balance = "good" | "needs_support" | "fall_risk";
 export type ExercisePosture = "seated" | "standing_when_able" | "standing";
 export type AffectedSide = "left" | "right" | "both";
+export type DominantHand = "right" | "left";
 
 export type Mobility = {
   sitting?: Sitting;
@@ -28,6 +29,8 @@ export type Mobility = {
   balance?: Balance;
   exercisePosture?: ExercisePosture;
   affectedSide?: AffectedSide;
+  /** v0.24.2 (the owner): on-screen hand buttons sit on this side, within easy reach. */
+  dominantHand?: DominantHand;
   limits?: string;
 };
 
@@ -37,6 +40,7 @@ export const MOBILITY_OPTIONS = {
   balance: { good: "Good balance", needs_support: "Needs something to hold", fall_risk: "Fall risk" },
   exercisePosture: { seated: "Seated only", standing_when_able: "Standing when able", standing: "Standing" },
   affectedSide: { left: "Left side", right: "Right side", both: "Both sides" },
+  dominantHand: { right: "Right-handed", left: "Left-handed" },
 } as const;
 
 const pick = <T extends string>(v: unknown, allowed: Record<T, string>): T | undefined =>
@@ -51,6 +55,7 @@ export function cleanMobility(raw: unknown): Mobility {
     balance: pick(r.balance, MOBILITY_OPTIONS.balance),
     exercisePosture: pick(r.exercisePosture, MOBILITY_OPTIONS.exercisePosture),
     affectedSide: pick(r.affectedSide, MOBILITY_OPTIONS.affectedSide),
+    dominantHand: pick(r.dominantHand, MOBILITY_OPTIONS.dominantHand),
     limits: typeof r.limits === "string" && r.limits.trim() ? r.limits.trim().slice(0, 300) : undefined,
   };
   return Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)) as Mobility;
@@ -114,8 +119,20 @@ export function mobilitySummary(m: Mobility): string | null {
     m.balance && MOBILITY_OPTIONS.balance[m.balance],
     m.exercisePosture && `exercises: ${MOBILITY_OPTIONS.exercisePosture[m.exercisePosture].toLowerCase()}`,
     m.affectedSide && `affected: ${MOBILITY_OPTIONS.affectedSide[m.affectedSide].toLowerCase()}`,
+    m.dominantHand && MOBILITY_OPTIONS.dominantHand[m.dominantHand].toLowerCase(),
     m.limits && `limits: ${m.limits}`,
   ].filter(Boolean);
   const rule = !canStand(m) || m.exercisePosture === "seated" ? " Keep every exercise seated; never ask them to stand." : "";
   return `Mobility: ${parts.join("; ")}.${rule}`;
+}
+
+/**
+ * Which side of the (mirrored) screen hand buttons go (v0.24.2): the patient's dominant hand, or the
+ * other hand when that side is affected; right-handed when unknown. On a mirrored preview the patient's
+ * right is the screen's right.
+ */
+export function buttonSide(m: Mobility): "right" | "left" {
+  const hand = m.dominantHand ?? "right";
+  if (m.affectedSide === hand) return hand === "right" ? "left" : "right";
+  return hand;
 }

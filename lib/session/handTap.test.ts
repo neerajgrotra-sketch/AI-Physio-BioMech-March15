@@ -53,3 +53,21 @@ describe("hand tap button", () => {
     expect(pressed).toBe(false);
   });
 });
+
+describe("v0.24.2: the button stays on one side", () => {
+  it("a fixed side (the dominant hand) wins over the roomier side", () => {
+    const b = placeButton(frame(), true, "left")!;
+    expect(b.x).toBeLessThan(0.5);
+    expect(placeButton(frame(), true, "right")!.x).toBeGreaterThan(0.5);
+  });
+  it("without one, the first side chosen is kept when the patient moves", () => {
+    const tap = new HandTap();
+    tap.update(0, frame());
+    const first = tap.button!.side;
+    // The patient shifts far to the other side of the frame.
+    const moved = frame();
+    for (const k of ["left_shoulder", "right_shoulder", "left_wrist", "right_wrist"] as const) moved.landmarks[k] = { ...moved.landmarks[k]!, x: moved.landmarks[k]!.x + (first === "right" ? 0.3 : -0.3) };
+    for (let t = 300; t < 3000; t += 33) tap.update(t, moved);
+    expect(tap.button!.side).toBe(first);
+  });
+});

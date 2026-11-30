@@ -546,9 +546,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   }, [runFramingCheck]);
 
   /** v0.22.0: ask to stand once this session (null: don't ask). */
-  const configureStandInvite = useCallback((mode: StandMode | null, support: string | null) => {
+  const configureStandInvite = useCallback((mode: StandMode | null, support: string | null, side?: "left" | "right") => {
     standRef.current = mode ? new StandInvite(mode, support) : null;
-    handTapRef.current.reset();
+    handTapRef.current.reset(side);
     postureTimeRef.current = {};
     if (mode) debugLog("STAND", `will ask to stand (${mode})`);
   }, []);

@@ -544,6 +544,22 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`ReachCheck.atTop`: up and steady for 0.5 s, or holding; `startScan(STEADY_MS + HOLD_MS)`, completed early when the arm
   comes down, `scanTimeRef`); only exercises without a quick check (legs, sit to stand) scan on being placed.
 
+## Run A-53D1C598 and the owner's ideas (v0.25.0)
+
+- "Keep your arm straight" only once the arm is at least half way up (`repCoach.ts`, `halfUp`): the 3D elbow read bent
+  at the start of a straight lift and the cue came under a second in.
+- Positioning offers both fixes: "Move back a little, or tilt the camera up/down, so I can see … inside the outline."
+- Dominant hand in the patient's profile (`mobility.dominantHand`, admin Mobility section; `buttonSide`: that hand's
+  side of the mirrored screen, the other side when it is the affected one, right when unknown). The I'll sit button stays
+  on it (`placeButton(…, fixedSide)`; with no side, the first side chosen is kept): it used to jump to whichever side
+  had more room.
+- "How was today's session?" at the end (the physio's request): after the finale, `FeedbackOverlay` puts three faces
+  (😊 Great, 😐 Okay, 😞 Hard) in a column beside the patient on `buttonSide` (`lib/session/handChoice.ts` `placeChoices`,
+  `HandChoice`: a wrist held on one for `DWELL_MS`, or a click / touch that fills the same ring), for up to 30 s, before
+  the summary screen. Saved as `session_results.patient_feedback` (migration `20261130000200_patient_feedback.sql`,
+  applied; with the results, or after them through `app/api/session/feedback`), shown on the admin result ("Patient
+  said"), and remembered: `history.lastFeedback` ("felt hard: check in gently") goes into the next greeting.
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and
