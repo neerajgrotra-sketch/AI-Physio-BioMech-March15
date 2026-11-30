@@ -5,8 +5,9 @@
 // ============================================================
 // A sci-fi body scan over the camera (v0.24.0, testers' request: "so users
 // feel something is happening at the camera level"). It plays when the patient
-// is first placed for an exercise, which for arm exercises is the 3 s resting
-// check (calibration): a glowing beam sweeps up and down the body, the tracked
+// does what feels like calibration: since v0.24.1 the quick check's "lift and
+// hold" for arm exercises (the owner's run A-C37EA57B: it played on being
+// placed, before anything was asked), and being placed for leg exercises: a glowing beam sweeps up and down the body, the tracked
 // joints light up as the beam passes, corner brackets frame the body, and it
 // ends on "SCAN COMPLETE" with a soft chime. Drawn mirrored like the camera
 // preview, with the same mapping as PoseCanvasOverlay. Look only: it never
@@ -50,14 +51,18 @@ function tone(kind: "start" | "done") {
   } catch { /* no sound is fine */ }
 }
 
-export default function BodyScanOverlay({ frameRef, startedAt, sound = true }: {
+export default function BodyScanOverlay({ frameRef, startedAt, durationMs = SCAN_MS, sound = true }: {
   /** The latest pose (a ref, read every animation frame). */
   frameRef: { current: PoseFrame | null };
   /** When the scan started (performance.now()); null hides it. */
   startedAt: number | null;
+  /** How long the scan runs before "scan complete" (v0.24.1: the quick check's hold; may be shortened while running). */
+  durationMs?: number;
   sound?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const durRef = useRef(durationMs);
+  durRef.current = durationMs;
 
   useEffect(() => {
     if (startedAt === null) return;
@@ -69,6 +74,7 @@ export default function BodyScanOverlay({ frameRef, startedAt, sound = true }: {
     const draw = () => {
       const now = performance.now();
       const t = now - startedAt;
+      const SCAN = durRef.current;
       const parent = canvas.parentElement;
       const W = parent?.clientWidth ?? 640, H = parent?.clientHeight ?? 420;
       const dpr = window.devicePixelRatio || 1;
@@ -78,11 +84,11 @@ export default function BodyScanOverlay({ frameRef, startedAt, sound = true }: {
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      if (t > SCAN_MS + DONE_MS) return; // finished
+      if (t > SCAN + DONE_MS) return; // finished
 
-      const done = t >= SCAN_MS;
+      const done = t >= SCAN;
       if (done && !chimed) { chimed = true; if (sound) tone("done"); }
-      const fade = done ? Math.max(0, 1 - (t - SCAN_MS) / DONE_MS) : Math.min(1, t / 250);
+      const fade = done ? Math.max(0, 1 - (t - SCAN) / DONE_MS) : Math.min(1, t / 250);
 
       // Body box from the seen points (mirrored: x -> W - x).
       const lm = (frameRef.current?.landmarks ?? {}) as Record<string, { x: number; y: number; score?: number } | undefined>;
@@ -152,7 +158,7 @@ export default function BodyScanOverlay({ frameRef, startedAt, sound = true }: {
       }
 
       // Label above the box.
-      const pct = Math.min(100, Math.round((t / SCAN_MS) * 100));
+      const pct = Math.min(100, Math.round((t / SCAN) * 100));
       const label = done ? "✓ SCAN COMPLETE" : `SCANNING… ${pct}%`;
       const fs = Math.max(16, Math.min(28, H * 0.04));
       ctx.font = `800 ${fs}px system-ui, sans-serif`;

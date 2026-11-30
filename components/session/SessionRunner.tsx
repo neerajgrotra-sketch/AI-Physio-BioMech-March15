@@ -19,7 +19,7 @@ import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { RepCoach } from "@/lib/coaching/repCoach";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
-import { ReachCheck, AngleBias } from "@/lib/session/reachCheck";
+import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS } from "@/lib/session/reachCheck";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { pathSidewaysNow, abdFrontNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef } from "@/lib/interpreter/movementInterpreter";
@@ -637,6 +637,20 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const guideYawRef = useRef(90);                 // the guide figure's current viewing angle
   // v0.24.0: the body scan (BodyScanOverlay), once per exercise when the patient is first placed.
   const [scanAt, setScanAt] = useState<number | null>(null);
+  const [scanMs, setScanMs] = useState(SCAN_MS);
+  const scanClearRef = useRef<number | null>(null);
+  const reachScanRef = useRef(false); // the current quick check has started its scan
+  const scanTimeRef = useRef<{ at: number; ms: number } | null>(null); // for the animation loop (state would be stale there)
+  const startScan = useCallback((ms: number, why: string) => {
+    writeDebugLog("info", "SESSION", `Body scan: ${why}`);
+    const at = performance.now();
+    scanTimeRef.current = { at, ms };
+    setScanMs(ms);
+    setScanAt(at);
+    if (scanClearRef.current !== null) window.clearTimeout(scanClearRef.current);
+    scanClearRef.current = window.setTimeout(() => setScanAt(null), ms + 1400);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const scannedRef = useRef<Set<number>>(new Set());
   const guideFacesLeftRef = useRef<boolean | null>(null); // side on: which way the patient faces on screen
   const postureLatchRef = useRef<PostureLatch | null>(null); // steady seated / standing for the guide
@@ -1201,11 +1215,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     if (sessionPhase !== "running" && sessionPhase !== "framing" && sessionPhase !== "confirmed") return;
     const qi = sessionQueue.queueIndex;
     if (scannedRef.current.has(qi) || inferenceLoop.repCount > 0) return;
+    // v0.24.1 (run A-C37EA57B): arm exercises scan during the quick check's lift and hold, not on being placed.
+    const p = sessionQueue.getActivePrescription();
+    if (p && reachKey(p.id ?? "", p.side)) return;
     scannedRef.current.add(qi);
-    writeDebugLog("info", "SESSION", `Body scan (exercise ${qi + 1})`);
-    setScanAt(performance.now());
-    const t = window.setTimeout(() => setScanAt(null), SCAN_MS + 1400);
-    return () => window.clearTimeout(t);
+    startScan(SCAN_MS, `placed (exercise ${qi + 1})`);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [framingIntelligence.prerequisiteResult, sessionQueue.queueIndex, sessionPhase]);
 
@@ -2177,6 +2191,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
         if (!reachRef.current && pR && keyR &&
             coachRef.current.reachCheckOn && !runIndexesRef.current && !reachDone(reachDoneRef.current, keyR) &&
             ghostRepCountRef.current === 0 && ghostPhaseInfRef.current === "ready" && inferenceLoop.isCalibrated()) {
+          reachScanRef.current = false;
           reachRef.current = new ReachCheck({ side: sideR, kind: kindR, start: pR.startThreshold ?? 50, target: pR.targetThreshold ?? 110, nowMs: snapNow });
           reachDoneRef.current.add(keyR);
           inferenceLoop.setRepHold(true);
@@ -2210,6 +2225,19 @@ Keep it to 2–3 natural spoken sentences. No lists.`
                 left: { elev: feats?.leftArmElevationDeg ?? null, out: feats?.leftArmOutShare ?? null },
               } : undefined }, !voice.busy());
           if (line) voice.say({ source: "reach", text: line, maxWaitMs: rc.stage === "done" ? 6000 : undefined });
+          // The body scan runs while the arm is up and held (steady + hold), and completes when it comes down.
+          if (coachRef.current.bodyScanOn) {
+            if (rc.atTop && !reachScanRef.current) { reachScanRef.current = true; startScan(STEADY_MS + HOLD_MS, `quick check hold (${sideR} ${kindR})`); }
+            else if (reachScanRef.current && (rc.stage === "down" || rc.stage === "done") && scanTimeRef.current
+              && performance.now() - scanTimeRef.current.at < scanTimeRef.current.ms) {
+              // Came down before the scan ended: complete it now.
+              const st = scanTimeRef.current;
+              st.ms = Math.max(300, performance.now() - st.at);
+              setScanMs(st.ms);
+              if (scanClearRef.current !== null) window.clearTimeout(scanClearRef.current);
+              scanClearRef.current = window.setTimeout(() => setScanAt(null), 1400);
+            }
+          }
           if (rc.stage === "done") {
             const r = rc.result();
             if (sdR && kindR === "forward") {
@@ -3341,7 +3369,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
                   width={640} height={480}
                   style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", display: "block", opacity: exerciseOnScreen ? 1 : 0, transition: "opacity 0.5s ease" }}
                 />
-                <BodyScanOverlay frameRef={ghostFrameRef} startedAt={scanAt} sound={voiceOn} />
+                <BodyScanOverlay frameRef={ghostFrameRef} startedAt={scanAt} durationMs={scanMs} sound={voiceOn} />
                 {/* Positioning coach: until the patient is placed and still (before the first rep) */}
                 {positioningOnScreen && <PositionGuideOverlay guide={framingIntelligence.positionGuide!} textInPanel onSitTap={framingIntelligence.tapSit} />}
                 {welcomeOnScreen && (

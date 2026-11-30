@@ -76,6 +76,13 @@ const median = (xs: number[]) => {
 };
 
 export class ReachCheck {
+  /** v0.24.1: the arm is up and steady, or being held: the body scan plays now (the "calibration" patients see). */
+  // (Steady since half a second: while rising every frame is the highest yet, which also starts the steady timer.)
+  get atTop(): boolean {
+    return this.stage === "hold" || (this.stage === "up" && this.steadySince !== null && this.lastNow - this.steadySince >= 500);
+  }
+  private lastNow = 0;
+
   stage: ReachStage = "intro";
   private began: number;
   private reminded = false;
@@ -104,6 +111,7 @@ export class ReachCheck {
 
   /** Feed one frame; returns a line to say now, or null. `canSpeak`: nothing else is talking. */
   update(nowMs: number, metric: number | null, s: ReachSample, canSpeak = true): string | null {
+    this.lastNow = nowMs;
     const w = words(this.o.kind ?? "forward", this.o.side);
     if (this.stage === "done") return null;
     if (this.stage === "intro") {
