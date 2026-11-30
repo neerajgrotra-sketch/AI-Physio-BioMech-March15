@@ -60,7 +60,6 @@ import { useFramingIntelligence } from "@/lib/framing/useFramingIntelligence";
 import { useCoachingBrain } from "@/lib/coaching/useCoachingBrain";
 import { usePatientContext } from "@/lib/patient/usePatientContext";
 import { createDefaultPatientProfile } from "@/lib/patient/patientTypes";
-import { getSupabaseClient } from "@/lib/supabase/client";
 import { getBodyFrame } from "@/lib/pose/bodyFrame";
 import { drawLive, drawHoldRing } from "@/lib/pose/ghostRenderer";
 import { poseFrameToLandmarkArray, mirrorLandmarks } from "@/lib/pose/poseFrameBridge";
@@ -70,6 +69,7 @@ import { dispatchGhostDraw } from "@/lib/pose/ghostDrawers";
 
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import MovementTimelinePanel from "@/components/debug/MovementTimelinePanel";
+import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
 import { standAsk, supportLine } from "@/lib/patient/mobility";
 import { voice, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
@@ -509,6 +509,8 @@ interface SessionRunnerProps {
   patientName?: string;
   /** Previous session summary fetched server-side — used for greeting */
   previousSession?: { mobilityScore: number; sessionTitle: string; claudeSummary: string };
+  /** v0.23.0: the patient's recent sessions (app/session/page.tsx), for the coach's memory. */
+  pastSessions?: PastSession[];
   /** Saved status and progress of this assignment, to offer resuming it. */
   savedStatus?: string | null;
   savedProgress?: SessionProgress | null;
@@ -547,7 +549,7 @@ function oppositeOf(feats: any, kind: "forward" | "side", side: "right" | "left"
   return feats?.[kind === "side" ? `${other}ShoulderAbductionDeg` : `${other}ArmElevationDeg`] ?? null;
 }
 
-export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, savedStatus, savedProgress, coachSettings: savedCoach }: SessionRunnerProps = {}) {
+export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, pastSessions, savedStatus, savedProgress, coachSettings: savedCoach }: SessionRunnerProps = {}) {
   const { sessions } = useSessionLibrary();
   const exercises = ACTIVE_EXERCISE_LIBRARY;
   const cameraRef = useRef<CameraViewportHandle | null>(null);
@@ -741,6 +743,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // What the AI coach knows (lib/coaching/sessionLedger.ts): every rep, the
   // range check and what was last said; every AI prompt starts with it.
   const ledgerRef = useRef(new SessionLedger());
+  // v0.23.0: what the coach remembers from earlier sessions (streak, last and best per exercise).
+  const patientHistory = useMemo(() => buildHistory(pastSessions ?? []), [pastSessions]);
+  const pbSaidRef = useRef<Set<string>>(new Set()); // "that's your best yet" once per exercise
   const repPeakRef = useRef<number | null>(null); // highest angle in the rep under way (for misses)
   useEffect(() => {
     setCoachContext(() => ledgerRef.current.summary(Date.now()));
@@ -1022,6 +1027,16 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       coachingBrain.onRepCompleted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
       patientContext.recordRepOutcome("success", null, holdDurationMs);
       ledgerRef.current.addRep({ ok: true, reason: null, peak: peakMetric ?? repPeakRef.current, heldMs: holdDurationMs, at: nowMs });
+      {
+        // v0.23.0: a counted rep higher than any in earlier sessions is celebrated, once per exercise.
+        const slugPb = prescription.id;
+        const peakPb = peakMetric ?? repPeakRef.current;
+        if (!pbSaidRef.current.has(slugPb) && isPersonalBest(patientHistory, slugPb, peakPb)) {
+          pbSaidRef.current.add(slugPb);
+          writeDebugLog("success", "HISTORY", `Personal best: ${slugPb} ${peakPb?.toFixed(1)} (was ${patientHistory.exercises[slugPb]?.best?.toFixed(1)})`);
+          voice.say({ source: "celebrate", text: "That's your best yet! Brilliant.", key: "pb" });
+        }
+      }
       {
         // Between reps, the AI has a word only when the record shows something.
         const why = ledgerRef.current.noteDue();
@@ -1396,7 +1411,6 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       return;
     }
 
-    const supabase = getSupabaseClient();
     const completedAt = new Date().toISOString();
     const startedAt = sessionStartedAtMsRef.current
       ? new Date(sessionStartedAtMsRef.current).toISOString()
@@ -1498,31 +1512,10 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
       })),
     });
 
-    // Write to Supabase in background (don't block summary display)
+    // Saved through the server (v0.23.0, app/api/session/results): patients are not signed in, and
+    // the anon client could only write while a physio was signed in on the same browser.
+    if (!prescriptionId) { writeDebugLog("warning", "RESULTS", "No session id: results not saved"); return; }
     try {
-      const { data: sessionResult, error: sessionErr } = await supabase
-        .from("session_results")
-        .insert({
-          prescription_id: prescriptionId ?? null,
-          patient_id: patientId ?? null,
-          started_at: startedAt,
-          completed_at: completedAt,
-          duration_ms: durationMs,
-          mobility_score: mobilityScore,
-          claude_summary: aiSummary,
-          physio_reviewed: false,
-        })
-        .select("id")
-        .single();
-
-      if (sessionErr || !sessionResult) {
-        writeDebugLog("error", "RESULTS", "Failed to insert session_results", sessionErr?.message ?? "unknown");
-        return;
-      }
-
-      const sessionResultId = sessionResult.id;
-      writeDebugLog("success", "RESULTS", "session_results written", `id=${sessionResultId}`);
-
       const queue = sessionQueue.getActiveQueue();
       const exerciseRows = allEx.map((ex, i) => {
         const queueItem = queue[i];
@@ -1548,9 +1541,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
         const targetMetric = queueItem?.prescription.targetThreshold ?? null;
 
         return {
-          session_result_id: sessionResultId,
-          template_id: null,
-          prescription_exercise_id: null,
+          slug: queueItem?.prescription.id ?? null,
           sequence_order: i,
           reps_prescribed: repTarget,
           reps_attempted: attempted,
@@ -1574,12 +1565,18 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
         };
       });
 
-      const { error: exErr } = await supabase.from("exercise_results").insert(exerciseRows);
-      if (exErr) {
-        writeDebugLog("error", "RESULTS", "Failed to insert exercise_results", exErr.message);
-      } else {
-        writeDebugLog("success", "RESULTS", `exercise_results written — ${exerciseRows.length} rows`);
-      }
+      const res = await fetch("/api/session/results", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: prescriptionId,
+          session: { started_at: startedAt, completed_at: completedAt, duration_ms: durationMs, mobility_score: mobilityScore, claude_summary: aiSummary },
+          exercises: exerciseRows,
+        }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (res.ok) writeDebugLog("success", "RESULTS", `Results saved — ${exerciseRows.length} exercises`, `id=${out.id}`);
+      else writeDebugLog("error", "RESULTS", `Saving results failed (${res.status})`, out.error ?? "");
 
 
     } catch (err) {
@@ -1599,7 +1596,6 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
   async function flushDebugLogToSupabase(reason: "session_end" | "pause" | "error" | "manual" | "page_hidden" | "periodic") {
     if (!prescriptionId) return; // no session ID — can't associate the log
     try {
-      const supabase = getSupabaseClient();
       // globalDebugLog is newest-first — reverse to get chronological order for Supabase
       const allEntries = [
         { level: "info", category: "APP", message: `app ${versionLabel()} · assignment ${assignmentCode(prescriptionId)}`, app_version: APP_VERSION, app_commit: APP_COMMIT, app_branch: APP_BRANCH, assignment: assignmentCode(prescriptionId), timestamp: new Date().toISOString() },
@@ -1608,15 +1604,14 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
       const framingOnly = allEntries.filter(e => e.category === "FRAMING" || e.level === "FRAMING_VOICE" || e.level === "FRAMING_SNAP");
       const exerciseCount = sessionQueue.getActiveQueue().length;
 
-      const { error } = await supabase.from("session_debug_logs").insert({
-        session_id:      prescriptionId,
-        patient_id:      patientId ?? null,
-        flush_reason:    reason,
-        log_entries:     allEntries,
-        framing_entries: framingOnly,
-        exercise_count:  exerciseCount,
-        total_entries:   allEntries.length,
+      // Through the server (v0.23.0, app/api/session/log), so real patients' sessions leave a log too.
+      const res = await fetch("/api/session/log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        keepalive: reason === "page_hidden" && JSON.stringify(allEntries).length < 60000,
+        body: JSON.stringify({ sessionId: prescriptionId, flushReason: reason, logEntries: allEntries, framingEntries: framingOnly, exerciseCount }),
       });
+      const error = res.ok ? null : { message: `${res.status}` };
 
       if (error) {
         console.warn("[DEBUG FLUSH] Failed to write debug log:", error.message);
@@ -1758,6 +1753,8 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
 
     sessionDoneRef.current = false;
     ledgerRef.current = new SessionLedger();
+    ledgerRef.current.setHistory(patientHistory);
+    pbSaidRef.current = new Set();
     for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setSideRef(sd, null); setStraightRef(sd, null); }
     deferredIntroRef.current = false;
     const started = sessionQueue.beginSession(combinedQueue);
@@ -1792,6 +1789,12 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     if (previousSession) {
       const score = previousSession.mobilityScore;
       prevContext = `Last session was "${previousSession.sessionTitle}" with a mobility score of ${score} out of 100.`;
+    }
+    // v0.23.0: what the coach remembers (lib/patient/history.ts). A streak is celebrated briefly;
+    // a long gap is welcomed back gently, without guilt.
+    if (patientHistory.sessions) {
+      prevContext += ` ${historyFacts(patientHistory, combinedQueue.map((q) => q.prescription.id)).join(" ")}` +
+        " If they are on a streak, mention it in a few words. If it has been more than a week, welcome them back warmly and without guilt. Never say degrees.";
     }
 
     // Framing instruction for first exercise
@@ -1901,6 +1904,8 @@ Keep it to 2–3 natural spoken sentences. No lists.`
     reachDoneRef.current = new Set(); // a fresh start checks the range again
     sessionDoneRef.current = false;
     ledgerRef.current = new SessionLedger();
+    ledgerRef.current.setHistory(patientHistory);
+    pbSaidRef.current = new Set();
     for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setSideRef(sd, null); setStraightRef(sd, null); }
     deferredIntroRef.current = false;
     ghostReadyStartRef.current = performance.now();
@@ -3120,6 +3125,9 @@ Keep it to 2–3 natural spoken sentences. No lists.`
               <div aria-live="polite" style={{ fontSize: isMobile ? 18 : "clamp(20px, 1.7vw, 26px)", color: "#C9D2EE", lineHeight: 1.4 }}>
                 {greetingCaption ?? "One moment…"}
               </div>
+              {welcomeLine(patientHistory) && (
+                <div style={{ fontSize: isMobile ? 16 : 20, color: "#FFD27A", fontWeight: 700 }}>{welcomeLine(patientHistory)}</div>
+              )}
               {previousSession && (
                 <div style={{ fontSize: isMobile ? 14 : 17, color: "#AEB8D6" }}>
                   Last time: {previousSession.sessionTitle}
@@ -3321,6 +3329,9 @@ Keep it to 2–3 natural spoken sentences. No lists.`
                     display: "flex", flexDirection: "column", justifyContent: isMobile ? "flex-start" : "center", gap: isMobile ? 12 : 20,
                     padding: isMobile ? 16 : "24px 40px",
                   }}>
+                    {welcomeLine(patientHistory) && (
+                      <div style={{ fontSize: isMobile ? 18 : "clamp(20px, 1.8vw, 28px)", fontWeight: 800, color: "#FFD27A" }}>{welcomeLine(patientHistory)}</div>
+                    )}
                     <div style={{ fontSize: isMobile ? 13 : 16, fontWeight: 700, letterSpacing: "0.08em", color: "#9DB8FF" }}>BEFORE YOU START</div>
                     <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: isMobile ? 8 : 14 }}>
                       {[
