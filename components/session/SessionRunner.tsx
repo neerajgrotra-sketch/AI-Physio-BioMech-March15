@@ -37,6 +37,7 @@ import CameraViewport, {
   type CameraViewportHandle
 } from "@/components/camera/CameraViewport";
 import PoseCanvasOverlay from "@/components/camera/PoseCanvasOverlay";
+import BodyScanOverlay, { SCAN_MS } from "@/components/session/BodyScanOverlay";
 import PatientProfileSelector from "@/components/session/PatientProfileSelector";
 
 import { useSessionLibrary } from "@/components/providers/SessionLibraryProvider";
@@ -634,6 +635,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // owner's run: "raise your left arm" played over the positioning voice).
   const pendingIntroRef = useRef(false);
   const guideYawRef = useRef(90);                 // the guide figure's current viewing angle
+  // v0.24.0: the body scan (BodyScanOverlay), once per exercise when the patient is first placed.
+  const [scanAt, setScanAt] = useState<number | null>(null);
+  const scannedRef = useRef<Set<number>>(new Set());
   const guideFacesLeftRef = useRef<boolean | null>(null); // side on: which way the patient faces on screen
   const postureLatchRef = useRef<PostureLatch | null>(null); // steady seated / standing for the guide
   const ghostPhaseSeenRef = useRef<string>("");   // phase timing for the ghost
@@ -1189,6 +1193,21 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     stableCoachingCallbacks.onExerciseStarted(Date.now());
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [framingIntelligence.prerequisiteResult]);
+
+  // The body scan starts the first time the patient is placed for each exercise (for arm exercises that is
+  // the 3 s resting check), and clears itself when its animation is over.
+  useEffect(() => {
+    if (!framingIntelligence.prerequisiteResult.allMet || !coach.bodyScanOn) return;
+    if (sessionPhase !== "running" && sessionPhase !== "framing" && sessionPhase !== "confirmed") return;
+    const qi = sessionQueue.queueIndex;
+    if (scannedRef.current.has(qi) || inferenceLoop.repCount > 0) return;
+    scannedRef.current.add(qi);
+    writeDebugLog("info", "SESSION", `Body scan (exercise ${qi + 1})`);
+    setScanAt(performance.now());
+    const t = window.setTimeout(() => setScanAt(null), SCAN_MS + 1400);
+    return () => window.clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [framingIntelligence.prerequisiteResult, sessionQueue.queueIndex, sessionPhase]);
 
   const framingCallbacks = useMemo(() => ({
     evaluateFraming: framingIntelligence.evaluateFraming,
@@ -1902,6 +1921,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
     reachRef.current = null;
     inferenceLoop.setRepHold(false);
     reachDoneRef.current = new Set(); // a fresh start checks the range again
+    scannedRef.current = new Set();
     sessionDoneRef.current = false;
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
@@ -3321,6 +3341,7 @@ Keep it to 2–3 natural spoken sentences. No lists.`
                   width={640} height={480}
                   style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", display: "block", opacity: exerciseOnScreen ? 1 : 0, transition: "opacity 0.5s ease" }}
                 />
+                <BodyScanOverlay frameRef={ghostFrameRef} startedAt={scanAt} sound={voiceOn} />
                 {/* Positioning coach: until the patient is placed and still (before the first rep) */}
                 {positioningOnScreen && <PositionGuideOverlay guide={framingIntelligence.positionGuide!} textInPanel onSitTap={framingIntelligence.tapSit} />}
                 {welcomeOnScreen && (

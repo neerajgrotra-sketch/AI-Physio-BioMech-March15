@@ -531,6 +531,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`stopOwn(..., false)`: queued lines go, the playing one finishes, the praise follows). Separate numbers each took about
   1.2 s to play, so in a 2 s hold the "1" was dropped or cut every time.
 
+## The body scan (v0.24.0, testers' request: "feel something is happening at the camera level")
+
+- `components/session/BodyScanOverlay.tsx`: a sci-fi scan over the camera the first time the patient is placed for
+  each exercise (`scanAt`, `scannedRef` per queue index; for arm exercises that is the 3 s resting check, `SCAN_MS`): a
+  glowing cyan beam sweeps down and up the body box, joints and bones light up once the beam has passed them, corner
+  brackets, faint scan lines, "SCANNING… n%", then "✓ SCAN COMPLETE" in green with a soft Web Audio chime (quiet; not
+  when the voice is muted). Mirrored like the preview, mapped like PoseCanvasOverlay; reads `ghostFrameRef`. A look only.
+  Coach Lab "Body scan animation" (`bodyScanOn`, Before the exercise, default on).
+
 ## Coach Lab (v0.9.0, admin -> Coach Lab)
 
 - `lib/coach/coachSettings.ts`: every adjustable coach behaviour with its default (the tuned value), range, group and
