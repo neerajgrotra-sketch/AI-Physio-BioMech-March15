@@ -90,10 +90,12 @@ export function positionSetupFor(p: ExercisePrescription): PositionSetup {
     // coarser near overhead, but patients can watch the screen. The
     // physio picks with camera_position; side on unless they chose.
     const view: CameraView = p.camera ?? "side";
-    return { view, side, posture, coverage: "upper_body", reach: "arm_up_forward" };
+    // v0.21.0 (physio testers): standing, the whole body must be in view, feet included, so the
+    // coach can see the patient really is standing; seated, the upper body is enough.
+    return { view, side, posture, coverage: posture === "standing" ? "full_body" : "upper_body", reach: "arm_up_forward" };
   }
   if (ARM_ABDUCTION.includes(metric)) {
-    return { view: "front", side, posture, coverage: "upper_body", reach: "arm_up_side" };
+    return { view: "front", side, posture, coverage: posture === "standing" ? "full_body" : "upper_body", reach: "arm_up_side" };
   }
   return { view: "front", side, posture, coverage: (p.framing?.requiredCoverage as Coverage) ?? "upper_body", reach: "none" };
 }

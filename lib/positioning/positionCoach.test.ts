@@ -31,6 +31,13 @@ describe("what each exercise asks for", () => {
     expect(KNEE_R).toMatchObject({ view: "side", posture: "seated", reach: "leg_forward" });
     expect(STS).toMatchObject({ view: "side", posture: "seated", coverage: "full_body", reach: "stand_up" });
     expect(silhouetteFor(ABD_R)).toBe("front_upper");
+    // v0.21.0: standing (the patient's mobility profile or the template), the whole body: feet included.
+    const [st, nm, mn] = [0, 150, 100];
+    const standingAbd = positionSetupFor(buildPrescription("shoulder_abduction_right", "x", 3, 2000, {}, st, nm, mn, null, null, { patientPosition: "standing" })!);
+    expect(standingAbd.coverage).toBe("full_body");
+    expect(silhouetteFor(standingAbd)).toBe("front_standing");
+    const seatedAbd = positionSetupFor(buildPrescription("shoulder_abduction_right", "x", 3, 2000, {}, st, nm, mn, null, null, { patientPosition: "seated" })!);
+    expect(seatedAbd.coverage).toBe("upper_body");
     expect(silhouetteFor(KNEE_R)).toBe("side_seated");
   });
 });

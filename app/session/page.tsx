@@ -5,6 +5,7 @@
 // All data is fetched here and passed as plain props to SessionPageClient.
 // No Supabase calls ever reach the browser.
 
+import { armPosture, cleanMobility, mobilitySummary, type Mobility } from '@/lib/patient/mobility';
 import { getServiceClient } from '@/lib/supabase/serviceClient';
 import SessionPageClient from './SessionPageClient';
 import { buildPrescription } from '@/lib/sessions/buildSessionPrescription';
@@ -168,12 +169,13 @@ export default async function SessionPage({ searchParams }: PageProps) {
   let patientProfile: PatientProfile | undefined;
   let patientName: string | undefined;
   let patientId: string | undefined;
+  let mobility: Mobility = {};
 
   if (data.patient_id) {
     patientId = data.patient_id;
     const { data: pt } = await supabase
       .from('patients')
-      .select('full_name, patient_type, condition_notes')
+      .select('full_name, patient_type, condition_notes, mobility')
       .eq('id', data.patient_id)
       .single();
 
@@ -187,11 +189,17 @@ export default async function SessionPage({ searchParams }: PageProps) {
         elderly: 'senior',
         pediatric: 'general_fitness',
       };
+      // v0.21.0: the mobility profile decides seated or standing for arm exercises and goes to the
+      // AI coach with the clinical notes (so it never asks a seated-only patient to stand).
+      mobility = cleanMobility((pt as { mobility?: unknown }).mobility);
+      const mob = mobilitySummary(mobility);
+      const notes = (pt.condition_notes as string | null) ?? null;
       patientProfile = {
         type: typeMap[pt.patient_type as string] ?? 'general_fitness',
         sessionNumber: 1,
         isReturningPatient: false,
-        clinicalNotes: (pt.condition_notes as string | null) ?? null,
+        clinicalNotes: [notes, mob].filter(Boolean).join('\n') || null,
+        mobility,
       };
     }
   }
@@ -226,6 +234,10 @@ export default async function SessionPage({ searchParams }: PageProps) {
   }
 
   // ── Map DB rows → ExercisePrescription[] ────────────────────────────────
+  // Arm exercises run seated or standing as the patient's mobility profile says (v0.21.0); the
+  // template's posture stands when there is no profile. Knees and sit to stand keep their own set-up.
+  const postureFor = (slug: string, templatePosture: string | null | undefined) =>
+    slug.startsWith('shoulder_') ? armPosture(mobility, templatePosture) : templatePosture;
   const mapped: ExercisePrescription[] = [];
   const boundaries: { afterIndex: number; restMs: number }[] = [];
 
@@ -249,7 +261,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
         if (!tmpl) continue;
         const reps = ex.reps_override ?? tmpl.default_reps;
         const holdMs = ex.hold_ms_override ?? tmpl.default_hold_ms;
-        const prescription = buildPrescription(tmpl.slug, tmpl.display_name, reps, holdMs, tmpl.coaching_strings, tmpl.rom_start_degrees ?? null, tmpl.rom_norm_degrees ?? null, tmpl.rom_acceptable_min ?? null, ex.rom_target_degrees ?? null, ex.rom_encourage_degrees ?? null, { cameraPosition: tmpl.camera_position, patientPosition: tmpl.patient_position, clinicalName: tmpl.clinical_name });
+        const prescription = buildPrescription(tmpl.slug, tmpl.display_name, reps, holdMs, tmpl.coaching_strings, tmpl.rom_start_degrees ?? null, tmpl.rom_norm_degrees ?? null, tmpl.rom_acceptable_min ?? null, ex.rom_target_degrees ?? null, ex.rom_encourage_degrees ?? null, { cameraPosition: tmpl.camera_position, patientPosition: postureFor(tmpl.slug, tmpl.patient_position), clinicalName: tmpl.clinical_name });
         // This patient's tolerances for the exercise (set when assigned).
         if (prescription) mapped.push(ex.tolerances ? { ...prescription, tolerances: ex.tolerances } : prescription);
       }
@@ -265,7 +277,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       if (!tmpl) continue;
       const reps = ex.reps_override ?? tmpl.default_reps;
       const holdMs = ex.hold_ms_override ?? tmpl.default_hold_ms;
-      const prescription = buildPrescription(tmpl.slug, tmpl.display_name, reps, holdMs, tmpl.coaching_strings, tmpl.rom_start_degrees ?? null, tmpl.rom_norm_degrees ?? null, tmpl.rom_acceptable_min ?? null, null, null, { cameraPosition: tmpl.camera_position, patientPosition: tmpl.patient_position, clinicalName: tmpl.clinical_name });
+      const prescription = buildPrescription(tmpl.slug, tmpl.display_name, reps, holdMs, tmpl.coaching_strings, tmpl.rom_start_degrees ?? null, tmpl.rom_norm_degrees ?? null, tmpl.rom_acceptable_min ?? null, null, null, { cameraPosition: tmpl.camera_position, patientPosition: postureFor(tmpl.slug, tmpl.patient_position), clinicalName: tmpl.clinical_name });
       if (prescription) mapped.push(prescription);
     }
   }

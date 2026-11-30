@@ -94,6 +94,9 @@ export type PatientProfile = {
   // Optional free-text clinical notes visible to AI
   // e.g. "right shoulder replacement, limited range expected"
   clinicalNotes: string | null;
+
+  // v0.21.0: how the patient sits, stands and balances (lib/patient/mobility.ts)
+  mobility?: import("@/lib/patient/mobility").Mobility;
 };
 
 export function createDefaultPatientProfile(): PatientProfile {

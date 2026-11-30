@@ -18,6 +18,7 @@ import { PRESETS, TOLERANCE_DEFS, cleanTolerances, effectiveTolerances, presetOf
 import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { demoCycle, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { liftCaption, targetPhrase } from "@/lib/coaching/plainHeight";
+import { armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Mobility } from "@/lib/patient/mobility";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -26,6 +27,7 @@ interface Patient {
   patient_type: string; condition_notes: string | null; goals: string | null;
   date_of_birth: string | null; height_cm: number | null; weight_kg: number | null;
   photo_url: string | null; created_at: string;
+  mobility: Mobility;
 }
 
 interface PatientForm {
@@ -33,6 +35,7 @@ interface PatientForm {
   condition_notes: string; goals: string; height_cm: string; weight_kg: string;
   height_unit: "cm" | "ft"; weight_unit: "kg" | "lbs";
   height_ft: string; height_in: string; weight_lbs: string;
+  mobility: Mobility;
 }
 
 interface SessionTemplate {
@@ -164,7 +167,7 @@ function formatDuration(ms: number) { const s = Math.floor(ms / 1000); return `$
 function emptyForm(): PatientForm {
   return { first_name: "", last_name: "", date_of_birth: "", patient_type: "general_fitness",
     condition_notes: "", goals: "", height_cm: "", weight_kg: "", height_ft: "", height_in: "",
-    weight_lbs: "", height_unit: "cm", weight_unit: "kg" };
+    weight_lbs: "", height_unit: "cm", weight_unit: "kg", mobility: {} };
 }
 
 // ─── Shared UI Components ─────────────────────────────────────────────────────
@@ -275,6 +278,7 @@ function PatientFormPanel({ initial, onSave, onCancel, saving, title }: { initia
   const [form, setForm] = useState<PatientForm>(initial);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const setF = (key: keyof PatientForm, value: string) => setForm(f => ({ ...f, [key]: value }));
+  const setMobility = (m: Mobility) => setForm(f => ({ ...f, mobility: m }));
 
   const onHeightFtChange = (v: string) => { setF("height_ft", v); setF("height_cm", String(ftInToCm(parseInt(v) || 0, parseInt(form.height_in) || 0) || "")); };
   const onHeightInChange = (v: string) => { setF("height_in", v); setF("height_cm", String(ftInToCm(parseInt(form.height_ft) || 0, parseInt(v) || 0) || "")); };
@@ -324,6 +328,19 @@ function PatientFormPanel({ initial, onSave, onCancel, saving, title }: { initia
       <Field label="Patient Type"><Select value={form.patient_type} onChange={v => setF("patient_type", v)}><option value="general_fitness">General Fitness</option><option value="post_surgery">Post Surgery</option><option value="senior">Senior / Elderly</option><option value="chronic_pain">Chronic Pain</option></Select></Field>
       <Field label="Condition Notes" hint="Diagnosis, relevant history"><Textarea value={form.condition_notes} onChange={v => setF("condition_notes", v)} rows={3} placeholder="e.g. Rotator cuff repair, 6 weeks post-op" /></Field>
       <Field label="Goals"><Textarea value={form.goals} onChange={v => setF("goals", v)} rows={2} placeholder="e.g. Restore full shoulder range of motion" /></Field>
+      <SectionHeader title="Mobility" />
+      <div style={{ fontSize: 12, color: C.textDim, marginTop: -6 }}>How the patient sits, stands and balances. Exercises adapt to it: arm exercises run seated or standing, and standing exercises warn or are left out.</div>
+      {([
+        ["sitting", "Sitting"], ["standing", "Standing"], ["balance", "Balance"], ["exercisePosture", "Exercise position"], ["affectedSide", "Affected side"],
+      ] as const).map(([key, label]) => (
+        <Field key={key} label={label}>
+          <Select value={(form.mobility as Record<string, string | undefined>)[key] ?? ""} onChange={v => setMobility(cleanMobility({ ...form.mobility, [key]: v || undefined }))}>
+            <option value="">Not set</option>
+            {Object.entries(MOBILITY_OPTIONS[key]).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </Select>
+        </Field>
+      ))}
+      <Field label="Limits" hint="Anything to avoid, e.g. no overhead, no weight on left leg"><Textarea value={form.mobility.limits ?? ""} onChange={v => setMobility({ ...cleanMobility({ ...form.mobility, limits: undefined }), ...(v.trim() ? { limits: v.slice(0, 300) } : {}) })} rows={2} placeholder="e.g. No overhead reaching" /></Field>
       <div style={{ display: "flex", gap: 10, paddingTop: 8, borderTop: `1px solid ${C.border}` }}>
         <Btn onClick={onCancel} variant="ghost">Cancel</Btn>
         <Btn onClick={() => onSave(form, photoUrl)} variant="primary" disabled={saving} fullWidth>{saving ? "Saving…" : "Save Patient"}</Btn>
@@ -758,6 +775,19 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
                   </div>
                 </div>
               )}
+              {/* v0.21.0: what the patient's mobility profile means for this exercise. */}
+              {(() => {
+                const slug = ex.exercise_template?.slug ?? "";
+                const check = exerciseCheck(slug, patient.mobility ?? {});
+                const posture = slug.startsWith("shoulder_") && !isEmpty(patient.mobility ?? {}) ? armPosture(patient.mobility, null) : null;
+                if (!check.warning && !posture) return null;
+                return (
+                  <div style={{ fontSize: 12, marginTop: 6, color: check.allowed ? C.textMuted : C.red }}>
+                    {check.warning && <div style={{ color: check.allowed ? "#B7791F" : C.red, fontWeight: 600 }}>{check.warning}</div>}
+                    {posture && <div>Runs {posture === "either" ? "seated or standing (standing when able)" : posture} for this patient.</div>}
+                  </div>
+                );
+              })()}
               {/* How forgiving the coach is for this patient (per exercise). */}
               {(() => {
                 const slug = ex.exercise_template?.slug ?? "";
@@ -882,6 +912,12 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
             <AssignSessionPanel patient={patient} templates={templates} onAssign={() => { setAssigning(false); onRefresh(); }} onCancel={() => setAssigning(false)} />
           ) : (
             <>
+              {mobilitySummary(patient.mobility) && (
+                <div style={{ marginBottom: 12, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "12px 16px" }}>
+                  <div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4 }}>Mobility</div>
+                  <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{mobilitySummary(patient.mobility)!.replace(/^Mobility: /, "")}</div>
+                </div>
+              )}
               {(patient.condition_notes || patient.goals) && (
                 <div style={{ marginBottom: 20, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "14px 16px" }}>
                   {patient.condition_notes && <div style={{ marginBottom: patient.goals ? 10 : 0 }}><div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4 }}>Condition</div><div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{patient.condition_notes}</div></div>}
@@ -976,7 +1012,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
   const loadPatients = useCallback(async () => {
     setLoading(true);
     const { data } = await supabase.from("patients").select("*").order("created_at", { ascending: false });
-    if (data) setPatients(data.map((p: Record<string, unknown>) => ({ id: p.id as string, first_name: (p.first_name as string) ?? "", last_name: (p.last_name as string) ?? "", full_name: (`${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || (p.full_name as string)) ?? "Unknown", patient_type: p.patient_type as string, condition_notes: p.condition_notes as string | null, goals: p.goals as string | null, date_of_birth: p.date_of_birth as string | null, height_cm: p.height_cm as number | null, weight_kg: p.weight_kg as number | null, photo_url: p.photo_url as string | null, created_at: p.created_at as string })));
+    if (data) setPatients(data.map((p: Record<string, unknown>) => ({ id: p.id as string, first_name: (p.first_name as string) ?? "", last_name: (p.last_name as string) ?? "", full_name: (`${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || (p.full_name as string)) ?? "Unknown", patient_type: p.patient_type as string, condition_notes: p.condition_notes as string | null, goals: p.goals as string | null, date_of_birth: p.date_of_birth as string | null, height_cm: p.height_cm as number | null, weight_kg: p.weight_kg as number | null, photo_url: p.photo_url as string | null, created_at: p.created_at as string, mobility: cleanMobility(p.mobility) })));
     setLoading(false);
   }, [supabase]);
 
@@ -986,7 +1022,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
     if (!form.first_name.trim()) { showToast("First name is required.", false); return; }
     setSaving(true);
     try {
-      const payload = { first_name: form.first_name.trim(), last_name: form.last_name.trim(), full_name: `${form.first_name.trim()} ${form.last_name.trim()}`.trim(), patient_type: form.patient_type, date_of_birth: form.date_of_birth || null, condition_notes: form.condition_notes || null, goals: form.goals || null, height_cm: parseFloat(form.height_cm) || null, weight_kg: parseFloat(form.weight_kg) || null, photo_url: photoUrl ?? (mode === "edit" ? selectedPatient?.photo_url : null), consent_given_at: new Date().toISOString() };
+      const payload = { first_name: form.first_name.trim(), last_name: form.last_name.trim(), full_name: `${form.first_name.trim()} ${form.last_name.trim()}`.trim(), patient_type: form.patient_type, date_of_birth: form.date_of_birth || null, condition_notes: form.condition_notes || null, goals: form.goals || null, height_cm: parseFloat(form.height_cm) || null, weight_kg: parseFloat(form.weight_kg) || null, photo_url: photoUrl ?? (mode === "edit" ? selectedPatient?.photo_url : null), consent_given_at: new Date().toISOString(), mobility: cleanMobility(form.mobility) };
       if (mode === "edit" && selectedPatient) {
         const { error } = await supabase.from("patients").update(payload).eq("id", selectedPatient.id);
         if (error) throw error; showToast("Patient updated.");
@@ -1001,7 +1037,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
 
   const startEdit = (p: Patient) => {
     const ftIn = p.height_cm ? cmToFtIn(p.height_cm) : { ft: 0, inches: 0 };
-    setEditForm({ first_name: p.first_name, last_name: p.last_name, date_of_birth: p.date_of_birth ?? "", patient_type: p.patient_type, condition_notes: p.condition_notes ?? "", goals: p.goals ?? "", height_cm: p.height_cm ? String(p.height_cm) : "", weight_kg: p.weight_kg ? String(p.weight_kg) : "", height_ft: String(ftIn.ft), height_in: String(ftIn.inches), weight_lbs: p.weight_kg ? String(kgToLbs(p.weight_kg)) : "", height_unit: "cm", weight_unit: "kg" });
+    setEditForm({ first_name: p.first_name, last_name: p.last_name, date_of_birth: p.date_of_birth ?? "", patient_type: p.patient_type, condition_notes: p.condition_notes ?? "", goals: p.goals ?? "", height_cm: p.height_cm ? String(p.height_cm) : "", weight_kg: p.weight_kg ? String(p.weight_kg) : "", height_ft: String(ftIn.ft), height_in: String(ftIn.inches), weight_lbs: p.weight_kg ? String(kgToLbs(p.weight_kg)) : "", height_unit: "cm", weight_unit: "kg", mobility: p.mobility ?? {} });
     setSelectedPatient(p); setViewingPatient(null); setMode("edit");
   };
 

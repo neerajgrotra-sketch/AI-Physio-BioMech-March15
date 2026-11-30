@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { armPosture, cleanMobility, exerciseCheck, mobilitySummary, supportLine } from "./mobility";
+
+describe("patient mobility profile (v0.21.0)", () => {
+  it("keeps only known values", () => {
+    expect(cleanMobility({ sitting: "wheelchair", standing: "flying", limits: "  no overhead  ", x: 1 })).toEqual({ sitting: "wheelchair", limits: "no overhead" });
+    expect(cleanMobility(null)).toEqual({});
+  });
+  it("seated or standing for arm exercises", () => {
+    expect(armPosture({}, "either")).toBe("either");                       // no profile: the template decides
+    expect(armPosture({}, "standing")).toBe("standing");
+    expect(armPosture({ standing: "cannot", exercisePosture: "standing" }, "standing")).toBe("seated");
+    expect(armPosture({ sitting: "wheelchair" }, "either")).toBe("seated");
+    expect(armPosture({ exercisePosture: "seated" }, "standing")).toBe("seated");
+    expect(armPosture({ exercisePosture: "standing" }, "seated")).toBe("standing");
+    expect(armPosture({ exercisePosture: "standing_when_able" }, "seated")).toBe("either");
+  });
+  it("standing exercises: not for someone who can't stand, a warning when support is needed", () => {
+    expect(exerciseCheck("shoulder_flexion_right", { standing: "cannot" }).allowed).toBe(true);
+    expect(exerciseCheck("sit_to_stand", { standing: "cannot" }).allowed).toBe(false);
+    expect(exerciseCheck("sit_to_stand", { standing: "with_support" }).warning).toMatch(/support/);
+    expect(exerciseCheck("sit_to_stand", { balance: "fall_risk" }).warning).toMatch(/Fall risk/);
+    expect(exerciseCheck("sit_to_stand", {}).warning).toBeNull();
+  });
+  it("a support line when needed, and a summary for the AI coach", () => {
+    expect(supportLine({ standing: "independent", balance: "good" })).toBeNull();
+    expect(supportLine({ balance: "needs_support" })).toMatch(/hold it/);
+    expect(mobilitySummary({})).toBeNull();
+    const s = mobilitySummary({ standing: "cannot", affectedSide: "left", limits: "no overhead" })!;
+    expect(s).toContain("Can't stand");
+    expect(s).toContain("never ask them to stand");
+    expect(s).toContain("limits: no overhead");
+  });
+});
