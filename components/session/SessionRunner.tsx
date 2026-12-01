@@ -77,7 +77,7 @@ import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSessi
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import CoachAvatar from "@/components/session/CoachAvatar";
 import { COACH_NAME, openerFor } from "@/lib/coach/leena";
-import { voice, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
+import { voice, primeAudio, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
@@ -1828,6 +1828,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
   }, [pendingBegin, combinedQueue]);
 
   async function beginCombinedSession() {
+    primeAudio(); // a click: lets Leena's mouth follow the real sound (lib/voice/lipSync.ts)
     if (combinedQueue.length === 0) return;
     sessionStartedAtMsRef.current = Date.now();
     globalDebugLog = []; // clear buffer from any previous session
@@ -3080,6 +3081,7 @@ At most two short natural spoken sentences. No lists.`
           {/* Sound test: says one line through the same voice */}
           <button
             onClick={() => {
+              primeAudio();
               voice.say({ source: "test", text: voiceOn ? "Hello, I'm your coach. If you can hear me, your sound is working." : "Voice is muted. Turn the voice on to hear me." });
               writeDebugLog("info", "VOICE", "Sound test");
             }}
