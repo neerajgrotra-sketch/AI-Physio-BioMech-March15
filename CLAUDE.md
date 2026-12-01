@@ -593,6 +593,28 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## Leena looks first, then asks, places and scans (v0.32.0, the owner's run A-5EB18B58)
+
+- The owner: she said "fit your upper body inside the outline" before the camera was on, a standing outline showed while
+  she said "one moment", and "your profile says you can do these standing" came out of nowhere. "She needs to see the
+  person first, assess if seated or standing, see what the exercise needs and what the profile says, then guide them to
+  align, then calibrate."
+- The greeting ends with `cameraLine` "Now I'll turn on your camera so I can see you." (no outline words).
+- `lib/session/firstLook.ts` `FirstLook` (pure, `firstLook.test.ts`), run first in `useFramingIntelligence.evaluateFraming`
+  (`lookRef`, new in `configureStandInvite`): nobody in view -> after `NOBODY_MS` "I can't see you yet…" (every `NAG_MS`);
+  someone in view -> `LOOK_MS` for the posture to settle (its own `PostureWatch`, at most `LOOK_MAX_MS`). Meanwhile the
+  prerequisite is `looking` (never spoken), the panel says "Looking for you…" / "Let me have a look at you…", and the
+  camera shows a soft scan (`LookingOverlay` in PositionGuideOverlay), no outline (`PositionGuide.silhouette` null,
+  `looking`). Then: with a stand invite, `invite.settled()` and the ask starts at once with "There you are." (and "I can see
+  you're sitting" when seen; already standing: `LINES.alreadyStanding`); without one, `seenLine` says what she saw. The
+  placement tracker restarts then, so holding still comes after her words.
+- No outline while the stand question is open either; afterwards the outline is drawn in the posture seen or chosen when
+  the set-up allows either (`outlineSetup`). The set-up line under the bubble shows only with an outline.
+- The greeting screen's words are in a speech bubble under Leena (CoachAvatar), like the positioning panel.
+- Talking hands (the owner: "standing too stiff"): `gestureAt(t, env)` / `talkEnvelope` (lib/coach/leena.ts) drive
+  `drawExampleCard` `gesture` (`gestureArm`: forearms up and a little out, swaying, each arm on its own rhythm) in every
+  `LeenaCanvas` while sound plays.
+
 ## Calibrate once: one scan per body group, logged (v0.31.0, the owner's biggest ask)
 
 - The owner: "we should not be calibrating and scanning before every exercise. It is annoying and disrupting." Now

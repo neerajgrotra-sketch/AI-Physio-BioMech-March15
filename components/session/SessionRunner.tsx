@@ -979,9 +979,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   );
   const cameraLine = useMemo(() => {
     const full = combinedQueue.some((q) => positionSetupFor(q.prescription).coverage === "full_body");
+    // v0.32.0 (the owner's run A-5EB18B58): no outline instructions before the camera is on and she has seen the
+    // patient; she only says she is turning it on to see them (the outline comes once she knows how they sit or stand).
     return full
-      ? "Your camera will turn on now. Sit where I can see you from head to feet, and fit inside the outline on the screen."
-      : "Your camera will turn on now. Fit your upper body inside the outline on the screen.";
+      ? "Now I'll turn on your camera so I can see you. Make sure there's room for all of you, head to feet."
+      : "Now I'll turn on your camera so I can see you.";
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [combinedQueue]);
   useEffect(() => {
@@ -3452,7 +3454,8 @@ At most two short natural spoken sentences. No lists.`
                     </span>
                   </div>
                 </div>
-                <div style={{ fontSize: isMobile ? 15 : 18, color: "#C9D2EE", lineHeight: 1.35 }}>{g.setupLine}</div>
+                {/* v0.32.0: the set-up line only once there is an outline (not while she looks or asks to stand). */}
+                {g.silhouette && <div style={{ fontSize: isMobile ? 15 : 18, color: "#C9D2EE", lineHeight: 1.35 }}>{g.setupLine}</div>}
                 <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: isMobile ? 8 : 12 }}>
                   {steps.map((st) => (
                     <li key={st.key} style={{

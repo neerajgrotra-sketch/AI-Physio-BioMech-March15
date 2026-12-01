@@ -97,16 +97,19 @@ export function askLines(mode: StandMode, support: string | null, seenSitting = 
   // v0.25.1 (the owner's words): say why (the profile) and what the camera sees, then both choices. "I can see you're
   // sitting" only when the camera has seen it (v0.25.2: it was said with the posture still unknown).
   const seen = seenSitting ? ", and I can see you're sitting" : "";
+  // v0.32.0: Leena has just seen the patient (lib/session/firstLook.ts), so the ask starts by greeting what she sees.
+  const there = "There you are. ";
   return mode === "firm"
-    ? { ask: `${pre}Your physio has set these exercises standing${seen}. If it's safe, please stand up. Or hold your hand on I'll sit to stay seated.`,
+    ? { ask: `${there}${pre}Your physio has set these exercises standing${seen}. If it's safe, please stand up. Or hold your hand on I'll sit to stay seated.`,
         retry: "Stand up if it's safe, or hold your hand on I'll sit." }
-    : { ask: `${pre}Your profile says you can do these exercises standing${seen}. If it's safe, please stand up. Or hold your hand on I'll sit to stay seated.`,
+    : { ask: `${there}${pre}Your profile says you can do these exercises standing${seen}. If it's safe, please stand up. Or hold your hand on I'll sit to stay seated.`,
         retry: "Stand up if you can, or hold your hand on I'll sit." };
 }
 
 export const LINES = {
   stood: "Great job standing up!",
   sit: "That's fine, we'll do them seated.",
+  alreadyStanding: "There you are, and you're already standing. Perfect.",
   stoodLater: "Great, you're standing now. Nice work!",
 };
 
@@ -117,6 +120,7 @@ export class StandInvite {
   private askedAt = 0;
   private seenSince: number | null = null;
   private lastAck = -Infinity;
+  private settledEarly = false;
   ask: string;
   retry: string;
 
@@ -125,6 +129,9 @@ export class StandInvite {
     this.ask = l.ask;
     this.retry = l.retry;
   }
+
+  /** v0.32.0: the first look has already watched the patient settle, so the ask needn't wait again. */
+  settled() { this.settledEarly = true; }
 
   /**
    * Every frame of an arm exercise. `ready`: the patient is placed well enough
@@ -139,8 +146,8 @@ export class StandInvite {
       if (!ready) { this.seenSince = null; return { pending: false }; }
       this.seenSince ??= nowMs;
       // Wait for the camera to settle and the posture to be known (or ASK_AFTER_MS more with no reading).
-      if (nowMs - this.seenSince < ASK_AFTER_MS || (now === null && nowMs - this.seenSince < 2 * ASK_AFTER_MS)) return { pending: true };
-      if (now === "standing") return this.finish("standing", nowMs, "already standing");
+      if (!this.settledEarly && (nowMs - this.seenSince < ASK_AFTER_MS || (now === null && nowMs - this.seenSince < 2 * ASK_AFTER_MS))) return { pending: true };
+      if (now === "standing") return this.finish("standing", nowMs, "already standing", LINES.alreadyStanding);
       const l = askLines(this.mode, this.support, now === "seated");
       this.ask = l.ask;
       this.retry = l.retry;
@@ -168,11 +175,11 @@ export class StandInvite {
     return { pending: false };
   }
 
-  private finish(choice: Posture, nowMs: number, why: string): InviteStep {
+  private finish(choice: Posture, nowMs: number, why: string, line?: string): InviteStep {
     this.state = "done";
     this.choice = choice;
     this.watch.setSteady(SWITCH_STEADY_MS);
     if (choice === "standing") this.lastAck = nowMs;
-    return { pending: false, say: choice === "standing" ? { text: LINES.stood, key: "stood" } : { text: LINES.sit, key: "sit_ok" }, event: why };
+    return { pending: false, say: line ? { text: line, key: "already_standing" } : choice === "standing" ? { text: LINES.stood, key: "stood" } : { text: LINES.sit, key: "sit_ok" }, event: why };
   }
 }

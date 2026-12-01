@@ -63,3 +63,26 @@ describe("Leena's gestures (v0.30.0)", () => {
     expect(variant("again", VARIANTS.again.length)).toBe("And again.");
   });
 });
+
+import { gestureAt, talkEnvelope } from "./leena";
+describe("talking hands (v0.32.0)", () => {
+  it("rest when she isn't talking, and move between 0 and 1 when she is", () => {
+    expect(gestureAt(1234, 0)).toMatchObject({ r: 0, l: 0 });
+    for (let t = 0; t < 20000; t += 250) {
+      const g = gestureAt(t, 1);
+      expect(g.r).toBeGreaterThanOrEqual(0); expect(g.r).toBeLessThanOrEqual(1);
+      expect(g.l).toBeGreaterThanOrEqual(0); expect(g.l).toBeLessThanOrEqual(1);
+    }
+    const rs = Array.from({ length: 40 }, (_, i) => gestureAt(i * 500, 1).r);
+    expect(Math.max(...rs) - Math.min(...rs)).toBeGreaterThan(0.3); // it really moves
+  });
+  it("ease in while sound plays and out after", () => {
+    let e = 0;
+    for (let i = 0; i < 3; i++) e = talkEnvelope(e, true, 100);
+    expect(e).toBeCloseTo(0.75);
+    e = talkEnvelope(e, true, 200);
+    expect(e).toBe(1);
+    e = talkEnvelope(e, false, 400);
+    expect(e).toBeCloseTo(0.5);
+  });
+});

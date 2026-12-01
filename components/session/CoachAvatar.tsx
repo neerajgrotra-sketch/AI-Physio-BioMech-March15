@@ -11,7 +11,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { COACH_NAME, blinkAt, captionAt, pointAt, waveAt } from "@/lib/coach/leena";
+import { COACH_NAME, blinkAt, captionAt, gestureAt, pointAt, talkEnvelope, waveAt } from "@/lib/coach/leena";
 import { isAudible, mouthLevel } from "@/lib/voice/voice";
 
 type Props = {
@@ -45,7 +45,11 @@ export function LeenaCanvas({ waveKey, pointKey, seated = false, style }: {
   useEffect(() => {
     let raf = 0;
     const t0 = performance.now();
+    let last = t0, env = 0;
     const tick = (now: number) => {
+      // v0.32.0: talking hands while sound plays (lib/coach/leena.ts gestureAt).
+      env = talkEnvelope(env, isAudible(), Math.min(100, now - last));
+      last = now;
       const cv = canvasRef.current;
       const ctx = cv?.getContext("2d");
       if (cv && ctx) {
@@ -61,6 +65,7 @@ export function LeenaCanvas({ waveKey, pointKey, seated = false, style }: {
           showTargetLine: false, closeUp: true,
           wave: wave.lift > 0 ? wave : undefined,
           point: wave.lift > 0 ? undefined : pointAt(now - pointStartRef.current),
+          gesture: wave.lift > 0 ? undefined : gestureAt(t, env),
           talk: mouthLevel(now),
           blink: blinkAt(t),
         });
@@ -105,10 +110,19 @@ export default function CoachAvatar({ text, waveKey, seated = false, isMobile = 
       <div style={{ fontSize: isMobile ? 13 : 16, fontWeight: 700, letterSpacing: "0.08em", color: "#9DB8FF", alignSelf: "flex-start" }}>
         {COACH_NAME.toUpperCase()} · YOUR COACH
       </div>
+      {/* v0.32.0 (the owner: the greeting showed her words as plain text under her, the positioning screen in a speech
+          bubble): the same speech bubble here, its tail pointing up at her. */}
       <LeenaCanvas waveKey={waveKey} seated={seated}
-        style={{ width: "100%", flex: "1 1 auto", minHeight: isMobile ? 160 : 220, maxHeight: isMobile ? 260 : 460, borderRadius: 16 }} />
-      <div aria-live="polite" style={{ minHeight: isMobile ? 48 : 70, fontSize: isMobile ? 18 : "clamp(20px, 1.8vw, 28px)", fontWeight: 600, color: "#E6ECFF", lineHeight: 1.35, textAlign: "center", maxWidth: 640 }}>
-        {caption}
+        style={{ width: "100%", flex: "1 1 auto", minHeight: isMobile ? 150 : 200, maxHeight: isMobile ? 240 : 400, borderRadius: 16 }} />
+      <div aria-live="polite" style={{
+        position: "relative", alignSelf: "stretch", maxWidth: 680, margin: "6px auto 0", boxSizing: "border-box",
+        minHeight: isMobile ? 64 : 92, display: "flex", alignItems: "center", justifyContent: "center",
+        background: "#EEF3FF", color: "#14204A", borderRadius: 22, padding: isMobile ? "12px 16px" : "18px 24px",
+        boxShadow: "0 6px 24px rgba(0,0,0,0.25)", opacity: caption ? 1 : 0.0, transition: "opacity 0.25s ease",
+      }}>
+        <span aria-hidden="true" style={{ position: "absolute", top: -13, left: "50%", marginLeft: -13, width: 0, height: 0,
+          borderLeft: "13px solid transparent", borderRight: "13px solid transparent", borderBottom: "14px solid #EEF3FF" }} />
+        <span style={{ fontSize: isMobile ? 18 : "clamp(20px, 1.8vw, 28px)", fontWeight: 700, lineHeight: 1.3, textAlign: "center" }}>{caption}</span>
       </div>
       {footer}
     </div>

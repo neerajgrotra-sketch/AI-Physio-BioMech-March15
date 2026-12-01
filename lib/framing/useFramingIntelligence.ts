@@ -25,12 +25,20 @@ function setupFamily(s: ReturnType<typeof positionSetupFor>): string {
   return [s.view, s.view === "front" ? "" : s.side, s.posture, s.coverage, s.reach].join("|");
 }
 
+/** v0.32.0: the outline to draw: a set-up that allows either posture is drawn in the posture seen or chosen. */
+function outlineSetup(setup: PositionSetup, posture: Posture | null): PositionSetup {
+  return setup.posture === "either" && posture ? { ...setup, posture } : setup;
+}
+
 // What the on-screen position guide draws (components/session/PositionGuideOverlay.tsx).
 export type PositionGuide = {
   state: PositionState;
   issue: PositionIssue | null;
   progress: number;        // 0..1 toward locking in
-  silhouette: Silhouette;
+  /** v0.32.0: null while Leena is still looking at the patient (no outline until she knows how they sit or stand). */
+  silhouette: Silhouette | null;
+  /** v0.32.0: Leena is still looking (the camera shows a scan, not an outline). */
+  looking?: boolean;
   /** v0.19.2: which way a side-on outline faces on the (mirrored) preview. Right side toward the camera
    *  shows the patient facing screen-left; the outline always faced right (run A-0FAC12A3). */
   faces?: "left" | "right";
@@ -42,6 +50,7 @@ export type PositionGuide = {
 };
 import type { PrerequisiteResult } from "@/lib/framing/framingMonitor";
 import { StandInvite, type StandMode, type Posture } from "@/lib/session/standInvite";
+import { FirstLook, LOOK_LINES, seenLine } from "@/lib/session/firstLook";
 import { HandTap, DWELL_MS, type TapButton } from "@/lib/session/handTap";
 import { FramingEvaluator } from "@/lib/framing/framingEvaluator";
 import type { PatientProfile } from "@/lib/patient/patientTypes";
@@ -167,6 +176,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // v0.22.0: asking to stand for the arm exercises, once a session (lib/session/standInvite.ts),
   // the hand-pressed "I'll sit" button, and how long each exercise was done seated / standing.
   const standRef = useRef<StandInvite | null>(null);
+  // v0.32.0: Leena looks first (lib/session/firstLook.ts): no ask and no outline until she has seen the patient.
+  const lookRef = useRef<FirstLook | null>(null);
   // v0.22.1: every exercise's set-up, so the first placement suits the whole protocol (planSetup).
   const planRef = useRef<PositionSetup[]>([]);
   const handTapRef = useRef(new HandTap());
@@ -392,7 +403,25 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
 
     let sitButton: PositionGuide["sitButton"];
     let standPending = false;
-    if (invite) {
+    // v0.32.0: Leena looks first. Until she has seen the patient and how they sit or stand, nothing else happens.
+    const look = lookRef.current;
+    const seenNow = !!frame?.personDetected && tracked.issue?.id !== "no_person";
+    let lookPending = false;
+    if (look && look.state !== "done") {
+      const step = look.update(nowMs, { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength }, seenNow);
+      if (step.event) debugLog("LOOK", step.event);
+      if (step.say) voice.say({ source: "position", text: step.say.text, key: step.say.key });
+      lookPending = step.pending;
+      if (!lookPending) {
+        positionTrackerRef.current.reset(); // placement (and holding still) starts after she has said what she sees
+        if (invite) invite.settled(); // the invite asks straight away, starting with "There you are."
+        else voice.say({ source: "system", text: seenLine(look.posture, setup.posture), key: "look_seen" });
+      }
+    }
+    if (lookPending) {
+      tracked = { ...tracked, state: "adjusting", progress: 0,
+        issue: { id: "looking", say: look!.state === "seeing" ? LOOK_LINES.looking : LOOK_LINES.findingYou, retry: "", arrow: null } };
+    } else if (invite) {
       const asking = invite.state === "asking";
       const hand = asking ? handTapRef.current.update(nowMs, frame) : { progress: 0, pressed: false };
       // v0.23.1 (the owner's testers): a click fills the ring too, and counts only when it is full.
@@ -428,7 +457,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
 
     // While the camera settles (v0.25.2) nothing is said: an empty message is never spoken.
     const settlingNow = standPending && standRef.current?.state === "waiting";
-    const prereqResult: PrerequisiteResult = standPending
+    const prereqResult: PrerequisiteResult = lookPending
+      ? { allMet: false, failures: [{ id: "looking", patientMessage: "", retryMessage: "", clinicalNote: "first look: waiting to see the patient" }] }
+      : standPending
       ? { allMet: false, failures: [settlingNow
           ? { id: "stand_wait", patientMessage: "", retryMessage: "", clinicalNote: "stand invite: camera settling" }
           : { id: "stand_choice", patientMessage: standRef.current!.ask, retryMessage: standRef.current!.retry, clinicalNote: "stand invite: waiting to stand or for I'll sit" }] }
@@ -452,14 +483,17 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       state: tracked.state,
       issue: tracked.issue,
       progress: Math.round(tracked.progress * 20) / 20,
-      silhouette: silhouetteFor(standPending ? { ...setup, posture: "standing", coverage: "full_body" } : setup),
+      // No outline while looking or while the stand question is open (the owner: a standing outline showed while she
+      // said "one moment"). After that, the outline for the posture she saw or they chose, when the set-up allows either.
+      silhouette: lookPending || standPending ? null : silhouetteFor(outlineSetup(setup, invite?.choice ?? invite?.watch.get() ?? look?.posture ?? null)),
+      looking: lookPending,
       sitButton,
       faces: setup.view === "side" && setup.side === "right" ? "left" : "right",
       setupLine: setupInstruction(setup),
       videoWidth: frame?.sourceWidth ?? 1280,
       videoHeight: frame?.sourceHeight ?? 720,
     };
-    const key = `${guide.state}|${guide.issue?.id ?? ""}|${guide.progress}|${guide.silhouette}|${guide.faces}|${guide.videoWidth}x${guide.videoHeight}|${sitButton ? `${sitButton.x.toFixed(2)},${sitButton.y.toFixed(2)},${sitButton.r.toFixed(2)},${sitButton.progress.toFixed(1)}` : ""}`;
+    const key = `${guide.state}|${guide.looking ? "L" : ""}|${guide.issue?.say ?? ""}|${guide.issue?.id ?? ""}|${guide.progress}|${guide.silhouette}|${guide.faces}|${guide.videoWidth}x${guide.videoHeight}|${sitButton ? `${sitButton.x.toFixed(2)},${sitButton.y.toFixed(2)},${sitButton.r.toFixed(2)},${sitButton.progress.toFixed(1)}` : ""}`;
     if (key !== positionGuideKeyRef.current) {
       positionGuideKeyRef.current = key;
       setPositionGuide(guide);
@@ -558,6 +592,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   /** v0.22.0: ask to stand once this session (null: don't ask). */
   const configureStandInvite = useCallback((mode: StandMode | null, support: string | null, side?: "left" | "right") => {
     standRef.current = mode ? new StandInvite(mode, support) : null;
+    lookRef.current = new FirstLook();
     handTapRef.current.reset(side);
     postureTimeRef.current = {};
     if (mode) debugLog("STAND", `will ask to stand (${mode})`);

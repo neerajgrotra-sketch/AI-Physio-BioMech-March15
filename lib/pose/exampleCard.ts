@@ -56,6 +56,9 @@ export type ExampleCardParams = {
   headShake?: number;
   /** v0.30.0: the end-of-set celebration (lib/coach/leena.ts cheerAt): claps, then arms up with a hop. */
   cheer?: { arms: "clap" | "up"; clap: number; up: number; hop: number; t?: number } | null;
+  /** v0.32.0 (the owner: "standing too stiff while she talks"): talking hands. How far each forearm is raised into a
+   *  speaking gesture (0 rest .. 1), and a clock (ms) that moves the hands in small open-palm arcs. lib/coach/leena.ts gestureAt. */
+  gesture?: { r: number; l: number; t: number };
   /** How open the mouth is while she talks (0 = a smile). */
   talk?: number;
   /** Eyes closed for a blink. */
@@ -213,6 +216,22 @@ export function drawExampleCard(p: ExampleCardParams): void {
     const el = { x: s3.x + d1.x * upper, y: s3.y + d1.y * upper, z: s3.z + 0.15 * lift };
     return { k, el, wr: { x: el.x + d2.x * fore, y: el.y + d2.y * fore, z: el.z + 0.1 * lift }, moving: false };
   };
+  // Talking hands: the upper arm a little forward and out, the elbow bent so the forearm comes up in front, the hand
+  // drifting in small arcs (open palm, as people do when they explain something).
+  const gestureArm = (k: "r" | "l") => {
+    const g = Math.max(0, Math.min(1, p.gesture![k])), t = p.gesture!.t / 1000, s3 = sh[k], sx = k === "r" ? 1 : -1;
+    const ph = k === "r" ? 0 : 1.7;
+    const e1 = rad(restDeg + g * (18 + 7 * Math.sin(t * 2.1 + ph)));
+    const el = { x: s3.x + sx * 0.09 * g, y: s3.y + upper * Math.cos(e1), z: s3.z + upper * Math.sin(e1) };
+    // The forearm comes up and a little out to the side (seen from the front a forearm pointing straight at the
+    // viewer would vanish), the hand around waist to chest height, swaying as she talks.
+    const fe = e1 + rad(g * (108 + 18 * Math.sin(t * 2.9 + ph * 1.3)));
+    const outF = (0.45 + 0.2 * Math.sin(t * 1.9 + ph + 0.8)) * g * g; // part-raised hands come forward, not out
+    const d = { x: sx * Math.sin(fe) * outF, y: Math.cos(fe), z: Math.sin(fe) * Math.sqrt(1 - outF * outF) };
+    const wr = { x: el.x + d.x * fore, y: el.y + d.y * fore, z: el.z + d.z * fore };
+    if (g <= 0.001 && seated) return { k, ...armPts(s3, restDeg, true), moving: false };
+    return { k, el, wr, moving: false };
+  };
   // The celebration's arms: clapping in front of the chest, then up in a V.
   const cheerArm = (k: "r" | "l") => {
     const c = p.cheer!, s3 = sh[k], sx = k === "r" ? 1 : -1;
@@ -230,7 +249,8 @@ export function drawExampleCard(p: ExampleCardParams): void {
   const arms = (["r", "l"] as const).map((k) =>
     p.cheer ? cheerArm(k)
     // Leena as the coach (point given, even 0): no "moving" arm to outline, the right arm points or rests.
-    : p.point !== undefined && !p.wave && k === "r" ? pointArm(k)
+    : p.point !== undefined && !p.wave && k === "r" && (p.point > 0.02 || !p.gesture) ? pointArm(k)
+    : p.gesture && !p.wave && !p.headShake ? gestureArm(k)
     : p.point !== undefined && !p.wave ? { k, ...armPts(sh[k], restDeg, seated), moving: false }
     : bendMove ? (k === bendTop ? bendArm(k) : seated ? { k, ...armPts(sh[k], restDeg, true), moving: false } : slideArm(k))
     : p.wave && k === (p.waveArm ?? "r") ? waveArm(k)
