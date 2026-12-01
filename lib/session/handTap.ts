@@ -27,6 +27,9 @@ const seen = (p: PoseLandmark | undefined) => (p && (p.score ?? 1) >= MIN_SCORE 
  * Where the button goes for this frame: beside the patient on the side with
  * more room, out from the shoulder by about the arm's reach at 45° up.
  */
+/** A hand button's radius in pixels: 0.3 shoulder widths, kept between 4.5% and 7.5% of the frame's height. */
+export const buttonRadius = (sw: number, H: number) => Math.min(0.075 * H, Math.max(0.045 * H, 0.3 * sw));
+
 export function placeButton(frame: PoseFrame | null, mirrored = true, fixedSide?: "left" | "right"): TapButton | null {
   if (!frame?.personDetected) return null;
   const W = frame.sourceWidth ?? 1280, H = frame.sourceHeight ?? 720;
@@ -42,7 +45,9 @@ export function placeButton(frame: PoseFrame | null, mirrored = true, fixedSide?
   const side = fixedSide ? (fixedSide === "right" ? 1 : -1) : W - mx >= mx ? 1 : -1;
   // v0.25.1 (the owner: top corner, a stretch for patients who can't reach high; small; moving): bigger, and at
   // chest height beside the patient, out of a resting hand's way.
-  const rad = Math.max(0.42 * sw, 0.06 * H); // v0.25.2: 0.6 sw was "massive"
+  // v0.28.3 (run A-63D329CE, the owner: "so big it looks weird"): sized by the frame, not only the shoulders, so a
+  // patient close to the camera doesn't get a button a third of the picture high.
+  const rad = buttonRadius(sw, H);
   const m = 8;
   const bx = Math.min(W - rad - m, Math.max(rad + m, mx + side * 1.7 * sw));
   const by = Math.min(H - rad - m, Math.max(rad + m, my + 0.5 * sw));
@@ -53,7 +58,7 @@ export function placeButton(frame: PoseFrame | null, mirrored = true, fixedSide?
  * Is a hand on the button? The wrist must be inside it AND nearer to it than its own elbow (v0.25.2: an elbow crossing
  * the button while the patient moved back counted). Display coordinates.
  */
-export function handOn(frame: PoseFrame | null, b: TapButton, mirrored = true): boolean {
+export function handOn(frame: PoseFrame | null, b: TapButton, mirrored = true, slack = 1.1, elbowMargin = 0.25): boolean {
   if (!frame?.personDetected) return false;
   const W = frame.sourceWidth ?? 1280, H = frame.sourceHeight ?? 720;
   const bx = b.x * W, by = b.y * H, r = b.r * H;
@@ -62,11 +67,11 @@ export function handOn(frame: PoseFrame | null, b: TapButton, mirrored = true): 
     if (!w) continue;
     const x = (mirrored ? 1 - w.x : w.x) * W, y = w.y * H;
     const dW = Math.hypot(x - bx, y - by);
-    if (dW > r * 1.1) continue;
+    if (dW > r * slack) continue;
     const e = seen(frame.landmarks[`${s}_elbow`]);
     if (e) {
       const ex = (mirrored ? 1 - e.x : e.x) * W, ey = e.y * H;
-      if (Math.hypot(ex - bx, ey - by) < dW + 0.25 * r) continue; // the elbow, not the hand, is at the button
+      if (Math.hypot(ex - bx, ey - by) < dW + elbowMargin * r) continue; // the elbow, not the hand, is at the button
     }
     return true;
   }

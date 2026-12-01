@@ -593,6 +593,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## Fixes from run A-63D329CE (v0.28.3)
+
+- The feedback faces took several tries (no answer was saved in that run): they followed the patient until a hand was on
+  one, so leaning towards a face moved it away, and each tap restarted a 1.5 s ring, so tapping again never finished.
+  Now `HandChoice` places them once and moves them only if the shoulders' middle moves over 0.2 of the frame (`anchor`),
+  holds for `CHOICE_DWELL_MS` 0.9 s, takes the wrist within `CHOICE_SLACK` 1.45 radii and refuses only an elbow nearer
+  than the hand (`handOn(…, slack, elbowMargin)`); a touch or click picks after a 0.4 s fill that further taps don't
+  restart (`TOUCH_FILL_MS`, 1.6 radii to hit).
+- Hand buttons (I'll sit and the faces) are sized by `buttonRadius`: 0.3 shoulder widths, kept between 4.5% and 7.5% of
+  the frame's height (close to the camera the I'll sit button was a third of the picture high); the I'll sit ring's
+  thickness scales with it.
+- The dotted target line was already off in that clinic's settings; the dotted marker on the camera is the separate "Show
+  the elbow marker" setting. The Coach Lab labels now say which is which: "(guide panel)" and "(camera)".
+
 ## The loading screen (v0.28.2, the owner: a blank screen for a few seconds after opening a session)
 
 - `app/session/loading.tsx` shows `components/session/SessionLoading.tsx` at once while page.tsx fetches the session on
