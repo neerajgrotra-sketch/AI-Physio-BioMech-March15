@@ -37,3 +37,29 @@ describe("Leena", () => {
     expect(openerFor("", 14, false)).toBe("Good afternoon! It's Leena. Give me a moment to get your session ready.");
   });
 });
+
+import { CHEER_MS, NO_MS, VARIANTS, cheerAt, noAt, variant } from "@/lib/coach/leena";
+
+describe("Leena's gestures (v0.30.0)", () => {
+  it("'no, no': hand up and wagging, head shaking, then still", () => {
+    expect(noAt(-1).lift).toBe(0);
+    const mid = Array.from({ length: 30 }, (_, i) => noAt(400 + i * 30));
+    expect(Math.max(...mid.map((m) => m.swing))).toBeGreaterThan(0.8);
+    expect(Math.min(...mid.map((m) => m.shake))).toBeLessThan(-0.8);
+    expect(noAt(NO_MS)).toEqual({ lift: 0, swing: 0, shake: 0 });
+  });
+  it("celebration: claps, then jumps with arms up, then done", () => {
+    expect(cheerAt(200)?.arms).toBe("clap");
+    const claps = Array.from({ length: 50 }, (_, i) => cheerAt(i * 30)!.clap);
+    expect(Math.max(...claps)).toBeGreaterThan(0.95);
+    expect(Math.min(...claps)).toBeLessThan(0.05);
+    expect(cheerAt(1900)?.arms).toBe("up");
+    expect(cheerAt(1900)!.hop).toBeGreaterThan(0.5);
+    expect(cheerAt(CHEER_MS)).toBeNull();
+  });
+  it("rotates wordings", () => {
+    expect(variant("again", 0)).toBe("And again.");
+    expect(variant("again", 1)).not.toBe(variant("again", 0));
+    expect(variant("again", VARIANTS.again.length)).toBe("And again.");
+  });
+});

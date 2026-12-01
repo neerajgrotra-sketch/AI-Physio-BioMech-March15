@@ -22,6 +22,7 @@
 // Tested by repCoach.test.ts.
 // ============================================================
 
+import { VARIANTS, variant } from "@/lib/coach/leena";
 import { nextRest, nextResettle, restShareFor, REST_TAU_MS, type Resettle } from "@/lib/interpreter/restEstimate";
 
 export type RepCoachInput = {
@@ -67,6 +68,22 @@ const COOLDOWN_MS: Record<string, number> = { higher: 3500, straight: 5000, plan
 
 /** Adjustable from the Coach Lab (lib/coach/coachSettings.ts); defaults = the constants above. */
 export type RepCoachOptions = { stallMs?: number; wrongArmRiseDeg?: number; wrongArmPersistMs?: number; restTauMs?: number };
+
+/** The wrong-arm call in rotating wordings (the first is the original). Exported for preloading. */
+export function wrongArmLines(side: "right" | "left"): string[] {
+  const other = side === "right" ? "left" : "right";
+  return [
+    `That's your ${other} arm. Rest it down and lift your ${side} arm.`,
+    `Oops, other arm! Rest your ${other} arm and lift your ${side} one.`,
+    `Not that one, that's your ${other} arm. Your ${side} arm, please.`,
+  ];
+}
+function wrongArmLine(original: string, n: number): string {
+  const side = / lift your (right|left) arm\.$/.exec(original)?.[1] as "right" | "left" | undefined;
+  if (!side) return original;
+  const list = wrongArmLines(side);
+  return list[n % list.length];
+}
 
 export class RepCoach {
   private opt: Required<RepCoachOptions>;
@@ -146,9 +163,23 @@ export class RepCoach {
     return last === undefined || now - last >= (COOLDOWN_MS[kind] ?? 4000);
   }
 
+  // v0.30.0 (the owner: more variety): the standard cues rotate through other wordings (lib/coach/leena.ts VARIANTS),
+  // so Leena doesn't say the very same words every time. The first time is always the original line.
+  private said: Record<string, number> = {};
   private say(kind: string, now: number, text: string): string {
     this.lastSaid[kind] = now;
     this.lastKind = kind;
+    const key = kind as keyof typeof VARIANTS;
+    if (VARIANTS[key] && VARIANTS[key][0] === text) {
+      const n = this.said[kind] ?? 0;
+      this.said[kind] = n + 1;
+      return variant(key, n);
+    }
+    if (kind === "wrongArm") {
+      const n = this.said[kind] ?? 0;
+      this.said[kind] = n + 1;
+      return wrongArmLine(text, n);
+    }
     return text;
   }
 

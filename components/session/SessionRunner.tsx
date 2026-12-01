@@ -16,7 +16,7 @@ import PositionGuideOverlay, { POSITION_ICON, POSITION_COLOR } from "@/component
 import { positioningSteps } from "@/lib/positioning/positioningSteps";
 import { drawArmLabel, drawReachGuide, reachLineY, handTargetPoint, drawHandTarget, handOffset, medianOffset, targetFromOffset } from "@/lib/pose/reachGuide";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { RepCoach } from "@/lib/coaching/repCoach";
+import { RepCoach, wrongArmLines } from "@/lib/coaching/repCoach";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, guideReachLift } from "@/lib/session/reachCheck";
@@ -76,7 +76,7 @@ import { askLines, LINES as STAND_LINES } from "@/lib/session/standInvite";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
-import { COACH_NAME, blinkAt, openerFor } from "@/lib/coach/leena";
+import { COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor } from "@/lib/coach/leena";
 import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
@@ -629,6 +629,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // The range check before each arm's first forward raise (lib/session/reachCheck.ts).
   const reachRef = useRef<ReachCheck | null>(null);
   const reachStageSeenRef = useRef<{ stage: string | null; at: number }>({ stage: null, at: 0 });
+  // v0.30.0 (the owner's request): Leena's "no, no" on a wrong move, and her celebration when a set is done.
+  const noStartRef = useRef(-1e9);
+  const cheerStartRef = useRef(-1e9);
+  const cheeredForRef = useRef<string | null>(null);
   const reachDoneRef = useRef<Set<string>>(new Set());     // arms already checked this session
   const reachRangeRef = useRef<Record<number, number>>({}); // queue index -> comfortable range (measured degrees)
   const angleBiasRef = useRef(new AngleBias());            // 3D minus measured near the top, for the hand circle
@@ -1839,6 +1843,9 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     {
       const lines = new Set<string>(COMMON_LINES);
       REACH_TIMED_LINES.forEach((t) => lines.add(t)); // v0.28.6: the quick check's hold count and "slowly down"
+      // v0.30.0: every wording the coach rotates through, made ahead too.
+      Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
+      [...wrongArmLines("right"), ...wrongArmLines("left")].forEach((t) => lines.add(t));
       {
         // v0.25.2: the stand question is made ahead too (made on the spot, it played garbled as the camera started).
         const m = initialPatientProfile?.mobility ?? {};
@@ -2306,7 +2313,7 @@ At most two short natural spoken sentences. No lists.`
             oppositeMetric: oppositeOf(feats, kindR, sdR),
             startThreshold: pR?.startThreshold,
           }) : null;
-          if (wrongLine && repCoachRef.current.lastKind === "wrongArm") voice.say({ source: "correction", text: wrongLine });
+          if (wrongLine && repCoachRef.current.lastKind === "wrongArm") { voice.say({ source: "correction", text: wrongLine }); noStartRef.current = performance.now(); }
           const line = sdR && repCoachRef.current.wrongArmNow ? null : rc.update(snapNow, ghostActiveMetricRef.current,
             { off: sdR && kindR === "forward" ? handOffset(frame, sdR) : null, straight, elev3d,
               plane3d: w3?.planeDeg ?? null, elbow3d: w3?.elbowDeg ?? null, arms: sdR ? undefined : arms,
@@ -2401,6 +2408,8 @@ At most two short natural spoken sentences. No lists.`
         if (line) {
           const k = repCoachRef.current.lastKind;
           voice.say({ source: k === "wrongArm" || k === "plane" ? "correction" : "coach", text: line });
+          // A wrong move: Leena shakes her head and wags a hand ("no, no") while she says it (v0.30.0).
+          if (k === "wrongArm" || k === "plane" || k === "straight" || k === "both") noStartRef.current = performance.now();
         }
 
         // The guide narrates its demonstration (lib/coaching/demoNarrator.ts),
@@ -2731,6 +2740,17 @@ At most two short natural spoken sentences. No lists.`
           : infPhase === "lifting" ? (metricNow !== null && metricNow < target ? "Higher…" : "That's it")
           : abductionGuide ? `Out to the side, ${heightPhrase(target)}`
           : liftCaption(target)); // plain words, not degrees (lib/coaching/plainHeight.ts)
+        // The celebration starts when the set's last rep counts, once per exercise; "no, no" when a correction fires.
+        {
+          const pr = ghostPrescriptionRef.current;
+          const key = `${slug}:${sessionQueue.queueIndex}`;
+          if (pr && pr.repTarget > 0 && repsDone >= pr.repTarget && cheeredForRef.current !== key) {
+            cheeredForRef.current = key;
+            cheerStartRef.current = now;
+          }
+        }
+        const cheerNow = cheerAt(now - cheerStartRef.current);
+        const noGesture = noAt(now - noStartRef.current);
         const gc = guideCanvasRef.current;
         const gctx = gc?.getContext("2d") ?? null;
         const GW = 600, GH = 660;
@@ -2770,11 +2790,15 @@ At most two short natural spoken sentences. No lists.`
           side: (ghostPrescriptionRef.current?.side ?? "right") as "right" | "left" | "both",
           faceLeft: legGuide || standGuide ? guideFacesLeftRef.current ?? undefined : undefined,
           yawDeg: guideYawRef.current,
-          caption,
+          caption: cheerNow ? "Yay! Set complete!" : caption,
           rgb: { r: 96, g: 190, b: 250 },
           corner: config.sides.includes("right") ? "bottom-left" : "bottom-right",
           // v0.29.0 (the owner: no mouth movement while the coach guides the exercise): she talks with the voice and blinks.
           talk: mouthLevel(now),
+          // v0.30.0: "no, no" (a wagging hand on the arm that isn't exercising, and a head shake), and the celebration.
+          ...(noGesture.lift > 0 && !cheerNow ? { wave: { lift: noGesture.lift, swing: noGesture.swing }, waveArm: (ghostPrescriptionRef.current?.side === "right" ? "l" : "r") as "l" | "r" } : {}),
+          headShake: noGesture.shake,
+          cheer: cheerNow,
           blink: blinkAt(now),
         });
       } else dispatchGhostDraw({
