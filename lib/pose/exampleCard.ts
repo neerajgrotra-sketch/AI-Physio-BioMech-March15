@@ -50,6 +50,12 @@ export type ExampleCardParams = {
   wave?: { lift: number; swing: number };
   /** v0.28.6: Leena points toward the camera picture (on the screen's right): her right arm out, 0..1. */
   point?: number;
+  /** v0.30.0: which arm `wave` raises (default right). "No, no" wags the arm that isn't exercising. */
+  waveArm?: "r" | "l";
+  /** v0.30.0: her head shakes "no" (-1..1, a turn of up to 25°). */
+  headShake?: number;
+  /** v0.30.0: the end-of-set celebration (lib/coach/leena.ts cheerAt): claps, then arms up with a hop. */
+  cheer?: { arms: "clap" | "up"; clap: number; up: number; hop: number; t?: number } | null;
   /** How open the mouth is while she talks (0 = a smile). */
   talk?: number;
   /** Eyes closed for a blink. */
@@ -207,12 +213,27 @@ export function drawExampleCard(p: ExampleCardParams): void {
     const el = { x: s3.x + d1.x * upper, y: s3.y + d1.y * upper, z: s3.z + 0.15 * lift };
     return { k, el, wr: { x: el.x + d2.x * fore, y: el.y + d2.y * fore, z: el.z + 0.1 * lift }, moving: false };
   };
+  // The celebration's arms: clapping in front of the chest, then up in a V.
+  const cheerArm = (k: "r" | "l") => {
+    const c = p.cheer!, s3 = sh[k], sx = k === "r" ? 1 : -1;
+    if (c.arms === "up") {
+      const e = rad(restDeg + c.up * (150 - restDeg));
+      const d = { x: sx * Math.sin(e), y: Math.cos(e), z: 0 };
+      const el = { x: s3.x + d.x * upper, y: s3.y + d.y * upper, z: s3.z };
+      return { k, el, wr: { x: el.x + d.x * fore, y: el.y + d.y * fore, z: el.z }, moving: false };
+    }
+    // Clapping: upper arms forward and a little out, the hands meeting in front (clap 1) or apart (0).
+    const el = { x: s3.x + sx * 0.12, y: s3.y + 0.42, z: s3.z + 0.32 };
+    const wr = { x: sx * (0.04 + 0.26 * (1 - c.clap)), y: s3.y + 0.18, z: s3.z + 0.62 };
+    return { k, el, wr, moving: false };
+  };
   const arms = (["r", "l"] as const).map((k) =>
+    p.cheer ? cheerArm(k)
     // Leena as the coach (point given, even 0): no "moving" arm to outline, the right arm points or rests.
-    p.point !== undefined && !p.wave && k === "r" ? pointArm(k)
+    : p.point !== undefined && !p.wave && k === "r" ? pointArm(k)
     : p.point !== undefined && !p.wave ? { k, ...armPts(sh[k], restDeg, seated), moving: false }
     : bendMove ? (k === bendTop ? bendArm(k) : seated ? { k, ...armPts(sh[k], restDeg, true), moving: false } : slideArm(k))
-    : p.wave && k === "r" ? waveArm(k)
+    : p.wave && k === (p.waveArm ?? "r") ? waveArm(k)
     : p.wave ? { k, ...armPts(sh[k], restDeg, seated), moving: false }
     : moving(k)
       ? { k, ...armPts(sh[k], k === "l" && p.armDegLeft !== undefined ? p.armDegLeft : armDeg, false, sideways), moving: true }
@@ -274,6 +295,8 @@ export function drawExampleCard(p: ExampleCardParams): void {
     // Sit to stand: frame the standing figure too, so the guide doesn't jump as it rises.
     // Waving: frame the whole wave both ways, so she doesn't slide about as her arm moves.
     if (bendMove) pts.push(project({ x: 1.5, y: -0.75, z: 0 }), project({ x: -1.5, y: -0.75, z: 0 }));
+    // The celebration: frame the arms up and the hop too, so she doesn't slide about or leave the card.
+    if (p.cheer) pts.push(project({ x: 1.15, y: -0.95, z: 0 }), project({ x: -1.15, y: -0.95, z: 0 }));
     if (p.point !== undefined) pts.push(project({ x: 1.65, y: -0.3, z: 0 }), project({ x: -1.65, y: -0.3, z: 0 }));
     if (p.wave) pts.push(project({ x: 1.3, y: -0.3, z: 0 }), project({ x: -1.3, y: -0.3, z: 0 }));
     if (standMove) pts.push(project({ x: 0, y: 0.15 - 0.75 - 0.3, z: 0.75 }), project({ x: 0, y: hipY + shin + 0.1, z: 0 }));
@@ -286,6 +309,8 @@ export function drawExampleCard(p: ExampleCardParams): void {
     const minY = Math.min(...pts.map((q) => q.y)), maxY = Math.max(...pts.map((q) => q.y));
     const areaTop = y0 + (full ? titlePx * 2.4 : 26), areaBottom = y0 + ch - (full ? captionPx * 2.2 : 26);
     oy = (areaTop + areaBottom) / 2 - (minY + maxY) / 2;
+    // The celebration's hop (not from a chair): the whole figure lifts, after framing so the frame stays put.
+    if (p.cheer && p.cheer.hop > 0 && !seated) oy -= p.cheer.hop * 0.2 * u;
     ox = (x0 + cw / 2) - (minX + maxX) / 2;
   }
 
@@ -352,6 +377,19 @@ export function drawExampleCard(p: ExampleCardParams): void {
   const who = p.character ?? "woman";
   if (who !== "stick") {
     drawPerson(LOOKS[who]);
+    // The celebration's confetti, falling over the card (v0.30.0). Fixed pieces, moved by the cheer's time.
+    if (p.cheer && p.cheer.t !== undefined) {
+      const colors = ["#FFD166", "#06D6A0", "#EF476F", "#118AB2", "#C77DFF", "#FF9F1C"];
+      for (let i = 0; i < 34; i++) {
+        const sx = ((i * 73) % 100) / 100, sp = 0.55 + ((i * 37) % 50) / 100, ph = ((i * 53) % 100) / 100;
+        const y = y0 + ((ph + p.cheer.t * sp * 1.6) % 1.1) * ch - 0.05 * ch;
+        const x = x0 + sx * cw + Math.sin(p.cheer.t * 9 + i) * 10;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(p.cheer.t * 8 + i);
+        ctx.fillStyle = colors[i % colors.length]; ctx.globalAlpha = Math.min(1, 6 * (1 - p.cheer.t));
+        ctx.fillRect(-u * 0.05, -u * 0.025, u * 0.1, u * 0.05);
+        ctx.restore();
+      }
+    }
     ctx.restore();
     ctx.fillStyle = "rgba(255,255,255,0.95)";
     ctx.font = `${full ? 800 : 600} ${captionPx}px Inter, system-ui, sans-serif`;
@@ -488,8 +526,9 @@ export function drawExampleCard(p: ExampleCardParams): void {
     // Head: face, hair, and eyes when it looks your way.
     items.push({ d: headP.depth, draw: () => {
       const r = u * 0.26;
-      const fwd = project({ x: head.x, y: head.y, z: head.z + 1 });
-      const fx = (fwd.x - headP.x), fz = Math.cos(yaw);   // screen direction of the face, and how much it faces you
+      // The face turns with the body, plus a head shake ("no, no", v0.30.0).
+      const hy = yaw + rad(25 * Math.max(-1, Math.min(1, p.headShake ?? 0)));
+      const fx = Math.sin(hy) * u, fz = Math.cos(hy);   // screen direction of the face, and how much it faces you
       const back = { x: headP.x - Math.sign(fx || 1) * Math.min(1, Math.abs(fx) / u) * r * 0.75, y: headP.y };
       // Hair behind (the bun, at the back of the head).
       if (look.bun) {

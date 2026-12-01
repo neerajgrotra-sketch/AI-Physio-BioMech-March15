@@ -593,6 +593,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## Leena reacts: "no, no", celebrations, more words (v0.30.0, the owner's request)
+
+- "No, no": when the rep coach calls a wrong move (`wrongArm`, `plane`, `straight`, `both`, and the wrong arm in the
+  quick check), `noStartRef` starts `noAt` (lib/coach/leena.ts, `NO_MS` 1.8 s): the guide raises the arm that isn't
+  exercising and wags it (`drawExampleCard` `wave` + `waveArm`) and shakes her head (`headShake`, the face turning up to
+  25°), while the correction is said.
+- Celebration: when the set's last rep counts (once per exercise, `cheeredForRef`), `cheerAt` (`CHEER_MS` 3.4 s): four
+  claps in front of the chest, then two hops with her arms up in a V (no hop from a chair), confetti over the card, the
+  caption "Yay! Set complete!" (`drawExampleCard` `cheer`; framed so she stays in the card).
+- More words: `VARIANTS` (leena.ts: higher, again, straight, down, both) and `wrongArmLines` (repCoach.ts, three
+  wordings, each naming both arms) rotate in `RepCoach.say` (the first time is always the original line); all are made
+  ahead on Begin.
+
 ## Leena guides the placement, and the quick check's timing (v0.29.0, the owner's requests)
 
 - Positioning panel: "LEENA · GETTING YOU IN PLACE"; Leena (`LeenaCanvas`, components/session/CoachAvatar.tsx, which
