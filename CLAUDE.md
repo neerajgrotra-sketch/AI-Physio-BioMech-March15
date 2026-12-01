@@ -614,6 +614,10 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   CSS (a `<style>` with keyframes, no JavaScript): the Rehably bolt breathing in rippling rings with an orbit and a scan
   light, the wordmark, changing lines ("Getting your session ready…", "Loading your exercises…", "Warming up the camera
   coach…", "Leena is on her way…") and a moving bar; slower for reduced motion.
+- v0.28.5 (the owner: users could hardly see it, and fast loads only flashed it): `components/session/LoadingHold.tsx`
+  keeps the same screen over the session for at least `MIN_MS` 2.2 s since the page began loading (`holdFor`,
+  `lib/session/loadingHold.ts`), then fades it out over `FADE_MS` 0.5 s; skipped for reduced motion. The first status
+  line and the rings are already showing on the first frame (negative animation delays) instead of fading in from nothing.
 
 ## Standing side bend, left and right (v0.28.0, the owner's request for the investor demo)
 
