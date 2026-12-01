@@ -70,6 +70,7 @@ interface SessionResult {
   started_at: string; completed_at: string | null; duration_ms: number | null;
   mobility_score: number | null; claude_summary: string | null;
   patient_feedback?: "great" | "okay" | "hard" | null; // the patient's own answer at the end (v0.24.2)
+  scan_quality?: Array<{ group: string; rating: string; seenPct: number | null; lighting: string; brightness: number | null; why: string }> | null; // v0.31.0
   exercise_results: ExerciseResult[];
 }
 
@@ -442,6 +443,17 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, onClose }: { prescr
                     <div title="The patient's own answer to &quot;How was today's session?&quot;"><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Patient said</div>
                       <div style={{ fontSize: 15, fontWeight: 700, color: result.patient_feedback === "hard" ? C.red : result.patient_feedback === "great" ? C.green : C.text, marginTop: 2 }}>
                         {result.patient_feedback === "great" ? "😊 Great" : result.patient_feedback === "okay" ? "😐 Okay" : "😞 Hard"}</div></div>
+                  )}
+                  {Array.isArray(result.scan_quality) && result.scan_quality.length > 0 && (
+                    <div title="How well the camera saw the patient in each body scan (lighting, body points seen)">
+                      <div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Camera scan</div>
+                      {result.scan_quality.map((q, i) => (
+                        <div key={i} style={{ fontSize: 13, marginTop: 2, color: q.rating === "poor" ? C.red : q.rating === "fair" ? C.orange : C.green, fontWeight: 600 }}>
+                          {q.group === "lower" ? "Legs" : "Upper body"}: {q.rating}
+                          <span style={{ color: C.textMuted, fontWeight: 400 }}> · {q.seenPct ?? "?"}% seen · lighting {q.lighting}</span>
+                        </div>
+                      ))}
+                    </div>
                   )}
                   {result.duration_ms && (
                     <div><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Duration</div><div style={{ fontSize: 15, fontWeight: 700, color: C.text, marginTop: 2 }}>{formatDuration(result.duration_ms)}</div></div>
