@@ -606,8 +606,12 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   Bend"): Side Bend Left / Right, 4 reps, 5 s hold, counts at 15°, aims for 25°.
 - A short attempt fails on height once it gets `min(SHORT_ATTEMPT_DEG, 40% of start-to-target)` past the start
   (repStateMachine.ts): the 15° meant for arms hid half-hearted 11° leans. Arms and legs are unchanged.
-- Leena demonstrates it (`drawExampleCard` `movement: "bend"`, seen from the front: the trunk turns about the hips, the
-  other arm goes up first, then over, behind the head) and mirrors the patient's lean in a rep. Captions "Reach up, lean
+- Leena demonstrates it (`drawExampleCard` `movement: "bend"`, seen from the front) and mirrors the patient's lean in a
+  rep. Not a rigid tilt (the owner: "too rigid"): the spine curves evenly from the hips (`onSpine`, constant curvature,
+  1.7 x the lean by the top; the shoulder line tilts 0.8 of the spine), drawn as a sampled curved trunk, so the outer side
+  stretches long and the inner side folds; standing, the hips shift a little the other way with the feet planted; the
+  head and neck follow the curve; the top arm goes up first, then carries on the curve with a soft elbow, the forearm
+  arcing over the head (`bendArm`); the other hand rests against the outside of the thigh (`slideArm`). Captions "Reach up, lean
   to your left", "A little further…", "Hold… n", "Slowly back up". RepCoach `movement: "bend"` ("Lean a little further,
   if it's comfortable."), DemoNarrator `bend-left` / `bend-right`, the session record and failure words for the AI.
 - Tests: buildSessionPrescription.test.ts "standing side bend" (`sideBendFront` in lib/testing/poses.ts): reads each side,
