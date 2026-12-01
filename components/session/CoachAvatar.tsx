@@ -11,8 +11,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { COACH_NAME, blinkAt, captionAt, mouthAt, waveAt } from "@/lib/coach/leena";
-import { voice } from "@/lib/voice/voice";
+import { COACH_NAME, blinkAt, captionAt, waveAt } from "@/lib/coach/leena";
+import { isAudible, mouthLevel } from "@/lib/voice/voice";
 
 type Props = {
   /** What she is saying (the full text); shown a sentence at a time. */
@@ -43,7 +43,8 @@ export default function CoachAvatar({ text, waveKey, seated = false, isMobile = 
     const tick = (now: number) => {
       const dt = Math.min(100, now - last);
       last = now;
-      const speaking = voice.speaking();
+      // Only while sound really plays (not while its audio is still being fetched): v0.29.0.
+      const speaking = isAudible();
       // The caption follows the voice: time spent speaking this text (a longer text that
       // starts with the old one carries on where it was).
       const sp = spokenRef.current;
@@ -66,7 +67,7 @@ export default function CoachAvatar({ text, waveKey, seated = false, isMobile = 
           yawDeg: 6 * Math.sin(t / 2300), caption: "", rgb: { r: 96, g: 190, b: 250 },
           showTargetLine: false, closeUp: true,
           wave: waveAt(now - waveStartRef.current),
-          talk: mouthAt(t, speaking),
+          talk: mouthLevel(now),
           blink: blinkAt(t),
         });
       }

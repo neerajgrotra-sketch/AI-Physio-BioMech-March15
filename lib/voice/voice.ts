@@ -8,6 +8,7 @@
 // the speaking rate, and gives it a logger.
 // ============================================================
 
+import { MouthEnvelope, levelFromRms, rms, wordPulse } from "@/lib/voice/lipSync";
 import { SpeechDirector, type VoiceEngine } from "./director";
 import { NaturalEngine } from "./naturalEngine";
 
@@ -26,6 +27,74 @@ export function forSpeech(text: string): string {
     .replace(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+rep\b/gi, (_, n) => `${n} repetition`);
 }
 
+// ── Leena's mouth (v0.29.0, lib/voice/lipSync.ts) ─────────────────────────────
+// `audible` is true only while sound really plays (not while a line's audio is being fetched). The natural
+// voice's audio goes through a Web Audio analyser for its loudness; the browser voice reports words.
+let audible = false;
+let audioCtx: AudioContext | null = null;
+let analyser: AnalyserNode | null = null;
+let analysing = false;                       // the playing audio is routed through the analyser
+let lastWord = { at: -1e9, chars: 0 };
+let wordsSeen = false;                       // this browser voice reports word boundaries
+const envelope = new MouthEnvelope();
+let lastMouthAt = 0;
+const samples = new Uint8Array(512);
+
+/** Call from a click (Begin, Test sound): browsers only start an AudioContext from a user gesture. */
+export function primeAudio(): void {
+  try {
+    if (typeof window === "undefined") return;
+    const AC = (window as any).AudioContext ?? (window as any).webkitAudioContext;
+    if (!AC) return;
+    audioCtx ??= new AC();
+    if (audioCtx!.state !== "running") void audioCtx!.resume();
+  } catch { /* no Web Audio: the mouth falls back to a speaking rhythm */ }
+}
+
+// The first tap or key on the page starts it, so even the line said right after Begin is read from the sound.
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", primeAudio, { once: true, capture: true });
+  window.addEventListener("keydown", primeAudio, { once: true, capture: true });
+}
+
+/** Route an audio element through the analyser, only when the context is running (else it would play silent). */
+function analyse(a: HTMLAudioElement): boolean {
+  try {
+    if (!audioCtx || audioCtx.state !== "running") return false;
+    if (!analyser) {
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.2;
+      analyser.connect(audioCtx.destination);
+    }
+    audioCtx.createMediaElementSource(a).connect(analyser);
+    return true;
+  } catch { return false; }
+}
+
+/** Sound is playing right now. */
+export function isAudible(): boolean { return audible; }
+
+/** How open Leena's mouth should be now, 0..1: the audio's loudness, else the browser's words, else a rhythm. */
+export function mouthLevel(nowMs: number): number {
+  const dt = lastMouthAt ? Math.min(100, nowMs - lastMouthAt) : 16;
+  lastMouthAt = nowMs;
+  let target = 0;
+  if (audible) {
+    if (analysing && analyser) {
+      analyser.getByteTimeDomainData(samples);
+      target = levelFromRms(rms(samples));
+    } else if (wordsSeen) {
+      target = wordPulse(nowMs - lastWord.at, lastWord.chars);
+    } else {
+      // No sound to read (an old browser, or Web Audio not started): a talking rhythm while it plays.
+      const a = Math.abs(Math.sin(nowMs / 85)), b = Math.abs(Math.sin(nowMs / 143 + 1.3));
+      target = 0.2 + 0.8 * a * (0.5 + 0.5 * b);
+    }
+  }
+  return envelope.update(target, dt);
+}
+
 const browserEngine: VoiceEngine = {
   speak(text, onEnd, onStart) {
     if (typeof window === "undefined" || !window.speechSynthesis) { onEnd(); return; }
@@ -36,9 +105,14 @@ const browserEngine: VoiceEngine = {
     const v = preferredVoice();
     if (v) u.voice = v;
     let done = false;
-    const end = () => { if (!done) { done = true; if (current === u) current = null; onEnd(); } };
+    const end = () => { if (!done) { done = true; audible = false; if (current === u) current = null; onEnd(); } };
     u.onend = end;
-    u.onstart = () => onStart?.();
+    u.onstart = () => { audible = true; analysing = false; onStart?.(); };
+    u.onboundary = (e) => {
+      if (e.name && e.name !== "word") return;
+      wordsSeen = true;
+      lastWord = { at: typeof performance !== "undefined" ? performance.now() : Date.now(), chars: e.charLength || 5 };
+    };
     u.onerror = end;
     current = u;
     // Some browsers stay "speaking" a moment after cancel(); queueing straight
@@ -47,6 +121,7 @@ const browserEngine: VoiceEngine = {
   },
   cancel() {
     current = null;
+    audible = false;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
   },
 };
@@ -71,13 +146,15 @@ const natural = new NaturalEngine({
     let done = false;
     return {
       play(onStart, onEnd) {
-        const end = () => { if (!done) { done = true; onEnd(); } };
-        a.onplaying = () => onStart();
+        const end = () => { if (!done) { done = true; audible = false; analysing = false; onEnd(); } };
+        a.onplaying = () => { audible = true; onStart(); };
+        a.onpause = () => { audible = false; };
         a.onended = end;
         a.onerror = end;
+        analysing = analyse(a);
         a.play().catch(end);
       },
-      stop() { done = true; a.pause(); },
+      stop() { done = true; audible = false; analysing = false; a.pause(); },
     };
   },
   fallback: browserEngine,

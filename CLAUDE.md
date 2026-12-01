@@ -625,9 +625,18 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   about `CAPTION_CPS` 15 characters a second of speaking) and `openerFor` ("I'm Leena, your coach" on the first session,
   "It's Leena" after).
 - `components/session/CoachAvatar.tsx`: Leena drawn by `drawExampleCard` (the woman, `closeUp` waist up, `wave`, `talk`,
-  `blink`, `title: ""`), animated every frame from `voice.speaking()`; she waves when she appears, sways a little, and
+  `blink`, `title: ""`), animated every frame from the voice (lip sync below); she waves when she appears, sways a little, and
   shows the sentence she is saying, not the whole paragraph. On the greeting screen (with the streak and "Last time") and
   the "you're in place" screen.
+- Lip sync (v0.28.1, the owner: the mouth didn't match the voice): it used to move on a made-up rhythm whenever a line
+  was in progress (`voice.speaking()`), including the second or two while its audio was fetched. Now `voice.ts`
+  `isAudible()` is true only while sound plays (the audio's `playing` to `ended`/`pause`, or the browser voice's
+  `start` to `end`), and `mouthLevel(now)` follows the sound: the natural voice's audio goes through a Web Audio analyser
+  (`createMediaElementSource`, only when the AudioContext is running, else it would play silent; `primeAudio` on the
+  first tap or key, Begin and Test sound), its loudness to an open mouth (`lib/voice/lipSync.ts`: `rms`,
+  `levelFromRms`, `MouthEnvelope` fast open / slower close, `lipSync.test.ts`); the browser voice opens it on each word
+  it reports (`onboundary`, `wordPulse`); without either, a talking rhythm while sound plays. The caption follows
+  `isAudible()` too.
 - Her words: the greeting prompt makes her talk like a person (contractions, everyday words, exercises described in
   plain words, not read out as written); the coaching prompts (`coachingPromptBuilder`, useCoachingBrain, the finale)
   are written as Leena.
