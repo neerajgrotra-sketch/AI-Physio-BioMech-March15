@@ -76,8 +76,8 @@ import { askLines, LINES as STAND_LINES } from "@/lib/session/standInvite";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
-import { COACH_NAME, openerFor } from "@/lib/coach/leena";
-import { voice, primeAudio, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
+import { COACH_NAME, blinkAt, openerFor } from "@/lib/coach/leena";
+import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
@@ -2760,6 +2760,9 @@ At most two short natural spoken sentences. No lists.`
           caption,
           rgb: { r: 96, g: 190, b: 250 },
           corner: config.sides.includes("right") ? "bottom-left" : "bottom-right",
+          // v0.29.0 (the owner: no mouth movement while the coach guides the exercise): she talks with the voice and blinks.
+          talk: mouthLevel(now),
+          blink: blinkAt(now),
         });
       } else dispatchGhostDraw({
         ctx,

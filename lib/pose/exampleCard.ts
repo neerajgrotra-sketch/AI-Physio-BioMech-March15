@@ -537,7 +537,17 @@ export function drawExampleCard(p: ExampleCardParams): void {
       } else {
         const nx2 = headP.x + Math.sign(fx || 1) * r * 0.98;
         ctx.beginPath(); ctx.arc(nx2, headP.y + r * 0.12, r * 0.13, 0, Math.PI * 2); ctx.fillStyle = look.skin; ctx.fill();
-        ctx.fillStyle = "#2B2B33"; ctx.beginPath(); ctx.arc(headP.x + Math.sign(fx || 1) * r * 0.55, headP.y, r * 0.08, 0, Math.PI * 2); ctx.fill();
+        const sx2 = Math.sign(fx || 1);
+        if (p.blink) {
+          ctx.strokeStyle = "#2B2B33"; ctx.lineWidth = Math.max(1, r * 0.06);
+          ctx.beginPath(); ctx.moveTo(headP.x + sx2 * r * 0.47, headP.y); ctx.lineTo(headP.x + sx2 * r * 0.63, headP.y); ctx.stroke();
+        } else { ctx.fillStyle = "#2B2B33"; ctx.beginPath(); ctx.arc(headP.x + sx2 * r * 0.55, headP.y, r * 0.08, 0, Math.PI * 2); ctx.fill(); }
+        // v0.29.0: seen side on she still talks: the mouth opens at the front of the face.
+        const open2 = Math.max(0, Math.min(1, p.talk ?? 0));
+        if (open2 > 0.05) {
+          ctx.fillStyle = "#7A2E2E";
+          ctx.beginPath(); ctx.ellipse(headP.x + sx2 * r * 0.78, headP.y + r * 0.42, r * 0.11, r * (0.03 + 0.1 * open2), 0, 0, Math.PI * 2); ctx.fill();
+        }
       }
     } });
     items.sort((m, n) => m.d - n.d).forEach((it) => it.draw());

@@ -605,6 +605,9 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `REACH_DOWN_LINE` ("Lovely. And slowly down.") as the hold ends, or `REACH_THANKS_LINE` if the arm is already down;
   these set `urgent`, and SessionRunner says them with `interrupt`, over the rest of the long opening line (they used to
   queue behind it for up to 6 s). `REACH_TIMED_LINES` are made ahead on Begin.
+- The exercise guide talks too (the owner: no mouth movement while the coach guides the exercise): SessionRunner's guide
+  draw passes `talk: mouthLevel(now)` and `blink`; seen side on, the mouth opens at the front of the face and the eye
+  blinks (`drawPerson` profile branch).
 
 ## Fixes from run A-63D329CE (v0.28.3)
 
