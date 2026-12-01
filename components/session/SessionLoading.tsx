@@ -6,7 +6,8 @@
 // SessionPageClient's Suspense. Pure CSS animation (no JavaScript needed, so it shows before the page's
 // scripts arrive): the Rehably bolt breathing inside glowing rings with a scan light passing over it (like
 // the camera's body scan), lines that change ("Getting your session ready…", "Warming up the camera coach…",
-// "Leena is on her way…") and a moving progress bar. Calmer for anyone who prefers reduced motion.
+// "Leena is on her way…") and a moving progress bar. v0.28.5: the first line and the rings are already showing on the
+// first frame (they used to fade in from nothing, so a fast load showed an almost empty screen). Calmer for anyone who prefers reduced motion.
 // ============================================================
 
 import { BRAND } from "@/components/brand/brand";
@@ -24,7 +25,7 @@ const CSS = `
   font-family:${BRAND.fontBody};color:#E6ECFF;overflow:hidden}
 .rl-stage{position:relative;width:220px;height:220px;display:flex;align-items:center;justify-content:center}
 .rl-ring{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(108,99,255,.35);animation:rl-ripple 2.4s ease-out infinite}
-.rl-ring.r2{animation-delay:.8s}.rl-ring.r3{animation-delay:1.6s}
+.rl-ring{animation-delay:-1.2s}.rl-ring.r2{animation-delay:-.4s}.rl-ring.r3{animation-delay:.4s}
 .rl-orbit{position:absolute;inset:14px;border-radius:50%;border:2px dashed rgba(0,194,199,.35);animation:rl-spin 9s linear infinite}
 .rl-orbit::before,.rl-orbit::after{content:"";position:absolute;width:10px;height:10px;border-radius:50%;background:#00C2C7;
   box-shadow:0 0 12px #00C2C7;top:-6px;left:calc(50% - 5px)}
@@ -66,7 +67,7 @@ export default function SessionLoading({ message }: { message?: string }) {
       <div className="rl-word">Reha<span>bly</span></div>
       <div className="rl-lines">
         {(message ? [message] : LINES).map((l, i) => (
-          <div key={i} className="rl-line" style={message ? { opacity: 1, animation: "none" } : { animationDelay: `${i * 2.5}s` }}>{l}</div>
+          <div key={i} className="rl-line" style={message ? { opacity: 1, animation: "none" } : { animationDelay: `${i * 2.5 - 0.45}s` }}>{l}</div>
         ))}
       </div>
       <div className="rl-bar" aria-hidden="true"><i /></div>

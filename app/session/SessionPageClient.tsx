@@ -8,6 +8,7 @@
 import { Suspense } from "react";
 import SessionRunner from "@/components/session/SessionRunner";
 import SessionLoading from "@/components/session/SessionLoading";
+import LoadingHold from "@/components/session/LoadingHold";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import type { SessionProgress } from "@/lib/session/resume";
@@ -111,6 +112,7 @@ export default function SessionPageClient({
   }
 
   return (
+    <>
     <Suspense fallback={<SessionLoading />}>
       <SessionRunner
         prescriptionQueue={prescriptions}
@@ -127,5 +129,8 @@ export default function SessionPageClient({
         coachSettings={coachSettings}
       />
     </Suspense>
+    {/* v0.28.5: the Rehably loading screen stays a moment longer on a fast load, then fades away. */}
+    <LoadingHold />
+    </>
   );
 }
