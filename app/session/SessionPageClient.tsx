@@ -7,6 +7,7 @@
 
 import { Suspense } from "react";
 import SessionRunner from "@/components/session/SessionRunner";
+import SessionLoading from "@/components/session/SessionLoading";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import type { SessionProgress } from "@/lib/session/resume";
@@ -32,25 +33,6 @@ export interface SessionPageClientProps {
 }
 
 // ─── Screens ──────────────────────────────────────────────────────────────────
-
-function LoadingScreen({ message }: { message: string }) {
-  return (
-    <div style={{
-      minHeight: "100vh",
-      background: "#0d1117",
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 16,
-      fontFamily: "'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif",
-    }}>
-      <div style={{ fontSize: 32 }}>⚡</div>
-      <div style={{ fontSize: 16, fontWeight: 600, color: "#e6edf3" }}>AI Physio</div>
-      <div style={{ fontSize: 14, color: "#7d8590" }}>{message}</div>
-    </div>
-  );
-}
 
 function ErrorScreen({ message, prescriptionId }: { message: string; prescriptionId: string | null }) {
   return (
@@ -106,7 +88,7 @@ export default function SessionPageClient({
   // No prescription param — render SessionRunner in default library mode
   if (!prescriptionId) {
     return (
-      <Suspense fallback={<LoadingScreen message="Loading session..." />}>
+      <Suspense fallback={<SessionLoading />}>
         <SessionRunner />
       </Suspense>
     );
@@ -129,7 +111,7 @@ export default function SessionPageClient({
   }
 
   return (
-    <Suspense fallback={<LoadingScreen message="Loading session..." />}>
+    <Suspense fallback={<SessionLoading />}>
       <SessionRunner
         prescriptionQueue={prescriptions}
         restBoundaries={restBoundaries}

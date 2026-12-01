@@ -593,6 +593,14 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## The loading screen (v0.28.2, the owner: a blank screen for a few seconds after opening a session)
+
+- `app/session/loading.tsx` shows `components/session/SessionLoading.tsx` at once while page.tsx fetches the session on
+  the server (it is dynamic, so Next streams the loading screen first); SessionPageClient's Suspense uses it too. Pure
+  CSS (a `<style>` with keyframes, no JavaScript): the Rehably bolt breathing in rippling rings with an orbit and a scan
+  light, the wordmark, changing lines ("Getting your session ready…", "Loading your exercises…", "Warming up the camera
+  coach…", "Leena is on her way…") and a moving bar; slower for reduced motion.
+
 ## Standing side bend, left and right (v0.28.0, the owner's request for the investor demo)
 
 - Measured: `sideBendLeftDeg` / `sideBendRightDeg` (`sideBendDeg` in extractMovementFeatures.ts): the hips-to-shoulders
