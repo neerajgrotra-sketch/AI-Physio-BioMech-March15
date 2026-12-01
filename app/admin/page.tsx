@@ -885,6 +885,24 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
 
   const filteredSessions = sessionFilter === "pending" ? pendingSessions : sessionFilter === "completed" ? completedSessions : patientSessions;
 
+  // v0.28.4 (the owner's request): close assignments that are pending, in progress or paused, so they no longer
+  // count as to do. The session is marked completed with pause_reason "closed_by_physio"; exercises not done stay
+  // recorded as not done (no results are invented).
+  const [closingIds, setClosingIds] = useState<string[]>([]);
+  const handleMarkCompleted = async (list: PrescribedSession[]) => {
+    if (!list.length) return;
+    const what = list.length === 1 ? `"${list[0].title}"` : `these ${list.length} sessions`;
+    if (!confirm(`Mark ${what} as completed?\n\nThey will no longer count as to do. Exercises the patient didn't do stay recorded as not done.`)) return;
+    const ids = list.map((x) => x.id);
+    setClosingIds(ids);
+    const { error } = await supabase.from("sessions")
+      .update({ status: "completed", pause_reason: "closed_by_physio", updated_at: new Date().toISOString() })
+      .in("id", ids);
+    setClosingIds([]);
+    if (error) { alert("Couldn't mark them as completed: " + error.message); return; }
+    onRefresh();
+  };
+
   const handleDeleteSession = async (sessionId: string, title: string) => {
     if (!confirm(`Delete session "${title}"? This cannot be undone.`)) return;
     setDeletingId(sessionId);
@@ -961,6 +979,14 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                     ))}
                   </div>
                 )}
+                {sessionFilter !== "completed" && pendingSessions.length > 1 && (
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
+                    <button onClick={() => handleMarkCompleted(pendingSessions)} disabled={closingIds.length > 0}
+                      style={{ padding: "5px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: closingIds.length ? "not-allowed" : "pointer", background: "rgba(34,197,94,0.08)", color: C.green, border: `1px solid ${C.green}40`, opacity: closingIds.length ? 0.6 : 1 }}>
+                      {closingIds.length > 1 ? "Marking…" : `✓ Mark all ${pendingSessions.length} to-do sessions completed`}
+                    </button>
+                  </div>
+                )}
                 {filteredSessions.length === 0 ? (
                   <div style={{ fontSize: 13, color: C.textDim, padding: "24px 0", textAlign: "center" }}>{patientSessions.length === 0 ? "No sessions assigned yet." : `No ${sessionFilter} sessions.`}</div>
                 ) : (
@@ -982,6 +1008,11 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                             label={s.status === "completed" ? "Completed" : s.status === "pending" ? "Pending" : s.status === "paused" ? "Paused" : s.status === "in_progress" ? "In progress" : s.status}
                             color={s.status === "completed" ? C.green : s.status === "pending" ? C.blue : s.status === "paused" || s.status === "in_progress" ? C.orange : C.textMuted} />
                         </div>
+                        {s.status === "completed" && s.pause_reason === "closed_by_physio" && (
+                          <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>
+                            Marked completed by the physio{s.progress ? ` · ${s.progress.done.length} of ${s.progress.total} exercise${s.progress.total !== 1 ? "s" : ""} done` : " · not started"}
+                          </div>
+                        )}
                         {(s.status === "paused" || s.status === "in_progress") && s.progress && (
                           <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>
                             {s.progress.done.length} of {s.progress.total} exercise{s.progress.total !== 1 ? "s" : ""} done
@@ -998,6 +1029,9 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                           <Btn onClick={() => window.open(`/session?prescription=${s.id}`, "_blank")} small>{s.status === "completed" ? "↺ Re-run" : s.status === "paused" || s.status === "in_progress" ? "▶ Continue Session" : "▶ Run Session"}</Btn>
                           {s.status === "completed" && <Btn onClick={() => { setViewingResultsId(s.id); setViewingResultsTitle(s.title); }} small variant="ghost">📊 Results</Btn>}
+                          {s.status !== "completed" && <button onClick={() => handleMarkCompleted([s])} disabled={closingIds.includes(s.id)} title="Close it: it no longer counts as to do"
+                            style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: closingIds.includes(s.id) ? "not-allowed" : "pointer", background: "rgba(34,197,94,0.08)", color: C.green, border: `1px solid ${C.green}40`, opacity: closingIds.includes(s.id) ? 0.5 : 1 }}>
+                            {closingIds.includes(s.id) ? "Marking…" : "✓ Mark completed"}</button>}
                           {s.status === "pending" && <button onClick={() => handleDeleteSession(s.id, s.title)} disabled={deletingId === s.id} style={{ marginLeft: "auto", padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: deletingId === s.id ? "not-allowed" : "pointer", background: "rgba(239,68,68,0.08)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.2)", opacity: deletingId === s.id ? 0.5 : 1 }}>{deletingId === s.id ? "Deleting…" : "🗑 Delete"}</button>}
                         </div>
                       </div>
