@@ -19,6 +19,8 @@ import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { RepCoach, wrongArmLines } from "@/lib/coaching/repCoach";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
+import { ScanPlan, reachPlanFor, scanGroupOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
+import { SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lightingOf, scanLine, type ScanSummary } from "@/lib/session/scanQuality";
 import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, guideReachLift } from "@/lib/session/reachCheck";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
@@ -540,18 +542,25 @@ type RepCycleEntry = {
   encourageThreshold: number | null; repCount: number; detail: string;
 };
 
+/** v0.31.0: the camera picture's brightness and contrast, from a tiny copy of the current frame (for the scan's log). */
+let lightCanvas: HTMLCanvasElement | null = null;
+function sampleLighting(v: HTMLVideoElement | null): { brightness: number; contrast: number } | null {
+  try {
+    if (!v || !v.videoWidth || typeof document === "undefined") return null;
+    lightCanvas ??= document.createElement("canvas");
+    lightCanvas.width = 32; lightCanvas.height = 18;
+    const c = lightCanvas.getContext("2d", { willReadFrequently: true } as any) as CanvasRenderingContext2D | null;
+    if (!c) return null;
+    c.drawImage(v, 0, 0, 32, 18);
+    return lightingOf(c.getImageData(0, 0, 32, 18).data);
+  } catch { return null; }
+}
+
 /** The range check that belongs to an exercise (one per arm and movement per session), or null. */
 function reachKey(slug: string, side: string | null | undefined): string | null {
   const kind = slug.startsWith("shoulder_flexion") ? "forward" : slug.startsWith("shoulder_abduction") ? "side" : null;
   if (!kind) return null;
   return `${kind}:${side === "left" || side === "right" ? side : "both"}`;
-}
-/** v0.22.1 (the owner: too many checks, confused with the exercises): a both-arms check is skipped
- *  when each arm has had its own check for that movement this session. */
-function reachDone(done: Set<string>, k: string): boolean {
-  if (done.has(k)) return true;
-  const [kind, side] = k.split(":");
-  return side === "both" && done.has(`${kind}:right`) && done.has(`${kind}:left`);
 }
 /** The other arm's reading on the exercise's own scale (for the wrong-arm call). */
 function oppositeOf(feats: any, kind: "forward" | "side", side: "right" | "left"): number | null {
@@ -633,7 +642,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const noStartRef = useRef(-1e9);
   const cheerStartRef = useRef(-1e9);
   const cheeredForRef = useRef<string | null>(null);
-  const reachDoneRef = useRef<Set<string>>(new Set());     // arms already checked this session
+  // v0.31.0 (the owner: "we should not be calibrating and scanning before every exercise"): each body group is
+  // scanned once, the arm exercises share one quick check (lib/session/scanPlan.ts).
+  const scanPlanRef = useRef(new ScanPlan());
+  const reachPlanRef = useRef<ReachPlan | null>(null);
+  const scanQRef = useRef<{ q: ScanQuality; lastLight: number; speak: boolean } | null>(null);
+  const scanResultsRef = useRef<Array<ScanSummary & { at: string }>>([]);
+  const [rescanTick, setRescanTick] = useState(0);
+  const awayStartRef = useRef<number | null>(null);
+  const wasPresentRef = useRef(true);
   const reachRangeRef = useRef<Record<number, number>>({}); // queue index -> comfortable range (measured degrees)
   const angleBiasRef = useRef(new AngleBias());            // 3D minus measured near the top, for the hand circle
   const deferredIntroRef = useRef(false);                  // the exercise intro waits for the range check
@@ -642,7 +659,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const reachDue = () => {
     const p = sessionQueue.getActivePrescription();
     const k = p ? reachKey(p.id ?? "", p.side) : null;
-    return !!k && coachRef.current.reachCheckOn && !runIndexesRef.current && !reachDone(reachDoneRef.current, k) && !sessionDoneRef.current;
+    return !!k && !!reachPlanRef.current && scanPlanRef.current.needsReach() && coachRef.current.reachCheckOn && !runIndexesRef.current && !sessionDoneRef.current;
   };
   const prevMetricForHandRef = useRef<number | null>(null);
   // The next exercise's spoken intro waits until the patient is placed (the
@@ -679,8 +696,13 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const scanClearRef = useRef<number | null>(null);
   const reachScanRef = useRef(false); // the current quick check has started its scan
   const scanTimeRef = useRef<{ at: number; ms: number } | null>(null); // for the animation loop (state would be stale there)
-  const startScan = useCallback((ms: number, why: string) => {
+  const startScan = useCallback((ms: number, why: string, group: ScanGroup, speak = false) => {
     writeDebugLog("info", "SESSION", `Body scan: ${why}`);
+    // v0.31.0: measure how good the scan is while it plays (lib/session/scanQuality.ts).
+    const v = videoElementRef.current;
+    scanQRef.current = { q: new ScanQuality(group, why, v && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9), lastLight: 0, speak };
+    // Leena says what's happening when it isn't the arm quick check (which has its own words).
+    if (speak) voice.say({ source: "system", text: SCAN_START_LINE, interrupt: true });
     const at = performance.now();
     scanTimeRef.current = { at, ms };
     setScanMs(ms);
@@ -689,7 +711,6 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     scanClearRef.current = window.setTimeout(() => setScanAt(null), ms + 1400);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const scannedRef = useRef<Set<number>>(new Set());
   const guideFacesLeftRef = useRef<boolean | null>(null);
   const preExerciseRef = useRef(false);            // a quick check is due or running: no counters yet
   const [preExercise, setPreExercise] = useState(false); // side on: which way the patient faces on screen
@@ -946,6 +967,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     () => (runIndexes ? runIndexes.map((i) => fullQueue[i]).filter(Boolean) : fullQueue),
     [fullQueue, runIndexes]
   );
+  // v0.31.0: the session's one quick check (both arms when it uses both).
+  const reachPlan = useMemo(() => reachPlanFor(combinedQueue.map((q) => ({ slug: q.prescription.id ?? "", side: q.prescription.side }))), [combinedQueue]);
+  reachPlanRef.current = reachPlan;
   // v0.25.1 (the owner's walkthrough: a long silence after Begin felt broken): an opener said the moment Begin is
   // pressed, made ahead when the page loads, and a fixed closing line that says the camera is starting.
   // v0.27.0: said by Leena, who introduces herself on the patient's first session (lib/coach/leena.ts).
@@ -1266,20 +1290,20 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [framingIntelligence.prerequisiteResult]);
 
-  // The body scan starts the first time the patient is placed for each exercise (for arm exercises that is
-  // the 3 s resting check), and clears itself when its animation is over.
+  // The body scan, once per body group (v0.31.0): when the patient is placed for the group's first exercise (arm
+  // exercises: during the one quick check instead), and again after a long time away or a poor scan.
   useEffect(() => {
     if (!framingIntelligence.prerequisiteResult.allMet || !coach.bodyScanOn) return;
     if (sessionPhase !== "running" && sessionPhase !== "framing" && sessionPhase !== "confirmed") return;
-    const qi = sessionQueue.queueIndex;
-    if (scannedRef.current.has(qi) || inferenceLoop.repCount > 0) return;
-    // v0.24.1 (run A-C37EA57B): arm exercises scan during the quick check's lift and hold, not on being placed.
     const p = sessionQueue.getActivePrescription();
-    if (p && reachKey(p.id ?? "", p.side)) return;
-    scannedRef.current.add(qi);
-    startScan(SCAN_MS, `placed (exercise ${qi + 1})`);
+    if (!p) return;
+    const g = scanGroupOf(p.id ?? "");
+    if (!g || !scanPlanRef.current.needsScan(g) || reachRef.current || scanQRef.current) return;
+    if (reachKey(p.id ?? "", p.side) && reachDue()) return; // scanned during the quick check
+    scanPlanRef.current.markScanned(g);
+    startScan(SCAN_MS, `placed, ${g} body (exercise ${sessionQueue.queueIndex + 1})`, g, true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [framingIntelligence.prerequisiteResult, sessionQueue.queueIndex, sessionPhase]);
+  }, [framingIntelligence.prerequisiteResult, sessionQueue.queueIndex, sessionPhase, rescanTick]);
 
   const framingCallbacks = useMemo(() => ({
     evaluateFraming: framingIntelligence.evaluateFraming,
@@ -1669,7 +1693,8 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
         body: JSON.stringify({
           sessionId: prescriptionId,
           session: { started_at: startedAt, completed_at: completedAt, duration_ms: durationMs, mobility_score: mobilityScore, claude_summary: aiSummary,
-            ...(feedbackRef.current ? { patient_feedback: feedbackRef.current } : {}) },
+            ...(feedbackRef.current ? { patient_feedback: feedbackRef.current } : {}),
+            scan_quality: scanResultsRef.current },
           exercises: exerciseRows,
         }),
       });
@@ -1843,6 +1868,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     {
       const lines = new Set<string>(COMMON_LINES);
       REACH_TIMED_LINES.forEach((t) => lines.add(t)); // v0.28.6: the quick check's hold count and "slowly down"
+      [SCAN_START_LINE, SCAN_DONE_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
       [...wrongArmLines("right"), ...wrongArmLines("left")].forEach((t) => lines.add(t));
@@ -2025,8 +2051,8 @@ At most two short natural spoken sentences. No lists.`
     handSamplesRef.current = [];
     reachRef.current = null;
     inferenceLoop.setRepHold(false);
-    reachDoneRef.current = new Set(); // a fresh start checks the range again
-    scannedRef.current = new Set();
+    scanPlanRef.current.reset(); // a fresh start scans and checks the range again
+    scanResultsRef.current = [];
     sessionDoneRef.current = false;
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
@@ -2100,6 +2126,35 @@ At most two short natural spoken sentences. No lists.`
       {
         const present = presenceRef.current.update(Date.now(), seenInFrame(frame as any));
         lastSeenMsRef.current = presenceRef.current.lastPresentMs;
+        // v0.31.0: away from the camera a while, every body group is scanned again on returning.
+        if (!present && wasPresentRef.current) awayStartRef.current = Date.now();
+        if (present && !wasPresentRef.current && awayStartRef.current !== null) {
+          const away = Date.now() - awayStartRef.current;
+          awayStartRef.current = null;
+          if (sessionPhaseRef.current === "running" && scanPlanRef.current.noteAway(away)) {
+            writeDebugLog("info", "SCAN", `Back after ${Math.round(away / 1000)} s away: scanning again`);
+            setRescanTick((t) => t + 1);
+          }
+        }
+        wasPresentRef.current = present;
+        // The scan's quality, frame by frame while it plays, and the lighting every 300 ms; summed up when it ends.
+        const sq = scanQRef.current;
+        if (sq) {
+          const t = performance.now(), st = scanTimeRef.current;
+          if (st && t <= st.at + st.ms) {
+            sq.q.addFrame(frame as any);
+            if (t - sq.lastLight > 300) { sq.lastLight = t; sq.q.addLighting(sampleLighting(videoElementRef.current)); }
+          } else {
+            scanQRef.current = null;
+            const sum = sq.q.summary();
+            scanResultsRef.current = [...scanResultsRef.current, { ...sum, at: new Date().toISOString() }].slice(-20);
+            writeDebugLog(sum.rating === "good" ? "success" : sum.rating === "fair" ? "info" : "warning", "SCAN", scanLine(sum));
+            if (sum.rating === "poor" && sum.advice && scanPlanRef.current.retryPoor(sum.group)) {
+              voice.say({ source: "system", text: sum.advice });
+              window.setTimeout(() => setRescanTick((n) => n + 1), 7000);
+            } else if (sq.speak) voice.say({ source: "system", text: SCAN_DONE_LINE });
+          }
+        }
         // Reps stop while the patient is away or being repositioned (placement
         // lost: moved too close, out of the picture); the positioning coach
         // guides them back, then reps carry on.
@@ -2282,15 +2337,17 @@ At most two short natural spoken sentences. No lists.`
         // or both) gets its range check; the hand circle and the 3D bias are
         // still only for one-arm forward raises.
         const keyR = pR ? reachKey(ghostSlugRef.current ?? "", pR.side) : null;
-        const kindR: "forward" | "side" = (ghostSlugRef.current ?? "").startsWith("shoulder_abduction") ? "side" : "forward";
-        const sideR: "right" | "left" | "both" = pR?.side === "left" ? "left" : pR?.side === "right" ? "right" : "both";
+        // v0.31.0: the session's one quick check (reachPlanFor): both arms when it uses both.
+        const planR = reachPlanRef.current;
+        const kindR: "forward" | "side" = planR?.kind ?? ((ghostSlugRef.current ?? "").startsWith("shoulder_abduction") ? "side" : "forward");
+        const sideR: "right" | "left" | "both" = planR?.side ?? (pR?.side === "left" ? "left" : pR?.side === "right" ? "right" : "both");
         const sdR = sideR === "both" ? null : sideR;
         if (!reachRef.current && pR && keyR &&
-            coachRef.current.reachCheckOn && !runIndexesRef.current && !reachDone(reachDoneRef.current, keyR) &&
+            coachRef.current.reachCheckOn && !runIndexesRef.current && planR && scanPlanRef.current.needsReach() &&
             ghostRepCountRef.current === 0 && ghostPhaseInfRef.current === "ready" && inferenceLoop.isCalibrated()) {
           reachScanRef.current = false;
           reachRef.current = new ReachCheck({ side: sideR, kind: kindR, start: pR.startThreshold ?? 50, target: pR.targetThreshold ?? 110, nowMs: snapNow });
-          reachDoneRef.current.add(keyR);
+          scanPlanRef.current.markReached();
           inferenceLoop.setRepHold(true);
           writeDebugLog("info", "REACH", `Range check: ${sideR === "both" ? "both arms" : `${sideR} arm`}, ${kindR === "side" ? "out to the side" : "forward"}`);
         }
@@ -2314,7 +2371,15 @@ At most two short natural spoken sentences. No lists.`
             startThreshold: pR?.startThreshold,
           }) : null;
           if (wrongLine && repCoachRef.current.lastKind === "wrongArm") { voice.say({ source: "correction", text: wrongLine }); noStartRef.current = performance.now(); }
-          const line = sdR && repCoachRef.current.wrongArmNow ? null : rc.update(snapNow, ghostActiveMetricRef.current,
+          // Both arms on a one-arm exercise (the session's one check): the lower of the two arms, on the check's scale.
+          const reachMetric = sideR === "both" && pR.side !== "both"
+            ? (() => {
+                const k2 = kindR === "side" ? ["rightShoulderAbductionDeg", "leftShoulderAbductionDeg"] : ["rightArmElevationDeg", "leftArmElevationDeg"];
+                const a = feats?.[k2[0] as "rightArmElevationDeg"] ?? null, b = feats?.[k2[1] as "leftArmElevationDeg"] ?? null;
+                return a === null || b === null ? null : Math.min(a, b);
+              })()
+            : ghostActiveMetricRef.current;
+          const line = sdR && repCoachRef.current.wrongArmNow ? null : rc.update(snapNow, reachMetric,
             { off: sdR && kindR === "forward" ? handOffset(frame, sdR) : null, straight, elev3d,
               plane3d: w3?.planeDeg ?? null, elbow3d: w3?.elbowDeg ?? null, arms: sdR ? undefined : arms,
               abd: kindR === "side" ? {
@@ -2325,7 +2390,7 @@ At most two short natural spoken sentences. No lists.`
           if (line) voice.say({ source: "reach", text: line, maxWaitMs: rc.stage === "done" ? 6000 : undefined, interrupt: rc.urgent || undefined });
           // The body scan runs while the arm is up and held (steady + hold), and completes when it comes down.
           if (coachRef.current.bodyScanOn) {
-            if (rc.atTop && !reachScanRef.current) { reachScanRef.current = true; startScan(STEADY_MS + HOLD_MS, `quick check hold (${sideR} ${kindR})`); }
+            if (rc.atTop && !reachScanRef.current) { reachScanRef.current = true; startScan(STEADY_MS + HOLD_MS, `quick check hold (${sideR} ${kindR})`, "upper"); scanPlanRef.current.markScanned("upper"); }
             else if (reachScanRef.current && (rc.stage === "down" || rc.stage === "done") && scanTimeRef.current
               && performance.now() - scanTimeRef.current.at < scanTimeRef.current.ms) {
               // Came down before the scan ended: complete it now.
@@ -2352,7 +2417,15 @@ At most two short natural spoken sentences. No lists.`
               setStraightRef(a, f.elbow);
             }
             const qi = sessionQueue.getActiveQueueIndex?.() ?? 0;
-            if (r.peak !== null) { reachRangeRef.current[qi] = Math.round(r.peak); ledgerRef.current.setRange(sideR, r.peak); }
+            // v0.31.0: one check serves every exercise of that movement in the session.
+            if (r.peak !== null) {
+              combinedQueue.forEach((q, i) => {
+                const k = reachKey(q.prescription.id ?? "", q.prescription.side);
+                if (k && k.startsWith(kindR)) reachRangeRef.current[i] = Math.round(r.peak!);
+              });
+              reachRangeRef.current[qi] = Math.round(r.peak);
+              ledgerRef.current.setRange(sideR, r.peak);
+            }
             const refText = (["right", "left"] as const).filter((a) => r.refs[a])
               .map((a) => `${a} ${kindR === "forward" ? "forward" : "side"}=${r.refs[a]!.plane?.toFixed(1) ?? "?"} straight=${r.refs[a]!.elbow?.toFixed(1) ?? "?"}`).join(", ");
             writeDebugLog("success", "REACH",
@@ -2671,7 +2744,7 @@ At most two short natural spoken sentences. No lists.`
         const wrongPathNow = activeRep && (frontFlexion ? pathSidewaysNow() : abdFrontNow());
         const wrongPlaneNow = wrongPathNow || (frontFlexion && activeRep && plane !== null && plane !== undefined && plane > planeLimitFor(sideNow === "left" ? "left" : "right"));
         // Label the arm to use: before the first rep, and loudly on the wrong arm.
-        if ((frontFlexion || abductionGuide) && config.sides.length === 1 && (wrongArm || (repsDone === 0 && (infPhase === "ready" || infPhase === "lifting")))) {
+        if ((frontFlexion || abductionGuide) && config.sides.length === 1 && !(reaching && reachPlanRef.current?.side === "both") && (wrongArm || (repsDone === 0 && (infPhase === "ready" || infPhase === "lifting")))) {
           drawArmLabel(ctx, frame, sideNow, W, H, wrongArm, now);
         }
         // The guide's viewing angle: side on at the start of a demonstration,
@@ -2777,7 +2850,7 @@ At most two short natural spoken sentences. No lists.`
             : anim.ghostT * target,
           armDegLeft: legGuide && bothArms && activeRep && metricNow !== null
             ? Math.max(60, Math.min(185, featsNow?.kneeAngleLeft ?? metricNow))
-            : !legGuide && !standGuide && bothArms && reachLift !== null
+            : !legGuide && !standGuide && (bothArms || reachPlanRef.current?.side === "both") && reachLift !== null
             ? reachLift * target
             : !legGuide && !standGuide && bothArms && activeRep && metricNow !== null
             ? Math.max(0, Math.min(180, featsNow?.[abductionGuide ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? metricNow))
@@ -2787,7 +2860,7 @@ At most two short natural spoken sentences. No lists.`
           character: coachRef.current.guideCharacter,
           targetDeg: target,
           seated: seatedNow,
-          side: (ghostPrescriptionRef.current?.side ?? "right") as "right" | "left" | "both",
+          side: (reaching && reachPlanRef.current?.side === "both" ? "both" : (ghostPrescriptionRef.current?.side ?? "right")) as "right" | "left" | "both",
           faceLeft: legGuide || standGuide ? guideFacesLeftRef.current ?? undefined : undefined,
           yawDeg: guideYawRef.current,
           caption: cheerNow ? "Yay! Set complete!" : caption,

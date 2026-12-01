@@ -593,6 +593,30 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## Calibrate once: one scan per body group, logged (v0.31.0, the owner's biggest ask)
+
+- The owner: "we should not be calibrating and scanning before every exercise. It is annoying and disrupting." Now
+  (`lib/session/scanPlan.ts`, `scanPlan.test.ts`): exercises fall into body groups (`scanGroupOf`): "upper" (arm raises,
+  side bends, facing the camera) and "lower" (knee extensions, sit to stand, side on). Each group is scanned once, at its
+  first exercise (`ScanPlan.needsScan` / `markScanned`, in SessionRunner `scanPlanRef`); switching group (arms, then legs)
+  scans once more. The old per-exercise scan (`scannedRef` per queue index) and per-arm checks (`reachDoneRef`, `reachDone`)
+  are gone.
+- One quick check for all the arm exercises (`reachPlanFor`, `reachPlanRef`): the first arm exercise's movement, with
+  both arms when the session uses both (one-arm exercises for each side, or a both-arms one); its per-arm references
+  serve every arm exercise; its range is saved for every exercise of that movement. On a one-arm exercise a both-arms
+  check reads the lower of the two arms; the guide shows both arms; no "RIGHT ARM" label during it.
+- Scanning again: back after `RESCAN_AWAY_MS` (8 s) out of view (`noteAway`, `wasPresentRef` / `awayStartRef`, a
+  `rescanTick` re-runs the scan effect), or a poor scan (`retryPoor`, once per group): Leena says the advice, then scans
+  again after 7 s. Scans that aren't the arm quick check are spoken: `SCAN_START_LINE` "Hold still for a moment. I'm
+  taking a quick scan." then `SCAN_DONE_LINE` "Got it, I can see you clearly." (made ahead).
+- Scan quality (`lib/session/scanQuality.ts` `ScanQuality`, fed every frame while the scan plays, `startScan(ms, why,
+  group, speak)`): the group's body points (`SCAN_POINTS`) seen (score >= 0.5) and their mean score, tracking jitter (the
+  shoulders' middle in shoulder widths), and lighting every 300 ms from a 32 x 18 copy of the video (`sampleLighting`,
+  `lightingOf`: brightness, contrast; dark under 55, bright over 215, flat under 22 contrast); rated good / fair / poor
+  with `advice` ("It's a little dark…", "I can't quite see your legs and feet…"). Logged as SCAN (`scanLine`) and saved as
+  `session_results.scan_quality` (migration `20261202000000_scan_quality.sql`; `cleanScans` in resultsPayload.ts); the
+  admin result shows "Camera scan: Upper body: good · 96% seen · lighting good".
+
 ## Leena reacts: "no, no", celebrations, more words (v0.30.0, the owner's request)
 
 - "No, no": when the rep coach calls a wrong move (`wrongArm`, `plane`, `straight`, `both`, and the wrong arm in the

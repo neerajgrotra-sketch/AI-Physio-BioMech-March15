@@ -17,3 +17,15 @@ describe("results payload", () => {
     expect(cleanExercises([{ slug: "Robert'); DROP TABLE" }])[0].slug).toBeNull();
   });
 });
+
+import { cleanScans } from "@/lib/session/resultsPayload";
+describe("scan quality in the saved results (v0.31.0)", () => {
+  it("keeps known fields with sane values, drops junk", () => {
+    const out = cleanScans([{ at: "2026-12-01T10:00:00Z", group: "lower", why: "placed", rating: "fair", seenPct: 140, meanScore: 0.8,
+      jitter: 0.02, brightness: 300, contrast: 40, lighting: "dark", visibility: "good", missing: ["left_ankle", "<script>"], extra: 1 }])!;
+    expect(out[0]).toMatchObject({ group: "lower", rating: "fair", seenPct: 100, brightness: 255, lighting: "dark", missing: ["left_ankle"] });
+    expect((out[0] as any).extra).toBeUndefined();
+    expect(cleanScans("nope")).toBeUndefined();
+    expect(cleanScans([])).toBeUndefined();
+  });
+});

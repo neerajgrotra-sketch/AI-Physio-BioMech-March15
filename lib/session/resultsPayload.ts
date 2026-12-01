@@ -18,7 +18,30 @@ export type CleanSession = {
   mobility_score: number | null;
   claude_summary: string | null;
   patient_feedback?: "great" | "okay" | "hard";
+  /** v0.31.0: each body scan's quality (lib/session/scanQuality.ts), at most 20. */
+  scan_quality?: CleanScan[];
 };
+
+export type CleanScan = {
+  at: string | null; group: "upper" | "lower"; why: string; rating: "good" | "fair" | "poor";
+  seenPct: number | null; meanScore: number | null; jitter: number | null; brightness: number | null; contrast: number | null;
+  lighting: string; visibility: string; missing: string[];
+};
+
+export function cleanScans(raw: unknown): CleanScan[] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const r3 = (s: unknown) => (typeof s === "string" && /^[a-z_]{1,20}$/.test(s) ? s : "unknown");
+  return raw.slice(0, 20).filter((x) => x && typeof x === "object").map((x: any) => ({
+    at: iso(x.at),
+    group: x.group === "lower" ? "lower" : "upper",
+    why: typeof x.why === "string" ? x.why.slice(0, 120) : "",
+    rating: x.rating === "good" || x.rating === "fair" ? x.rating : "poor",
+    seenPct: num(x.seenPct, 0, 100), meanScore: num(x.meanScore, 0, 1), jitter: num(x.jitter, 0, 10),
+    brightness: num(x.brightness, 0, 255), contrast: num(x.contrast, 0, 255),
+    lighting: r3(x.lighting), visibility: r3(x.visibility),
+    missing: Array.isArray(x.missing) ? x.missing.filter((m: unknown) => typeof m === "string" && /^[a-z_]{1,30}$/.test(m)).slice(0, 5) : [],
+  }));
+}
 
 export type CleanExercise = {
   slug: string | null;
@@ -60,6 +83,7 @@ export function cleanSession(raw: any): CleanSession | null {
     mobility_score: num(raw?.mobility_score, 0, 100),
     claude_summary: typeof raw?.claude_summary === "string" ? raw.claude_summary.slice(0, 8000) : null,
     ...(raw?.patient_feedback === "great" || raw?.patient_feedback === "okay" || raw?.patient_feedback === "hard" ? { patient_feedback: raw.patient_feedback } : {}),
+    ...(cleanScans(raw?.scan_quality) ? { scan_quality: cleanScans(raw?.scan_quality) } : {}),
   };
 }
 
