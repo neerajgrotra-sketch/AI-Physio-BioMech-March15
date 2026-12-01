@@ -19,7 +19,7 @@ import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { RepCoach } from "@/lib/coaching/repCoach";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
-import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS } from "@/lib/session/reachCheck";
+import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, guideReachLift } from "@/lib/session/reachCheck";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { pathSidewaysNow, abdFrontNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef } from "@/lib/interpreter/movementInterpreter";
@@ -75,9 +75,9 @@ import { positionSetupFor } from "@/lib/positioning/positionCoach";
 import { askLines, LINES as STAND_LINES } from "@/lib/session/standInvite";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
-import CoachAvatar from "@/components/session/CoachAvatar";
-import { COACH_NAME, openerFor } from "@/lib/coach/leena";
-import { voice, primeAudio, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
+import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
+import { COACH_NAME, blinkAt, openerFor } from "@/lib/coach/leena";
+import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
@@ -628,6 +628,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const handSamplesRef = useRef<Array<{ dx: number; dy: number }>>([]);
   // The range check before each arm's first forward raise (lib/session/reachCheck.ts).
   const reachRef = useRef<ReachCheck | null>(null);
+  const reachStageSeenRef = useRef<{ stage: string | null; at: number }>({ stage: null, at: 0 });
   const reachDoneRef = useRef<Set<string>>(new Set());     // arms already checked this session
   const reachRangeRef = useRef<Record<number, number>>({}); // queue index -> comfortable range (measured degrees)
   const angleBiasRef = useRef(new AngleBias());            // 3D minus measured near the top, for the hand circle
@@ -1837,6 +1838,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     // so the natural voice plays them without a wait (v0.20.0).
     {
       const lines = new Set<string>(COMMON_LINES);
+      REACH_TIMED_LINES.forEach((t) => lines.add(t)); // v0.28.6: the quick check's hold count and "slowly down"
       {
         // v0.25.2: the stand question is made ahead too (made on the spot, it played garbled as the camera started).
         const m = initialPatientProfile?.mobility ?? {};
@@ -2312,7 +2314,8 @@ At most two short natural spoken sentences. No lists.`
                 right: { elev: feats?.rightArmElevationDeg ?? null, out: feats?.rightArmOutShare ?? null },
                 left: { elev: feats?.leftArmElevationDeg ?? null, out: feats?.leftArmOutShare ?? null },
               } : undefined }, !voice.busy());
-          if (line) voice.say({ source: "reach", text: line, maxWaitMs: rc.stage === "done" ? 6000 : undefined });
+          // v0.28.6: the hold count and "slowly down" are said at once, over the rest of the check's opening line.
+          if (line) voice.say({ source: "reach", text: line, maxWaitMs: rc.stage === "done" ? 6000 : undefined, interrupt: rc.urgent || undefined });
           // The body scan runs while the arm is up and held (steady + hold), and completes when it comes down.
           if (coachRef.current.bodyScanOn) {
             if (rc.atTop && !reachScanRef.current) { reachScanRef.current = true; startScan(STEADY_MS + HOLD_MS, `quick check hold (${sideR} ${kindR})`); }
@@ -2607,6 +2610,9 @@ At most two short natural spoken sentences. No lists.`
         const target = ghostPrescriptionRef.current?.targetThreshold ?? 110;
         const metricNow = ghostActiveMetricRef.current;
         const reaching = reachRef.current;
+        // v0.29.0: how long the quick check has been at its current step, for Leena's lead (guideReachLift).
+        if ((reaching?.stage ?? null) !== reachStageSeenRef.current.stage) reachStageSeenRef.current = { stage: reaching?.stage ?? null, at: now };
+        const reachLift = reaching && !legGuide && !standGuide && !bendGuide ? guideReachLift(reaching.stage, now - reachStageSeenRef.current.at) : null;
         for (const side of config.sides) {
           if (reaching || !frontFlexion) break; // the range check isn't about the target; the markers are forward-raise geometry
           if (infPhase === "lifting" || infPhase === "top" || infPhase === "holding") {
@@ -2710,7 +2716,11 @@ At most two short natural spoken sentences. No lists.`
             : `Reach up, lean to your ${bendWord}`)
           : null;
         const caption = bendCaption ?? legCaption ??
-          (reaching ? `Quick check: ${reaching.stage === "hold" ? "hold it there" : reaching.stage === "down" ? "slowly down" : "as high as is comfortable"}`
+          (reaching ? (reaching.stage === "intro" ? "Watch me, then lift your arm"
+              : reaching.stage === "up" ? "As high as is comfortable…"
+              : reaching.stage === "hold" ? "Hold it here · scanning…"
+              : reaching.stage === "down" ? "I can see you. Slowly down"
+              : "All set")
           : wrongArm ? `Use your ${sideNow} arm`
           : wrongPathNow ? (abductionGuide ? (bothArms ? "Lower, then out to the sides" : "Lower, then out to the side") : "Lower, then lift in front")
           : wrongPlaneNow ? "Arm in front of you"
@@ -2739,12 +2749,17 @@ At most two short natural spoken sentences. No lists.`
             ? (activeRep && metricNow !== null
                 ? Math.max(60, Math.min(185, bothArms ? (featsNow?.kneeAngleRight ?? metricNow) : metricNow))
                 : 90 + anim.ghostT * (target - 90))
-            : (activeRep || reaching) && metricNow !== null
+            // v0.29.0 (the owner: she copied the patient instead of leading): in the quick check Leena leads it.
+            : reachLift !== null
+            ? reachLift * target
+            : activeRep && metricNow !== null
             ? Math.max(0, Math.min(180, bothArms ? (featsNow?.[abductionGuide ? "rightShoulderAbductionDeg" : "rightArmElevationDeg"] ?? metricNow) : metricNow))
             : anim.ghostT * target,
           armDegLeft: legGuide && bothArms && activeRep && metricNow !== null
             ? Math.max(60, Math.min(185, featsNow?.kneeAngleLeft ?? metricNow))
-            : !legGuide && !standGuide && bothArms && (activeRep || reaching) && metricNow !== null
+            : !legGuide && !standGuide && bothArms && reachLift !== null
+            ? reachLift * target
+            : !legGuide && !standGuide && bothArms && activeRep && metricNow !== null
             ? Math.max(0, Math.min(180, featsNow?.[abductionGuide ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? metricNow))
             : undefined,
           movement: bendGuide ? "bend" : standGuide ? "stand" : legGuide ? "knee" : abductionGuide ? "side" : "forward",
@@ -2758,6 +2773,9 @@ At most two short natural spoken sentences. No lists.`
           caption,
           rgb: { r: 96, g: 190, b: 250 },
           corner: config.sides.includes("right") ? "bottom-left" : "bottom-right",
+          // v0.29.0 (the owner: no mouth movement while the coach guides the exercise): she talks with the voice and blinks.
+          talk: mouthLevel(now),
+          blink: blinkAt(now),
         });
       } else dispatchGhostDraw({
         ctx,
@@ -3300,36 +3318,49 @@ At most two short natural spoken sentences. No lists.`
             return (
               <div style={{ padding: isMobile ? 8 : 16, display: "flex", flexDirection: "column", gap: isMobile ? 12 : 20 }}>
                 <div style={{ fontSize: isMobile ? 13 : 16, fontWeight: 700, letterSpacing: "0.08em", color: "#9DB8FF" }}>
-                  YOUR COACH · GETTING YOU IN PLACE
+                  {COACH_NAME.toUpperCase()} · GETTING YOU IN PLACE
                 </div>
-                <div aria-live="polite" style={{
-                  background: col, color: ink, borderRadius: 20, padding: isMobile ? "14px 16px" : "22px 24px",
-                  display: "flex", alignItems: "center", gap: 18,
-                }}>
-                  {arrow && (
-                    <span aria-hidden="true" style={{
-                      flexShrink: 0, width: isMobile ? 48 : 68, height: isMobile ? 48 : 68, borderRadius: 40,
-                      background: "rgba(0,0,0,0.14)", display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: isMobile ? 28 : 40,
-                    }}>{POSITION_ICON[arrow]}</span>
-                  )}
-                  <span style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0, flex: 1 }}>
-                    <span style={{ fontSize: isMobile ? 22 : "clamp(26px, 2.4vw, 38px)", fontWeight: 800, lineHeight: 1.15 }}>
-                      {g.issue?.say ?? (g.state === "locked" ? "Perfect. Stay just like that." : "Fit yourself inside the outline.")}
-                    </span>
-                    {g.state === "hold_still" && (
-                      <span style={{ height: 10, borderRadius: 5, background: "rgba(0,0,0,0.18)", overflow: "hidden" }}>
-                        <span style={{ display: "block", height: "100%", width: `${Math.round(g.progress * 100)}%`, background: ink, transition: "width 0.3s linear" }} />
-                      </span>
+                {/* v0.28.6 (the owner's request): Leena guides the placement. She stands beside a speech bubble with the one
+                    instruction (coloured by state, as the box was), points toward the camera picture when the
+                    instruction changes, waves when the patient is in place, and talks with the voice. */}
+                <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 8 : 14 }}>
+                  <LeenaCanvas
+                    pointKey={g.state === "locked" ? undefined : (g.issue?.id ?? g.state)}
+                    waveKey={g.state === "locked" ? "placed" : "positioning"}
+                    style={{ width: isMobile ? 120 : "38%", maxWidth: 240, aspectRatio: "1 / 1", flexShrink: 0 }} />
+                  <div aria-live="polite" style={{
+                    position: "relative", flex: 1, minWidth: 0,
+                    background: col, color: ink, borderRadius: 20, padding: isMobile ? "12px 14px" : "18px 20px",
+                    display: "flex", alignItems: "center", gap: 14, boxShadow: "0 6px 24px rgba(0,0,0,0.25)",
+                  }}>
+                    {/* The bubble's tail, toward Leena. */}
+                    <span aria-hidden="true" style={{ position: "absolute", left: -12, top: "50%", marginTop: -12, width: 0, height: 0,
+                      borderTop: "12px solid transparent", borderBottom: "12px solid transparent", borderRight: `14px solid ${col}` }} />
+                    {arrow && (
+                      <span aria-hidden="true" style={{
+                        flexShrink: 0, width: isMobile ? 40 : 56, height: isMobile ? 40 : 56, borderRadius: 40,
+                        background: "rgba(0,0,0,0.14)", display: "flex", alignItems: "center", justifyContent: "center",
+                        fontSize: isMobile ? 22 : 32,
+                      }}>{POSITION_ICON[arrow]}</span>
                     )}
-                  </span>
+                    <span style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0, flex: 1 }}>
+                      <span style={{ fontSize: isMobile ? 19 : "clamp(22px, 2vw, 32px)", fontWeight: 800, lineHeight: 1.15 }}>
+                        {g.issue?.say ?? (g.state === "locked" ? "Perfect. Stay just like that." : "Fit yourself inside the outline.")}
+                      </span>
+                      {g.state === "hold_still" && (
+                        <span style={{ height: 10, borderRadius: 5, background: "rgba(0,0,0,0.18)", overflow: "hidden" }}>
+                          <span style={{ display: "block", height: "100%", width: `${Math.round(g.progress * 100)}%`, background: ink, transition: "width 0.3s linear" }} />
+                        </span>
+                      )}
+                    </span>
+                  </div>
                 </div>
-                <div style={{ fontSize: isMobile ? 16 : 20, color: "#C9D2EE", lineHeight: 1.35 }}>{g.setupLine}</div>
+                <div style={{ fontSize: isMobile ? 15 : 18, color: "#C9D2EE", lineHeight: 1.35 }}>{g.setupLine}</div>
                 <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: isMobile ? 8 : 12 }}>
                   {steps.map((st) => (
                     <li key={st.key} style={{
                       display: "flex", alignItems: "center", gap: 14,
-                      fontSize: isMobile ? 16 : 21, fontWeight: st.status === "now" ? 800 : 600,
+                      fontSize: isMobile ? 15 : 18, fontWeight: st.status === "now" ? 800 : 600,
                       color: st.status === "done" ? "#9be7b0" : st.status === "now" ? "#FFFFFF" : "#6B7598",
                     }}>
                       <span aria-hidden="true" style={{

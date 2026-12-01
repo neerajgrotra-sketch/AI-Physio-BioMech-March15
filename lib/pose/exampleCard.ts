@@ -48,6 +48,8 @@ export type ExampleCardParams = {
   character?: "woman" | "man" | "stick";
   /** v0.27.0, Leena the coach: her right hand up in a wave (`lift` 0..1, `swing` -1..1 rocks the forearm). */
   wave?: { lift: number; swing: number };
+  /** v0.28.6: Leena points toward the camera picture (on the screen's right): her right arm out, 0..1. */
+  point?: number;
   /** How open the mouth is while she talks (0 = a smile). */
   talk?: number;
   /** Eyes closed for a blink. */
@@ -86,7 +88,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
   // `faceLeft` (side on): the way the patient faces on screen, which wins (v0.22.1).
   const turn = p.faceLeft !== undefined ? (p.faceLeft ? -1 : 1) : side === "left" ? 1 : -1;
   const yaw = rad(p.yawDeg) * turn;
-  const u = (full ? ch / 4.4 : ch / 4.9) * (p.closeUp ? 1.75 : 1);                                   // pixels per torso length
+  const u = (full ? ch / 4.4 : ch / 4.9) * (p.closeUp ? (p.point !== undefined ? 1.45 : 1.75) : 1);                                   // pixels per torso length
   const cx = x0 + cw / 2, topY = y0 + ch * 0.12;
   // Offsets that centre the figure in the card (set below, once its extent
   // is known: a seated figure is shorter and used to sit at the top).
@@ -196,8 +198,20 @@ export function drawExampleCard(p: ExampleCardParams): void {
     const wr = { x: el.x - sx * 0.04, y: el.y + fore * 0.97, z: el.z + 0.04 };
     return { k, el, wr, moving: false };
   };
+  // Pointing: the right arm (screen right) reaches out toward the camera picture, a little up and forward.
+  const pointArm = (k: "r" | "l") => {
+    const lift = Math.max(0, Math.min(1, p.point ?? 0));
+    const s3 = sh[k];
+    const e1 = restDeg + lift * (88 - restDeg), e2 = restDeg + lift * (98 - restDeg);
+    const d1 = dir(s3, rad(e1), true), d2 = dir(s3, rad(e2), true);
+    const el = { x: s3.x + d1.x * upper, y: s3.y + d1.y * upper, z: s3.z + 0.15 * lift };
+    return { k, el, wr: { x: el.x + d2.x * fore, y: el.y + d2.y * fore, z: el.z + 0.1 * lift }, moving: false };
+  };
   const arms = (["r", "l"] as const).map((k) =>
-    bendMove ? (k === bendTop ? bendArm(k) : seated ? { k, ...armPts(sh[k], restDeg, true), moving: false } : slideArm(k))
+    // Leena as the coach (point given, even 0): no "moving" arm to outline, the right arm points or rests.
+    p.point !== undefined && !p.wave && k === "r" ? pointArm(k)
+    : p.point !== undefined && !p.wave ? { k, ...armPts(sh[k], restDeg, seated), moving: false }
+    : bendMove ? (k === bendTop ? bendArm(k) : seated ? { k, ...armPts(sh[k], restDeg, true), moving: false } : slideArm(k))
     : p.wave && k === "r" ? waveArm(k)
     : p.wave ? { k, ...armPts(sh[k], restDeg, seated), moving: false }
     : moving(k)
@@ -260,6 +274,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
     // Sit to stand: frame the standing figure too, so the guide doesn't jump as it rises.
     // Waving: frame the whole wave both ways, so she doesn't slide about as her arm moves.
     if (bendMove) pts.push(project({ x: 1.5, y: -0.75, z: 0 }), project({ x: -1.5, y: -0.75, z: 0 }));
+    if (p.point !== undefined) pts.push(project({ x: 1.65, y: -0.3, z: 0 }), project({ x: -1.65, y: -0.3, z: 0 }));
     if (p.wave) pts.push(project({ x: 1.3, y: -0.3, z: 0 }), project({ x: -1.3, y: -0.3, z: 0 }));
     if (standMove) pts.push(project({ x: 0, y: 0.15 - 0.75 - 0.3, z: 0.75 }), project({ x: 0, y: hipY + shin + 0.1, z: 0 }));
     if (p.closeUp) {
@@ -522,7 +537,17 @@ export function drawExampleCard(p: ExampleCardParams): void {
       } else {
         const nx2 = headP.x + Math.sign(fx || 1) * r * 0.98;
         ctx.beginPath(); ctx.arc(nx2, headP.y + r * 0.12, r * 0.13, 0, Math.PI * 2); ctx.fillStyle = look.skin; ctx.fill();
-        ctx.fillStyle = "#2B2B33"; ctx.beginPath(); ctx.arc(headP.x + Math.sign(fx || 1) * r * 0.55, headP.y, r * 0.08, 0, Math.PI * 2); ctx.fill();
+        const sx2 = Math.sign(fx || 1);
+        if (p.blink) {
+          ctx.strokeStyle = "#2B2B33"; ctx.lineWidth = Math.max(1, r * 0.06);
+          ctx.beginPath(); ctx.moveTo(headP.x + sx2 * r * 0.47, headP.y); ctx.lineTo(headP.x + sx2 * r * 0.63, headP.y); ctx.stroke();
+        } else { ctx.fillStyle = "#2B2B33"; ctx.beginPath(); ctx.arc(headP.x + sx2 * r * 0.55, headP.y, r * 0.08, 0, Math.PI * 2); ctx.fill(); }
+        // v0.29.0: seen side on she still talks: the mouth opens at the front of the face.
+        const open2 = Math.max(0, Math.min(1, p.talk ?? 0));
+        if (open2 > 0.05) {
+          ctx.fillStyle = "#7A2E2E";
+          ctx.beginPath(); ctx.ellipse(headP.x + sx2 * r * 0.78, headP.y + r * 0.42, r * 0.11, r * (0.03 + 0.1 * open2), 0, 0, Math.PI * 2); ctx.fill();
+        }
       }
     } });
     items.sort((m, n) => m.d - n.d).forEach((it) => it.draw());

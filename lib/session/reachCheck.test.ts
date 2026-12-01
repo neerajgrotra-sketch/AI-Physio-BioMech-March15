@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AngleBias, GIVE_UP_MS, ReachCheck } from "@/lib/session/reachCheck";
+import { AngleBias, GIVE_UP_MS, REACH_DONE_LINE, guideReachLift, REACH_DOWN_LINE, REACH_HOLD_LINE, REACH_THANKS_LINE, ReachCheck } from "@/lib/session/reachCheck";
 
 const S = { off: { dx: 0.1, dy: -1.2 }, straight: true, elev3d: null as number | null };
 /** Runs a metric path (per 33 ms frame); returns the lines said. */
@@ -18,14 +18,51 @@ describe("ReachCheck (the range check before the first rep)", () => {
     const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
     const said = run(c, [...seg(30, 30, 2000), ...seg(30, 125, 1500), ...seg(125, 125, 3500), ...seg(125, 30, 1500), ...seg(30, 30, 500)], { ...S, elev3d: 0 });
     expect(said[0]).toMatch(/right arm.*as high as is comfortable/);
-    expect(said).toContain("That's great. And slowly down.");
-    expect(said[said.length - 1]).toBe("Thank you, that's the check done. Now the exercise.");
+    // v0.28.6: asked to hold as the arm settles at the top, then to lower as the hold ends, in that order.
+    expect(said.indexOf(REACH_HOLD_LINE)).toBeGreaterThan(0);
+    expect(said.indexOf(REACH_DOWN_LINE)).toBeGreaterThan(said.indexOf(REACH_HOLD_LINE));
+    expect(said[said.length - 1]).toBe(REACH_DONE_LINE);
     expect(c.stage).toBe("done");
     const r = c.result();
     expect(r.peak).toBeCloseTo(125, 0);
     expect(r.reached).toBe(true);
     expect(r.offsets.length).toBeGreaterThan(0);      // the hand was noted at the target
     expect(r.bias).toBeCloseTo(22, 0);                // 3D read 22° higher
+  });
+
+  it("the hold is asked for within a second of being steady at the top, and the lowering line is urgent", () => {
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    let holdAt = -1, downAt = -1, topAt = -1, urgentDown = false;
+    const path = [...seg(30, 30, 1000), ...seg(30, 120, 1000), ...seg(120, 120, 4000)];
+    path.forEach((m, k) => {
+      const t = k * 33;
+      if (topAt < 0 && m >= 119.9) topAt = t;
+      const line = c.update(t, m, S);
+      if (line === REACH_HOLD_LINE) holdAt = t;
+      if (line === REACH_DOWN_LINE) { downAt = t; urgentDown = c.urgent; }
+    });
+    expect(holdAt - topAt).toBeLessThan(1000);
+    expect(downAt).toBeGreaterThan(holdAt);
+    expect(urgentDown).toBe(true);
+  });
+
+  it("Leena leads the check: demonstrates before the lift, holds at the top, then lowers", () => {
+    expect(guideReachLift("intro", 0)).toBe(0);
+    expect(guideReachLift("intro", 2000)).toBe(1);            // demonstrating, at the top
+    expect(guideReachLift("intro", 5000)).toBe(0);            // the pause
+    expect(guideReachLift("intro", 5500 + 2000)).toBe(1);     // and again
+    expect(guideReachLift("up", 0)).toBeGreaterThanOrEqual(0.6);
+    expect(guideReachLift("hold", 1000)).toBe(1);
+    expect(guideReachLift("down", 2000)).toBe(0);
+    expect(guideReachLift("done", 0)).toBe(0);
+  });
+
+  it("already lowered: just thanks, no 'slowly down'", () => {
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    // Seen again only once the arm is down (a tracking gap while it lowered).
+    const said = run(c, [...seg(30, 30, 500), ...seg(30, 120, 1000), ...seg(40, 40, 500)]);
+    expect(said).toContain(REACH_THANKS_LINE);
+    expect(said).not.toContain(REACH_DOWN_LINE);
   });
 
   it("below the target: still thanks them (no failure), and says so gently", () => {
@@ -82,7 +119,7 @@ describe("AngleBias", () => {
     const c = new ReachCheck({ side: "both", kind: "side", start: 55, target: 100, nowMs: 0 });
     const said = run(c, [...seg(30, 30, 500), ...seg(30, 115, 1500), ...seg(115, 115, 3500), ...seg(115, 30, 1500), ...seg(30, 30, 500)],
       { ...S, off: null, arms: { right: { plane: 95, elbow: 165 }, left: { plane: 88, elbow: 160 } } } as unknown as typeof S);
-    expect(said[0]).toBe("First, a quick check, not counted: how far your arms go today. Lift both arms out to the sides, as high as is comfortable, and hold them there.");
+    expect(said[0]).toBe("First, a quick check, not counted. Watch me: lift both arms out to the sides, as high as is comfortable, and hold them there.");
     expect(c.result().refs).toEqual({ right: { plane: 95, elbow: 165 }, left: { plane: 88, elbow: 160 } });
   });
 
