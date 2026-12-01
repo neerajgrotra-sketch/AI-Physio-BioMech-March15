@@ -50,8 +50,8 @@ function words(kind: ReachKind, side: Arm | "both") {
   const how = kind === "forward" ? "forward" : side === "both" ? "out to the sides" : "out to the side";
   return {
     // v0.22.1 (the owner: patients couldn't tell the check from the exercise): say it isn't counted.
-    ask: `First, a quick check, not counted: how far ${side === "both" ? "your arms go" : `${arm} goes`} today. ` +
-      `Lift ${side === "both" ? "both arms" : "it"} ${how}, as high as is comfortable, and hold ${side === "both" ? "them" : "it"} there.`,
+    // v0.29.0 (the owner: Leena should lead the check, not copy): she demonstrates while she says it.
+    ask: `First, a quick check, not counted. Watch me: lift ${arm} ${how}, as high as is comfortable, and hold ${side === "both" ? "them" : "it"} there.`,
     remind: `Lift ${arm} ${how}, as high as is comfortable.`,
   };
 }
@@ -62,12 +62,32 @@ const side2 = (side: Arm | "both") => side === "both"
 
 /** v0.28.6 (the owner: "bring it down" came seconds too late, and nothing said to hold): the lines said at the top,
  *  made ahead on Begin (SessionRunner preloads REACH_TIMED_LINES) and said over anything still playing (`urgent`). */
-export const REACH_HOLD_LINE = "Hold… 3… 2… 1.";
-export const REACH_DOWN_LINE = "Lovely. And slowly down.";
-export const REACH_THANKS_LINE = "Thank you.";
-export const REACH_TIMED_LINES = [REACH_HOLD_LINE, REACH_DOWN_LINE, REACH_THANKS_LINE,
-  "Thank you, that's the check done. Now the exercise.",
-  "Thank you, that's the check done. We'll work towards a little higher. Now the exercise."];
+// v0.29.0 (the owner): "raise, hold it here, taking a scan, yes I see you properly now, all set, ready to begin".
+export const REACH_HOLD_LINE = "Hold it here. I'm taking a scan.";
+export const REACH_DOWN_LINE = "Yes, I can see you properly now. And slowly down.";
+export const REACH_THANKS_LINE = "Thank you, I can see you properly now.";
+export const REACH_DONE_LINE = "All set. Ready to begin the exercises.";
+export const REACH_DONE_LOWER_LINE = "All set. We'll work towards a little higher. Ready to begin the exercises.";
+export const REACH_TIMED_LINES = [REACH_HOLD_LINE, REACH_DOWN_LINE, REACH_THANKS_LINE, REACH_DONE_LINE, REACH_DONE_LOWER_LINE];
+
+/**
+ * v0.29.0: where Leena's arm is during the quick check, as a share of the target (0 rest .. 1 at the target). She
+ * leads: before the patient lifts she demonstrates (up, hold, down, a pause, again); once they are up she holds at the
+ * top with them ("hold it here"); then she lowers over `DOWN_GUIDE_MS`.
+ */
+export const DEMO_CYCLE_MS = 5500;
+export const DOWN_GUIDE_MS = 1300;
+export function guideReachLift(stage: ReachStage, msInStage: number): number {
+  const ease = (x: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, x)));
+  if (stage === "intro") {
+    const t = msInStage % DEMO_CYCLE_MS;
+    return t < 1500 ? ease(t / 1500) : t < 3300 ? 1 : t < 4500 ? 1 - ease((t - 3300) / 1200) : 0;
+  }
+  if (stage === "up") return Math.max(0.6, ease(Math.min(1, msInStage / 600)));
+  if (stage === "hold") return 1;
+  if (stage === "down") return 1 - ease(msInStage / DOWN_GUIDE_MS);
+  return 0;
+}
 
 export const STEADY_MS = 1200;   // at the top, steady this long...
 export const HOLD_MS = 1500;     // ...then held this long, then "and slowly down"
@@ -214,9 +234,7 @@ export class ReachCheck {
         return "That's all right. Let's start the exercise, and lift out to the side, like the guide.";
       }
       this.stage = "done";
-      return this.peak !== null && this.peak >= this.o.target
-        ? "Thank you, that's the check done. Now the exercise."
-        : "Thank you, that's the check done. We'll work towards a little higher. Now the exercise.";
+      return this.peak !== null && this.peak >= this.o.target ? REACH_DONE_LINE : REACH_DONE_LOWER_LINE;
     }
     return null;
   }

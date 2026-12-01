@@ -19,7 +19,7 @@ import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { RepCoach } from "@/lib/coaching/repCoach";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
-import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES } from "@/lib/session/reachCheck";
+import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, guideReachLift } from "@/lib/session/reachCheck";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { pathSidewaysNow, abdFrontNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef } from "@/lib/interpreter/movementInterpreter";
@@ -628,6 +628,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const handSamplesRef = useRef<Array<{ dx: number; dy: number }>>([]);
   // The range check before each arm's first forward raise (lib/session/reachCheck.ts).
   const reachRef = useRef<ReachCheck | null>(null);
+  const reachStageSeenRef = useRef<{ stage: string | null; at: number }>({ stage: null, at: 0 });
   const reachDoneRef = useRef<Set<string>>(new Set());     // arms already checked this session
   const reachRangeRef = useRef<Record<number, number>>({}); // queue index -> comfortable range (measured degrees)
   const angleBiasRef = useRef(new AngleBias());            // 3D minus measured near the top, for the hand circle
@@ -2609,6 +2610,9 @@ At most two short natural spoken sentences. No lists.`
         const target = ghostPrescriptionRef.current?.targetThreshold ?? 110;
         const metricNow = ghostActiveMetricRef.current;
         const reaching = reachRef.current;
+        // v0.29.0: how long the quick check has been at its current step, for Leena's lead (guideReachLift).
+        if ((reaching?.stage ?? null) !== reachStageSeenRef.current.stage) reachStageSeenRef.current = { stage: reaching?.stage ?? null, at: now };
+        const reachLift = reaching && !legGuide && !standGuide && !bendGuide ? guideReachLift(reaching.stage, now - reachStageSeenRef.current.at) : null;
         for (const side of config.sides) {
           if (reaching || !frontFlexion) break; // the range check isn't about the target; the markers are forward-raise geometry
           if (infPhase === "lifting" || infPhase === "top" || infPhase === "holding") {
@@ -2712,7 +2716,11 @@ At most two short natural spoken sentences. No lists.`
             : `Reach up, lean to your ${bendWord}`)
           : null;
         const caption = bendCaption ?? legCaption ??
-          (reaching ? `Quick check: ${reaching.stage === "hold" ? "hold it there" : reaching.stage === "down" ? "slowly down" : "as high as is comfortable"}`
+          (reaching ? (reaching.stage === "intro" ? "Watch me, then lift your arm"
+              : reaching.stage === "up" ? "As high as is comfortable…"
+              : reaching.stage === "hold" ? "Hold it here · scanning…"
+              : reaching.stage === "down" ? "I can see you. Slowly down"
+              : "All set")
           : wrongArm ? `Use your ${sideNow} arm`
           : wrongPathNow ? (abductionGuide ? (bothArms ? "Lower, then out to the sides" : "Lower, then out to the side") : "Lower, then lift in front")
           : wrongPlaneNow ? "Arm in front of you"
@@ -2741,12 +2749,17 @@ At most two short natural spoken sentences. No lists.`
             ? (activeRep && metricNow !== null
                 ? Math.max(60, Math.min(185, bothArms ? (featsNow?.kneeAngleRight ?? metricNow) : metricNow))
                 : 90 + anim.ghostT * (target - 90))
-            : (activeRep || reaching) && metricNow !== null
+            // v0.29.0 (the owner: she copied the patient instead of leading): in the quick check Leena leads it.
+            : reachLift !== null
+            ? reachLift * target
+            : activeRep && metricNow !== null
             ? Math.max(0, Math.min(180, bothArms ? (featsNow?.[abductionGuide ? "rightShoulderAbductionDeg" : "rightArmElevationDeg"] ?? metricNow) : metricNow))
             : anim.ghostT * target,
           armDegLeft: legGuide && bothArms && activeRep && metricNow !== null
             ? Math.max(60, Math.min(185, featsNow?.kneeAngleLeft ?? metricNow))
-            : !legGuide && !standGuide && bothArms && (activeRep || reaching) && metricNow !== null
+            : !legGuide && !standGuide && bothArms && reachLift !== null
+            ? reachLift * target
+            : !legGuide && !standGuide && bothArms && activeRep && metricNow !== null
             ? Math.max(0, Math.min(180, featsNow?.[abductionGuide ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? metricNow))
             : undefined,
           movement: bendGuide ? "bend" : standGuide ? "stand" : legGuide ? "knee" : abductionGuide ? "side" : "forward",
