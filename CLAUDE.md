@@ -727,6 +727,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   the rep coach is silent (it needs placement throughout now), and the positioning voice guides them back (it used to run
   before the first rep only). "I can't see you" is said at most every 30 s; the wrong-arm call backs off for 20 s after
   three calls with no lift of the right arm (`WRONG_ARM_MAX_CALLS`).
+- Closing an assignment (v0.28.4, the owner's request): on the patient's page, "✓ Mark completed" on any pending, in
+  progress or paused assignment, and "✓ Mark all n to-do sessions completed" above the list when there are several
+  (`handleMarkCompleted`, with a confirm). It sets `status` "completed" and `pause_reason` "closed_by_physio" (the
+  physio's own update, RLS `physio_manage_sessions`); the card then says "Marked completed by the physio · x of n
+  exercises done" (or "not started"). No results are invented: exercises not done stay not done.
 - Admin: paused / in-progress assignments show "x of n exercises done, paused <time>, patient walked away", count
   as to do, and the button reads Continue Session.
 
