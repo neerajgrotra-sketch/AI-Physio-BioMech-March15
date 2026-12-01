@@ -44,6 +44,16 @@ export type ExampleCardParams = {
   /** v0.26.0 (the owner: "a real human-like figure, not a stick figure"): a woman or a man drawn with a body, clothes
    *  and a face on the same skeleton; "stick" is the old figure. Default woman. */
   character?: "woman" | "man" | "stick";
+  /** v0.27.0, Leena the coach: her right hand up in a wave (`lift` 0..1, `swing` -1..1 rocks the forearm). */
+  wave?: { lift: number; swing: number };
+  /** How open the mouth is while she talks (0 = a smile). */
+  talk?: number;
+  /** Eyes closed for a blink. */
+  blink?: boolean;
+  /** The label at the top ("YOUR GUIDE" by default; "" for none). */
+  title?: string;
+  /** Waist up and bigger (Leena talking to the patient). */
+  closeUp?: boolean;
 };
 
 /** The two guide characters' looks (our own flat style; a library can come later, Coach Lab). */
@@ -74,7 +84,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
   // `faceLeft` (side on): the way the patient faces on screen, which wins (v0.22.1).
   const turn = p.faceLeft !== undefined ? (p.faceLeft ? -1 : 1) : side === "left" ? 1 : -1;
   const yaw = rad(p.yawDeg) * turn;
-  const u = full ? ch / 4.4 : ch / 4.9;                                   // pixels per torso length
+  const u = (full ? ch / 4.4 : ch / 4.9) * (p.closeUp ? 1.75 : 1);                                   // pixels per torso length
   const cx = x0 + cw / 2, topY = y0 + ch * 0.12;
   // Offsets that centre the figure in the card (set below, once its extent
   // is known: a seated figure is shorter and used to sit at the top).
@@ -121,8 +131,21 @@ export function drawExampleCard(p: ExampleCardParams): void {
   const movingSide = (k: "r" | "l") => side === "both" || (side === "right" ? k === "r" : k === "l");
   const moving = (k: "r" | "l") => !legMove && !standMove && movingSide(k);
   const restDeg = seated ? 25 : 4;
+  const waveArm = (k: "r" | "l") => {
+    // Upper arm out to the side, forearm up and rocking: a wave.
+    const w = p.wave!, lift = Math.max(0, Math.min(1, w.lift));
+    const e1 = restDeg + lift * (105 - restDeg);
+    const s3 = sh[k];
+    const d1 = dir(s3, rad(e1), true);
+    const el = { x: s3.x + d1.x * upper, y: s3.y + d1.y * upper, z: s3.z + 0.12 * lift };
+    const fe = e1 + lift * (170 - e1) + w.swing * 22 * lift;
+    const d2 = dir(s3, rad(fe), true);
+    return { k, el, wr: { x: el.x + d2.x * fore, y: el.y + d2.y * fore, z: el.z + 0.05 * lift }, moving: false };
+  };
   const arms = (["r", "l"] as const).map((k) =>
-    moving(k)
+    p.wave && k === "r" ? waveArm(k)
+    : p.wave ? { k, ...armPts(sh[k], restDeg, seated), moving: false }
+    : moving(k)
       ? { k, ...armPts(sh[k], k === "l" && p.armDegLeft !== undefined ? p.armDegLeft : armDeg, false, sideways), moving: true }
       : { k, ...armPts(sh[k], standMove ? 12 : restDeg, seated && !standMove), moving: false }
   );
@@ -175,7 +198,14 @@ export function drawExampleCard(p: ExampleCardParams): void {
   {
     const pts = segs.flatMap((sg) => [project(sg.a), project(sg.b)]).concat([project({ ...head, y: head.y - 0.3 })]);
     // Sit to stand: frame the standing figure too, so the guide doesn't jump as it rises.
+    // Waving: frame the whole wave both ways, so she doesn't slide about as her arm moves.
+    if (p.wave) pts.push(project({ x: 1.3, y: -0.3, z: 0 }), project({ x: -1.3, y: -0.3, z: 0 }));
     if (standMove) pts.push(project({ x: 0, y: 0.15 - 0.75 - 0.3, z: 0.75 }), project({ x: 0, y: hipY + shin + 0.1, z: 0 }));
+    if (p.closeUp) {
+      // Waist up: frame only what is above the hips (the legs run off the bottom of the card).
+      const hy = project(hip.r).y + 0.25 * u;
+      for (let i = pts.length - 1; i >= 0; i--) if (pts[i].y > hy) pts.splice(i, 1);
+    }
     const minX = Math.min(...pts.map((q) => q.x)), maxX = Math.max(...pts.map((q) => q.x));
     const minY = Math.min(...pts.map((q) => q.y)), maxY = Math.max(...pts.map((q) => q.y));
     const areaTop = y0 + (full ? titlePx * 2.4 : 26), areaBottom = y0 + ch - (full ? captionPx * 2.2 : 26);
@@ -197,7 +227,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
   ctx.fillStyle = "rgba(255,255,255,0.75)";
   ctx.font = `700 ${titlePx}px Inter, system-ui, sans-serif`;
   ctx.textAlign = "left";
-  ctx.fillText("YOUR GUIDE", x0 + (full ? titlePx * 1.2 : 10), y0 + (full ? titlePx * 1.8 : 18));
+  ctx.fillText(p.title ?? "YOUR GUIDE", x0 + (full ? titlePx * 1.2 : 10), y0 + (full ? titlePx * 1.8 : 18));
 
   // Target: dashed line from the moving shoulder at the target angle (forward, or out to the side).
   const reached = standMove ? up >= 0.98
@@ -349,22 +379,48 @@ export function drawExampleCard(p: ExampleCardParams): void {
       const fx = (fwd.x - headP.x), fz = Math.cos(yaw);   // screen direction of the face, and how much it faces you
       const back = { x: headP.x - Math.sign(fx || 1) * Math.min(1, Math.abs(fx) / u) * r * 0.75, y: headP.y };
       // Hair behind (the bun, at the back of the head).
-      if (look.bun) { ctx.beginPath(); ctx.arc(back.x, headP.y - r * 0.55, r * 0.42, 0, Math.PI * 2); ctx.fillStyle = look.hair; ctx.fill(); }
+      if (look.bun) {
+        const f = Math.max(0, fz);
+        // The bun: at the back of the head side on, on top when she faces you.
+        ctx.beginPath(); ctx.arc(back.x, headP.y - r * (0.55 + 0.45 * f), r * 0.42, 0, Math.PI * 2); ctx.fillStyle = look.hair; ctx.fill();
+        // Hair framing the face when she faces you (to the jaw).
+        if (f > 0.3) {
+          // Round the top and sides of the head, then down each side to the shoulders (never under the chin).
+          ctx.save(); ctx.beginPath(); ctx.rect(headP.x - r * 2, headP.y - r * 2, r * 4, r * 2.2); ctx.clip();
+          ctx.beginPath(); ctx.ellipse(headP.x, headP.y + r * 0.05, r * 1.2, r * 1.1, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+          for (const sg of [-1, 1]) { ctx.beginPath(); ctx.ellipse(headP.x + sg * r * 0.98, headP.y + r * 0.55, r * 0.26 * f, r * 0.8, 0, 0, Math.PI * 2); ctx.fill(); }
+        }
+      }
       ctx.beginPath(); ctx.arc(headP.x, headP.y, r, 0, Math.PI * 2); ctx.fillStyle = look.skin; ctx.fill();
       // Hair cap over the top and back of the head.
       ctx.save(); ctx.beginPath(); ctx.arc(headP.x, headP.y, r * 1.02, 0, Math.PI * 2); ctx.clip();
       ctx.fillStyle = look.hair;
       const shift = Math.max(-1, Math.min(1, fx / u)) * r * 0.55;
-      ctx.beginPath(); ctx.ellipse(headP.x - shift, headP.y - r * (look.bun ? 0.55 : 0.6), r * 1.15, r * 0.75, 0, 0, Math.PI * 2); ctx.fill();
+      // Facing you, the hairline sits higher so the eyes show.
+      const capY = (look.bun ? 0.55 : 0.6) + 0.22 * Math.max(0, fz), capR = 0.75 - 0.2 * Math.max(0, fz);
+      ctx.beginPath(); ctx.ellipse(headP.x - shift, headP.y - r * capY, r * 1.15, r * capR, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       // Eyes and a smile when the face is towards you; a nose bump from the side.
       const ex = headP.x + Math.max(-1, Math.min(1, fx / u)) * r * 0.45;
       if (fz > 0.25) {
         ctx.fillStyle = "#2B2B33";
         const spread = r * 0.36 * fz;
-        for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.arc(ex + sgn * spread, headP.y + r * 0.05, r * 0.08, 0, Math.PI * 2); ctx.fill(); }
-        ctx.strokeStyle = "#B4574E"; ctx.lineWidth = Math.max(1, r * 0.08);
-        ctx.beginPath(); ctx.arc(ex, headP.y + r * 0.3, r * 0.2 * fz, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+        for (const sgn of [-1, 1]) {
+          if (p.blink) {
+            ctx.strokeStyle = "#2B2B33"; ctx.lineWidth = Math.max(1, r * 0.06);
+            ctx.beginPath(); ctx.moveTo(ex + sgn * spread - r * 0.08, headP.y + r * 0.06); ctx.lineTo(ex + sgn * spread + r * 0.08, headP.y + r * 0.06); ctx.stroke();
+          } else { ctx.beginPath(); ctx.arc(ex + sgn * spread, headP.y + r * 0.05, r * 0.08, 0, Math.PI * 2); ctx.fill(); }
+        }
+        const open = Math.max(0, Math.min(1, p.talk ?? 0));
+        if (open > 0.05) {
+          // Talking: an open mouth.
+          ctx.fillStyle = "#7A2E2E";
+          ctx.beginPath(); ctx.ellipse(ex, headP.y + r * 0.36, r * 0.17 * fz, r * (0.05 + 0.13 * open), 0, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.strokeStyle = "#B4574E"; ctx.lineWidth = Math.max(1, r * 0.08);
+          ctx.beginPath(); ctx.arc(ex, headP.y + r * 0.3, r * 0.2 * fz, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+        }
       } else {
         const nx2 = headP.x + Math.sign(fx || 1) * r * 0.98;
         ctx.beginPath(); ctx.arc(nx2, headP.y + r * 0.12, r * 0.13, 0, Math.PI * 2); ctx.fillStyle = look.skin; ctx.fill();

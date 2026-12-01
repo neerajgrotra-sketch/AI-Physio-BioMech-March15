@@ -593,6 +593,22 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## Leena, the coach (v0.27.0, the owner's request; named after the owner's wife)
+
+- The coach has a name and a face. `lib/coach/leena.ts` (pure, `leena.test.ts`): `COACH_NAME`, `waveAt` (a 3 s wave: hand
+  up, three rocks, down), `mouthAt` (mouth open while the voice speaks), `blinkAt`, `captionAt` (one sentence at a time,
+  about `CAPTION_CPS` 15 characters a second of speaking) and `openerFor` ("I'm Leena, your coach" on the first session,
+  "It's Leena" after).
+- `components/session/CoachAvatar.tsx`: Leena drawn by `drawExampleCard` (the woman, `closeUp` waist up, `wave`, `talk`,
+  `blink`, `title: ""`), animated every frame from `voice.speaking()`; she waves when she appears, sways a little, and
+  shows the sentence she is saying, not the whole paragraph. On the greeting screen (with the streak and "Last time") and
+  the "you're in place" screen.
+- Her words: the greeting prompt makes her talk like a person (contractions, everyday words, exercises described in
+  plain words, not read out as written); the coaching prompts (`coachingPromptBuilder`, useCoachingBrain, the finale)
+  are written as Leena.
+- The woman's hair from the front frames the face and falls to the shoulders (never under the chin: it read as a
+  beard), with the bun on top; the hairline rises when she faces you so the eyes show.
+
 ## The guide as a person (v0.26.0, the owner's request)
 
 - The guide figure is drawn as a person in a flat illustration style (our own, from the owner's yoga-illustration reference):

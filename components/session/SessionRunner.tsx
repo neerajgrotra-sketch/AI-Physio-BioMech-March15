@@ -75,6 +75,8 @@ import { positionSetupFor } from "@/lib/positioning/positionCoach";
 import { askLines, LINES as STAND_LINES } from "@/lib/session/standInvite";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
+import CoachAvatar from "@/components/session/CoachAvatar";
+import { COACH_NAME, openerFor } from "@/lib/coach/leena";
 import { voice, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
@@ -937,12 +939,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   );
   // v0.25.1 (the owner's walkthrough: a long silence after Begin felt broken): an opener said the moment Begin is
   // pressed, made ahead when the page loads, and a fixed closing line that says the camera is starting.
-  const openerLine = useMemo(() => {
-    const h = new Date().getHours();
-    const tod = h < 12 ? "morning" : h < 17 ? "afternoon" : "evening";
-    const first = patientName ? patientName.split(" ")[0] : "";
-    return `Good ${tod}${first ? `, ${first}` : ""}. One moment while I get your session ready.`;
-  }, [patientName]);
+  // v0.27.0: said by Leena, who introduces herself on the patient's first session (lib/coach/leena.ts).
+  const openerLine = useMemo(
+    () => openerFor(patientName ? patientName.split(" ")[0] : "", new Date().getHours(), !patientHistory.sessions),
+    [patientName, patientHistory.sessions]
+  );
   const cameraLine = useMemo(() => {
     const full = combinedQueue.some((q) => positionSetupFor(q.prescription).coverage === "full_body");
     return full
@@ -1453,7 +1454,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              system: "You are a warm physiotherapy coach speaking to a patient at the end of their session. Plain spoken words only: no JSON, no markdown, no lists.",
+              system: "You are Leena, a warm physiotherapy coach, speaking to a patient at the end of their session. Plain spoken words only: no JSON, no markdown, no lists. Talk like a real person, not a script.",
               prompt: `The patient${first ? `, ${first},` : ""} has just finished today's session. What the camera measured:\n${ledgerRef.current.sessionSummary()}\n\n` +
                 "Say the closing words: at most two short sentences, 30 words. Celebrate that it is done, name one specific thing that went well from the record, " +
                 "and say their physio will see the results. Never mention degrees or numbers of degrees. Do not list the exercises.",
@@ -1921,7 +1922,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          system: `You are a warm, professional physiotherapy AI assistant. The patient has already been greeted by name ("Good ${timeOfDay}, ${firstName}"). Continue with at most two short spoken sentences (35 words in all): do NOT say hello, good morning or their name again. Do not use markdown. Speak naturally, face to face. Do not mention the camera or positioning: that is said after you.`,
+          system: `You are ${COACH_NAME}, a warm, friendly physiotherapist coaching ${firstName} live, face to face, by voice. You have just said: "${openerLine}" Carry on talking to them like a real person, not reading a script: relaxed, contractions, plain everyday words, a little personality. At most two short spoken sentences (35 words in all). Do NOT say hello, good ${timeOfDay}, your name or theirs again. Do not read out exercise names as written: say what they will do in everyday words (e.g. "a few gentle raises with your right arm"). No markdown, no lists, no degrees. Do not mention the camera or positioning: that is said after you.`,
           messages: [{
             role: "user",
             content: `Generate a greeting for:
@@ -3242,37 +3243,32 @@ At most two short natural spoken sentences. No lists.`
           {/* The coach greets the patient (it is the coach speaking, so it is
               shown here, not on the camera), then confirms they are placed. */}
           {!welcomeOnScreen && sessionPhase === "greeting" && (
-            <div style={{ padding: isMobile ? 8 : 16, display: "flex", flexDirection: "column", gap: isMobile ? 12 : 20 }}>
-              <div style={{ fontSize: isMobile ? 13 : 16, fontWeight: 700, letterSpacing: "0.08em", color: "#9DB8FF", display: "flex", alignItems: "center", gap: 12 }}>
-                <span aria-hidden="true" style={{ display: "flex", alignItems: "center", gap: 3, height: 20 }}>
-                  {[0.4, 0.8, 1.0, 0.6, 0.9].map((h, i) => (
-                    <span key={i} style={{ width: 4, borderRadius: 2, background: "#9DB8FF", height: `${h * 100}%`, animation: "wave 1.2s ease-in-out infinite", animationDelay: `${i * 0.15}s` }} />
-                  ))}
-                </span>
-                YOUR COACH
-              </div>
-              <div style={{ fontSize: isMobile ? 26 : "clamp(30px, 2.8vw, 44px)", fontWeight: 800, lineHeight: 1.15, color: "white" }}>
-                {patientName ? `Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${patientName.split(" ")[0]}` : "Welcome"}
-              </div>
-              <div aria-live="polite" style={{ fontSize: isMobile ? 18 : "clamp(20px, 1.7vw, 26px)", color: "#C9D2EE", lineHeight: 1.4 }}>
-                {greetingCaption ?? "One moment…"}
-              </div>
-              {welcomeLine(patientHistory) && (
-                <div style={{ fontSize: isMobile ? 16 : 20, color: "#FFD27A", fontWeight: 700 }}>{welcomeLine(patientHistory)}</div>
-              )}
-              {previousSession && (
-                <div style={{ fontSize: isMobile ? 14 : 17, color: "#AEB8D6" }}>
-                  Last time: {previousSession.sessionTitle}
-                </div>
-              )}
+            // v0.27.0 (the owner's request): Leena greets the patient, waves and talks; a sentence at a time
+            // under her, not the whole paragraph.
+            <div style={{ padding: isMobile ? 8 : 16, height: "100%", boxSizing: "border-box" as const, display: "flex", flexDirection: "column" }}>
+              <CoachAvatar
+                text={greetingCaption ?? openerLine}
+                isMobile={isMobile}
+                footer={(welcomeLine(patientHistory) || previousSession) ? (
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                    {welcomeLine(patientHistory) && (
+                      <div style={{ fontSize: isMobile ? 16 : 20, color: "#FFD27A", fontWeight: 700 }}>{welcomeLine(patientHistory)}</div>
+                    )}
+                    {previousSession && (
+                      <div style={{ fontSize: isMobile ? 14 : 17, color: "#AEB8D6" }}>Last time: {previousSession.sessionTitle}</div>
+                    )}
+                  </div>
+                ) : undefined}
+              />
             </div>
           )}
           {!welcomeOnScreen && sessionPhase === "confirmed" && (
-            <div style={{ padding: isMobile ? 8 : 16, display: "flex", flexDirection: "column", gap: 20 }}>
-              <div style={{ fontSize: isMobile ? 13 : 16, fontWeight: 700, letterSpacing: "0.08em", color: "#9DB8FF" }}>YOUR COACH</div>
-              <div style={{ background: "#3FB950", color: "#08240F", borderRadius: 20, padding: isMobile ? "14px 16px" : "22px 24px", fontSize: isMobile ? 22 : "clamp(26px, 2.4vw, 38px)", fontWeight: 800, lineHeight: 1.15 }}>
-                Perfect, I can see you clearly. Let's begin.
-              </div>
+            <div style={{ padding: isMobile ? 8 : 16, height: "100%", boxSizing: "border-box" as const, display: "flex", flexDirection: "column" }}>
+              <CoachAvatar
+                text="Perfect, I can see you clearly. Let's begin."
+                isMobile={isMobile}
+                footer={<div style={{ background: "#3FB950", color: "#08240F", borderRadius: 999, padding: "8px 18px", fontSize: isMobile ? 16 : 20, fontWeight: 800 }}>✓ You're in place</div>}
+              />
             </div>
           )}
           {!welcomeOnScreen && positioningOnScreen && framingIntelligence.positionGuide && (() => {
