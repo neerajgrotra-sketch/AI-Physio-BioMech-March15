@@ -638,6 +638,10 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   CSS (a `<style>` with keyframes, no JavaScript): the Rehably bolt breathing in rippling rings with an orbit and a scan
   light, the wordmark, changing lines ("Getting your session ready…", "Loading your exercises…", "Warming up the camera
   coach…", "Leena is on her way…") and a moving bar; slower for reduced motion.
+- v0.28.5 (the owner: users could hardly see it, and fast loads only flashed it): `components/session/LoadingHold.tsx`
+  keeps the same screen over the session for at least `MIN_MS` 2.2 s since the page began loading (`holdFor`,
+  `lib/session/loadingHold.ts`), then fades it out over `FADE_MS` 0.5 s; skipped for reduced motion. The first status
+  line and the rings are already showing on the first frame (negative animation delays) instead of fading in from nothing.
 
 ## Standing side bend, left and right (v0.28.0, the owner's request for the investor demo)
 
@@ -751,6 +755,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   the rep coach is silent (it needs placement throughout now), and the positioning voice guides them back (it used to run
   before the first rep only). "I can't see you" is said at most every 30 s; the wrong-arm call backs off for 20 s after
   three calls with no lift of the right arm (`WRONG_ARM_MAX_CALLS`).
+- Closing an assignment (v0.28.4, the owner's request): on the patient's page, "✓ Mark completed" on any pending, in
+  progress or paused assignment, and "✓ Mark all n to-do sessions completed" above the list when there are several
+  (`handleMarkCompleted`, with a confirm). It sets `status` "completed" and `pause_reason` "closed_by_physio" (the
+  physio's own update, RLS `physio_manage_sessions`); the card then says "Marked completed by the physio · x of n
+  exercises done" (or "not started"). No results are invented: exercises not done stay not done.
 - Admin: paused / in-progress assignments show "x of n exercises done, paused <time>, patient walked away", count
   as to do, and the button reads Continue Session.
 
