@@ -35,8 +35,10 @@ export type ExampleCardParams = {
   full?: boolean;
   /** v0.18.0: "side" raises the arm out to the side (abduction), in the body's plane; default forward.
    *  v0.19.0: "knee" straightens the knee (seated; armDeg is then the knee's interior angle, 90 bent .. 180
-   *  straight), "stand" rises from the chair (armDeg is then how far up, 0 seated .. 1 standing). */
-  movement?: "forward" | "side" | "knee" | "stand";
+   *  straight), "stand" rises from the chair (armDeg is then how far up, 0 seated .. 1 standing).
+   *  v0.28.0: "bend" is a side bend toward `side` (armDeg = the trunk's tilt from upright, degrees), the other
+   *  arm reaching up and over the head; seen from the front. */
+  movement?: "forward" | "side" | "knee" | "stand" | "bend";
   /** Both arms: the left arm's own angle (the right uses armDeg), so the guide mirrors each arm. */
   armDegLeft?: number;
   /** The dotted target line from the shoulder (Coach Lab "Show the target line"); default on. */
@@ -113,9 +115,18 @@ export function drawExampleCard(p: ExampleCardParams): void {
     return { x: q.x, y, z };
   };
   const shY = 0.55, hipY = shY + 1;
-  const sh = { r: trunk({ x: 0.36, y: shY, z: 0 }), l: trunk({ x: -0.36, y: shY, z: 0 }) };
+  // Side bend: the trunk turns sideways about the hips (x is the patient's right; a left bend goes to -x).
+  const bendMove = p.movement === "bend";
+  const bendDeg = bendMove ? Math.max(0, Math.min(60, armDeg)) : 0;
+  const bendA = rad(bendDeg) * (side === "left" ? -1 : 1);
+  const bendT = (q: P3): P3 => {
+    if (!bendMove) return q;
+    const dy = q.y - hipY;
+    return { x: q.x * Math.cos(bendA) - dy * Math.sin(bendA), y: hipY + q.x * Math.sin(bendA) + dy * Math.cos(bendA), z: q.z };
+  };
+  const sh = { r: bendT(trunk({ x: 0.36, y: shY, z: 0 })), l: bendT(trunk({ x: -0.36, y: shY, z: 0 })) };
   const hip = { r: trunk({ x: 0.2, y: hipY, z: 0 }), l: trunk({ x: -0.2, y: hipY, z: 0 }) };
-  const head: P3 = trunk({ x: 0, y: 0.15, z: 0.02 });
+  const head: P3 = bendT(trunk({ x: 0, y: 0.15, z: 0.02 }));
   const upper = 0.58, fore = 0.52, thigh = 0.75, shin = 0.75;
   const sideways = p.movement === "side";
   // Where a straight arm points at elevation e: forward (z), or out to the side (x, away from the body).
@@ -142,8 +153,21 @@ export function drawExampleCard(p: ExampleCardParams): void {
     const d2 = dir(s3, rad(fe), true);
     return { k, el, wr: { x: el.x + d2.x * fore, y: el.y + d2.y * fore, z: el.z + 0.05 * lift }, moving: false };
   };
+  // Side bend: the arm on the other side reaches up and over the head as the trunk bends.
+  const bendTop: "r" | "l" = side === "left" ? "r" : "l";
+  const bendArm = (k: "r" | "l") => {
+    const sx = k === "r" ? 1 : -1;
+    // The arm goes up first (by half the target), then over as the trunk bends; beside the head, not across it.
+    const prog = Math.max(0, Math.min(1, bendDeg / Math.max(1, targetDeg * 0.5)));
+    const th = rad(restDeg + prog * (175 - restDeg) + 0.9 * bendDeg);
+    const d = { x: sx * Math.sin(th), y: Math.cos(th), z: 0 };
+    const s3 = sh[k];
+    const el = { x: s3.x + d.x * upper, y: s3.y + d.y * upper, z: s3.z - 0.06 };
+    return { k, el, wr: { x: el.x + d.x * fore, y: el.y + d.y * fore, z: el.z - 0.04 }, moving: true };
+  };
   const arms = (["r", "l"] as const).map((k) =>
-    p.wave && k === "r" ? waveArm(k)
+    bendMove ? (k === bendTop ? bendArm(k) : { k, ...armPts(sh[k], restDeg, seated), moving: false })
+    : p.wave && k === "r" ? waveArm(k)
     : p.wave ? { k, ...armPts(sh[k], restDeg, seated), moving: false }
     : moving(k)
       ? { k, ...armPts(sh[k], k === "l" && p.armDegLeft !== undefined ? p.armDegLeft : armDeg, false, sideways), moving: true }
@@ -199,6 +223,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
     const pts = segs.flatMap((sg) => [project(sg.a), project(sg.b)]).concat([project({ ...head, y: head.y - 0.3 })]);
     // Sit to stand: frame the standing figure too, so the guide doesn't jump as it rises.
     // Waving: frame the whole wave both ways, so she doesn't slide about as her arm moves.
+    if (bendMove) pts.push(project({ x: 1.5, y: -0.75, z: 0 }), project({ x: -1.5, y: -0.75, z: 0 }));
     if (p.wave) pts.push(project({ x: 1.3, y: -0.3, z: 0 }), project({ x: -1.3, y: -0.3, z: 0 }));
     if (standMove) pts.push(project({ x: 0, y: 0.15 - 0.75 - 0.3, z: 0.75 }), project({ x: 0, y: hipY + shin + 0.1, z: 0 }));
     if (p.closeUp) {
@@ -232,6 +257,17 @@ export function drawExampleCard(p: ExampleCardParams): void {
   // Target: dashed line from the moving shoulder at the target angle (forward, or out to the side).
   const reached = standMove ? up >= 0.98
     : Math.min(armDeg, side === "both" && p.armDegLeft !== undefined ? p.armDegLeft : armDeg) >= targetDeg - 1;
+  // Side bend: the line runs up from the hips at the target tilt.
+  if (bendMove && p.showTargetLine !== false) {
+    const a = rad(targetDeg) * (side === "left" ? -1 : 1), len = 1.75;
+    const hc = { x: 0, y: hipY, z: 0 };
+    const ph = project(hc), pt = project({ x: Math.sin(a) * len, y: hipY - Math.cos(a) * len, z: 0 });
+    ctx.setLineDash([u * 0.12, u * 0.1]);
+    ctx.strokeStyle = col(0.8);
+    ctx.lineWidth = Math.max(1.5, u * 0.05);
+    ctx.beginPath(); ctx.moveTo(ph.x, ph.y); ctx.lineTo(pt.x, pt.y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
   // Knee: the line runs from the knee along where the shin should point.
   for (const L of legs.filter((x) => legMove && x.moving && p.showTargetLine !== false)) {
     const e = rad(targetDeg - 90), len = shin * 1.15;

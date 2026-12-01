@@ -204,7 +204,10 @@ export function updateRepState(
         // got SHORT_ATTEMPT_DEG past the start) is a failed rep on height;
         // a twitch over the start line is ignored. These used to vanish,
         // so short attempts never reached the session results.
-        if (attemptPeak !== null && attemptPeak >= prescription.startThreshold + SHORT_ATTEMPT_DEG) {
+        // v0.28.0: at most 40% of the way to the target, so a small-range exercise (side bends, 15°) counts a
+        // half-hearted lean as a miss too; arms and legs keep the 15°.
+        const shortAttempt = Math.min(SHORT_ATTEMPT_DEG, 0.4 * (prescription.targetThreshold - prescription.startThreshold));
+        if (attemptPeak !== null && attemptPeak >= prescription.startThreshold + shortAttempt) {
           justFailedRep = true;
           lastRepEvaluation =
             everBadForm

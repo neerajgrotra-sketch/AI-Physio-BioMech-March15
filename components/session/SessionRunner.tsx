@@ -253,6 +253,8 @@ function getExerciseRequirement(id: string | undefined): string {
     case "knee_extension_right":       return "Seated: straighten your right knee fully, hold at full extension, then lower slowly.";
     case "knee_extension_left":        return "Seated: straighten your left knee fully, hold at full extension, then lower slowly.";
     case "knee_extension_bilateral":   return "Seated: straighten both knees together, hold at full extension, then lower slowly.";
+    case "standing_side_bend_left":    return "Reach your right arm up and lean over to your left. Hold, then come back up slowly.";
+    case "standing_side_bend_right":   return "Reach your left arm up and lean over to your right. Hold, then come back up slowly.";
     default: return "Perform the exercise with slow, controlled movement.";
   }
 }
@@ -267,6 +269,8 @@ function getPositionRequirement(id: string | undefined): string {
     case "shoulder_abduction_right":
     case "shoulder_abduction_left":
     case "shoulder_abduction_bilateral": return "Face the camera directly. Seated or standing is fine.";
+    case "standing_side_bend_left":
+    case "standing_side_bend_right": return "Face the camera. Stand, or sit up tall. Keep your hips still.";
     default: return "Remain upright and centered in view.";
   }
 }
@@ -2378,7 +2382,7 @@ At most two short natural spoken sentences. No lists.`
           wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd) : null,
           wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
           side: p?.side === "both" ? "both" : sd,
-          movement: abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : "forward",
+          movement: abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : (ghostSlugRef.current ?? "").startsWith("standing_side_bend") ? "bend" : "forward",
           oppositeMetric: (flexion || abduction) && p?.side !== "both" ? oppositeOf(feats, abduction ? "side" : "forward", sd) : null,
           startThreshold: p?.startThreshold,
           oneArmOnly: (flexion || abduction) && p?.side === "both" ? (() => {
@@ -2416,7 +2420,7 @@ At most two short natural spoken sentences. No lists.`
           const sinceReady = (performance.now() - ghostReadyStartRef.current) / 1000;
           const clock = demoClock(reps === 0 ? sinceReady : sinceReady - BETWEEN_REPS_REST_S);
           const narrate = clock && (reps === 0 || clock.cycle >= 1) ? clock : null;
-          narratorRef.current.setMovement(abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : "forward", p?.side === "both");
+          narratorRef.current.setMovement(abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : (ghostSlugRef.current ?? "").startsWith("standing_side_bend") ? "bend" : "forward", p?.side === "both", sd);
           const say = narratorRef.current.update(narrate, voice.busy());
           if (say && coachRef.current.demoNarrationOn) voice.say({ source: "guide", text: say });
         } else {
@@ -2445,9 +2449,11 @@ At most two short natural spoken sentences. No lists.`
       // ghost leg drawn over the camera and a band of text).
       const legGuide = slug.startsWith("knee_extension");
       const standGuide = slug === "sit_to_stand";
+      // v0.28.0: side bends, seen from the front.
+      const bendGuide = slug.startsWith("standing_side_bend");
       // v0.22.1 (run A-D72C855F): every forward raise keeps the guide, whatever the view. Turning side on
       // (the patient stood up and turned) brought back the old ghost and a big band of text over the camera.
-      const guideCard = slug.startsWith("shoulder_flexion") || abductionGuide || legGuide || standGuide;
+      const guideCard = slug.startsWith("shoulder_flexion") || abductionGuide || legGuide || standGuide || bendGuide;
       // Side on, the guide faces the way the patient faces on the (mirrored) screen: nose ahead of the
       // shoulders. It faced a fixed way per side and was backwards in one-leg extensions and sit to stand.
       {
@@ -2666,7 +2672,7 @@ At most two short natural spoken sentences. No lists.`
         // both arms forward skip the side-on start, where the arms overlap.
         const bothArms = ghostPrescriptionRef.current?.side === "both";
         const yawTarget = legGuide ? (bothArms ? 70 : 90) : standGuide ? 90
-          : abductionGuide ? 0
+          : abductionGuide || bendGuide ? 0
           : wrongPlaneNow ? 25
           : clockNow && clockNow.t < 2 && !bothArms ? 90 - (90 - orbit) * (clockNow.t / 2)
           : orbit;
@@ -2694,7 +2700,15 @@ At most two short natural spoken sentences. No lists.`
             : infPhase === "lifting" && legGuide ? (metricNow !== null && metricNow < target ? "Straighter…" : "That's it")
             : `Straighten ${legWord}`)
           : null;
-        const caption = legCaption ??
+        const bendWord = ghostPrescriptionRef.current?.side === "left" ? "left" : "right";
+        const bendCaption = bendGuide
+          ? (infPhase === "holding" || infPhase === "top"
+              ? (holdLeft !== null ? `Hold… ${Math.max(1, Math.ceil(holdLeft / 1000))}` : "Hold the stretch")
+            : infPhase === "lowering" ? "Slowly back up"
+            : infPhase === "lifting" ? (metricNow !== null && metricNow < target ? "A little further…" : "That's it")
+            : `Reach up, lean to your ${bendWord}`)
+          : null;
+        const caption = bendCaption ?? legCaption ??
           (reaching ? `Quick check: ${reaching.stage === "hold" ? "hold it there" : reaching.stage === "down" ? "slowly down" : "as high as is comfortable"}`
           : wrongArm ? `Use your ${sideNow} arm`
           : wrongPathNow ? (abductionGuide ? (bothArms ? "Lower, then out to the sides" : "Lower, then out to the side") : "Lower, then lift in front")
@@ -2714,7 +2728,10 @@ At most two short natural spoken sentences. No lists.`
         if (gctx) drawExampleCard({
           ctx: gctx, W: GW, H: GH, full: true,
           // Mirrors the patient's arm during a rep (each arm on its own for both arms).
-          armDeg: standGuide
+          armDeg: bendGuide
+            // Side bend: the patient's own lean during a rep, else the demonstration.
+            ? (activeRep && metricNow !== null ? Math.max(0, Math.min(45, metricNow)) : anim.ghostT * target)
+            : standGuide
             // Sit to stand: how far up, from the knees (about 95 seated, the target standing).
             ? (activeRep && metricNow !== null ? Math.max(0, Math.min(1, (metricNow - 95) / Math.max(1, target - 95))) : anim.ghostT)
             : legGuide
@@ -2729,7 +2746,7 @@ At most two short natural spoken sentences. No lists.`
             : !legGuide && !standGuide && bothArms && (activeRep || reaching) && metricNow !== null
             ? Math.max(0, Math.min(180, featsNow?.[abductionGuide ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? metricNow))
             : undefined,
-          movement: standGuide ? "stand" : legGuide ? "knee" : abductionGuide ? "side" : "forward",
+          movement: bendGuide ? "bend" : standGuide ? "stand" : legGuide ? "knee" : abductionGuide ? "side" : "forward",
           showTargetLine: coachRef.current.showGuideTargetLine,
           character: coachRef.current.guideCharacter,
           targetDeg: target,

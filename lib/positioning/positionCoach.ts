@@ -101,6 +101,10 @@ export function positionSetupFor(p: ExercisePrescription): PositionSetup {
     // coach can see the patient really is standing; seated, the upper body is enough.
     return { view, side, posture, coverage: posture === "standing" ? "full_body" : "upper_body", reach: "arm_up_forward" };
   }
+  if (metric === "sideBendLeftDeg" || metric === "sideBendRightDeg") {
+    // v0.28.0: facing the camera, shoulders and hips in view, room above for the arm reaching over.
+    return { view: "front", side, posture, coverage: posture === "standing" ? "full_body" : "torso_and_hips", reach: "arm_up_side" };
+  }
   if (ARM_ABDUCTION.includes(metric)) {
     return { view: "front", side, posture, coverage: posture === "standing" ? "full_body" : "upper_body", reach: "arm_up_side" };
   }

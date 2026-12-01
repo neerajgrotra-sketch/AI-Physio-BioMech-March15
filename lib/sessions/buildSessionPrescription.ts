@@ -161,6 +161,48 @@ function buildBase(
       (coachingStrings.correction_isolation as string) ?? undefined,
   };
 
+  // ── Standing side bend (frontal plane — trunk), v0.28.0 ─────────────────────
+  // The trunk's tilt toward one side (sideBendLeftDeg / sideBendRightDeg, degrees from upright), facing the
+  // camera, standing or seated. Absolute thresholds (no resting calibration: upright reads ~0): a rep starts
+  // past ~45% of the target and finishes back within ~30% of it. No balance or other-arm checks: leaning
+  // is the exercise. Gentle target by default (rehab, older adults): rom_acceptable_min, else 15°.
+  const sideBend = (s: 'left' | 'right'): ExercisePrescription => {
+    const tgt = romTargetDegrees ?? romAcceptableMin ?? 15;
+    const finish = Math.round(Math.max(3, 0.3 * tgt) * 10) / 10;
+    const start = Math.round(Math.max(finish + 3, 0.45 * tgt) * 10) / 10;
+    const other = s === 'left' ? 'right' : 'left';
+    return {
+      id: `standing_side_bend_${s}`,
+      name: displayName,
+      category: 'upper_body',
+      template: 'raise_hold_lower',
+      runtimeStatus: 'active',
+      side: s,
+      posture: 'either',
+      description: `Reach your ${other} arm up and lean over to your ${s}, hold, then come back up slowly.`,
+      repTarget: repOverride,
+      startThreshold: start,
+      targetThreshold: tgt,
+      finishThreshold: finish,
+      target: { metric: s === 'left' ? 'sideBendLeftDeg' : 'sideBendRightDeg', label: 'side bend', targetValue: romNorm ?? 25, tolerance: 5 },
+      hold,
+      tempo: { label: 'slow and controlled' },
+      coaching,
+      framing: {
+        intent: `Measure the trunk's sideways tilt toward the ${s} (hips to shoulders) in the frontal plane.`,
+        landmarks: { critical: ['left_shoulder', 'right_shoulder', 'left_hip', 'right_hip'], supporting: ['nose', 'left_wrist', 'right_wrist'], reference: [] },
+        confidenceThresholds: { critical: 0.5, supporting: 0.35 },
+        requiredCoverage: 'torso_and_hips',
+        peakMovementZone: 'above_head',
+        requiredStartPosture: 'either',
+        bilateralSymmetryRequired: false,
+        angleGuidance: 'Frontal view. Shoulders and hips must be visible, with room above the head for the raised arm.',
+        measurementRisk: 'Turned away from the camera, the sideways tilt reads too small.',
+      },
+      ...extraRomFields,
+    };
+  };
+
   switch (slug) {
     // ── Shoulder Flexion (sagittal plane — arm forward and up) ───────────────
     case 'shoulder_flexion_right':
@@ -361,6 +403,11 @@ function buildBase(
         },
         ...extraRomFields,
       };
+
+    case 'standing_side_bend_left':
+      return sideBend('left');
+    case 'standing_side_bend_right':
+      return sideBend('right');
 
     // ── Sit to Stand (sagittal plane — transfer) ──────────────────────────────
     case 'sit_to_stand':

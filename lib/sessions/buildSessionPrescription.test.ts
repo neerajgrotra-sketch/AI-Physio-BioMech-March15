@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
 import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
 import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
-import { frameFromPixels, flexionFront, flexionSide, seatedSide, standingFront, standingSide, type PixelBody } from "@/lib/testing/poses";
+import { frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody } from "@/lib/testing/poses";
 import { hold, ramp, replay, timeline } from "@/lib/testing/replay";
 import { setMaxPlaneDeg, MAX_PLANE_DEG_FLEXION } from "@/lib/interpreter/movementInterpreter";
 import type { PoseFrame } from "@/lib/types/pose";
@@ -558,5 +558,58 @@ describe("lifting only the upper arm, forearm hanging (the owner's test)", () =>
     const fr = pts.map(({ t, v }) => frameFromPixels(v === 120 ? elbowOnly(v) : flexionFront(v), 1280, 720, { timestamp: t }));
     const r = replay(p, fr);
     expect(r.repCount).toBe(1);
+  });
+});
+
+describe("standing side bend (v0.28.0)", () => {
+  // As the template: rom_start 0, rom_norm 25, rom_acceptable_min 15, hold 5 s.
+  const sb = (slug: string) => {
+    const p = buildPrescription(slug, slug, 3, 5000, {}, 0, 25, 15, null, null);
+    if (!p) throw new Error(slug);
+    return p;
+  };
+  const bendFrames = (pts: Array<{ t: number; v: number }>, mirror = false) =>
+    pts.map(({ t, v }) => {
+      const body = sideBendFront(v);
+      if (mirror) for (const k of Object.keys(body) as Array<keyof typeof body>) body[k] = { x: 1280 - body[k]!.x, y: body[k]!.y };
+      return frameFromPixels(body, 1280, 720, { timestamp: t });
+    });
+
+  it("reads the lean toward each side, the same mirrored", () => {
+    const up = extractMovementFeatures(frameFromPixels(sideBendFront(0)));
+    expect(Math.abs(up.sideBendLeftDeg!)).toBeLessThan(1);
+    const left = extractMovementFeatures(frameFromPixels(sideBendFront(20)));
+    expect(left.sideBendLeftDeg!).toBeCloseTo(20, 0);
+    expect(left.sideBendRightDeg!).toBeCloseTo(-20, 0);
+    const body = sideBendFront(20);
+    for (const k of Object.keys(body) as Array<keyof typeof body>) body[k] = { x: 1280 - body[k]!.x, y: body[k]!.y };
+    expect(extractMovementFeatures(frameFromPixels(body)).sideBendLeftDeg!).toBeCloseTo(20, 0);
+  });
+
+  it("a good bend to the left counts; to the right too", () => {
+    const l = replay(sb("standing_side_bend_left"), bendFrames(oneRep(0, 22, 5000)));
+    expect(l.events.filter((e) => e.kind === "fail")).toEqual([]);
+    expect(l.repCount).toBe(1);
+    const r = replay(sb("standing_side_bend_right"), bendFrames(oneRep(0, -22, 5000).map(({ t, v }) => ({ t, v }))));
+    expect(r.repCount).toBe(1);
+  });
+
+  it("the same bend mirrored still counts (the camera's mirroring doesn't matter)", () => {
+    const l = replay(sb("standing_side_bend_left"), bendFrames(oneRep(0, 22, 5000), true));
+    expect(l.repCount).toBe(1);
+  });
+
+  it("bending the other way never counts", () => {
+    const r = replay(sb("standing_side_bend_left"), bendFrames(oneRep(0, -22, 5000)));
+    expect(r.repCount).toBe(0);
+  });
+
+  it("a small lean fails on reach, a short hold on the hold", () => {
+    const short = replay(sb("standing_side_bend_left"), bendFrames(oneRep(0, 11, 5000)));
+    expect(short.repCount).toBe(0);
+    expect(short.events.find((e) => e.kind === "fail")?.reason).toBe("failed_height");
+    const quick = replay(sb("standing_side_bend_left"), bendFrames(oneRep(0, 22, 1500)));
+    expect(quick.repCount).toBe(0);
+    expect(quick.events.find((e) => e.kind === "fail")?.reason).toBe("failed_hold");
   });
 });

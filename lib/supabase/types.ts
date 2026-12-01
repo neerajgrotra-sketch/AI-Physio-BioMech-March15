@@ -7,6 +7,7 @@ export type UserRole = 'physio' | 'patient' | 'clinic_admin' | 'super_admin'
 export type ExerciseType =
   | 'shoulder_flexion'
   | 'shoulder_abduction'
+  | 'side_bend'
   | 'sit_to_stand'
   | 'knee_extension'
   | 'knee_flexion'

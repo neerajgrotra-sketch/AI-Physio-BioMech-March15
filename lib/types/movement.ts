@@ -60,6 +60,11 @@ export type MovementFeatures = {
 
   torsoLeanDeg: number | null;
   shoulderTiltDeg: number | null;
+  /** v0.28.0: how far the trunk (hips to shoulders) bends sideways toward the patient's left / right, degrees from
+   *  upright (negative when bending the other way). Facing the camera; from the anatomical left/right hips, so it
+   *  doesn't depend on the mirror. */
+  sideBendLeftDeg: number | null;
+  sideBendRightDeg: number | null;
 
   rightWristAboveShoulder: boolean;
   leftWristAboveShoulder: boolean;

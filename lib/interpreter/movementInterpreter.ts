@@ -64,6 +64,12 @@ export function getMetricValue(
     case "shoulderTiltDeg":
       return features.shoulderTiltDeg;
 
+    case "sideBendLeftDeg":
+      return features.sideBendLeftDeg;
+
+    case "sideBendRightDeg":
+      return features.sideBendRightDeg;
+
     case "rightWristToShoulderDy":
       return features.rightWristToShoulderDy;
 

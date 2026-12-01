@@ -47,8 +47,8 @@ export type NoteWhy = "tiring" | "just_making_it" | "repeat_misses" | "halfway" 
 export function explainFailure(reason: string | null, slug = ""): string {
   const arm = slug.startsWith("shoulder");
   switch (reason) {
-    case "failed_height": return arm ? "did not lift the arm as high as the target" : "did not reach the target";
-    case "failed_hold": return "came down before the hold was finished";
+    case "failed_height": return arm ? "did not lift the arm as high as the target" : slug.startsWith("standing_side_bend") ? "did not lean over as far as the target" : "did not reach the target";
+    case "failed_hold": return slug.startsWith("standing_side_bend") ? "came back up before the hold was finished" : "came down before the hold was finished";
     case "failed_form":
       return slug.startsWith("shoulder_flexion")
         ? "lifted the arm out to the side instead of forward, in front of the body"
@@ -155,7 +155,8 @@ export class SessionLedger {
       // v0.19.0: legs in the same plain words as the screens.
       ...(ex.target !== null && ex.slug.startsWith("knee_extension")
         ? [`Say the target as "${targetPhrase("kneeAngleRight", ex.target)}" (never in degrees).`]
-        : ex.slug === "sit_to_stand" ? ["The target is standing up fully, tall, then sitting down with control (never in degrees)."] : []),
+        : ex.slug === "sit_to_stand" ? ["The target is standing up fully, tall, then sitting down with control (never in degrees)."]
+        : ex.slug.startsWith("standing_side_bend") ? [`A side bend to the ${ex.slug.endsWith("left") ? "left" : "right"}: the other arm reaches up and over, the trunk leans sideways, held, then back up slowly. Say it as "lean over to your ${ex.slug.endsWith("left") ? "left" : "right"}" or "a little further, if it's comfortable" (never in degrees, never push past comfort).`] : []),
       `Done: ${passed} of ${ex.repTarget} counted, ${ex.reps.length - passed} missed.`,
     ];
     if (ex.range !== null) lines.push(`Comfortable range today (range check): ${deg(ex.range)}.`);
