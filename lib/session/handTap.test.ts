@@ -103,3 +103,11 @@ describe("v0.25.2: only a deliberate press counts", () => {
     expect(pressedAt).toBeGreaterThan(1000 + DWELL_MS - 100); // restarted at the last real move, ~1 s in
   });
 });
+
+describe("button size (v0.28.3)", () => {
+  it("close to the camera the button stays a sensible size; far away it stays big enough to hit", async () => {
+    const { buttonRadius } = await import("./handTap");
+    expect(buttonRadius(0.4 * 720 * 1.78, 720)).toBeLessThanOrEqual(0.075 * 720 + 1e-9); // shoulders 40% of the width
+    expect(buttonRadius(20, 720)).toBeGreaterThanOrEqual(0.045 * 720 - 1e-9);           // far away
+  });
+});

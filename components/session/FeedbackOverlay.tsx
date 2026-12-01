@@ -13,7 +13,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { PoseFrame } from "@/lib/types/pose";
 import { HandChoice } from "@/lib/session/handChoice";
-import { DWELL_MS } from "@/lib/session/handTap";
+// v0.28.3: a touch or click picks the face after a short fill that further taps never restart.
+const TOUCH_FILL_MS = 400;
 
 export type Feedback = "great" | "okay" | "hard";
 export const FEEDBACK: Array<{ id: Feedback; emoji: string; label: string }> = [
@@ -50,7 +51,7 @@ export default function FeedbackOverlay({ frameRef, side, onPick }: {
       const now = performance.now();
       const hand = choiceRef.current.update(now, frameRef.current);
       const click = clickRef.current;
-      const progress = hand.progress.map((p, i) => (click && click.i === i ? Math.max(p, Math.min(1, (now - click.at) / DWELL_MS)) : p));
+      const progress = hand.progress.map((p, i) => (click && click.i === i ? Math.max(p, Math.min(1, (now - click.at) / TOUCH_FILL_MS)) : p));
       const picked = doneRef.current ?? (hand.picked ?? (click && progress[click.i] >= 1 ? click.i : null));
       if (picked !== null && doneRef.current === null) {
         doneRef.current = picked;
@@ -96,10 +97,10 @@ export default function FeedbackOverlay({ frameRef, side, onPick }: {
   // A click or touch near a face starts its ring.
   const onPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const buttons = choiceRef.current.buttons;
-    if (!buttons || doneRef.current !== null) return;
+    if (!buttons || doneRef.current !== null || clickRef.current) return; // the first touch counts; more taps don't restart it
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left, y = e.clientY - rect.top;
-    const i = buttons.findIndex((b) => Math.hypot(x - b.x * rect.width, y - b.y * rect.height) <= Math.max(26, b.r * rect.height) * 1.3);
+    const i = buttons.findIndex((b) => Math.hypot(x - b.x * rect.width, y - b.y * rect.height) <= Math.max(26, b.r * rect.height) * 1.6);
     if (i >= 0) { clickRef.current = { i, at: performance.now() }; setTick((t) => t + 1); }
   };
 

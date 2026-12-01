@@ -146,13 +146,15 @@ export default function PositionGuideOverlay({ guide, textInPanel = false, onSit
         {guide.sitButton && (() => {
           const b = guide.sitButton;
           const cx = b.x * W, cy = b.y * H, r = b.r * H;
+          // v0.28.3: the ring scales with the button (a fixed 24 px ring dwarfed the smaller button).
+          const rw = Math.max(8, r * 0.24), ro = r + rw * 0.75;
           return (
             <g style={{ pointerEvents: "auto", cursor: "pointer" }} onClick={onSitTap} role="button" aria-label="I'll sit">
-              <circle cx={cx} cy={cy} r={r} fill="rgba(8,17,31,0.78)" stroke="#9DB8FF" strokeWidth={6} />
+              <circle cx={cx} cy={cy} r={r} fill="rgba(8,17,31,0.78)" stroke="#9DB8FF" strokeWidth={Math.max(3, r * 0.06)} />
               {/* The ring, like the hold ring: a faint track that fills green; full = accepted (v0.23.1). */}
-              <circle cx={cx} cy={cy} r={r + 18} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth={24} />
-              <circle cx={cx} cy={cy} r={r + 18} fill="none" stroke="#4ADE80" strokeWidth={24} strokeLinecap="round"
-                strokeDasharray={`${2 * Math.PI * (r + 18) * b.progress} ${2 * Math.PI * (r + 18)}`} transform={`rotate(-90 ${cx} ${cy})`} />
+              <circle cx={cx} cy={cy} r={ro} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth={rw} />
+              <circle cx={cx} cy={cy} r={ro} fill="none" stroke="#4ADE80" strokeWidth={rw} strokeLinecap="round"
+                strokeDasharray={`${2 * Math.PI * ro * b.progress} ${2 * Math.PI * ro}`} transform={`rotate(-90 ${cx} ${cy})`} />
               <text x={cx} y={cy - r * 0.12} textAnchor="middle" fontSize={r * 0.62}>🪑</text>
               <text x={cx} y={cy + r * 0.48} textAnchor="middle" fontSize={r * 0.3} fontWeight={700} fill="#fff"
                 fontFamily="system-ui, sans-serif">I&apos;ll sit</text>

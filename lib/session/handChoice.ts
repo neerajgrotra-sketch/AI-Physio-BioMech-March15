@@ -11,7 +11,11 @@
 // ============================================================
 
 import type { PoseFrame } from "@/lib/types/pose";
-import { DWELL_MS, GAP_MS, handOn, type TapButton } from "@/lib/session/handTap";
+import { GAP_MS, buttonRadius, handOn, type TapButton } from "@/lib/session/handTap";
+
+/** v0.28.3 (run A-63D329CE: the faces took several tries): a shorter hold, and more slack round each face. */
+export const CHOICE_DWELL_MS = 900;
+export const CHOICE_SLACK = 1.45;
 
 export function placeChoices(frame: PoseFrame | null, n: number, side: "left" | "right", mirrored = true): TapButton[] | null {
   if (!frame?.personDetected) return null;
@@ -24,7 +28,7 @@ export function placeChoices(frame: PoseFrame | null, n: number, side: "left" | 
   if (sw < 0.04 * H) return null;
   const mx = (lx + rx) / 2, my = (ly + ry) / 2;
   const s = side === "right" ? 1 : -1;
-  const rad = Math.max(0.38 * sw, 0.05 * H);
+  const rad = buttonRadius(sw, H);
   const gap = rad * 2.7; // room for each ring
   const m = 8;
   const clampX = (x: number) => Math.min(W - rad - m, Math.max(rad + m, x));
@@ -47,23 +51,26 @@ export class HandChoice {
   private on: number | null = null;
   private since: number | null = null;
   private lastOn = -Infinity;
-  constructor(private n: number, private side: "left" | "right", private dwellMs = DWELL_MS, private mirrored = true) {}
+  private anchor: { x: number; y: number } | null = null;
+  constructor(private n: number, private side: "left" | "right", private dwellMs = CHOICE_DWELL_MS, private mirrored = true) {}
 
   /** Feed a frame; `progress` per button (0..1), `picked` the index on the frame it completes. */
   update(nowMs: number, frame: PoseFrame | null): { progress: number[]; picked: number | null } {
-    const hit = this.buttons ? this.buttons.findIndex((b) => handOn(frame, b, this.mirrored)) : -1;
+    // Generous: the wrist within 1.45 radii, and only an elbow clearly nearer than the hand is refused.
+    const hit = this.buttons ? this.buttons.findIndex((b) => handOn(frame, b, this.mirrored, CHOICE_SLACK, 0)) : -1;
     if (hit >= 0) {
       if (this.on !== hit) { this.on = hit; this.since = nowMs; }
       this.lastOn = nowMs;
     } else if (nowMs - this.lastOn > GAP_MS) {
       this.on = null;
       this.since = null;
-      // Follow the patient while no hand is on a button (smoothly, so the faces don't jitter).
-      const target = placeChoices(frame, this.n, this.side, this.mirrored);
-      if (target) {
-        const b = this.buttons;
-        this.buttons = !b || Math.hypot(b[0].x - target[0].x, b[0].y - target[0].y) > 0.25 ? target
-          : target.map((t, i) => ({ ...t, x: b[i].x * 0.9 + t.x * 0.1, y: b[i].y * 0.9 + t.y * 0.1, r: b[i].r * 0.9 + t.r * 0.1 }));
+      // v0.28.3 (run A-63D329CE): the faces stay where they were put. They used to follow the patient until a hand
+      // was on one, so leaning towards a face moved it away. They move only if the patient really moves (the
+      // shoulders' middle more than a fifth of the frame from where they were placed).
+      const mid = shoulderMid(frame);
+      if (!this.buttons || (mid && this.anchor && Math.hypot(mid.x - this.anchor.x, mid.y - this.anchor.y) > 0.2)) {
+        const target = placeChoices(frame, this.n, this.side, this.mirrored);
+        if (target && mid) { this.buttons = target; this.anchor = mid; }
       }
     }
     const progress = Array.from({ length: this.n }, (_, i) => (this.on === i && this.since !== null ? Math.min(1, (nowMs - this.since) / this.dwellMs) : 0));
@@ -74,4 +81,11 @@ export class HandChoice {
     }
     return { progress, picked: null };
   }
+}
+
+/** The middle of the shoulders, 0..1 of the frame (raw x; only used to tell whether the patient moved). */
+function shoulderMid(frame: PoseFrame | null): { x: number; y: number } | null {
+  const l = frame?.landmarks.left_shoulder, r = frame?.landmarks.right_shoulder;
+  if (!frame?.personDetected || !l || !r || (l.score ?? 1) < 0.35 || (r.score ?? 1) < 0.35) return null;
+  return { x: (l.x + r.x) / 2, y: (l.y + r.y) / 2 };
 }
