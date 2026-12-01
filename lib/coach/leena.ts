@@ -23,6 +23,14 @@ export function waveAt(ms: number): { lift: number; swing: number } {
   return { lift, swing };
 }
 
+/** v0.28.6: a point toward the camera picture, `POINT_MS` long: the arm out (0..1), held, then down. */
+export const POINT_MS = 2600;
+export function pointAt(ms: number): number {
+  if (ms < 0 || ms >= POINT_MS) return 0;
+  const ease = (x: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, x)));
+  return ms < 350 ? ease(ms / 350) : ms > POINT_MS - 450 ? ease((POINT_MS - ms) / 450) : 1;
+}
+
 /** How open her mouth is while she speaks: a lively, irregular open and close (0 when silent). */
 export function mouthAt(ms: number, speaking: boolean): number {
   if (!speaking) return 0;

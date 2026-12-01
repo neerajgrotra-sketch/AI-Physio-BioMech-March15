@@ -60,6 +60,15 @@ const side2 = (side: Arm | "both") => side === "both"
   ? "That looked like a forward lift. Once more, please: lift both arms out to the sides, like the guide."
   : "That looked like a forward lift. Once more, please: lift it out to the side, like the guide.";
 
+/** v0.28.6 (the owner: "bring it down" came seconds too late, and nothing said to hold): the lines said at the top,
+ *  made ahead on Begin (SessionRunner preloads REACH_TIMED_LINES) and said over anything still playing (`urgent`). */
+export const REACH_HOLD_LINE = "Hold… 3… 2… 1.";
+export const REACH_DOWN_LINE = "Lovely. And slowly down.";
+export const REACH_THANKS_LINE = "Thank you.";
+export const REACH_TIMED_LINES = [REACH_HOLD_LINE, REACH_DOWN_LINE, REACH_THANKS_LINE,
+  "Thank you, that's the check done. Now the exercise.",
+  "Thank you, that's the check done. We'll work towards a little higher. Now the exercise."];
+
 export const STEADY_MS = 1200;   // at the top, steady this long...
 export const HOLD_MS = 1500;     // ...then held this long, then "and slowly down"
 export const STEADY_BAND = 5;    // within this of the peak counts as steady
@@ -82,6 +91,9 @@ export class ReachCheck {
     return this.stage === "hold" || (this.stage === "up" && this.steadySince !== null && this.lastNow - this.steadySince >= 500);
   }
   private lastNow = 0;
+  /** The last line returned should be said at once, over anything still playing (the hold count, "slowly down"). */
+  urgent = false;
+  private holdSaid = false;
 
   stage: ReachStage = "intro";
   private began: number;
@@ -112,6 +124,7 @@ export class ReachCheck {
   /** Feed one frame; returns a line to say now, or null. `canSpeak`: nothing else is talking. */
   update(nowMs: number, metric: number | null, s: ReachSample, canSpeak = true): string | null {
     this.lastNow = nowMs;
+    this.urgent = false;
     const w = words(this.o.kind ?? "forward", this.o.side);
     if (this.stage === "done") return null;
     if (this.stage === "intro") {
@@ -166,16 +179,23 @@ export class ReachCheck {
         this.steadySince ??= nowMs;
         if (nowMs - this.steadySince >= STEADY_MS) { this.stage = "hold"; this.holdSince = nowMs; }
       } else this.steadySince = null;
-      // Came down without holding: the peak still counts.
-      if (metric < p - 15 && p >= this.o.start + 15) { this.stage = "down"; this.downSince = nowMs; return "Thank you. And slowly down."; }
+      // Came down without holding: the peak still counts. Already on the way down: no "slowly down", just thanks.
+      if (metric < p - 15 && p >= this.o.start + 15) {
+        this.stage = "down"; this.downSince = nowMs; this.urgent = true;
+        return metric < this.o.start + 10 ? REACH_THANKS_LINE : REACH_DOWN_LINE;
+      }
       if (metric < this.o.start - 5) { this.stage = "intro"; this.steadySince = null; } // a false start
+      // Up and steady (the scan starts now): ask them to hold, with a count that ends as the hold does.
+      if (this.atTop && !this.holdSaid) { this.holdSaid = true; this.urgent = true; return REACH_HOLD_LINE; }
       return null;
     }
     if (this.stage === "hold") {
+      if (!this.holdSaid) { this.holdSaid = true; this.urgent = true; return REACH_HOLD_LINE; }
       if (nowMs - this.holdSince! >= HOLD_MS || metric < this.peak! - 15) {
         this.stage = "down";
         this.downSince = nowMs;
-        return "That's great. And slowly down.";
+        this.urgent = true;
+        return metric < this.o.start + 10 ? REACH_THANKS_LINE : REACH_DOWN_LINE;
       }
       return null;
     }
@@ -207,7 +227,7 @@ export class ReachCheck {
   }
 
   private restart(nowMs: number) {
-    this.stage = "intro"; this.began = nowMs; this.peak = null; this.peak3d = null;
+    this.stage = "intro"; this.began = nowMs; this.peak = null; this.peak3d = null; this.holdSaid = false;
     this.steadySince = null; this.holdSince = null; this.downSince = null;
     this.planes = []; this.elbows = []; this.armPlanes = { right: [], left: [] }; this.armElbows = { right: [], left: [] };
     this.abd = { right: [], left: [] }; this.reminded = true;

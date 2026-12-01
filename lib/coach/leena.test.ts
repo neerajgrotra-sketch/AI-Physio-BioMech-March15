@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WAVE_MS, blinkAt, captionAt, mouthAt, openerFor, sentences, waveAt } from "@/lib/coach/leena";
+import { POINT_MS, pointAt, WAVE_MS, blinkAt, captionAt, mouthAt, openerFor, sentences, waveAt } from "@/lib/coach/leena";
 
 describe("Leena", () => {
   it("waves: hand up, rocks, and back down", () => {
@@ -10,6 +10,12 @@ describe("Leena", () => {
     expect(Math.min(...swings)).toBeLessThan(-0.9);
     expect(waveAt(WAVE_MS).lift).toBe(0);
     expect(waveAt(-5).lift).toBe(0);
+  });
+  it("points: out, held, back down", () => {
+    expect(pointAt(0)).toBe(0);
+    expect(pointAt(1000)).toBe(1);
+    expect(pointAt(POINT_MS)).toBe(0);
+    expect(pointAt(-1)).toBe(0);
   });
   it("talks only while speaking; blinks briefly", () => {
     expect(mouthAt(1234, false)).toBe(0);

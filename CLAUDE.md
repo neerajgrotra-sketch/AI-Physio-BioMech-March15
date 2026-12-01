@@ -593,6 +593,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## Leena guides the placement, and the quick check's timing (v0.29.0, the owner's requests)
+
+- Positioning panel: "LEENA · GETTING YOU IN PLACE"; Leena (`LeenaCanvas`, components/session/CoachAvatar.tsx, which
+  CoachAvatar now uses too) stands beside a speech bubble holding the one instruction (coloured by state as the box was,
+  with the arrow and the hold bar, a tail toward her); she points toward the camera picture when the instruction changes
+  (`pointKey` = the issue id; `drawExampleCard` `point`, `pointAt` in lib/coach/leena.ts, `POINT_MS` 2.6 s), waves when
+  placed (`waveKey`), talks with the voice and blinks; the setup line and checklist are a size smaller.
+- Quick check (the owner: "bring it down" came seconds late, and nothing said to hold): `ReachCheck` says
+  `REACH_HOLD_LINE` ("Hold… 3… 2… 1.") once the arm is up and steady (`atTop`, when the scan starts), then
+  `REACH_DOWN_LINE` ("Lovely. And slowly down.") as the hold ends, or `REACH_THANKS_LINE` if the arm is already down;
+  these set `urgent`, and SessionRunner says them with `interrupt`, over the rest of the long opening line (they used to
+  queue behind it for up to 6 s). `REACH_TIMED_LINES` are made ahead on Begin.
+
 ## Fixes from run A-63D329CE (v0.28.3)
 
 - The feedback faces took several tries (no answer was saved in that run): they followed the patient until a hand was on

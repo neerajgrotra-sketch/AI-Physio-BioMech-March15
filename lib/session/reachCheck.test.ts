@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AngleBias, GIVE_UP_MS, ReachCheck } from "@/lib/session/reachCheck";
+import { AngleBias, GIVE_UP_MS, REACH_DOWN_LINE, REACH_HOLD_LINE, REACH_THANKS_LINE, ReachCheck } from "@/lib/session/reachCheck";
 
 const S = { off: { dx: 0.1, dy: -1.2 }, straight: true, elev3d: null as number | null };
 /** Runs a metric path (per 33 ms frame); returns the lines said. */
@@ -18,7 +18,9 @@ describe("ReachCheck (the range check before the first rep)", () => {
     const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
     const said = run(c, [...seg(30, 30, 2000), ...seg(30, 125, 1500), ...seg(125, 125, 3500), ...seg(125, 30, 1500), ...seg(30, 30, 500)], { ...S, elev3d: 0 });
     expect(said[0]).toMatch(/right arm.*as high as is comfortable/);
-    expect(said).toContain("That's great. And slowly down.");
+    // v0.28.6: asked to hold as the arm settles at the top, then to lower as the hold ends, in that order.
+    expect(said.indexOf(REACH_HOLD_LINE)).toBeGreaterThan(0);
+    expect(said.indexOf(REACH_DOWN_LINE)).toBeGreaterThan(said.indexOf(REACH_HOLD_LINE));
     expect(said[said.length - 1]).toBe("Thank you, that's the check done. Now the exercise.");
     expect(c.stage).toBe("done");
     const r = c.result();
@@ -26,6 +28,30 @@ describe("ReachCheck (the range check before the first rep)", () => {
     expect(r.reached).toBe(true);
     expect(r.offsets.length).toBeGreaterThan(0);      // the hand was noted at the target
     expect(r.bias).toBeCloseTo(22, 0);                // 3D read 22° higher
+  });
+
+  it("the hold is asked for within a second of being steady at the top, and the lowering line is urgent", () => {
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    let holdAt = -1, downAt = -1, topAt = -1, urgentDown = false;
+    const path = [...seg(30, 30, 1000), ...seg(30, 120, 1000), ...seg(120, 120, 4000)];
+    path.forEach((m, k) => {
+      const t = k * 33;
+      if (topAt < 0 && m >= 119.9) topAt = t;
+      const line = c.update(t, m, S);
+      if (line === REACH_HOLD_LINE) holdAt = t;
+      if (line === REACH_DOWN_LINE) { downAt = t; urgentDown = c.urgent; }
+    });
+    expect(holdAt - topAt).toBeLessThan(1000);
+    expect(downAt).toBeGreaterThan(holdAt);
+    expect(urgentDown).toBe(true);
+  });
+
+  it("already lowered: just thanks, no 'slowly down'", () => {
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    // Seen again only once the arm is down (a tracking gap while it lowered).
+    const said = run(c, [...seg(30, 30, 500), ...seg(30, 120, 1000), ...seg(40, 40, 500)]);
+    expect(said).toContain(REACH_THANKS_LINE);
+    expect(said).not.toContain(REACH_DOWN_LINE);
   });
 
   it("below the target: still thanks them (no failure), and says so gently", () => {
