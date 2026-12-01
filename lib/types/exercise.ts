@@ -52,6 +52,9 @@ export type MetricSource =
   // Posture
   | "torsoLeanDeg"
   | "shoulderTiltDeg"
+  // Trunk side bend (frontal plane), v0.28.0
+  | "sideBendLeftDeg"
+  | "sideBendRightDeg"
   | "rightWristToShoulderDy"
   | "leftWristToShoulderDy"
   // Hip / transfer

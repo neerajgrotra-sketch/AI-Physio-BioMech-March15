@@ -593,6 +593,31 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## Standing side bend, left and right (v0.28.0, the owner's request for the investor demo)
+
+- Measured: `sideBendLeftDeg` / `sideBendRightDeg` (`sideBendDeg` in extractMovementFeatures.ts): the hips-to-shoulders
+  line's tilt toward that side, degrees from upright, negative the other way. "Left" comes from the anatomical left and
+  right hips, so a mirrored or unmirrored image reads the same. Needs both shoulders and both hips, facing the camera.
+- Prescriptions `standing_side_bend_left` / `_right` (`sideBend` in buildSessionPrescription.ts): absolute thresholds, no
+  resting calibration (`calibrationKindFor` "none"): target = the physio's target, else rom_acceptable_min, else 15°;
+  start ~45% of it, finish ~30%. No balance or other-arm checks (leaning is the exercise). Posture "either" (standing or
+  sitting tall); positioning front, torso and hips (whole body when standing), room above for the arm.
+- Templates (migration `20261201000000_side_bend_templates.sql`: the new `exercise_type` `side_bend`, admin type "Side
+  Bend"): Side Bend Left / Right, 4 reps, 5 s hold, counts at 15°, aims for 25°.
+- A short attempt fails on height once it gets `min(SHORT_ATTEMPT_DEG, 40% of start-to-target)` past the start
+  (repStateMachine.ts): the 15° meant for arms hid half-hearted 11° leans. Arms and legs are unchanged.
+- Leena demonstrates it (`drawExampleCard` `movement: "bend"`, seen from the front) and mirrors the patient's lean in a
+  rep. Not a rigid tilt (the owner: "too rigid"): the spine curves evenly from the hips (`onSpine`, constant curvature,
+  1.7 x the lean by the top; the shoulder line tilts 0.8 of the spine), drawn as a sampled curved trunk, so the outer side
+  stretches long and the inner side folds; standing, the hips shift a little the other way with the feet planted; the
+  head and neck follow the curve; the top arm goes up first, then carries on the curve with a soft elbow, the forearm
+  arcing over the head (`bendArm`); the other hand rests against the outside of the thigh (`slideArm`). Captions "Reach up, lean
+  to your left", "A little further…", "Hold… n", "Slowly back up". RepCoach `movement: "bend"` ("Lean a little further,
+  if it's comfortable."), DemoNarrator `bend-left` / `bend-right`, the session record and failure words for the AI.
+- Tests: buildSessionPrescription.test.ts "standing side bend" (`sideBendFront` in lib/testing/poses.ts): reads each side,
+  mirrored the same; a good rep counts each side; the other way never counts; a small lean fails on height, a short hold
+  on the hold. No real recording yet.
+
 ## Leena, the coach (v0.27.0, the owner's request; named after the owner's wife)
 
 - The coach has a name and a face. `lib/coach/leena.ts` (pure, `leena.test.ts`): `COACH_NAME`, `waveAt` (a 3 s wave: hand

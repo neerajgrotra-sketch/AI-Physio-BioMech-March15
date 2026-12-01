@@ -40,6 +40,9 @@ const HOW: Record<string, { first: string; repeat: string; top?: string; down?: 
   "forward": { first: "Arm straight, and lift it forward.", repeat: "Like this. Arm straight, forward and up." },
   "forward-both": { first: "Arms straight, and lift them forward.", repeat: "Like this. Arms straight, forward and up." },
   "side": { first: "Arm straight, and lift it out to the side.", repeat: "Like this. Arm straight, out to the side and up." },
+  // v0.28.0: side bends, said for the side being bent toward.
+  "bend-left": { first: "Reach your right arm up, and lean over to your left.", repeat: "Like this. Reach up, and lean to your left.", top: "Feel the stretch. Hold.", down: "And slowly back up." },
+  "bend-right": { first: "Reach your left arm up, and lean over to your right.", repeat: "Like this. Reach up, and lean to your right.", top: "Feel the stretch. Hold.", down: "And slowly back up." },
   "side-both": { first: "Arms straight, and lift them out to the sides.", repeat: "Like this. Arms straight, out to the sides and up." },
 };
 
@@ -49,8 +52,8 @@ export class DemoNarrator {
   private how = HOW.forward;
 
   /** Which movement the figure demonstrates (default: one arm forward). */
-  setMovement(movement: "forward" | "side" | "knee" | "stand", both = false): void {
-    this.how = HOW[`${movement}${both ? "-both" : ""}`];
+  setMovement(movement: "forward" | "side" | "knee" | "stand" | "bend", both = false, side: "left" | "right" = "right"): void {
+    this.how = movement === "bend" ? HOW[`bend-${side}`] : HOW[`${movement}${both ? "-both" : ""}`];
   }
 
   reset(): void {

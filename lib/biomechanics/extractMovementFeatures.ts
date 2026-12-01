@@ -72,6 +72,23 @@ export function angleDeg(a: P, b: P, c: P): number | null {
  * Screen y grows downward. This is how a goniometer reads shoulder
  * flexion (side view) and shoulder abduction (front view).
  */
+/**
+ * Side bend (v0.28.0): the hips-to-shoulders line's tilt toward the patient's LEFT, degrees from upright
+ * (negative = toward the right). Which way is "left" comes from the anatomical left and right hips (or
+ * shoulders), so a mirrored or unmirrored image reads the same. Needs both hips and both shoulders.
+ */
+export function sideBendDeg(lHip: P | null, rHip: P | null, lSh: P | null, rSh: P | null): number | null {
+  if (!lHip || !rHip || !lSh || !rSh) return null;
+  const hipMid = mid(lHip, rHip), shMid = mid(lSh, rSh);
+  const across = lHip.x - rHip.x;                       // toward the patient's left, in image x
+  const width = Math.abs(across);
+  if (width < 1e-4) return null;
+  const up = hipMid.y - shMid.y;                         // shoulders above hips: positive
+  if (up <= 1e-4) return null;
+  const lateral = (shMid.x - hipMid.x) * Math.sign(across);
+  return round1(toDegrees(Math.atan2(lateral, up)));
+}
+
 export function angleFromDownDeg(from: P, to: P): number | null {
   const vx = to.x - from.x;
   const vy = to.y - from.y;
@@ -221,6 +238,8 @@ export function emptyMovementFeatures(): MovementFeatures {
     leftElbowAngleDeg: null,
     torsoLeanDeg: null,
     shoulderTiltDeg: null,
+    sideBendLeftDeg: null,
+    sideBendRightDeg: null,
     rightWristAboveShoulder: false,
     leftWristAboveShoulder: false,
     rightWristToShoulderDy: null,
@@ -317,6 +336,8 @@ export function extractMovementFeatures(frame: PoseFrame): MovementFeatures {
   const trunkTop = shoulderMid ?? nose;
   // 0° when the hips are straight below the shoulders.
   const torsoLeanDeg = hipMid && trunkTop ? angleFromDownDeg(trunkTop, hipMid) : null;
+  const sideBendLeftDeg = sideBendDeg(lHip, rHip, lSh, rSh);
+  const sideBendRightDeg = sideBendLeftDeg === null ? null : round1(-sideBendLeftDeg);
 
   // ── Hips and knees ────────────────────────────────────────
   // Raw (frame-height) hip height, 0 top .. 1 bottom, kept to 3
@@ -384,6 +405,8 @@ export function extractMovementFeatures(frame: PoseFrame): MovementFeatures {
     leftElbowAngleDeg,
     torsoLeanDeg,
     shoulderTiltDeg,
+    sideBendLeftDeg,
+    sideBendRightDeg,
     rightWristAboveShoulder,
     leftWristAboveShoulder,
     rightWristToShoulderDy,

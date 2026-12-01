@@ -191,3 +191,22 @@ export function flexionFront(
   Object.assign(b, { right_elbow: r.el, right_wrist: r.wr, left_elbow: l.el, left_wrist: l.wr });
   return b;
 }
+
+/**
+ * v0.28.0: standing, facing the camera, the trunk bent sideways by `deg` toward the patient's LEFT (negative:
+ * their right). The patient's left is image right (camera not mirrored), so the upper body turns toward +x
+ * about the hips; the arm on the other side reaches up as in the exercise.
+ */
+export function sideBendFront(deg: number, cx = 640): PixelBody {
+  const b = standingFront({ cx, rightArmDeg: deg > 0 ? 5 + Math.min(1, deg / 10) * 165 : 5, leftArmDeg: deg < 0 ? 5 + Math.min(1, -deg / 10) * 165 : 5 });
+  const hip = { x: cx, y: 430 };
+  const a = rad(deg);
+  const turn = (p: Px): Px => {
+    const dx = p.x - hip.x, dy = p.y - hip.y;
+    return { x: hip.x + dx * Math.cos(a) - dy * Math.sin(a), y: hip.y + dx * Math.sin(a) + dy * Math.cos(a) };
+  };
+  for (const k of ["nose", "right_shoulder", "left_shoulder", "right_elbow", "left_elbow", "right_wrist", "left_wrist"] as const) {
+    if (b[k]) b[k] = turn(b[k]!);
+  }
+  return b;
+}
