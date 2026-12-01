@@ -87,6 +87,9 @@ export const POSITION_COLOR = COLOR;
  */
 export default function PositionGuideOverlay({ guide, textInPanel = false, onSitTap }: { guide: PositionGuide; textInPanel?: boolean; onSitTap?: () => void }) {
   const { videoWidth: W, videoHeight: H } = guide;
+  // v0.32.0: no outline until Leena has seen the patient (and while the stand question is open). While she looks, a
+  // soft scan sweeps the picture instead.
+  if (!guide.silhouette) return <LookingOverlay guide={guide} onSitTap={onSitTap} />;
   const fig = FIGURES[guide.silhouette];
   const boxH = (fig.bottom - fig.top) * H;
   const boxW = boxH * fig.aspect;
@@ -143,26 +146,7 @@ export default function PositionGuideOverlay({ guide, textInPanel = false, onSit
         )}
 
         {/* v0.22.0: the I'll sit button, pressed by holding a hand on it (or tapped). */}
-        {guide.sitButton && (() => {
-          const b = guide.sitButton;
-          const cx = b.x * W, cy = b.y * H, r = b.r * H;
-          // v0.28.3: the ring scales with the button (a fixed 24 px ring dwarfed the smaller button).
-          const rw = Math.max(8, r * 0.24), ro = r + rw * 0.75;
-          return (
-            <g style={{ pointerEvents: "auto", cursor: "pointer" }} onClick={onSitTap} role="button" aria-label="I'll sit">
-              <circle cx={cx} cy={cy} r={r} fill="rgba(8,17,31,0.78)" stroke="#9DB8FF" strokeWidth={Math.max(3, r * 0.06)} />
-              {/* The ring, like the hold ring: a faint track that fills green; full = accepted (v0.23.1). */}
-              <circle cx={cx} cy={cy} r={ro} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth={rw} />
-              <circle cx={cx} cy={cy} r={ro} fill="none" stroke="#4ADE80" strokeWidth={rw} strokeLinecap="round"
-                strokeDasharray={`${2 * Math.PI * ro * b.progress} ${2 * Math.PI * ro}`} transform={`rotate(-90 ${cx} ${cy})`} />
-              <text x={cx} y={cy - r * 0.12} textAnchor="middle" fontSize={r * 0.62}>🪑</text>
-              <text x={cx} y={cy + r * 0.48} textAnchor="middle" fontSize={r * 0.3} fontWeight={700} fill="#fff"
-                fontFamily="system-ui, sans-serif">I&apos;ll sit</text>
-              <text x={cx} y={cy + r + r * 0.42} textAnchor="middle" fontSize={Math.max(18, r * 0.2)} fill="#fff"
-                fontFamily="system-ui, sans-serif" stroke="rgba(0,0,0,0.6)" strokeWidth={4} paintOrder="stroke">hold your hand here</text>
-            </g>
-          );
-        })()}
+        {sitButtonSvg(guide, W, H, onSitTap)}
 
         {guide.state === "hold_still" && (
           <g transform={`translate(${W / 2 + boxW / 2 + ringR * 1.6}, ${H * 0.45})`}>
@@ -196,6 +180,53 @@ export default function PositionGuideOverlay({ guide, textInPanel = false, onSit
           <div style={{ fontSize: 13, color: "#c9d1d9", marginTop: 4 }}>{guide.setupLine}</div>
         </div>
       </div>}
+    </div>
+  );
+}
+
+/** v0.22.0: the I'll sit button, pressed by holding a hand on it (or tapped). */
+function sitButtonSvg(guide: PositionGuide, W: number, H: number, onSitTap?: () => void) {
+  if (!guide.sitButton) return null;
+  const b = guide.sitButton;
+  const cx = b.x * W, cy = b.y * H, r = b.r * H;
+  // v0.28.3: the ring scales with the button (a fixed 24 px ring dwarfed the smaller button).
+  const rw = Math.max(8, r * 0.24), ro = r + rw * 0.75;
+  return (
+    <g style={{ pointerEvents: "auto", cursor: "pointer" }} onClick={onSitTap} role="button" aria-label="I'll sit">
+      <circle cx={cx} cy={cy} r={r} fill="rgba(8,17,31,0.78)" stroke="#9DB8FF" strokeWidth={Math.max(3, r * 0.06)} />
+      {/* The ring, like the hold ring: a faint track that fills green; full = accepted (v0.23.1). */}
+      <circle cx={cx} cy={cy} r={ro} fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth={rw} />
+      <circle cx={cx} cy={cy} r={ro} fill="none" stroke="#4ADE80" strokeWidth={rw} strokeLinecap="round"
+        strokeDasharray={`${2 * Math.PI * ro * b.progress} ${2 * Math.PI * ro}`} transform={`rotate(-90 ${cx} ${cy})`} />
+      <text x={cx} y={cy - r * 0.12} textAnchor="middle" fontSize={r * 0.62}>🪑</text>
+      <text x={cx} y={cy + r * 0.48} textAnchor="middle" fontSize={r * 0.3} fontWeight={700} fill="#fff"
+        fontFamily="system-ui, sans-serif">I&apos;ll sit</text>
+      <text x={cx} y={cy + r + r * 0.42} textAnchor="middle" fontSize={Math.max(18, r * 0.2)} fill="#fff"
+        fontFamily="system-ui, sans-serif" stroke="rgba(0,0,0,0.6)" strokeWidth={4} paintOrder="stroke">hold your hand here</text>
+    </g>
+  );
+}
+
+/** v0.32.0: while Leena looks at the patient: soft corner brackets and a slow sweeping line, no outline. */
+function LookingOverlay({ guide, onSitTap }: { guide: PositionGuide; onSitTap?: () => void }) {
+  const { videoWidth: W, videoHeight: H } = guide;
+  const m = Math.min(W, H) * 0.08, L = Math.min(W, H) * 0.12, sw = Math.max(4, H * 0.008);
+  const c = "#7DD3FC";
+  const corner = (x: number, y: number, dx: number, dy: number) =>
+    <polyline points={`${x + dx * L},${y} ${x},${y} ${x},${y + dy * L}`} stroke={c} strokeWidth={sw} fill="none" strokeLinecap="round" />;
+  return (
+    <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }} aria-hidden={!guide.sitButton}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" width="100%" height="100%" style={{ position: "absolute", inset: 0 }}>
+        {guide.looking && (
+          <g opacity={0.75}>
+            {corner(m, m, 1, 1)}{corner(W - m, m, -1, 1)}{corner(m, H - m, 1, -1)}{corner(W - m, H - m, -1, -1)}
+            <rect x={m} width={W - 2 * m} height={H * 0.012} fill={c} opacity={0.55}>
+              <animate attributeName="y" values={`${m};${H - m};${m}`} dur="3.2s" repeatCount="indefinite" />
+            </rect>
+          </g>
+        )}
+        {sitButtonSvg(guide, W, H, onSitTap)}
+      </svg>
     </div>
   );
 }

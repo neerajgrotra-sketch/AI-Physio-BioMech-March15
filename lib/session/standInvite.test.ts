@@ -64,10 +64,18 @@ describe("StandInvite", () => {
     expect(down.some((s) => s.event === "sat down mid-session")).toBe(true);
   });
 
-  it("someone already standing when asked is praised", () => {
+  it("someone already standing when asked is told it's perfect (not praised for standing up)", () => {
     const inv = new StandInvite("firm");
     const a = run(inv, 0, S + 500, standing);
-    expect(a.find((s) => s.say)?.say?.text).toBe(LINES.stood);
+    expect(a.find((s) => s.say)?.say?.text).toBe(LINES.alreadyStanding);
+  });
+
+  it("after the first look (settled) the ask starts at once, greeting what she sees", () => {
+    const inv = new StandInvite("soft");
+    inv.settled();
+    const a = run(inv, 0, 200, seated);
+    expect(a.some((s) => s.event === "asked")).toBe(true);
+    expect(inv.ask.startsWith("There you are.")).toBe(true);
   });
 });
 

@@ -117,3 +117,20 @@ export function variant(key: keyof typeof VARIANTS, n: number): string {
   const list = VARIANTS[key];
   return list[((n % list.length) + list.length) % list.length];
 }
+
+/**
+ * v0.32.0 (the owner: "she is standing too stiff while she talks"): her hands while she speaks. `env` (0..1) is how
+ * much she is talking (talkEnvelope); each forearm rises and falls on its own slow rhythm, the right more than the left,
+ * so it never looks mechanical. For drawExampleCard `gesture`.
+ */
+export function gestureAt(tMs: number, env: number): { r: number; l: number; t: number } {
+  const c = (x: number) => Math.max(0, Math.min(1, x));
+  const e = c(env);
+  return { r: e * c(0.55 + 0.5 * Math.sin(tMs / 1700 + 0.4)), l: e * c(0.3 + 0.6 * Math.sin(tMs / 2300 + 2.1)), t: tMs };
+}
+
+/** Eases the talking amount in (about 0.4 s) while sound plays and out (about 0.8 s) when it stops. */
+export function talkEnvelope(prev: number, audible: boolean, dtMs: number): number {
+  const step = Math.max(0, dtMs) / (audible ? 400 : 800);
+  return audible ? Math.min(1, prev + step) : Math.max(0, prev - step);
+}
