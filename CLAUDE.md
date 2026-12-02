@@ -593,6 +593,22 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## Answering with a raised hand (v0.35.0, the owner: buttons tested poorly; voice has privacy and noise problems)
+
+- `lib/session/handRaise.ts` (pure, `handRaise.test.ts`): `handsUp` (a wrist clearly above the nose, or a shoulder width
+  above the shoulders with no nose, AND its elbow above the shoulder: a hand at the face doesn't count), `HandRaise` (held
+  `RAISE_MS` 1.5 s, a blip under `GAP_MS` doesn't restart it, fires once), `TwoChoiceRaise` (good = a hand raised; hard =
+  hands kept down while in view for `DOWN_MS` 8 s; nothing counts until `listen`). Only at question moments, never
+  during exercises.
+- The stand question: "…please stand up. Or, to stay seated, just raise a hand." (`askLines`); `useFramingIntelligence`
+  feeds `handRaiseRef` while asking; `PositionGuide.raise` drives `RaiseBadge` on the camera ("✋ Raise a hand to stay
+  seated", its ring filling; a click fills it too); Leena holds her hand up meanwhile (`LeenaCanvas` `raiseHand`). The
+  I'll sit button is no longer drawn (`sitButton` undefined).
+- The end-of-session question, two choices (the owner's decision): "How was today's session? Raise a hand if it felt
+  good. If it felt hard, just keep your hands down." `FeedbackOverlay` (`listen` once that line ends, `feedbackListen`;
+  shown up to 45 s): two tiles, "🙌 Felt good · Raise a hand" and "😮‍💨 Felt hard · Keep your hands down", each filling
+  as it is chosen (a touch picks too). Saved as "great" / "hard" (the column still takes "okay").
+
 ## Leena explains each step and sits with a seated patient (v0.34.0, the owner: "a personalised coach")
 
 - She says why: the camera line is "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I

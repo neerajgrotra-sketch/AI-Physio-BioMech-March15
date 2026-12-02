@@ -5,7 +5,7 @@
 // decisions): once a session, when the physio set "standing" (firm) or
 // "standing when able" (soft). The patient's comfort and safety come first:
 // standing up is praised and the session moves on; choosing to sit (the
-// "I'll sit" button, touched with a hand or tapped, or simply staying seated
+// raised hand (v0.35.0; the "I'll sit" button before), or simply staying seated
 // for a while) is accepted kindly. After that nothing is enforced: standing
 // up mid-exercise is acknowledged, sitting down is fine and not remarked on.
 // Pure. Tested by standInvite.test.ts.
@@ -100,10 +100,10 @@ export function askLines(mode: StandMode, support: string | null, seenSitting = 
   // v0.32.0: Leena has just seen the patient (lib/session/firstLook.ts), so the ask starts by greeting what she sees.
   const there = "There you are. ";
   return mode === "firm"
-    ? { ask: `${there}${pre}Your physio has set these exercises standing${seen}. If it's safe, please stand up. Or hold your hand on I'll sit to stay seated.`,
-        retry: "Stand up if it's safe, or hold your hand on I'll sit." }
-    : { ask: `${there}${pre}Your profile says you can do these exercises standing${seen}. If it's safe, please stand up. Or hold your hand on I'll sit to stay seated.`,
-        retry: "Stand up if you can, or hold your hand on I'll sit." };
+    ? { ask: `${there}${pre}Your physio has set these exercises standing${seen}. If it's safe, please stand up. Or, to stay seated, just raise a hand.`,
+        retry: "Stand up if it's safe, or raise a hand to stay seated." }
+    : { ask: `${there}${pre}Your profile says you can do these exercises standing${seen}. If it's safe, please stand up. Or, to stay seated, just raise a hand.`,
+        retry: "Stand up if you can, or raise a hand to stay seated." };
 }
 
 export const LINES = {
@@ -158,7 +158,7 @@ export class StandInvite {
 
     if (this.state === "asking") {
       if (now === "standing") return this.finish("standing", nowMs, "stood up");
-      if (tap) return this.finish("seated", nowMs, "tapped I'll sit");
+      if (tap) return this.finish("seated", nowMs, "chose to stay seated (hand raised)");
       if (nowMs - this.askedAt >= SIT_ACCEPT_MS[this.mode]) return this.finish("seated", nowMs, "stayed seated");
       return { pending: true };
     }

@@ -157,6 +157,8 @@ export default function PositionGuideOverlay({ guide, textInPanel = false, onSit
         )}
       </svg>
 
+      <RaiseBadge guide={guide} onSitTap={onSitTap} />
+
       {/* Direction badge (icon only) when the words are in the coach panel. */}
       {textInPanel && arrow && arrow !== "left" && arrow !== "right" && (
         <div aria-hidden="true" style={{
@@ -227,6 +229,32 @@ function LookingOverlay({ guide, onSitTap }: { guide: PositionGuide; onSitTap?: 
         )}
         {sitButtonSvg(guide, W, H, onSitTap)}
       </svg>
+      <RaiseBadge guide={guide} onSitTap={onSitTap} />
     </div>
+  );
+}
+
+/**
+ * v0.35.0 (the owner: the on-screen buttons tested poorly): the stand question is answered by raising a hand. A large
+ * badge at the top of the camera says so, and its ring fills while a hand is held up (a click or touch fills it too).
+ */
+function RaiseBadge({ guide, onSitTap }: { guide: PositionGuide; onSitTap?: () => void }) {
+  if (!guide.raise) return null;
+  const p = guide.raise.progress, R = 22, C = 2 * Math.PI * R;
+  return (
+    <button type="button" onClick={onSitTap} aria-label={guide.raise.label} style={{
+      position: "absolute", top: 14, left: "50%", transform: "translateX(-50%)", pointerEvents: "auto", cursor: "pointer",
+      display: "flex", alignItems: "center", gap: 12, padding: "10px 18px 10px 12px", borderRadius: 999,
+      background: "rgba(8,17,31,0.82)", border: `3px solid ${p > 0 ? "#4ADE80" : "#9DB8FF"}`, color: "#fff",
+      fontFamily: "system-ui, sans-serif", fontWeight: 800, fontSize: "clamp(17px, 2vw, 26px)", whiteSpace: "nowrap",
+    }}>
+      <svg width={56} height={56} viewBox="0 0 56 56" aria-hidden="true">
+        <circle cx={28} cy={28} r={R} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth={6} />
+        <circle cx={28} cy={28} r={R} fill="none" stroke="#4ADE80" strokeWidth={6} strokeLinecap="round"
+          strokeDasharray={`${C * p} ${C}`} transform="rotate(-90 28 28)" />
+        <text x={28} y={37} textAnchor="middle" fontSize={26}>✋</text>
+      </svg>
+      {guide.raise.label}
+    </button>
   );
 }

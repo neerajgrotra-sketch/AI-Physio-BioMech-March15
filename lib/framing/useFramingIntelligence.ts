@@ -47,13 +47,16 @@ export type PositionGuide = {
   setupLine: string;
   /** v0.22.0: the "I'll sit" button the patient touches with a hand (display coords), and its ring. */
   sitButton?: TapButton & { progress: number };
+  /** v0.35.0: the stand question is answered by raising a hand (lib/session/handRaise.ts): how far its ring has filled. */
+  raise?: { progress: number; label: string };
   videoWidth: number;
   videoHeight: number;
 };
 import type { PrerequisiteResult } from "@/lib/framing/framingMonitor";
 import { StandInvite, type StandMode, type Posture } from "@/lib/session/standInvite";
 import { FirstLook, LOOK_LINES, seenLine } from "@/lib/session/firstLook";
-import { HandTap, DWELL_MS, type TapButton } from "@/lib/session/handTap";
+import { DWELL_MS, type TapButton } from "@/lib/session/handTap";
+import { HandRaise } from "@/lib/session/handRaise";
 import { FramingEvaluator } from "@/lib/framing/framingEvaluator";
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import type { FramingPanelState } from "@/lib/framing/framingTypes";
@@ -182,7 +185,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   const lookRef = useRef<FirstLook | null>(null);
   // v0.22.1: every exercise's set-up, so the first placement suits the whole protocol (planSetup).
   const planRef = useRef<PositionSetup[]>([]);
-  const handTapRef = useRef(new HandTap());
+  // v0.35.0 (the owner: the on-screen buttons tested poorly): a raised hand answers the stand question.
+  const handRaiseRef = useRef(new HandRaise());
   const sitTappedRef = useRef<number | null>(null); // when the I'll sit button was clicked (its ring then fills)
   const postureTimeRef = useRef<Record<string, { seated: number; standing: number; last: number | null }>>({});
   const positionGuideKeyRef = useRef<string>("");
@@ -403,7 +407,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     const assessment = assessPosition(frame, setup, { mirrored: true });
     let tracked = positionTrackerRef.current.update(assessment, nowMs);
 
-    let sitButton: PositionGuide["sitButton"];
+    const sitButton: PositionGuide["sitButton"] = undefined; // v0.35.0: no on-screen button (a raised hand instead)
+    let raise: PositionGuide["raise"];
     let standPending = false;
     // v0.32.0: Leena looks first. Until she has seen the patient and how they sit or stand, nothing else happens.
     const look = lookRef.current;
@@ -425,7 +430,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
         issue: { id: "looking", say: look!.state === "seeing" ? LOOK_LINES.looking : LOOK_LINES.findingYou, retry: "", arrow: null } };
     } else if (invite) {
       const asking = invite.state === "asking";
-      const hand = asking ? handTapRef.current.update(nowMs, frame) : { progress: 0, pressed: false };
+      const r = asking ? handRaiseRef.current.update(nowMs, frame) : { progress: 0, raised: false, up: 0 };
+      const hand = { progress: r.progress, pressed: r.raised };
       // v0.23.1 (the owner's testers): a click fills the ring too, and counts only when it is full.
       const clickP = asking && sitTappedRef.current !== null ? Math.min(1, (nowMs - sitTappedRef.current) / DWELL_MS) : 0;
       const tap = { progress: Math.max(hand.progress, clickP), pressed: hand.pressed || clickP >= 1 };
@@ -437,18 +443,18 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
         !!frame?.personDetected && tracked.issue?.id !== "no_person", tap.pressed);
       if (step.event) {
         debugLog("STAND", `${step.event}${invite.choice ? ` (choice: ${invite.choice})` : ""}, posture ${invite.watch.get() ?? "?"}`);
-        if (tap.pressed) debugLog("STAND", hand.pressed ? "I'll sit pressed with a hand" : "I'll sit clicked");
+        if (tap.pressed) debugLog("STAND", hand.pressed ? "hand raised: staying seated" : "stay seated clicked");
       }
       // "system", so "Perfect, let's begin" waits for it (it used to come first).
       if (step.say) voice.say({ source: "system", text: step.say.text, key: step.say.key });
       standPending = step.pending;
-      if (standPending && handTapRef.current.button) sitButton = { ...handTapRef.current.button, progress: tap.progress };
+      if (standPending && invite.state === "asking") raise = { progress: tap.progress, label: "Raise a hand to stay seated" };
       if (standPending) {
         const settling = invite.state === "waiting";
         tracked = { ...tracked, state: "adjusting", progress: 0,
           issue: settling
             ? { id: "stand_wait", say: "One moment…", retry: "", arrow: null }
-            : { id: "stand_choice", say: invite.mode === "firm" ? "Please stand up, or hold your hand on I'll sit." : "Stand up if you can, or hold your hand on I'll sit.", retry: invite.retry, arrow: "stand" } };
+            : { id: "stand_choice", say: invite.mode === "firm" ? "Please stand up, or raise a hand to stay seated." : "Stand up if you can, or raise a hand to stay seated.", retry: invite.retry, arrow: "stand" } };
       }
       // Seated / standing time per exercise, once chosen and placed (for the physio's result).
       const pt = (postureTimeRef.current[prescription.id] ??= { seated: 0, standing: 0, last: null });
@@ -492,12 +498,13 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       coachSeated: invite ? invite.state === "done" && invite.choice === "seated"
         : !lookPending && (look?.posture === "seated" || (setup.posture === "seated")),
       sitButton,
+      raise,
       faces: setup.view === "side" && setup.side === "right" ? "left" : "right",
       setupLine: setupInstruction(setup),
       videoWidth: frame?.sourceWidth ?? 1280,
       videoHeight: frame?.sourceHeight ?? 720,
     };
-    const key = `${guide.state}|${guide.looking ? "L" : ""}${guide.coachSeated ? "S" : ""}|${guide.issue?.say ?? ""}|${guide.issue?.id ?? ""}|${guide.progress}|${guide.silhouette}|${guide.faces}|${guide.videoWidth}x${guide.videoHeight}|${sitButton ? `${sitButton.x.toFixed(2)},${sitButton.y.toFixed(2)},${sitButton.r.toFixed(2)},${sitButton.progress.toFixed(1)}` : ""}`;
+    const key = `${guide.state}|${guide.looking ? "L" : ""}${guide.coachSeated ? "S" : ""}|${guide.issue?.say ?? ""}|${guide.issue?.id ?? ""}|${guide.progress}|${guide.silhouette}|${guide.faces}|${guide.videoWidth}x${guide.videoHeight}|${raise ? raise.progress.toFixed(1) : ""}`;
     if (key !== positionGuideKeyRef.current) {
       positionGuideKeyRef.current = key;
       setPositionGuide(guide);
@@ -597,7 +604,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   const configureStandInvite = useCallback((mode: StandMode | null, support: string | null, side?: "left" | "right") => {
     standRef.current = mode ? new StandInvite(mode, support) : null;
     lookRef.current = new FirstLook();
-    handTapRef.current.reset(side);
+    void side; // the hand buttons' side; a raised hand needs none
+    handRaiseRef.current.reset();
     postureTimeRef.current = {};
     if (mode) debugLog("STAND", `will ask to stand (${mode})`);
   }, []);

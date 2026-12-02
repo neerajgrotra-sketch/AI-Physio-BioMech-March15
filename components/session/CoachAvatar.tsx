@@ -33,8 +33,10 @@ type Props = {
  * picture for a moment when `pointKey` changes, talks with the voice, blinks, sways). Used by CoachAvatar and by the
  * positioning panel, where she stands beside a speech bubble with the instruction.
  */
-export function LeenaCanvas({ waveKey, pointKey, seated = false, fullBody = false, style }: {
+export function LeenaCanvas({ waveKey, pointKey, seated = false, fullBody = false, raiseHand = false, style }: {
   waveKey?: number | string; pointKey?: number | string; seated?: boolean;
+  /** v0.35.0: she holds her hand up, showing the patient the gesture that answers her question. */
+  raiseHand?: boolean;
   /** v0.34.0: the whole figure (the positioning panel), so the chair she sits on shows. */
   fullBody?: boolean; style?: React.CSSProperties;
 }) {
@@ -45,6 +47,8 @@ export function LeenaCanvas({ waveKey, pointKey, seated = false, fullBody = fals
   const sitStartRef = useRef<number | null>(null);
   const seatedRef = useRef(seated);
   seatedRef.current = seated;
+  const raiseRef = useRef(raiseHand);
+  raiseRef.current = raiseHand;
   const pointStartRef = useRef(-1e9);
   const firstPoint = useRef(true);
   useEffect(() => { waveStartRef.current = performance.now(); }, [waveKey]);
@@ -69,7 +73,9 @@ export function LeenaCanvas({ waveKey, pointKey, seated = false, fullBody = fals
         const W = 600, H = 600;
         if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
         const t = now - t0;
-        const wave = waveAt(now - waveStartRef.current);
+        const waved = waveAt(now - waveStartRef.current);
+        // Showing the answer gesture: her hand held up, rocking a little so it catches the eye.
+        const wave = raiseRef.current ? { lift: 1, swing: 0.25 * Math.sin(t / 380) } : waved;
         ctx.clearRect(0, 0, W, H);
         drawExampleCard({
           ctx, W, H, full: true, character: "woman", title: "",

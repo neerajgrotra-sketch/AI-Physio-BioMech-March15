@@ -668,6 +668,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const guideYawRef = useRef(90);                 // the guide figure's current viewing angle
   // v0.24.2 (the physio's request): "How was today's session?" at the end, answered with a hand or a touch.
   const [feedbackAsk, setFeedbackAsk] = useState(false);
+  // v0.35.0: the raised-hand answer counts only once the question has been asked (the finale line has ended).
+  const [feedbackListen, setFeedbackListen] = useState(false);
   const feedbackRef = useRef<Feedback | null>(null);
   const feedbackSentRef = useRef(false);           // included in the saved results, or sent after
   const resultIdRef = useRef<string | null>(null);  // the saved session_results row
@@ -684,7 +686,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const onFeedback = useCallback((f: Feedback, how: "hand" | "touch") => {
     feedbackRef.current = f;
     writeDebugLog("success", "SESSION", `Patient feedback: ${f} (${how})`);
-    voice.say({ source: "celebrate", text: f === "hard" ? "Thank you for telling me. Your physio will see it." : "Thank you!" });
+    voice.say({ source: "celebrate", text: f === "hard" ? "Thank you for telling me. Your physio will see it." : "Thank you! I'm glad it felt good." });
     sendFeedback();
     window.setTimeout(() => setFeedbackAsk(false), 1200);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1482,13 +1484,17 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
             said = true;
             writeDebugLog("info", "COACHING", `Finale (${from})`);
             // v0.24.2: then "how was it?", answered on the camera (FeedbackOverlay) for up to 30 s.
-            voice.say({ source: "celebrate", text: `${text} How was today's session? Touch a face with your hand.` });
+            // v0.35.0 (the owner: two choices, answered with a hand, no on-screen buttons).
+            voice.say({ source: "celebrate", text: `${text} How was today's session? Raise a hand if it felt good. If it felt hard, just keep your hands down.`,
+              onDone: () => setFeedbackListen(true) });
+            window.setTimeout(() => setFeedbackListen(true), 15000); // in case the line never reports its end
           };
           feedbackRef.current = null;
           feedbackSentRef.current = false;
           resultIdRef.current = null;
+          setFeedbackListen(false);
           setFeedbackAsk(true);
-          window.setTimeout(() => setFeedbackAsk(false), 30000);
+          window.setTimeout(() => setFeedbackAsk(false), 45000);
           const timer = window.setTimeout(() => finale(fixed, "fixed: the AI took too long"), 4000);
           fetch("/api/coach", {
             method: "POST",
@@ -3443,7 +3449,7 @@ At most two short natural spoken sentences. No lists.`
                   <LeenaCanvas
                     pointKey={g.state === "locked" ? undefined : (g.issue?.id ?? g.state)}
                     waveKey={g.state === "locked" ? "placed" : "positioning"}
-                    seated={!!g.coachSeated} fullBody={!stacked}
+                    seated={!!g.coachSeated} fullBody={!stacked} raiseHand={!!g.raise}
                     style={stacked
                       ? { width: 120, aspectRatio: "1 / 1", flexShrink: 0 }
                       : { alignSelf: "center", height: "clamp(140px, 24vh, 260px)", aspectRatio: "1 / 1", flexShrink: 0 }} />
@@ -3628,7 +3634,7 @@ At most two short natural spoken sentences. No lists.`
                   style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", display: "block", opacity: exerciseOnScreen ? 1 : 0, transition: "opacity 0.5s ease" }}
                 />
                 <BodyScanOverlay frameRef={ghostFrameRef} startedAt={scanAt} durationMs={scanMs} sound={voiceOn} />
-                {feedbackAsk && <FeedbackOverlay frameRef={ghostFrameRef} side={buttonSide(initialPatientProfile?.mobility ?? {})} onPick={onFeedback} />}
+                {feedbackAsk && <FeedbackOverlay frameRef={ghostFrameRef} listen={feedbackListen} onPick={onFeedback} />}
                 {/* Positioning coach: until the patient is placed and still (before the first rep) */}
                 {positioningOnScreen && <PositionGuideOverlay guide={framingIntelligence.positionGuide!} textInPanel onSitTap={framingIntelligence.tapSit} />}
                 {welcomeOnScreen && (
