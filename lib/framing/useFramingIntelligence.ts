@@ -39,6 +39,8 @@ export type PositionGuide = {
   silhouette: Silhouette | null;
   /** v0.32.0: Leena is still looking (the camera shows a scan, not an outline). */
   looking?: boolean;
+  /** v0.34.0: Leena sits with a patient who is (or chose to stay) seated; she stands while asking them to stand. */
+  coachSeated?: boolean;
   /** v0.19.2: which way a side-on outline faces on the (mirrored) preview. Right side toward the camera
    *  shows the patient facing screen-left; the outline always faced right (run A-0FAC12A3). */
   faces?: "left" | "right";
@@ -487,13 +489,15 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       // said "one moment"). After that, the outline for the posture she saw or they chose, when the set-up allows either.
       silhouette: lookPending || standPending ? null : silhouetteFor(outlineSetup(setup, invite?.choice ?? invite?.watch.get() ?? look?.posture ?? null)),
       looking: lookPending,
+      coachSeated: invite ? invite.state === "done" && invite.choice === "seated"
+        : !lookPending && (look?.posture === "seated" || (setup.posture === "seated")),
       sitButton,
       faces: setup.view === "side" && setup.side === "right" ? "left" : "right",
       setupLine: setupInstruction(setup),
       videoWidth: frame?.sourceWidth ?? 1280,
       videoHeight: frame?.sourceHeight ?? 720,
     };
-    const key = `${guide.state}|${guide.looking ? "L" : ""}|${guide.issue?.say ?? ""}|${guide.issue?.id ?? ""}|${guide.progress}|${guide.silhouette}|${guide.faces}|${guide.videoWidth}x${guide.videoHeight}|${sitButton ? `${sitButton.x.toFixed(2)},${sitButton.y.toFixed(2)},${sitButton.r.toFixed(2)},${sitButton.progress.toFixed(1)}` : ""}`;
+    const key = `${guide.state}|${guide.looking ? "L" : ""}${guide.coachSeated ? "S" : ""}|${guide.issue?.say ?? ""}|${guide.issue?.id ?? ""}|${guide.progress}|${guide.silhouette}|${guide.faces}|${guide.videoWidth}x${guide.videoHeight}|${sitButton ? `${sitButton.x.toFixed(2)},${sitButton.y.toFixed(2)},${sitButton.r.toFixed(2)},${sitButton.progress.toFixed(1)}` : ""}`;
     if (key !== positionGuideKeyRef.current) {
       positionGuideKeyRef.current = key;
       setPositionGuide(guide);

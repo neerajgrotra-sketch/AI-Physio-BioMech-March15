@@ -108,7 +108,7 @@ export function askLines(mode: StandMode, support: string | null, seenSitting = 
 
 export const LINES = {
   stood: "Great job standing up!",
-  sit: "That's fine, we'll do them seated.",
+  sit: "That's fine, we'll do them seated. I'll grab a chair and sit with you.",
   alreadyStanding: "There you are, and you're already standing. Perfect.",
   stoodLater: "Great, you're standing now. Nice work!",
 };

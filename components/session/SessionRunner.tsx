@@ -970,6 +970,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // v0.31.0: the session's one quick check (both arms when it uses both).
   const reachPlan = useMemo(() => reachPlanFor(combinedQueue.map((q) => ({ slug: q.prescription.id ?? "", side: q.prescription.side }))), [combinedQueue]);
   reachPlanRef.current = reachPlan;
+  /** v0.34.0: calibration (the quick check, or a group's scan) comes before this exercise. */
+  const calibrationNext = (item: { prescription: { id?: string | null } }) => {
+    const g = scanGroupOf(item.prescription.id ?? "");
+    return (g === "upper" && reachPlanRef.current !== null && scanPlanRef.current.needsReach()) || scanPlanRef.current.needsScan(g);
+  };
   // v0.25.1 (the owner's walkthrough: a long silence after Begin felt broken): an opener said the moment Begin is
   // pressed, made ahead when the page loads, and a fixed closing line that says the camera is starting.
   // v0.27.0: said by Leena, who introduces herself on the patient's first session (lib/coach/leena.ts).
@@ -982,8 +987,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     // v0.32.0 (the owner's run A-5EB18B58): no outline instructions before the camera is on and she has seen the
     // patient; she only says she is turning it on to see them (the outline comes once she knows how they sit or stand).
     return full
-      ? "Now I'll turn on your camera so I can see you. Make sure there's room for all of you, head to feet."
-      : "Now I'll turn on your camera so I can see you.";
+      ? "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise. Make sure there's room for all of you, head to feet."
+      : "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise.";
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [combinedQueue]);
   useEffect(() => {
@@ -2800,7 +2805,7 @@ At most two short natural spoken sentences. No lists.`
             : `Reach up, lean to your ${bendWord}`)
           : null;
         const caption = bendCaption ?? legCaption ??
-          (reaching ? (reaching.stage === "intro" ? "Watch me, then lift your arm"
+          (reaching ? (reaching.stage === "intro" ? "Calibration · watch me first"
               : reaching.stage === "up" ? "As high as is comfortable…"
               : reaching.stage === "hold" ? "Hold it here · scanning…"
               : reaching.stage === "down" ? "I can see you. Slowly down"
@@ -3419,9 +3424,15 @@ At most two short natural spoken sentences. No lists.`
             const steps = positioningSteps(g.issue?.id ?? null, g.state === "locked");
             const first = combinedQueue[sessionQueue.queueIndex] ?? combinedQueue[0];
             return (
-              <div style={{ padding: isMobile ? 8 : 16, display: "flex", flexDirection: "column", gap: isMobile ? 12 : 20 }}>
-                <div style={{ fontSize: isMobile ? 13 : 16, fontWeight: 700, letterSpacing: "0.08em", color: "#9DB8FF" }}>
-                  {COACH_NAME.toUpperCase()} · GETTING YOU IN PLACE
+              <div style={{ padding: isMobile ? 8 : "8px 16px", display: "flex", flexDirection: "column", gap: isMobile ? 10 : 14 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <div style={{ fontSize: isMobile ? 13 : 16, fontWeight: 700, letterSpacing: "0.08em", color: "#9DB8FF" }}>
+                    {COACH_NAME.toUpperCase()} · FIRST, LET ME SEE YOU PROPERLY
+                  </div>
+                  {/* v0.34.0 (the owner): she says why this step comes first. */}
+                  <div style={{ fontSize: isMobile ? 14 : 17, color: "#AEB8D6", lineHeight: 1.35 }}>
+                    I need to see you clearly to guide you through each exercise.
+                  </div>
                 </div>
                 {/* v0.28.6 (the owner's request): Leena guides the placement. She stands beside a speech bubble with the one
                     instruction (coloured by state, as the box was), points toward the camera picture when the
@@ -3432,9 +3443,10 @@ At most two short natural spoken sentences. No lists.`
                   <LeenaCanvas
                     pointKey={g.state === "locked" ? undefined : (g.issue?.id ?? g.state)}
                     waveKey={g.state === "locked" ? "placed" : "positioning"}
+                    seated={!!g.coachSeated} fullBody={!stacked}
                     style={stacked
                       ? { width: 120, aspectRatio: "1 / 1", flexShrink: 0 }
-                      : { alignSelf: "center", height: "clamp(150px, 26vh, 280px)", aspectRatio: "1 / 1", flexShrink: 0 }} />
+                      : { alignSelf: "center", height: "clamp(140px, 24vh, 260px)", aspectRatio: "1 / 1", flexShrink: 0 }} />
                   <div aria-live="polite" style={{
                     position: "relative", flex: stacked ? 1 : "0 0 auto", minWidth: 0,
                     background: col, color: ink, borderRadius: 20, padding: isMobile ? "12px 14px" : "18px 20px",
@@ -3469,7 +3481,7 @@ At most two short natural spoken sentences. No lists.`
                 </div>
                 {/* v0.32.0: the set-up line only once there is an outline (not while she looks or asks to stand). */}
                 {g.silhouette && <div style={{ fontSize: isMobile ? 15 : 18, color: "#C9D2EE", lineHeight: 1.35 }}>{g.setupLine}</div>}
-                <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: isMobile ? 8 : 12 }}>
+                <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: isMobile ? 6 : 8 }}>
                   {steps.map((st) => (
                     <li key={st.key} style={{
                       display: "flex", alignItems: "center", gap: 14,
@@ -3489,7 +3501,10 @@ At most two short natural spoken sentences. No lists.`
                 </ul>
                 {first && (
                   <div style={{ fontSize: isMobile ? 14 : 17, color: "#8892B4" }}>
-                    Next: {(first.prescription as any)?.clinicalName ?? first.displayName}
+                    {/* v0.34.0 (the owner: it said the exercise, but calibration comes first). */}
+                    Next: {calibrationNext(first)
+                      ? "Calibration, a quick check of how you move"
+                      : (first.prescription as any)?.clinicalName ?? first.displayName}
                   </div>
                 )}
               </div>

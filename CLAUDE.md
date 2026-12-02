@@ -593,6 +593,21 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## Leena explains each step and sits with a seated patient (v0.34.0, the owner: "a personalised coach")
+
+- She says why: the camera line is "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I
+  can guide you through each exercise."; the positioning panel's header is "LEENA · FIRST, LET ME SEE YOU PROPERLY" with
+  "I need to see you clearly to guide you through each exercise." under it.
+- "Next:" in the positioning panel says "Calibration, a quick check of how you move" while the quick check or the
+  group's scan is still to come (`calibrationNext`), not the exercise.
+- Calibration explained: the quick check asks "Now a quick calibration, so I can learn how your arms move today and guide
+  you properly. Watch me: …" (caption "Calibration · watch me first"); other scans say `SCAN_START_LINE` "Now a quick
+  calibration, so I can follow how you move. Just hold still for a moment."; it ends "All set, I've got what I need…".
+- She sits with a seated patient: `PositionGuide.coachSeated` (the stand invite's choice "seated", or, without one, seen
+  seated by the first look or a seated set-up); `LeenaCanvas` `seated` slides a chair in beside her (`drawExampleCard`
+  `chairIn` 0..1, `CHAIR_MS` 1.1 s, not framed so she stays put), then sits her on it; `fullBody` in the positioning
+  panel so the chair shows. Her words: "…I'll grab a chair and sit with you." (`seenLine`, `LINES.sit`).
+
 ## The coach and the camera fill the screen (v0.33.0, the owner's request)
 
 - Side by side, the camera column is as wide as the screen's height allows for its 16:10 picture

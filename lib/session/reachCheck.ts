@@ -51,7 +51,8 @@ function words(kind: ReachKind, side: Arm | "both") {
   return {
     // v0.22.1 (the owner: patients couldn't tell the check from the exercise): say it isn't counted.
     // v0.29.0 (the owner: Leena should lead the check, not copy): she demonstrates while she says it.
-    ask: `First, a quick check, not counted. Watch me: lift ${arm} ${how}, as high as is comfortable, and hold ${side === "both" ? "them" : "it"} there.`,
+    // v0.34.0 (the owner: "Leena needs to explain like a coach what is happening"): she says what the calibration is for.
+    ask: `Now a quick calibration, so I can learn how your arms move today and guide you properly. Watch me: lift ${arm} ${how}, as high as is comfortable, and hold ${side === "both" ? "them" : "it"} there.`,
     remind: `Lift ${arm} ${how}, as high as is comfortable.`,
   };
 }
@@ -66,8 +67,8 @@ const side2 = (side: Arm | "both") => side === "both"
 export const REACH_HOLD_LINE = "Hold it here. I'm taking a scan.";
 export const REACH_DOWN_LINE = "Yes, I can see you properly now. And slowly down.";
 export const REACH_THANKS_LINE = "Thank you, I can see you properly now.";
-export const REACH_DONE_LINE = "All set. Ready to begin the exercises.";
-export const REACH_DONE_LOWER_LINE = "All set. We'll work towards a little higher. Ready to begin the exercises.";
+export const REACH_DONE_LINE = "All set, I've got what I need. Ready to begin the exercises.";
+export const REACH_DONE_LOWER_LINE = "All set, I've got what I need. We'll work towards a little higher. Ready to begin the exercises.";
 export const REACH_TIMED_LINES = [REACH_HOLD_LINE, REACH_DOWN_LINE, REACH_THANKS_LINE, REACH_DONE_LINE, REACH_DONE_LOWER_LINE];
 
 /**

@@ -58,7 +58,7 @@ describe("FirstLook (Leena looks before anything is asked)", () => {
   });
 
   it("says what it saw in plain words", () => {
-    expect(seenLine("seated", "either")).toMatch(/see you sitting/);
+    expect(seenLine("seated", "either")).toMatch(/sitting. I.ll grab a chair/);
     expect(seenLine("standing", "either")).toMatch(/see you standing/);
     expect(seenLine("seated", "standing")).toMatch(/stand up/);
     expect(seenLine(null, "either")).toMatch(/There you are/);
