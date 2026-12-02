@@ -610,6 +610,8 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   "Your whole body fits" is now "You fit in the picture" (it was ticked for upper-body set-ups).
 - The hold ring on the camera is at the bottom right (top right it was under the rep count).
 - The calibration line is shorter: "Quick calibration now, so I can learn how your arms move. Watch me, then lift … and hold."
+- v0.36.1: the camera overlay read the real position guide (`positionGuide!`) while the placeholder was showing, so the
+  page crashed ("Application error") the moment the camera started; it now draws `shownGuide`.
 
 ## Answering with a raised hand (v0.35.0, the owner: buttons tested poorly; voice has privacy and noise problems)
 
