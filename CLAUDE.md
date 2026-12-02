@@ -214,6 +214,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Free Supabase projects pause after about a week idle. If the site says it cannot reach the database, restore
   ai-physio-v2 in the Supabase dashboard (it takes a few minutes).
 
+## The coach's architecture plan (read this before changing the coach)
+
+- `docs/ARCHITECTURE.md` (2026-12-02, the owner's review): the coach moves from scattered rules and flags to an
+  objective-driven design in four layers (a patient snapshot with confidence; a conductor holding the objectives:
+  safety, visible, readable, calibrated, reps done well, encouraged, pace; a two-speed coach policy with Claude as the
+  between-rep strategist; one CoachMove rendered by voice, Leena and the screen), with whole-session flow tests. Its
+  step list is the work order: start with the next unchecked step, tick it off in the same PR, and hold new coach
+  features until the setup conductor (step 4) is in.
+
 ## Known gaps (not yet fixed)
 
 - `/api/coach` is open to anyone (patients use it without logging in), so it can run up the Claude bill. It needs the
