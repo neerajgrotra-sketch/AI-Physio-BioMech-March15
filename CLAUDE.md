@@ -612,6 +612,13 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The calibration line is shorter: "Quick calibration now, so I can learn how your arms move. Watch me, then lift … and hold."
 - v0.36.1: the camera overlay read the real position guide (`positionGuide!`) while the placeholder was showing, so the
   page crashed ("Application error") the moment the camera started; it now draws `shownGuide`.
+- v0.36.2 (run A-51BBDC07, the six shoulder exercises; the owner stood up in Left Arm Out): once placed, "move back, or
+  tilt the camera up" for room above the head no longer stops an arm exercise (`softTop` and `too_close` soft for arm
+  reaches: the targets, just above the shoulder, stay in view; standing up raised the head and every rep stopped for a
+  minute); with either view allowed, a turn read mid-rep (`face_front`, `turn_side`, `wrong_side`) is soft too ("Turn
+  around, so your right side faces the screen" paused Right Arm Raise twice while the body twisted with the lift). Both
+  are still asked for while placing. The run's two quick failed holds were real (the arm up to 112° and straight down in
+  half a second): the rep logic is unchanged; the run's recordings replay as live.
 
 ## Answering with a raised hand (v0.35.0, the owner: buttons tested poorly; voice has privacy and noise problems)
 

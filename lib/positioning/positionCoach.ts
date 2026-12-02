@@ -207,14 +207,17 @@ export function assessPosition(
     return { ok: false, body: null, issue: issue("face_front", "Turn to face the screen.", "Turn so your whole front faces the screen.", "turn") };
   }
   // Either way round: half turned is the one view that can't be measured.
+  // v0.36.2 (run A-51BBDC07): with either view allowed, a turn read mid-rep (the body twists as an arm lifts) no longer
+  // stops the exercise once the patient is placed: these facing issues are soft (tolerated while locked).
+  const eitherSoft = setup.view === "either";
   if (setup.view === "either" && !facingFront && !sideOn) {
-    return { ok: false, body: null, issue: issue("face_front", "Turn to face the screen.", "Turn so your whole front faces the screen.", "turn") };
+    return { ok: false, body: null, issue: { ...issue("face_front", "Turn to face the screen.", "Turn so your whole front faces the screen.", "turn"), soft: true } };
   }
   if (setup.view === "side" || (setup.view === "either" && sideOn)) {
     const which = setup.side === "right" ? "right" : setup.side === "left" ? "left" : null;
     if (!sideOn) {
       const say = which ? `Turn sideways, so your ${which} side faces the screen.` : "Turn sideways to the screen.";
-      return { ok: false, body: null, issue: { ...issue("turn_side", say, say, "turn"), detail: `shoulder width/torso ${widthRatio.toFixed(2)}, side on below ${SIDE_ON_BELOW}` } };
+      return { ok: false, body: null, issue: { ...issue("turn_side", say, say, "turn"), detail: `shoulder width/torso ${widthRatio.toFixed(2)}, side on below ${SIDE_ON_BELOW}`, soft: eitherSoft } };
     }
     if (which) {
       // The side nearer the camera is the one BlazePose sees best.
@@ -222,7 +225,7 @@ export function assessPosition(
       const other = which === "right" ? "left" : "right";
       if (near(other) > near(which) + 0.45) {
         const say = `Turn around, so your ${which} side faces the screen.`;
-        return { ok: false, body: null, issue: issue("wrong_side", say, say, "turn") };
+        return { ok: false, body: null, issue: { ...issue("wrong_side", say, say, "turn"), soft: eitherSoft } };
       }
     }
   }
@@ -281,14 +284,17 @@ export function assessPosition(
     const room = setup.reach === "stand_up" ? "room to stand up" : setup.reach.startsWith("arm") ? "your arms above your head" : feetWord;
     return {
       ok: false, body: null,
-      issue: { ...issue("too_close", `Move further from the camera, so I can see ${room}.`, "A little further back from the camera, please.", "back"), soft: setup.reach === "stand_up" },
+      issue: { ...issue("too_close", `Move further from the camera, so I can see ${room}.`, "A little further back from the camera, please.", "back"), soft: setup.reach === "stand_up" || setup.reach.startsWith("arm") },
     };
   }
   // Once placed (v0.22.1, run A-D72C855F: "lots of interruptions on tilting the camera"): the head
   // leaving the top while standing up in sit to stand, room kept only for later exercises, and feet
   // an arm exercise doesn't use no longer stop the exercise.
   // v0.24.2 (the owner): moving back fixes it as well as tilting, so the words offer both.
-  const softTop = setup.reach === "stand_up" || ownTop >= M;
+  // v0.36.2 (run A-51BBDC07: standing up mid-session, the head rose and "move back, or tilt the camera up" stopped every
+  // rep): room for the arms fully overhead is asked for while placing; once placed, the targets (just above the
+  // shoulder) are still in view, so it no longer stops the exercise.
+  const softTop = setup.reach === "stand_up" || ownTop >= M || setup.reach.startsWith("arm");
   const softBottom = setup.reach.startsWith("arm") || !!setup.forLater;
   if (topOut) {
     const what = setup.reach.startsWith("arm") ? "your raised arms" : setup.reach === "stand_up" ? "your head when you stand" : "your head";
