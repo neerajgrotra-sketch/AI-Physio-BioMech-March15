@@ -10,15 +10,17 @@
 // ============================================================
 
 export type StepStatus = "done" | "now" | "todo";
-export type PositioningStep = { key: string; label: string; status: StepStatus };
+export type PositioningStep = { key: string; label: string; short: string; status: StepStatus };
 
 // The coach's checks, in the order it makes them, and the issue ids of each.
-const STEPS: Array<{ key: string; label: string; ids: string[] }> = [
-  { key: "view", label: "I can see you", ids: ["no_person", "looking"] },
-  { key: "facing", label: "Facing the right way", ids: ["face_front", "turn_side", "wrong_side"] },
-  { key: "fit", label: "Your whole body fits, with room to move", ids: ["too_close", "tilt_up", "tilt_down", "too_far", "too_close_wide"] },
-  { key: "posture", label: "Sitting or standing, as the exercise needs", ids: ["sit_down", "stand_up", "stand_choice", "stand_wait"] },
-  { key: "still", label: "Hold still for a moment", ids: ["hold_still"] },
+// v0.36.0 (the owner: "your whole body fits" was ticked with only the head and shoulders in view, for a seated arm
+// exercise that needs only the upper body): "you fit in the picture"; and a short label for the compact row.
+const STEPS: Array<{ key: string; label: string; short: string; ids: string[] }> = [
+  { key: "view", label: "I can see you", short: "I see you", ids: ["no_person", "looking", "look_close"] },
+  { key: "facing", label: "Facing the right way", short: "Facing", ids: ["face_front", "turn_side", "wrong_side"] },
+  { key: "fit", label: "You fit in the picture, with room to move", short: "In the picture", ids: ["too_close", "tilt_up", "tilt_down", "too_far", "too_close_wide"] },
+  { key: "posture", label: "Sitting or standing, as the exercise needs", short: "Sit or stand", ids: ["sit_down", "stand_up", "stand_choice", "stand_wait"] },
+  { key: "still", label: "Hold still for a moment", short: "Hold still", ids: ["hold_still"] },
 ];
 
 /**
@@ -31,6 +33,7 @@ export function positioningSteps(issueId: string | null, locked: boolean): Posit
   return STEPS.map((s, i) => ({
     key: s.key,
     label: s.label,
+    short: s.short,
     status: i < nowAt ? "done" : i === nowAt ? "now" : "todo",
   }));
 }

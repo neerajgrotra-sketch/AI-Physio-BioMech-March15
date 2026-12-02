@@ -54,7 +54,7 @@ export type PositionGuide = {
 };
 import type { PrerequisiteResult } from "@/lib/framing/framingMonitor";
 import { StandInvite, type StandMode, type Posture } from "@/lib/session/standInvite";
-import { FirstLook, LOOK_LINES, seenLine } from "@/lib/session/firstLook";
+import { FirstLook, LOOK_LINES, seenLine, tooCloseIn } from "@/lib/session/firstLook";
 import { DWELL_MS, type TapButton } from "@/lib/session/handTap";
 import { HandRaise } from "@/lib/session/handRaise";
 import { FramingEvaluator } from "@/lib/framing/framingEvaluator";
@@ -416,7 +416,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     const seenNow = !!frame?.personDetected && tracked.issue?.id !== "no_person";
     let lookPending = false;
     if (look && look.state !== "done") {
-      const step = look.update(nowMs, { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength }, seenNow);
+      const step = look.update(nowMs, { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength }, seenNow,
+        seenNow && tooCloseIn(frame as unknown as Parameters<typeof tooCloseIn>[0]));
       if (step.event) debugLog("LOOK", step.event);
       if (step.say) voice.say({ source: "position", text: step.say.text, key: step.say.key });
       lookPending = step.pending;
@@ -428,7 +429,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     }
     if (lookPending) {
       tracked = { ...tracked, state: "adjusting", progress: 0,
-        issue: { id: "looking", say: look!.state === "seeing" ? LOOK_LINES.looking : LOOK_LINES.findingYou, retry: "", arrow: null } };
+        issue: look!.close
+          ? { id: "look_close", say: LOOK_LINES.closePanel, retry: "", arrow: "back" }
+          : { id: "looking", say: look!.state === "seeing" ? LOOK_LINES.looking : LOOK_LINES.findingYou, retry: "", arrow: null } };
     } else if (invite) {
       const asking = invite.state === "asking";
       const r = asking ? handRaiseRef.current.update(nowMs, frame) : { progress: 0, raised: false, up: 0 };

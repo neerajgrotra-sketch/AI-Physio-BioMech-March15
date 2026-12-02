@@ -64,3 +64,25 @@ describe("FirstLook (Leena looks before anything is asked)", () => {
     expect(seenLine(null, "either")).toMatch(/There you are/);
   });
 });
+
+import { tooCloseIn, CLOSE_MS } from "./firstLook";
+describe("too close to the camera (v0.36.0)", () => {
+  const fr = (shY: number, half: number, noseY: number) => ({ sourceWidth: 1280, sourceHeight: 720, landmarks: {
+    nose: { x: 0.5, y: noseY, score: 0.9 }, left_shoulder: { x: 0.5 + half, y: shY, score: 0.9 }, right_shoulder: { x: 0.5 - half, y: shY, score: 0.9 } } });
+  it("reads head-and-shoulders close-ups as too close, a seated patient a couple of metres back as fine", () => {
+    expect(tooCloseIn(fr(0.75, 0.17, 0.4))).toBe(true);   // the owner's run: shoulders low, wide
+    expect(tooCloseIn(fr(0.35, 0.06, 0.12))).toBe(true);  // head at the very top
+    expect(tooCloseIn(fr(0.45, 0.075, 0.3))).toBe(false); // well placed
+  });
+  it("asks them to move back before anything else, and waits for the posture once they have", () => {
+    const look = new FirstLook();
+    const said: string[] = [];
+    for (let t = 0; t <= CLOSE_MS + 3000; t += 100) { const s = look.update(t, seated, true, true); if (s.say) said.push(s.say.key); }
+    expect(said).toEqual(["look_close"]);
+    expect(look.state).toBe("seeing");
+    let done = false;
+    for (let t = CLOSE_MS + 3100; t <= CLOSE_MS + 3100 + LOOK_MS + 1500; t += 100) done ||= !look.update(t, seated, true, false).pending;
+    expect(done).toBe(true);
+    expect(look.posture).toBe("seated");
+  });
+});

@@ -52,7 +52,8 @@ function words(kind: ReachKind, side: Arm | "both") {
     // v0.22.1 (the owner: patients couldn't tell the check from the exercise): say it isn't counted.
     // v0.29.0 (the owner: Leena should lead the check, not copy): she demonstrates while she says it.
     // v0.34.0 (the owner: "Leena needs to explain like a coach what is happening"): she says what the calibration is for.
-    ask: `Now a quick calibration, so I can learn how your arms move today and guide you properly. Watch me: lift ${arm} ${how}, as high as is comfortable, and hold ${side === "both" ? "them" : "it"} there.`,
+    // v0.36.0: shorter (the owner: the start felt slow; the line took 14 s).
+    ask: `Quick calibration now, so I can learn how your arms move. Watch me, then lift ${arm} ${how}, as high as is comfortable, and hold.`,
     remind: `Lift ${arm} ${how}, as high as is comfortable.`,
   };
 }

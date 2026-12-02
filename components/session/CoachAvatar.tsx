@@ -82,7 +82,7 @@ export function LeenaCanvas({ waveKey, pointKey, seated = false, fullBody = fals
           armDeg: 0, targetDeg: 180, seated: sittingNow, side: "right",
           chairIn: sitT !== null && !sittingNow ? sitT / CHAIR_MS : undefined,
           yawDeg: 6 * Math.sin(t / 2300), caption: "", rgb: { r: 96, g: 190, b: 250 },
-          showTargetLine: false, closeUp: !fullBody,
+          showTargetLine: false, closeUp: !fullBody, scale: fullBody ? 1.18 : 1,
           wave: wave.lift > 0 ? wave : undefined,
           point: wave.lift > 0 ? undefined : pointAt(now - pointStartRef.current),
           gesture: wave.lift > 0 ? undefined : gestureAt(t, env),

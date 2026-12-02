@@ -60,7 +60,7 @@ import {
   createEmptyFeatures
 } from "@/lib/session/useInferenceLoop";
 
-import { useFramingIntelligence } from "@/lib/framing/useFramingIntelligence";
+import { useFramingIntelligence, type PositionGuide } from "@/lib/framing/useFramingIntelligence";
 import { useCoachingBrain } from "@/lib/coaching/useCoachingBrain";
 import { usePatientContext } from "@/lib/patient/usePatientContext";
 import { createDefaultPatientProfile } from "@/lib/patient/patientTypes";
@@ -2979,14 +2979,14 @@ At most two short natural spoken sentences. No lists.`
         ctx.restore();
       }
 
-      // ── 14. Hold countdown ring (top-right) ───────────────────────────────
+      // ── 14. Hold countdown ring (bottom-right; v0.36.0, the owner: top-right it was hidden under the rep count) ──
       if (anim.isHolding) {
         const pct       = Math.min(1, anim.holdElapsedMs / holdTotal);
         const remaining = Math.max(0, Math.ceil((holdTotal - anim.holdElapsedMs) / 1000));
         const radius    = Math.min(W, H) * 0.13;
         const strokeW   = radius * 0.14;
         const cx = W - radius - strokeW * 2 - 12;
-        const cy = radius + strokeW * 2 + 12;
+        const cy = H - radius - strokeW * 2 - 12;
         ctx.beginPath(); ctx.arc(cx, cy, radius + strokeW * 1.5, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(8,12,20,0.80)"; ctx.fill();
         ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -3113,9 +3113,16 @@ At most two short natural spoken sentences. No lists.`
     : "";
   // ── What the camera panel shows (one thing at a time) ─────────────────
   // Positioning: until the patient is placed and still, before the first rep.
+  // v0.36.0 (the owner: when the camera came on, Leena vanished and the exercise's name showed): from the moment the
+  // camera starts, Leena's positioning panel shows, "Turning on your camera…" until the first frame is read.
+  const startingGuide: PositionGuide | null = sessionPhase === "framing" && !framingIntelligence.positionGuide
+    ? { state: "adjusting", issue: { id: "looking", say: "Turning on your camera…", retry: "", arrow: null }, progress: 0,
+        silhouette: null, looking: true, setupLine: "", videoWidth: 1280, videoHeight: 720 }
+    : null;
+  const shownGuide = framingIntelligence.positionGuide ?? startingGuide;
   const positioningOnScreen =
-    !!framingIntelligence.positionGuide &&
-    framingIntelligence.positionGuide.state !== "locked" &&
+    !!shownGuide &&
+    shownGuide.state !== "locked" &&
     (sessionPhase === "framing" || sessionPhase === "running") &&
     inferenceLoop.repCount === 0;
   // The exercise layer (skeleton, ghost demo): only once running and placed.
@@ -3291,10 +3298,11 @@ At most two short natural spoken sentences. No lists.`
       <div style={{
         display: "grid",
         // v0.33.0 (the owner: "the coach and camera more dominant, fitting the screen"): side by side, the camera
-        // column is as wide as the screen's height allows for its 16:10 picture (at most 58% of the width; v0.33.1: at 66%
-        // the coach panel was squeezed), and
+        // column is as wide as the screen's height allows for its 16:10 picture (v0.36.0, the owner's photos: capped at 58%
+        // of the width it left a third of the screen empty below; now the screen's height decides, leaving the coach at
+        // least ~460 px), and
         // the coach takes the rest; with the details hidden the two fill the screen.
-        gridTemplateColumns: isMobile || isPortrait ? "1fr" : "minmax(440px, 1fr) minmax(0, min(calc((100vh - 150px) * 1.6), 58vw))",
+        gridTemplateColumns: isMobile || isPortrait ? "1fr" : "minmax(440px, 1fr) minmax(0, min(calc((100dvh - 118px) * 1.6), calc(100vw - 500px)))",
         gap: 16,
         alignItems: "stretch",
         marginBottom: 16,
@@ -3446,8 +3454,8 @@ At most two short natural spoken sentences. No lists.`
               />
             </div>
           )}
-          {!welcomeOnScreen && positioningOnScreen && framingIntelligence.positionGuide && (() => {
-            const g = framingIntelligence.positionGuide;
+          {!welcomeOnScreen && positioningOnScreen && shownGuide && (() => {
+            const g = shownGuide;
             const col = POSITION_COLOR[g.state];
             const ink = g.state === "adjusting" ? "#1A1200" : "#08240F";
             const arrow = g.issue?.arrow ?? null;
@@ -3476,7 +3484,8 @@ At most two short natural spoken sentences. No lists.`
                     seated={!!g.coachSeated} fullBody={!stacked} raiseHand={!!g.raise}
                     style={stacked
                       ? { width: 120, aspectRatio: "1 / 1", flexShrink: 0 }
-                      : { alignSelf: "center", height: "clamp(140px, 24vh, 260px)", aspectRatio: "1 / 1", flexShrink: 0 }} />
+                      // v0.36.0 (the owner: she got so small it was hard to see her): one steady, larger size.
+                      : { alignSelf: "center", height: "clamp(200px, 36vh, 420px)", aspectRatio: "1 / 1", flexShrink: 0 }} />
                   <div aria-live="polite" style={{
                     position: "relative", flex: stacked ? 1 : "0 0 auto", minWidth: 0,
                     background: col, color: ink, borderRadius: 20, padding: isMobile ? "12px 14px" : "18px 20px",
@@ -3511,21 +3520,19 @@ At most two short natural spoken sentences. No lists.`
                 </div>
                 {/* v0.32.0: the set-up line only once there is an outline (not while she looks or asks to stand). */}
                 {g.silhouette && <div style={{ fontSize: isMobile ? 15 : 18, color: "#C9D2EE", lineHeight: 1.35 }}>{g.setupLine}</div>}
-                <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: isMobile ? 6 : 8 }}>
+                {/* v0.36.0 (the owner: the checklist under her pushed her down and made the panel scroll): one compact row of
+                    steps, the current one highlighted. */}
+                <ul aria-label="Getting you in place" style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
                   {steps.map((st) => (
                     <li key={st.key} style={{
-                      display: "flex", alignItems: "center", gap: 14,
-                      fontSize: isMobile ? 15 : 18, fontWeight: st.status === "now" ? 800 : 600,
+                      display: "flex", alignItems: "center", gap: 6, padding: "5px 11px", borderRadius: 999,
+                      fontSize: isMobile ? 12 : 14, fontWeight: st.status === "now" ? 800 : 600,
+                      background: st.status === "done" ? "rgba(63,185,80,0.16)" : st.status === "now" ? "rgba(255,255,255,0.10)" : "transparent",
+                      border: `1.5px solid ${st.status === "done" ? "rgba(63,185,80,0.55)" : st.status === "now" ? col : "#3A4466"}`,
                       color: st.status === "done" ? "#9be7b0" : st.status === "now" ? "#FFFFFF" : "#6B7598",
                     }}>
-                      <span aria-hidden="true" style={{
-                        flexShrink: 0, width: 30, height: 30, borderRadius: 15, boxSizing: "border-box",
-                        display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, fontWeight: 900,
-                        background: st.status === "done" ? "#3FB950" : "transparent",
-                        color: "#08240F",
-                        border: st.status === "done" ? "none" : `3px solid ${st.status === "now" ? col : "#3A4466"}`,
-                      }}>{st.status === "done" ? "✓" : ""}</span>
-                      <span>{st.label}<span style={{ position: "absolute", left: -9999 }}>{st.status === "done" ? " (done)" : st.status === "now" ? " (now)" : ""}</span></span>
+                      <span aria-hidden="true">{st.status === "done" ? "✓" : st.status === "now" ? "●" : "○"}</span>
+                      <span>{st.short}<span style={{ position: "absolute", left: -9999 }}>{`: ${st.label}`}{st.status === "done" ? " (done)" : st.status === "now" ? " (now)" : ""}</span></span>
                     </li>
                   ))}
                 </ul>

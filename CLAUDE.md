@@ -593,6 +593,24 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## A smoother start, from the owner's photos of run A-039231F2 (v0.36.0)
+
+- The screen: the camera column is as wide as the screen's HEIGHT allows for its 16:10 picture
+  (`min(calc((100dvh - 118px) * 1.6), calc(100vw - 500px))`; the 58% cap left a third of the screen empty); the coach
+  panel takes the rest. The picture keeps its shape: the skeleton, ghost and scan overlays map by plain x * width.
+- Leena never vanishes: from the camera's start, before the first frame, the positioning panel shows with "Turning on
+  your camera…" (`startingGuide` / `shownGuide` in SessionRunner); it used to show the exercise's name.
+- She checks the patient isn't too close before asking anything (`tooCloseIn`: the nose in the top 16%, or the shoulders
+  less than 1.3 shoulder widths below the top, no room for a raised hand; `FirstLook.update(…, tooClose)`, `CLOSE_MS`,
+  "You're a little close to the camera. Please move back a bit, so I can see you properly.", issue `look_close`). With
+  only the head and shoulders in view she could neither tell sitting from standing nor see a raised hand.
+- One steady size: the positioning panel draws her whole figure at `scale` 1.18 in a box `clamp(200px, 36vh, 420px)`
+  high (`drawExampleCard` `scale`; the close-up no longer zooms in while she waves); the checklist under her is one
+  compact row of chips (`PositioningStep.short`: I see you · Facing · In the picture · Sit or stand · Hold still), and
+  "Your whole body fits" is now "You fit in the picture" (it was ticked for upper-body set-ups).
+- The hold ring on the camera is at the bottom right (top right it was under the rep count).
+- The calibration line is shorter: "Quick calibration now, so I can learn how your arms move. Watch me, then lift … and hold."
+
 ## Answering with a raised hand (v0.35.0, the owner: buttons tested poorly; voice has privacy and noise problems)
 
 - `lib/session/handRaise.ts` (pure, `handRaise.test.ts`): `handsUp` (a wrist clearly above the nose, or a shoulder width
