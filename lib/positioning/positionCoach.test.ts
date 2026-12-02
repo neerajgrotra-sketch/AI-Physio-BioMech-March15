@@ -236,3 +236,31 @@ describe("v0.22.1: a straightened knee is not standing", () => {
     expect(a.issue?.id).not.toBe("sit_down");
   });
 });
+
+describe("v0.36.2: placed patients aren't stopped mid-exercise (run A-51BBDC07)", () => {
+  it("no room for the arms fully overhead is asked for while placing, but is soft once placed", () => {
+    const a = assessPosition(at(place(standingFront(), 1.15, 640, 400)), ABD_R);
+    expect(["too_close", "tilt_up"]).toContain(a.issue?.id);
+    expect(a.issue?.soft).toBe(true);
+  });
+  it("with either view, a turn read mid-rep is soft", () => {
+    const EITHER = positionSetupFor(buildPrescription("shoulder_flexion_right", "x", 3, 2000, {}, 0, 160, 110, null, null, { cameraPosition: "either", patientPosition: "either" })!);
+    const b = goodFront();
+    const mx = (b.left_shoulder!.x + b.right_shoulder!.x) / 2;
+    b.left_shoulder = { x: mx + 30, y: b.left_shoulder!.y };
+    b.right_shoulder = { x: mx - 30, y: b.right_shoulder!.y };
+    const a = assessPosition(at(b), EITHER, { mirrored: false });
+    expect(a.ok).toBe(false);
+    expect(a.issue?.soft).toBe(true);
+    // a soft issue never unlocks a placed patient
+    const t = new PositionTracker();
+    const good = assessPosition(at(goodFront()), EITHER, { mirrored: false });
+    t.update(good, 0); t.update(good, LOCK_STILL_MS);
+    expect(t.update(a, 2000).state).toBe("locked");
+    expect(t.update(a, 2000 + UNLOCK_AFTER_MS + 500).state).toBe("locked");
+  });
+  it("a side-only exercise (knees) still asks to turn when turned the wrong way", () => {
+    const a = assessPosition(at(goodFront()), KNEE_R, { mirrored: false });
+    expect(a.issue?.soft).toBeFalsy();
+  });
+});
