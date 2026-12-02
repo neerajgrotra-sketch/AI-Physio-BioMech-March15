@@ -8,3 +8,6 @@ node_modules
 # (public.session_recordings), pulled for tests by scripts/pull-recordings.mjs, never committed.
 lib/testing/recordings/*.json
 lib/testing/recordings/*.json.gz
+
+# Ground-truth labels for those recordings (docs/ARCHITECTURE.md): kept with them, never committed.
+lib/testing/recordings/*.labels.json

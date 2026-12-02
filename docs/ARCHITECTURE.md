@@ -117,7 +117,8 @@ subtle fault (lifting forward instead of out to the side).
 
 **Built on a branch, nothing changes in the live app (about 3-4 PRs):**
 
-1. **Labels and a scoreboard.** Label storage (a table, or label files next to the recordings, kept out of git like the
+1. **[done] Labels and a scoreboard** (`lib/testing/labels.ts`, `labels.test.ts`, `scoreboard.test.ts`; how to label in
+   `lib/testing/recordings/README.md`). Label storage (a table, or label files next to the recordings, kept out of git like the
    recordings) and a script that scores any rep engine against labels: reps counted correctly, good reps failed, bad
    reps passed, fault reasons right.
 2. **A thin slice of the movement engine:** the shoulder abduction angle and "out to the side vs in front", each with a
