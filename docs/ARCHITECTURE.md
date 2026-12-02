@@ -158,6 +158,78 @@ Models this enables, in rough order of value: camera angle correction (from refe
 and recovery prediction over weeks ("on track" / "flag for review"). Each replaces a hand-written part only after
 beating it on the same scoreboard.
 
+**Reuse before building** (from what was known on 2026-12-02; to be re-surveyed, licences included, before Phase 1):
+pose models (BlazePose / MediaPipe today; RTMPose, ViTPose, Sapiens worth comparing, which needs a few consented video
+clips, since recordings hold body points only), single-camera 3D body models (MotionBERT, 4DHumans, WHAM, GVHMR: heavy,
+mostly server-side, many built on SMPL, whose licence is non-commercial), OpenCap / Pose2Sim / OpenSim as the accuracy
+reference, repetition counting research (RepNet, PoseRAC) and rehab datasets (KIMORE, UI-PRMD, Fit3D, Fitness-AQA; small,
+mostly lab or Kinect, many academic-only). They are starting points to fine-tune from; the clinical judgement on real
+older and rehab patients, relative to each patient's target, is what only Rehably's data can give.
+
+### D4. The Movement Library: how recordings are organised (the design for step 0b)
+
+The owner: "imagine that we have the template and under each template, all the recordings are available… click on
+record new, just like assign protocol and run… the recording is then labelled with physio analysis." This is that,
+built so it still works with thousands of recordings.
+
+**One recording = one performance of one exercise**, the unit everything hangs on. Each carries:
+
+- the **template and its version** (rules and targets change; a result is only meaningful against the version it ran);
+- the **person**, by a pseudonymous subject id (never a name), and their **profile** at the time: age band, sex (optional),
+  condition, affected side, mobility profile (from `patients.mobility` for patients);
+- the **context**: seated / standing, target and tolerances in force, camera set-up (height, distance, front or side), device,
+  app version and commit, pose model and version;
+- the **source**: `capture` (a deliberate recording, "Record new") or `therapy` (a consented patient's real session);
+- its **stage**: captured -> labelled -> physio-reviewed -> second review (a sample) -> in a dataset;
+- the body-point file (today's recording format) in Supabase Storage, and optionally a video clip (below).
+
+The template is the main view, not a folder: each template's page lists its recordings, and the same recordings are seen
+by person, condition, source or dataset.
+
+**Two ways in, one library.** *Captures* fill the gaps quickly and arrive labelled; *therapy sessions* from consenting
+patients are natural movement, real homes, and recovery over weeks: the long-term value. Both are tagged by source.
+
+**The coverage grid (a capture plan per template).** Rows are what was done (clean reps, each fault, seated / standing),
+columns are profiles (normal, older, stiff / low target, hypermobile, and conditions as they come); each cell shows how
+many recordings and how many different people, against a goal. It says what to record next, and with the scoreboard
+it sets the template's **readiness**: draft -> measured (scoreboard bars met) -> physio-agreed (agreement 9 in 10) ->
+ready for patients (3-5 real target users).
+
+**Capture mode ("Record new")**, from the template's page:
+
+1. Choose the person (a patient, or a new volunteer: name kept only in the clinic's records, consent taken there and then).
+2. Choose a script (normal, limited, one fault, or free movement), the target, posture and camera set-up.
+3. A session is created and run with Leena as usual (a one-exercise protocol in capture mode); the screen also shows the
+   script's current step ("Rep 3 of 8: lift it with the elbow bent") and says which rep is next.
+4. The script labels each attempt as it happens; the operator taps "didn't go as planned" on a rep that went differently
+   (and can say how). Labelling afterwards becomes a check, not a job.
+
+**Labelling and physio review.** A review screen: the skeleton replay (or the video, when there is one) beside the angle
+graph, the engine's verdict on each rep, and per rep: reached the patient's target, held, faults, the physio's grade
+(full / partial / attempted / would not count) and a comment, plus a comment on the recording. Each label keeps who and
+when; a sample gets a second physio, and their agreement (Cohen's kappa) is tracked.
+
+**Video, opt-in, for captures and research participants only**: physios judge far better from video than from a
+skeleton, and comparing pose models needs it. Separate, explicit consent; stricter storage and access; never for
+therapy sessions by default. Body points stay the default everywhere.
+
+**Datasets.** Frozen, versioned sets (a manifest of recordings and label versions, by hash), split by person, and a
+**gold test set** per template that is never used for tuning: what accuracy claims are measured on.
+
+**Consent.** Per person, versioned: coached (needed to use the app), recordings used to improve the system (body points),
+video (separate), and withdrawal (removes their recordings from the library and from future dataset versions). Therapy
+recordings without the second consent stay in the session record only and never enter the library.
+
+**Admin:** Library -> a template (Overview: spec, readiness, scoreboard, coverage grid; Recordings; Record new; To label;
+Datasets) and Library -> People (volunteers and patients with their consent records and profiles).
+
+**Data (sketch; the migration decides the details):** `subjects` (pseudonymous id, kind patient / volunteer, link to
+`patients` when a patient, profile), `consents` (subject, kind, version, given / withdrawn at), `session_recordings`
+extended (template id and version, subject, source, context, storage path, stage, video path), `recording_labels`
+(recording, attempt, observations, physio grade, comment, labeller, version), `capture_plans` (template, grid cells,
+goals), `datasets` and `dataset_items`. Everything under row level security for the clinic's staff; nothing personal in
+the files.
+
 ### E. The coach runtime (the objective-driven design, now consuming B and D)
 
 - A **patient snapshot** each frame (from A, with confidence) plus events (rep counted / missed and why, hold, stood up,
@@ -284,9 +356,15 @@ they then sit on today's measurement.
 - [ ] **0. The abduction proof (above), then ground truth for all.** After a pass: the "Review reps" tab in the admin
   (a skeleton replay of a recording beside its angle graph, the app's reps marked; agree, mark wrong, change the reason,
   or drag to add a missed rep), labels in a table, and the scoreboard run in the test suite for every labelled exercise.
-- [ ] **0b. Data foundations (D3, phase 0).** The consent opt-in and its policy text (reviewed before real patients),
-  a consent flag and context on every recording (age band, condition, profile, set-up, versions), recordings as files in
-  Supabase Storage with a pseudonymous subject id, and the physio's judgement and comment in the Review reps tab.
+- [ ] **0b. Data foundations: the Movement Library, first slice (D3, D4).** In order, a PR each:
+  1. Data: `subjects`, `consents`, `session_recordings` extended (template and version, subject, source, context,
+     stage), recordings as files in Supabase Storage; existing recordings kept and linked.
+  2. Admin Library: each template's page lists its recordings (filters, stage), and Library -> People with consent.
+  3. Record new: capture mode (choose person and script; a one-exercise session run with Leena; the script on screen;
+     attempts labelled by the script, "didn't go as planned" per rep); the owner's round 1 runs are recorded through it.
+  4. The review screen: replay, angle graph, the engine's verdicts, per-rep observations, the physio's grade and comment.
+  Then (later 0b PRs): the coverage grid and readiness, datasets and the gold test set, second reviews, opt-in video.
+  The consent wording is drafted here and reviewed by someone who knows Canadian health privacy law before real patients.
 - [ ] **1. Movement engine.** Clinical joint angles with confidence and per-view reliability, from today's features,
   `flexionView` and `world3d`; the scoreboard must not get worse.
 - [ ] **2. Exercise specs and the clinical policy (B2).** The spec format, with the physio's per-patient range
