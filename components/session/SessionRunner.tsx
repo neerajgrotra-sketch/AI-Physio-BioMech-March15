@@ -3255,7 +3255,10 @@ At most two short natural spoken sentences. No lists.`
           now (the owner, 2026-11-26). */}
       <div style={{
         display: "grid",
-        gridTemplateColumns: isMobile || isPortrait ? "1fr" : "minmax(300px,2fr) minmax(0,3fr)",
+        // v0.33.0 (the owner: "the coach and camera more dominant, fitting the screen"): side by side, the camera
+        // column is as wide as the screen's height allows for its 16:10 picture (at most 66% of the width), and
+        // the coach takes the rest; with the details hidden the two fill the screen.
+        gridTemplateColumns: isMobile || isPortrait ? "1fr" : "minmax(320px, 1fr) minmax(0, min(calc((100vh - 150px) * 1.6), 66vw))",
         gap: 16,
         alignItems: "stretch",
         marginBottom: 16,
@@ -3426,7 +3429,7 @@ At most two short natural spoken sentences. No lists.`
                   <LeenaCanvas
                     pointKey={g.state === "locked" ? undefined : (g.issue?.id ?? g.state)}
                     waveKey={g.state === "locked" ? "placed" : "positioning"}
-                    style={{ width: isMobile ? 120 : "38%", maxWidth: 240, aspectRatio: "1 / 1", flexShrink: 0 }} />
+                    style={{ width: isMobile ? 120 : "40%", maxWidth: 320, aspectRatio: "1 / 1", flexShrink: 0 }} />
                   <div aria-live="polite" style={{
                     position: "relative", flex: 1, minWidth: 0,
                     background: col, color: ink, borderRadius: 20, padding: isMobile ? "12px 14px" : "18px 20px",
@@ -3715,6 +3718,9 @@ At most two short natural spoken sentences. No lists.`
 
       </div>
 
+      {/* v0.33.0: everything under the coach and camera is hidden unless the clinic turns it on (Coach Lab
+          "Show the details under the coach and camera"); the local demo (no prescription) keeps it. */}
+      {(coach.showSessionDetails || !prescriptionQueue?.length) && (<>
       {/* ── ROW 2b: coaching, progress and Camera Sees, under the exercise screen ── */}
         <div style={{ display: "grid", gap: 12, gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fit, minmax(320px, 1fr))", alignItems: "start", marginBottom: 16 }}>
 
@@ -4412,6 +4418,8 @@ At most two short natural spoken sentences. No lists.`
           </div>
         )}
       </div>
+
+      </>)}
 
       {/* ── END SESSION: save and finish later, or finish now ── */}
       {endDialog && (

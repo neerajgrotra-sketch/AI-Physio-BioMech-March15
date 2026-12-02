@@ -20,6 +20,9 @@ export type CoachSettings = {
   showGuideTargetLine: boolean;
   /** v0.26.0: who the guide is drawn as (a person; "stick" is the old figure). More to come. */
   guideCharacter: "woman" | "man" | "stick";
+  /** v0.33.0: the panels under the coach and camera (live coaching, progress, next exercise, what the camera sees,
+   *  session details and the logs). Off: the coach and the camera fill the screen. */
+  showSessionDetails: boolean;
   /** v0.24.0: a sci-fi body scan over the camera when the patient is first placed for an exercise. */
   bodyScanOn: boolean;
   // Before the exercise
@@ -50,7 +53,7 @@ export type CoachSettings = {
 
 export type SettingDef = {
   key: keyof CoachSettings;
-  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "Walking away";
+  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "Walking away" | "Session screen";
   label: string;
   help: string;
   kind: "number" | "boolean" | "choice";
@@ -71,6 +74,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   showGuideTargetLine: true,
   guideCharacter: "woman",
   bodyScanOn: true,
+  showSessionDetails: false,
   reachCheckOn: true,
   recordSessions: true,
   // v0.19.1: off by default (the owner's testers found the circles confused more than they helped);
@@ -138,6 +142,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "How quickly the app re-learns where the other arm rests between reps. Slower ignores camera glitches better." },
   { key: "stallSeconds", group: "Coaching cues", kind: "number", min: 0.5, max: 5, step: 0.5, unit: "s", label: "\"A little higher\" after",
     help: "How long the arm must stop short of the target before the coach asks for a little more." },
+  { key: "showSessionDetails", group: "Session screen", kind: "boolean", label: "Show the details under the coach and camera",
+    help: "The panels under the session screen: live coaching, exercise progress, the next exercise, what the camera sees, the session details table and the logs. Off (the default), Leena and the camera fill the screen. The logs are still saved either way." },
   { key: "awayPauseSeconds", group: "Walking away", kind: "number", min: 3, max: 60, step: 1, unit: "s", label: "Pause when not seen for",
     help: "Nobody in view this long: the coach pauses and says \"I can't see you\"." },
   { key: "awayCountdownSeconds", group: "Walking away", kind: "number", min: 10, max: 300, step: 5, unit: "s", label: "Start the countdown at",
