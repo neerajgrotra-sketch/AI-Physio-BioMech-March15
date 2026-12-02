@@ -602,6 +602,10 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   logs) is hidden unless the clinic turns on Coach Lab "Show the details under the coach and camera"
   (`showSessionDetails`, group "Session screen", default off). The local demo with no prescription keeps them. The
   debug log is still saved either way.
+- v0.33.1 (the owner: the coach and its bubble were squished, with a bright scroll bar): the camera at most 58% of the
+  width and the coach panel at least 440 px; in the positioning panel Leena stands above the bubble, which takes the full
+  width (tail up; beside her only when stacked on a phone or portrait screen); a thin dark scroll bar; "EXERCISE i OF n"
+  never wraps; the Movement Timeline strip is hidden with the other details.
 - Parked (the owner): the on-screen hand buttons (I'll sit, the feedback faces) tested poorly with users; a different
   way to answer is to be worked out.
 
