@@ -363,7 +363,8 @@ they then sit on today's measurement.
      stage), recordings as files in Supabase Storage; existing recordings kept and linked (migration
      `20261203000000_movement_library.sql`; volunteers' names in `subject_identities`, apart; consent drafts in
      `docs/consent/`, taken on paper first).
-  2. Admin Library: each template's page lists its recordings (filters, stage), and Library -> People with consent.
+  2. **[done]** Admin Library: each template's page lists its recordings (filters, stage), and Library -> People with
+     consent (admin tab Movement Library, `components/admin/library/`, rules in `lib/library/library.ts`).
   3. Record new: capture mode (choose person and script; a one-exercise session run with Leena; the script on screen;
      attempts labelled by the script, "didn't go as planned" per rep); the owner's round 1 runs are recorded through it.
   4. The review screen: replay, angle graph, the engine's verdicts, per-rep observations, the physio's grade and comment.
