@@ -214,14 +214,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Free Supabase projects pause after about a week idle. If the site says it cannot reach the database, restore
   ai-physio-v2 in the Supabase dashboard (it takes a few minutes).
 
-## The coach's architecture plan (read this before changing the coach)
+## The architecture plan (read this before changing measurement or the coach)
 
-- `docs/ARCHITECTURE.md` (2026-12-02, the owner's review): the coach moves from scattered rules and flags to an
-  objective-driven design in four layers (a patient snapshot with confidence; a conductor holding the objectives:
-  safety, visible, readable, calibrated, reps done well, encouraged, pace; a two-speed coach policy with Claude as the
-  between-rep strategist; one CoachMove rendered by voice, Leena and the screen), with whole-session flow tests. Its
-  step list is the work order: start with the next unchecked step, tick it off in the same PR, and hold new coach
-  features until the setup conductor (step 4) is in.
+- `docs/ARCHITECTURE.md` (2026-12-02, revised after the owner asked for a real challenge): two problems, the coach's
+  behaviour has no owner, and, bigger, measurement is hand-written per exercise with no ground truth. The target: a
+  ground-truth loop (physio-labelled recordings and a per-exercise accuracy scoreboard), one movement engine (clinical
+  joint angles with confidence), exercises as declarative specs run by one generic interpreter, then the objective-driven
+  coach runtime (conductor, one CoachMove for voice, Leena and screen, Claude as a tool-using strategist) and whole-session
+  flow tests. Its step list is the work order (step 0, ground truth, first): start with the next unchecked step, tick it
+  off in the same PR, and hold new exercises and coach features while it is underway.
 
 ## Known gaps (not yet fixed)
 
