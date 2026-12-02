@@ -54,7 +54,7 @@ export type PositionGuide = {
 };
 import type { PrerequisiteResult } from "@/lib/framing/framingMonitor";
 import { StandInvite, type StandMode, type Posture } from "@/lib/session/standInvite";
-import { FirstLook, LOOK_LINES, seenLine } from "@/lib/session/firstLook";
+import { FirstLook, LOOK_LINES, seenLine, tooCloseIn } from "@/lib/session/firstLook";
 import { DWELL_MS, type TapButton } from "@/lib/session/handTap";
 import { HandRaise } from "@/lib/session/handRaise";
 import { FramingEvaluator } from "@/lib/framing/framingEvaluator";
@@ -187,6 +187,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   const planRef = useRef<PositionSetup[]>([]);
   // v0.35.0 (the owner: the on-screen buttons tested poorly): a raised hand answers the stand question.
   const handRaiseRef = useRef(new HandRaise());
+  const raiseLogRef = useRef({ at: 0, up: 0 }); // v0.35.1: what the camera saw of a raised hand, for the log
   const sitTappedRef = useRef<number | null>(null); // when the I'll sit button was clicked (its ring then fills)
   const postureTimeRef = useRef<Record<string, { seated: number; standing: number; last: number | null }>>({});
   const positionGuideKeyRef = useRef<string>("");
@@ -415,7 +416,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     const seenNow = !!frame?.personDetected && tracked.issue?.id !== "no_person";
     let lookPending = false;
     if (look && look.state !== "done") {
-      const step = look.update(nowMs, { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength }, seenNow);
+      const step = look.update(nowMs, { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength }, seenNow,
+        seenNow && tooCloseIn(frame as unknown as Parameters<typeof tooCloseIn>[0]));
       if (step.event) debugLog("LOOK", step.event);
       if (step.say) voice.say({ source: "position", text: step.say.text, key: step.say.key });
       lookPending = step.pending;
@@ -427,11 +429,18 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     }
     if (lookPending) {
       tracked = { ...tracked, state: "adjusting", progress: 0,
-        issue: { id: "looking", say: look!.state === "seeing" ? LOOK_LINES.looking : LOOK_LINES.findingYou, retry: "", arrow: null } };
+        issue: look!.close
+          ? { id: "look_close", say: LOOK_LINES.closePanel, retry: "", arrow: "back" }
+          : { id: "looking", say: look!.state === "seeing" ? LOOK_LINES.looking : LOOK_LINES.findingYou, retry: "", arrow: null } };
     } else if (invite) {
       const asking = invite.state === "asking";
       const r = asking ? handRaiseRef.current.update(nowMs, frame) : { progress: 0, raised: false, up: 0 };
       const hand = { progress: r.progress, pressed: r.raised };
+      // v0.35.1 (run A-039231F2 left no trace of whether a raised hand was seen): log hands going up and down.
+      if (asking && r.up !== raiseLogRef.current.up && nowMs - raiseLogRef.current.at > 700) {
+        raiseLogRef.current = { at: nowMs, up: r.up };
+        debugLog("STAND", r.up ? `hand up seen (${r.up}), ring ${Math.round(r.progress * 100)}%` : "hands down");
+      }
       // v0.23.1 (the owner's testers): a click fills the ring too, and counts only when it is full.
       const clickP = asking && sitTappedRef.current !== null ? Math.min(1, (nowMs - sitTappedRef.current) / DWELL_MS) : 0;
       const tap = { progress: Math.max(hand.progress, clickP), pressed: hand.pressed || clickP >= 1 };

@@ -19,7 +19,7 @@ export const RAISE_MS = 1500;
 export const GAP_MS = 300;
 export const MIN_SCORE = 0.4;
 /** Hands down this long (the patient in view) answers "hard" to the end-of-session question. */
-export const DOWN_MS = 8000;
+export const DOWN_MS = 10000;
 
 const seen = (p: PoseLandmark | undefined) => (p && (p.score ?? 1) >= MIN_SCORE ? p : null);
 
@@ -39,6 +39,9 @@ export function handsUp(frame: PoseFrame | null): number {
   for (const s of ["left", "right"] as const) {
     const w = seen(L[`${s}_wrist`]), e = seen(L[`${s}_elbow`]), sh = s === "left" ? ls : rs;
     if (w && e && w.y < top && e.y < sh.y) n++;
+    // v0.35.1 (run A-039231F2: sitting close to the camera, a raised hand goes off the top of the picture): the elbow
+    // well above the shoulder counts too when the wrist isn't seen or is above the elbow.
+    else if (e && e.y < sh.y - 0.45 * sw && (!w || w.y < e.y)) n++;
   }
   return n;
 }

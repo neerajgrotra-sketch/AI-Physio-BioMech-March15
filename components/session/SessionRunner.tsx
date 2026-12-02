@@ -60,7 +60,7 @@ import {
   createEmptyFeatures
 } from "@/lib/session/useInferenceLoop";
 
-import { useFramingIntelligence } from "@/lib/framing/useFramingIntelligence";
+import { useFramingIntelligence, type PositionGuide } from "@/lib/framing/useFramingIntelligence";
 import { useCoachingBrain } from "@/lib/coaching/useCoachingBrain";
 import { usePatientContext } from "@/lib/patient/usePatientContext";
 import { createDefaultPatientProfile } from "@/lib/patient/patientTypes";
@@ -1487,7 +1487,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
             // v0.35.0 (the owner: two choices, answered with a hand, no on-screen buttons).
             voice.say({ source: "celebrate", text: `${text} How was today's session? Raise a hand if it felt good. If it felt hard, just keep your hands down.`,
               onDone: () => setFeedbackListen(true) });
-            window.setTimeout(() => setFeedbackListen(true), 15000); // in case the line never reports its end
+            // In case the line never reports its end: listen once the voice has been quiet a moment. v0.35.1 (run
+            // A-039231F2): a fixed 15 s fallback fired while an 18 s closing line was still playing, and "hard" was taken
+            // from hands resting in the lap 2 s after it ended.
+            let quiet = 0;
+            const poll = window.setInterval(() => {
+              quiet = voice.speaking() ? 0 : quiet + 1;
+              if (quiet >= 3) { window.clearInterval(poll); setFeedbackListen(true); }
+            }, 500);
+            window.setTimeout(() => window.clearInterval(poll), 60000);
           };
           feedbackRef.current = null;
           feedbackSentRef.current = false;
@@ -2372,8 +2380,16 @@ At most two short natural spoken sentences. No lists.`
           const elev3d = sdR && kindR === "forward" ? inferenceLoop.getWorld3D()[sdR]?.elevDeg ?? null : null;
           const w3all = inferenceLoop.getWorld3D();
           const w3 = sdR ? w3all[sdR] : null;
-          const arms = { right: { plane: w3all.right?.planeDeg ?? null, elbow: w3all.right?.elbowDeg ?? null },
-                         left: { plane: w3all.left?.planeDeg ?? null, elbow: w3all.left?.elbowDeg ?? null } };
+          // v0.35.1: an arm's form references only while that arm itself is up (with either arm counting, below, the
+          // resting arm's readings would otherwise be taken as its "forward" and "straight").
+          const armUp = (a: "right" | "left") => {
+            const k = kindR === "side" ? (a === "right" ? "rightShoulderAbductionDeg" : "leftShoulderAbductionDeg") : (a === "right" ? "rightArmElevationDeg" : "leftArmElevationDeg");
+            const v = feats?.[k as "rightArmElevationDeg"] ?? null;
+            return v !== null && v >= (pR.targetThreshold ?? 110) - 10;
+          };
+          const armForm = (a: "right" | "left") => armUp(a)
+            ? { plane: w3all[a]?.planeDeg ?? null, elbow: w3all[a]?.elbowDeg ?? null } : { plane: null, elbow: null };
+          const arms = { right: armForm("right"), left: armForm("left") };
           // The wrong arm during the range check (the owner's run A-19D3F7EA:
           // nothing was said). The rep coach watches the other arm here too,
           // and only its wrong-arm call is spoken; the check waits meanwhile.
@@ -2384,12 +2400,14 @@ At most two short natural spoken sentences. No lists.`
             startThreshold: pR?.startThreshold,
           }) : null;
           if (wrongLine && repCoachRef.current.lastKind === "wrongArm") { voice.say({ source: "correction", text: wrongLine }); noStartRef.current = performance.now(); }
-          // Both arms on a one-arm exercise (the session's one check): the lower of the two arms, on the check's scale.
+          // Both arms on a one-arm exercise (the session's one check). v0.35.1 (run A-039231F2: the owner lifted only the
+          // right arm, the exercise's arm, and the check, reading the lower arm, never saw a lift and was skipped):
+          // the higher of the two arms counts.
           const reachMetric = sideR === "both" && pR.side !== "both"
             ? (() => {
                 const k2 = kindR === "side" ? ["rightShoulderAbductionDeg", "leftShoulderAbductionDeg"] : ["rightArmElevationDeg", "leftArmElevationDeg"];
                 const a = feats?.[k2[0] as "rightArmElevationDeg"] ?? null, b = feats?.[k2[1] as "leftArmElevationDeg"] ?? null;
-                return a === null || b === null ? null : Math.min(a, b);
+                return a === null && b === null ? null : Math.max(a ?? -Infinity, b ?? -Infinity);
               })()
             : ghostActiveMetricRef.current;
           const line = sdR && repCoachRef.current.wrongArmNow ? null : rc.update(snapNow, reachMetric,
@@ -2444,6 +2462,12 @@ At most two short natural spoken sentences. No lists.`
             writeDebugLog("success", "REACH",
               `Range ${sideR} (${kindR}): ${r.skipped ? `skipped (${r.skipped === "in_front" ? "lifted in front twice" : "no lift"})` : `peak=${r.peak?.toFixed(1)}° (3d ${r.peak3d?.toFixed(1) ?? "?"}°) target=${pR?.targetThreshold}° reached=${r.reached}`}` +
               ` | hand samples=${r.offsets.length} bias=${r.bias?.toFixed(1) ?? "?"} | refs: ${refText || "none"}`);
+            // v0.35.1 (run A-039231F2: a skipped check left the upper body unscanned, so the next exercise
+            // calibrated again): a skipped check still counts as the upper body's calibration, scanned at rest.
+            if (scanPlanRef.current.needsScan("upper")) {
+              scanPlanRef.current.markScanned("upper");
+              if (coachRef.current.bodyScanOn) startScan(SCAN_MS, "quick check skipped: scanned at rest", "upper", false);
+            }
             reachRef.current = null;
             inferenceLoop.setRepHold(false);
             ghostReadyStartRef.current = performance.now(); // the guide's demonstration starts now
@@ -2955,14 +2979,14 @@ At most two short natural spoken sentences. No lists.`
         ctx.restore();
       }
 
-      // ── 14. Hold countdown ring (top-right) ───────────────────────────────
+      // ── 14. Hold countdown ring (bottom-right; v0.36.0, the owner: top-right it was hidden under the rep count) ──
       if (anim.isHolding) {
         const pct       = Math.min(1, anim.holdElapsedMs / holdTotal);
         const remaining = Math.max(0, Math.ceil((holdTotal - anim.holdElapsedMs) / 1000));
         const radius    = Math.min(W, H) * 0.13;
         const strokeW   = radius * 0.14;
         const cx = W - radius - strokeW * 2 - 12;
-        const cy = radius + strokeW * 2 + 12;
+        const cy = H - radius - strokeW * 2 - 12;
         ctx.beginPath(); ctx.arc(cx, cy, radius + strokeW * 1.5, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(8,12,20,0.80)"; ctx.fill();
         ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -3089,9 +3113,16 @@ At most two short natural spoken sentences. No lists.`
     : "";
   // ── What the camera panel shows (one thing at a time) ─────────────────
   // Positioning: until the patient is placed and still, before the first rep.
+  // v0.36.0 (the owner: when the camera came on, Leena vanished and the exercise's name showed): from the moment the
+  // camera starts, Leena's positioning panel shows, "Turning on your camera…" until the first frame is read.
+  const startingGuide: PositionGuide | null = sessionPhase === "framing" && !framingIntelligence.positionGuide
+    ? { state: "adjusting", issue: { id: "looking", say: "Turning on your camera…", retry: "", arrow: null }, progress: 0,
+        silhouette: null, looking: true, setupLine: "", videoWidth: 1280, videoHeight: 720 }
+    : null;
+  const shownGuide = framingIntelligence.positionGuide ?? startingGuide;
   const positioningOnScreen =
-    !!framingIntelligence.positionGuide &&
-    framingIntelligence.positionGuide.state !== "locked" &&
+    !!shownGuide &&
+    shownGuide.state !== "locked" &&
     (sessionPhase === "framing" || sessionPhase === "running") &&
     inferenceLoop.repCount === 0;
   // The exercise layer (skeleton, ghost demo): only once running and placed.
@@ -3267,10 +3298,11 @@ At most two short natural spoken sentences. No lists.`
       <div style={{
         display: "grid",
         // v0.33.0 (the owner: "the coach and camera more dominant, fitting the screen"): side by side, the camera
-        // column is as wide as the screen's height allows for its 16:10 picture (at most 58% of the width; v0.33.1: at 66%
-        // the coach panel was squeezed), and
+        // column is as wide as the screen's height allows for its 16:10 picture (v0.36.0, the owner's photos: capped at 58%
+        // of the width it left a third of the screen empty below; now the screen's height decides, leaving the coach at
+        // least ~460 px), and
         // the coach takes the rest; with the details hidden the two fill the screen.
-        gridTemplateColumns: isMobile || isPortrait ? "1fr" : "minmax(440px, 1fr) minmax(0, min(calc((100vh - 150px) * 1.6), 58vw))",
+        gridTemplateColumns: isMobile || isPortrait ? "1fr" : "minmax(440px, 1fr) minmax(0, min(calc((100dvh - 118px) * 1.6), calc(100vw - 500px)))",
         gap: 16,
         alignItems: "stretch",
         marginBottom: 16,
@@ -3422,8 +3454,8 @@ At most two short natural spoken sentences. No lists.`
               />
             </div>
           )}
-          {!welcomeOnScreen && positioningOnScreen && framingIntelligence.positionGuide && (() => {
-            const g = framingIntelligence.positionGuide;
+          {!welcomeOnScreen && positioningOnScreen && shownGuide && (() => {
+            const g = shownGuide;
             const col = POSITION_COLOR[g.state];
             const ink = g.state === "adjusting" ? "#1A1200" : "#08240F";
             const arrow = g.issue?.arrow ?? null;
@@ -3452,7 +3484,8 @@ At most two short natural spoken sentences. No lists.`
                     seated={!!g.coachSeated} fullBody={!stacked} raiseHand={!!g.raise}
                     style={stacked
                       ? { width: 120, aspectRatio: "1 / 1", flexShrink: 0 }
-                      : { alignSelf: "center", height: "clamp(140px, 24vh, 260px)", aspectRatio: "1 / 1", flexShrink: 0 }} />
+                      // v0.36.0 (the owner: she got so small it was hard to see her): one steady, larger size.
+                      : { alignSelf: "center", height: "clamp(200px, 36vh, 420px)", aspectRatio: "1 / 1", flexShrink: 0 }} />
                   <div aria-live="polite" style={{
                     position: "relative", flex: stacked ? 1 : "0 0 auto", minWidth: 0,
                     background: col, color: ink, borderRadius: 20, padding: isMobile ? "12px 14px" : "18px 20px",
@@ -3487,21 +3520,19 @@ At most two short natural spoken sentences. No lists.`
                 </div>
                 {/* v0.32.0: the set-up line only once there is an outline (not while she looks or asks to stand). */}
                 {g.silhouette && <div style={{ fontSize: isMobile ? 15 : 18, color: "#C9D2EE", lineHeight: 1.35 }}>{g.setupLine}</div>}
-                <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: isMobile ? 6 : 8 }}>
+                {/* v0.36.0 (the owner: the checklist under her pushed her down and made the panel scroll): one compact row of
+                    steps, the current one highlighted. */}
+                <ul aria-label="Getting you in place" style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
                   {steps.map((st) => (
                     <li key={st.key} style={{
-                      display: "flex", alignItems: "center", gap: 14,
-                      fontSize: isMobile ? 15 : 18, fontWeight: st.status === "now" ? 800 : 600,
+                      display: "flex", alignItems: "center", gap: 6, padding: "5px 11px", borderRadius: 999,
+                      fontSize: isMobile ? 12 : 14, fontWeight: st.status === "now" ? 800 : 600,
+                      background: st.status === "done" ? "rgba(63,185,80,0.16)" : st.status === "now" ? "rgba(255,255,255,0.10)" : "transparent",
+                      border: `1.5px solid ${st.status === "done" ? "rgba(63,185,80,0.55)" : st.status === "now" ? col : "#3A4466"}`,
                       color: st.status === "done" ? "#9be7b0" : st.status === "now" ? "#FFFFFF" : "#6B7598",
                     }}>
-                      <span aria-hidden="true" style={{
-                        flexShrink: 0, width: 30, height: 30, borderRadius: 15, boxSizing: "border-box",
-                        display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, fontWeight: 900,
-                        background: st.status === "done" ? "#3FB950" : "transparent",
-                        color: "#08240F",
-                        border: st.status === "done" ? "none" : `3px solid ${st.status === "now" ? col : "#3A4466"}`,
-                      }}>{st.status === "done" ? "✓" : ""}</span>
-                      <span>{st.label}<span style={{ position: "absolute", left: -9999 }}>{st.status === "done" ? " (done)" : st.status === "now" ? " (now)" : ""}</span></span>
+                      <span aria-hidden="true">{st.status === "done" ? "✓" : st.status === "now" ? "●" : "○"}</span>
+                      <span>{st.short}<span style={{ position: "absolute", left: -9999 }}>{`: ${st.label}`}{st.status === "done" ? " (done)" : st.status === "now" ? " (now)" : ""}</span></span>
                     </li>
                   ))}
                 </ul>

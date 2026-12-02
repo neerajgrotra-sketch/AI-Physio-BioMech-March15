@@ -62,6 +62,8 @@ export type ExampleCardParams = {
   /** v0.34.0 (the owner: "pulls a chair and sits if the user prefers to sit"): a chair sliding in beside her while she
    *  is still standing, 0 (off to the side) .. 1 (behind her, ready); then `seated` sits her on it. */
   chairIn?: number;
+  /** v0.36.0: extra zoom for the whole figure (1 = the default size). */
+  scale?: number;
   /** How open the mouth is while she talks (0 = a smile). */
   talk?: number;
   /** Eyes closed for a blink. */
@@ -100,7 +102,9 @@ export function drawExampleCard(p: ExampleCardParams): void {
   // `faceLeft` (side on): the way the patient faces on screen, which wins (v0.22.1).
   const turn = p.faceLeft !== undefined ? (p.faceLeft ? -1 : 1) : side === "left" ? 1 : -1;
   const yaw = rad(p.yawDeg) * turn;
-  const u = (full ? ch / 4.4 : ch / 4.9) * (p.closeUp ? (p.point !== undefined ? 1.45 : 1.75) : 1);                                   // pixels per torso length
+  // v0.36.0 (the owner: Leena changed size): one scale for the close-up (waving used to zoom her in), and `scale` to
+  // make the whole figure bigger where it has room (the positioning panel).
+  const u = (full ? ch / 4.4 : ch / 4.9) * (p.closeUp ? 1.45 : 1) * (p.scale ?? 1);                                   // pixels per torso length
   const cx = x0 + cw / 2, topY = y0 + ch * 0.12;
   // Offsets that centre the figure in the card (set below, once its extent
   // is known: a seated figure is shorter and used to sit at the top).

@@ -31,6 +31,16 @@ describe("hand raise (v0.35.0)", () => {
     expect(handsUp(frame("up", "down", false))).toBe(0);
   });
 
+  it("counts a raised arm whose hand is off the top of the picture (elbow well above the shoulder)", () => {
+    const f = frame("up");
+    f.landmarks.left_wrist = { x: 0.58, y: -0.02, score: 0.1 }; // not seen
+    f.landmarks.left_elbow = { x: 0.58, y: 0.22, score: 0.9 };
+    expect(handsUp(f)).toBe(1);
+    const g = frame();
+    g.landmarks.left_elbow = { x: 0.62, y: 0.36, score: 0.9 }; // just above the shoulder, hand down: no
+    expect(handsUp(g)).toBe(0);
+  });
+
   it("needs the hand held up for RAISE_MS, once", () => {
     const h = new HandRaise();
     let raisedAt: number | null = null;
