@@ -310,7 +310,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   running the tests (with none, those tests are skipped). **Before changing the measurement or rep logic, add the
   latest real recordings and keep them passing.**
 
-## The Movement Library, data (step 0b PR 1, migration `20261203000000_movement_library.sql`)
+## The Movement Library, data (step 0b PR 1, migrations `20261203000000_movement_library.sql` and `20261203000100_consent_covers_earlier.sql`, applied)
 
 - `subjects`: one per person in the library, by a pseudonymous `code` (`S-` + six hex, made by a trigger); `kind`
   patient (linked by `patient_id`, profile from `patients.mobility`) or volunteer. `ensure_patient_subject(patient)`
@@ -335,8 +335,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   bytes go in `data` as before. Storage RLS: the clinic's staff read their folder. `scripts/move-recordings-to-storage.mjs`
   (dry run, then `--apply`) moves older rows' `data` into files, checking each byte for byte; `pull-recordings.mjs` reads
   either. `data` is dropped in a later migration once every row has a checked file.
-- `library_recordings` (view): what the Library shows: captures, and therapy recordings whose person had a
-  `recordings` consent given before the recording and not withdrawn.
+- `library_recordings` (view): what the Library shows: captures, and therapy recordings whose person has a
+  `recordings` consent not withdrawn, given before the recording or with `covers_earlier` (set when recorded, never
+  changed). Applied 2026-12-03: the 62 existing recordings moved to Storage and checked byte for byte (`data` still
+  kept), linked to subject S-1B406E (the owner's test patient), whose recordings consent (paper, covers earlier)
+  puts all 62 in the Library.
 
 ## The range check (v0.12.0, the owner's idea)
 

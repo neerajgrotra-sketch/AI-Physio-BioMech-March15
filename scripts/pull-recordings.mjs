@@ -33,7 +33,7 @@ const get = async (path) => {
   return r.json();
 };
 
-const file = async (path) => {
+const fromStorage = async (path) => {
   const r = await fetch(`${HOST}/storage/v1/object/recordings/${path}`, { headers: { apikey: key } });
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   return Buffer.from(await r.arrayBuffer());
@@ -52,7 +52,7 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..", "lib", "testing"
 mkdirSync(out, { recursive: true });
 const code = `A-${mine[0].session_id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 for (const r of mine) {
-  const buf = r.storage_path ? await file(r.storage_path) : await rowData(r.id);
+  const buf = r.storage_path ? await fromStorage(r.storage_path) : await rowData(r.id);
   const json = r.encoding === "gzip" ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
   const rec = JSON.parse(json);
   if (rec.frames.length < 60 && !rec.live.events.length) { console.log(`skip ${r.slug} #${r.exercise_index} (${rec.frames.length} frames)`); continue; }
