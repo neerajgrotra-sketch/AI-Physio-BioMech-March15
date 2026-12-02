@@ -593,6 +593,18 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`exerciseOnScreen` false while `feedbackAsk`), and its faces split (`placeChoices`, three or more): 😊 Great on the other
   side, 😐 Okay and 😞 Hard stacked on the dominant side, from shoulder height (the column ran under the rep count).
 
+## The coach and the camera fill the screen (v0.33.0, the owner's request)
+
+- Side by side, the camera column is as wide as the screen's height allows for its 16:10 picture
+  (`min(calc((100vh - 150px) * 1.6), 66vw)`), the coach panel takes the rest (at least 320 px); Leena in the positioning
+  panel is up to 320 px.
+- Everything under them (live coaching, exercise progress, next exercise, camera sees, the session details table and the
+  logs) is hidden unless the clinic turns on Coach Lab "Show the details under the coach and camera"
+  (`showSessionDetails`, group "Session screen", default off). The local demo with no prescription keeps them. The
+  debug log is still saved either way.
+- Parked (the owner): the on-screen hand buttons (I'll sit, the feedback faces) tested poorly with users; a different
+  way to answer is to be worked out.
+
 ## Leena looks first, then asks, places and scans (v0.32.0, the owner's run A-5EB18B58)
 
 - The owner: she said "fit your upper body inside the outline" before the camera was on, a standing outline showed while
