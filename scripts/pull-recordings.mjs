@@ -13,6 +13,8 @@
 // a Claude cloud session, as the environment's network secret for the
 // project's host (header `apikey`), which the proxy adds; then no key is
 // needed here. Skips recordings under 60 frames with no reps.
+// Reads each file from Storage (bucket "recordings", since the Movement Library migration) or, for rows not yet
+// moved there, from the row's `data`.
 // ============================================================
 
 import { gunzipSync } from "node:zlib";
@@ -31,8 +33,18 @@ const get = async (path) => {
   return r.json();
 };
 
+const file = async (path) => {
+  const r = await fetch(`${HOST}/storage/v1/object/recordings/${path}`, { headers: { apikey: key } });
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  return Buffer.from(await r.arrayBuffer());
+};
+const rowData = async (id) => {
+  const [row] = await get(`session_recordings?select=data&id=eq.${id}`);
+  return Buffer.from(String(row.data).replace(/^\\x/, ""), "hex");
+};
+
 const prefix = arg.replace(/^A-/i, "").replace(/-/g, "").toLowerCase();
-const list = await get("session_recordings?select=id,session_id,exercise_index,slug,frame_count,encoding,created_at&order=created_at");
+const list = await get("session_recordings?select=id,session_id,exercise_index,slug,frame_count,encoding,storage_path,created_at&order=created_at");
 const mine = list.filter((r) => r.session_id.replace(/-/g, "").startsWith(prefix));
 if (!mine.length) { console.error(`No recordings for ${arg}`); process.exit(1); }
 
@@ -40,8 +52,7 @@ const out = join(dirname(fileURLToPath(import.meta.url)), "..", "lib", "testing"
 mkdirSync(out, { recursive: true });
 const code = `A-${mine[0].session_id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 for (const r of mine) {
-  const [row] = await get(`session_recordings?select=data&id=eq.${r.id}`);
-  const buf = Buffer.from(String(row.data).replace(/^\\x/, ""), "hex");
+  const buf = r.storage_path ? await file(r.storage_path) : await rowData(r.id);
   const json = r.encoding === "gzip" ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
   const rec = JSON.parse(json);
   if (rec.frames.length < 60 && !rec.live.events.length) { console.log(`skip ${r.slug} #${r.exercise_index} (${rec.frames.length} frames)`); continue; }

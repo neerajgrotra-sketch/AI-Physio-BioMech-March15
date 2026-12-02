@@ -127,7 +127,7 @@ mobility profiles this is a dataset competitors cannot copy. What makes recordin
 start (none of it can be added afterwards):
 
 1. **Consent**: a clear opt-in ("use my movement data, without my identity, to improve the system"), separate from
-   consent to be coached, and a matching clause in the clinic agreement; withdrawal deletes the data. The database is in
+   consent to be coached, and a matching clause in the clinic agreement; withdrawal takes the data out of the library and future datasets (D4 says what is deleted). The database is in
    Canada: PIPEDA and provincial health privacy law (e.g. Ontario's PHIPA) apply, HIPAA if US clinics join. The wording
    needs review by someone who knows Canadian health privacy law before real patients see it.
 2. **Labels**: what was done per rep (reached the patient's target, held, faults) and **the physio's judgement** (count
@@ -217,7 +217,9 @@ therapy sessions by default. Body points stay the default everywhere.
 **gold test set** per template that is never used for tuning: what accuracy claims are measured on.
 
 **Consent.** Per person, versioned: coached (needed to use the app), recordings used to improve the system (body points),
-video (separate), and withdrawal (removes their recordings from the library and from future dataset versions). Therapy
+video (separate), and withdrawal (removes their recordings from the library and from future dataset versions; the
+owner's decision: capture recordings are deleted, therapy recordings stay with the session record unless the person
+asks for deletion). Therapy
 recordings without the second consent stay in the session record only and never enter the library.
 
 **Admin:** Library -> a template (Overview: spec, readiness, scoreboard, coverage grid; Recordings; Record new; To label;
@@ -357,8 +359,10 @@ they then sit on today's measurement.
   (a skeleton replay of a recording beside its angle graph, the app's reps marked; agree, mark wrong, change the reason,
   or drag to add a missed rep), labels in a table, and the scoreboard run in the test suite for every labelled exercise.
 - [ ] **0b. Data foundations: the Movement Library, first slice (D3, D4).** In order, a PR each:
-  1. Data: `subjects`, `consents`, `session_recordings` extended (template and version, subject, source, context,
-     stage), recordings as files in Supabase Storage; existing recordings kept and linked.
+  1. **[done]** Data: `subjects`, `consents`, `session_recordings` extended (template and version, subject, source, context,
+     stage), recordings as files in Supabase Storage; existing recordings kept and linked (migration
+     `20261203000000_movement_library.sql`; volunteers' names in `subject_identities`, apart; consent drafts in
+     `docs/consent/`, taken on paper first).
   2. Admin Library: each template's page lists its recordings (filters, stage), and Library -> People with consent.
   3. Record new: capture mode (choose person and script; a one-exercise session run with Leena; the script on screen;
      attempts labelled by the script, "didn't go as planned" per rep); the owner's round 1 runs are recorded through it.
