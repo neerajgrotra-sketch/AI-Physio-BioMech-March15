@@ -109,15 +109,59 @@ voice director (inside the expression layer), Leena, the session record and pati
 Don't build for hundreds now. Prove 15-20 exercises measured accurately on ordinary home webcams. This architecture is
 what makes each exercise after that cost hours of authoring and validation instead of weeks of patches.
 
+## Proof first: shoulder abduction (the go / no-go before committing)
+
+The owner asked for proof that this works before rebuilding. Shoulder abduction (Right / Left / Both Arms Out) is the
+test: one of the hardest exercises, six real recordings already (A-121F5771 x3, A-556BBB87 x2, A-51BBDC07 x1), and a
+subtle fault (lifting forward instead of out to the side).
+
+**Built on a branch, nothing changes in the live app (about 3-4 PRs):**
+
+1. **Labels and a scoreboard.** Label storage (a table, or label files next to the recordings, kept out of git like the
+   recordings) and a script that scores any rep engine against labels: reps counted correctly, good reps failed, bad
+   reps passed, fault reasons right.
+2. **A thin slice of the movement engine:** the shoulder abduction angle and "out to the side vs in front", each with a
+   confidence.
+3. **Abduction as data:** one spec covering the three variants, run by a generic interpreter with no abduction-specific
+   code.
+4. **The report:** today's code vs the new engine on every recording, one page.
+
+**Pass criteria (fixed before the result is known):**
+
+- rep counting at least as accurate as today on every recording;
+- fewer than 1 in 20 good reps failed by mistake;
+- "lifted forward instead of out" caught at least 9 times in 10;
+- bent elbow, too low, and the other arm lifting each caught at least 8 times in 10;
+- a new variant (e.g. standing, lower target) added by editing the spec only, in under an hour, no code.
+
+Pass: commit to the plan below. Fail: we learned cheaply, before rebuilding anything.
+
+**The owner's part: scripted runs, so every rep's answer is known in advance (~30 min), plus a quick review of the six
+existing recordings (~20 min).** Three sessions each of Left, Right and Both Arms Out, 8 reps, saying the rep number aloud:
+
+| Rep | What to do | Expected |
+|---|---|---|
+| 1 | Good rep: out to the side, to shoulder height, hold, down | counted |
+| 2 | Lift forward instead of out to the side | missed: in front |
+| 3 | Good rep | counted |
+| 4 | Lift with the elbow bent | missed: bent elbow |
+| 5 | Lift only half way (well below the shoulder) | missed: too low |
+| 6 | Reach the height but drop it straight away | missed: hold |
+| 7 | Good rep while lifting the other arm too | missed: other arm (one-arm variants only) |
+| 8 | Good rep | counted |
+
+Vary the three sessions: one seated, one standing, one a little further from the camera. Note each session's assignment
+id (A-…) with the order used, so the expected answers can be attached to its recording.
+
 ## The steps
 
 Do them in order; each is one or two PRs. Steps 0-2 are the foundations and show little on screen; they come first if
 the goal is the product. If the goal is a short-term demo of a few exercises, steps 4-5 can be pulled forward, knowing
 they then sit on today's measurement.
 
-- [ ] **0. Ground truth.** A small labelling tool for `session_recordings` (rep start / end, valid or missed, reason),
-  stored in a new table; a scoreboard script run in the test suite against labelled recordings (rep-count accuracy,
-  false-miss rate). Label the owner's existing runs first.
+- [ ] **0. The abduction proof (above), then ground truth for all.** After a pass: the "Review reps" tab in the admin
+  (a skeleton replay of a recording beside its angle graph, the app's reps marked; agree, mark wrong, change the reason,
+  or drag to add a missed rep), labels in a table, and the scoreboard run in the test suite for every labelled exercise.
 - [ ] **1. Movement engine.** Clinical joint angles with confidence and per-view reliability, from today's features,
   `flexionView` and `world3d`; the scoreboard must not get worse.
 - [ ] **2. Exercise specs.** The spec format; the ten current exercises ported; the rep engine becomes a generic
