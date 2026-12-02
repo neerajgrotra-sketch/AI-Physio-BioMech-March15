@@ -223,7 +223,9 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   declarative specs run by one generic interpreter, a clinical policy layer (the physio's per-patient range: minimum,
   target, stretch, ceiling; graded reps; validated by physio agreement and real older / rehab users), a simulator (a
   kinematic body model across mobility profiles, its noise measured on real recordings) for coverage, a consented,
-  labelled dataset (D3, with the phased tech stack) for learned models later, then the objective-driven
+  labelled dataset (D3, with the phased tech stack) organised as the Movement Library (D4: recordings per template,
+  "Record new" capture mode with scripted labels, physio review, coverage grid, datasets; step 0b builds it first) for
+  learned models later, then the objective-driven
   coach runtime (conductor, one CoachMove for voice, Leena and screen, Claude as a tool-using strategist) and whole-session
   flow tests. Its step list is the work order (step 0, ground truth, first): start with the next unchecked step, tick it
   off in the same PR, and hold new exercises and coach features while it is underway.
