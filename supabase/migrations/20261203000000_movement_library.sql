@@ -392,10 +392,13 @@ values ('recordings', 'recordings', false, 8000000, array['application/gzip', 'a
 on conflict (id) do update set public = false;
 
 -- Files are <clinic_id>/<recording_id>.json.gz. The server writes them with the service role; the clinic's staff
--- read their own and delete captures' files on withdrawal (the app deletes the row and the file together).
+-- read their own and delete a capture's file on withdrawal (the app deletes the file first, then the row; therapy
+-- recordings' files can't be deleted from the browser).
 drop policy if exists staff_read_recording_files on storage.objects;
 create policy staff_read_recording_files on storage.objects for select
   using (bucket_id = 'recordings' and (storage.foldername(name))[1] = public.my_clinic_id()::text);
 drop policy if exists staff_delete_recording_files on storage.objects;
 create policy staff_delete_recording_files on storage.objects for delete
-  using (bucket_id = 'recordings' and (storage.foldername(name))[1] = public.my_clinic_id()::text);
+  using (bucket_id = 'recordings' and (storage.foldername(name))[1] = public.my_clinic_id()::text
+         and exists (select 1 from public.session_recordings r
+                     where r.storage_path = name and r.source = 'capture' and r.clinic_id = public.my_clinic_id()));
