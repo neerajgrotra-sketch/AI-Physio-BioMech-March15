@@ -297,7 +297,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   at most). SessionRunner `sendRecordings` at each exercise's end and on End session; `lib/session/recordingUpload.ts`
   gzips in the browser and posts to `app/api/session/recording` (service role, the session id is the key, 4 MB at most)
   into `public.session_recordings` (migration `20261129000000_session_recordings.sql`, applied; RLS: the clinic's staff
-  read). RECORDING entries in the log.
+  read; since the Movement Library migration the file goes to Storage, next section). RECORDING entries in the log.
 - `scripts/pull-recordings.mjs <A-code | session uuid>` (run with `NODE_USE_ENV_PROXY=1` in a cloud session) saves a
   session's recordings into `lib/testing/recordings/`; it needs a Supabase secret key, as `SUPABASE_SECRET_KEY` or as the
   cloud environment's network secret for the project host (header `apikey`). Slivers under 60 frames with no reps are
@@ -309,6 +309,37 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   movement data about real people, and the repository is public); pull them with `scripts/pull-recordings.mjs` before
   running the tests (with none, those tests are skipped). **Before changing the measurement or rep logic, add the
   latest real recordings and keep them passing.**
+
+## The Movement Library, data (step 0b PR 1, migrations `20261203000000_movement_library.sql` and `20261203000100_consent_covers_earlier.sql`, applied)
+
+- `subjects`: one per person in the library, by a pseudonymous `code` (`S-` + six hex, made by a trigger); `kind`
+  patient (linked by `patient_id`, profile from `patients.mobility`) or volunteer. `ensure_patient_subject(patient)`
+  (service role only) makes a patient's subject on first use. Codes, never names, are shown in the Library and files.
+- `subject_identities`: a volunteer's name and contact, kept apart (the owner's decision); nothing else joins it.
+  Readable by the clinic's staff, because every account is a `physio` today (no clinic_admin yet).
+- `consent_texts` (kind, version, body, sha256, status draft / approved / retired) holds the exact wording, word for word
+  from `docs/consent/*-v1.md` (drafts awaiting review under Canadian health privacy law); `consents` (subject, kind
+  coached / recordings / video, version, `given_via` paper first, recorded_by, `withdrawn_at`): rows are only added, and
+  a trigger allows only the withdrawal to be filled in, once. `subject_consent_now` is each person's newest per kind.
+- Withdrawal (the owner's decision): capture recordings are deleted (rows and files; RLS lets staff delete captures);
+  therapy recordings leave the Library and stay with the session record unless the person asks for deletion.
+- `exercise_templates.version`: raised by a trigger when a rule field changes (type, reps, hold, targets, ROM fields,
+  posture, camera, coverage, measurement_spec), with a copy of each version in `exercise_template_versions`.
+- `session_recordings` gained `template_id`, `template_version`, `subject_id`, `source` (capture / therapy), `script`,
+  `context` (`lib/library/recordingContext.ts` `contextOf`: posture, camera, side, the patient's target and lines, reps,
+  hold, tolerances, form settings, live reps and misses, app, pose model, a coarse device class; never the raw user
+  agent), `stage` (captured -> labelled -> reviewed -> second_review -> in_dataset), `storage_path`, `video_path`.
+  Captures must have a subject; every row has a file or `data`.
+- Files: private bucket `recordings`, `<clinic_id>/<recording_id>.json.gz` (`storagePathFor`; ids only, nothing
+  personal). `app/api/session/recording` uploads there and links template, version and subject; if Storage fails the
+  bytes go in `data` as before. Storage RLS: the clinic's staff read their folder. `scripts/move-recordings-to-storage.mjs`
+  (dry run, then `--apply`) moves older rows' `data` into files, checking each byte for byte; `pull-recordings.mjs` reads
+  either. `data` is dropped in a later migration once every row has a checked file.
+- `library_recordings` (view): what the Library shows: captures, and therapy recordings whose person has a
+  `recordings` consent not withdrawn, given before the recording or with `covers_earlier` (set when recorded, never
+  changed). Applied 2026-12-03: the 62 existing recordings moved to Storage and checked byte for byte (`data` still
+  kept), linked to subject S-1B406E (the owner's test patient), whose recordings consent (paper, covers earlier)
+  puts all 62 in the Library.
 
 ## The range check (v0.12.0, the owner's idea)
 
