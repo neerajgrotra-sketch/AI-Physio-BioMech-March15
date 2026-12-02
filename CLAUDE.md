@@ -218,8 +218,10 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 
 - `docs/ARCHITECTURE.md` (2026-12-02, revised after the owner asked for a real challenge): two problems, the coach's
   behaviour has no owner, and, bigger, measurement is hand-written per exercise with no ground truth. The target: a
-  ground-truth loop (physio-labelled recordings and a per-exercise accuracy scoreboard), one movement engine (clinical
-  joint angles with confidence), exercises as declarative specs run by one generic interpreter, then the objective-driven
+  ground-truth loop (labelled recordings, labels recording what was DONE relative to the patient's own target, and a
+  per-exercise accuracy scoreboard), one movement engine (clinical joint angles with confidence), exercises as
+  declarative specs run by one generic interpreter, a clinical policy layer (the physio's per-patient range: minimum,
+  target, stretch; graded reps; validated by physio agreement and real older / rehab users), then the objective-driven
   coach runtime (conductor, one CoachMove for voice, Leena and screen, Claude as a tool-using strategist) and whole-session
   flow tests. Its step list is the work order (step 0, ground truth, first): start with the next unchecked step, tick it
   off in the same PR, and hold new exercises and coach features while it is underway.

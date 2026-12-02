@@ -6,11 +6,11 @@
 // line per recording, a total per exercise, and the proof's pass criteria. Today it scores the current engine; the
 // spec-driven engine (part 3) is added beside it, so the two are compared on the same labels.
 //
-// A labels file is either a full list of attempts:
+// A labels file is either a list of attempts, as they were done (relative to the patient's own target):
 //   { "recording": "A-…-3-shoulder_abduction_left.json.gz", "source": "review",
-//     "attempts": [ { "kind": "counted" }, { "kind": "missed", "fault": "in_front" }, … ] }
-// or the owner's scripted run (ABDUCTION_SCRIPT in labels.ts, known in advance):
-//   { "recording": "A-…-3-shoulder_abduction_left.json.gz", "script": "abduction" }
+//     "attempts": [ { "reached": true, "held": true, "faults": [] }, { "reached": true, "held": true, "faults": ["in_front"] } ] }
+// or one of the owner's scripted runs (SCRIPTS in labels.ts: "abduction" or "abduction_limited"):
+//   { "recording": "A-…-3-shoulder_abduction_left.json.gz", "script": "abduction_limited" }
 // Labels and recordings are never committed (.gitignore). With none, this prints nothing and passes.
 // ============================================================
 
@@ -27,13 +27,13 @@ const labelFiles = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith("
 
 function loadLabels(file: string): Labels {
   const raw = JSON.parse(readFileSync(join(DIR, file), "utf8"));
-  if (raw.script === "abduction") return labelsFromScript(raw.recording, /bilateral/.test(raw.recording));
+  if (raw.script === "abduction" || raw.script === "abduction_limited") return labelsFromScript(raw.recording, raw.script, /bilateral/.test(raw.recording));
   return raw as Labels;
 }
 
 const line = (name: string, s: Score) =>
-  `${name.padEnd(46)} attempts ${String(s.attempts).padStart(3)} | right ${String(s.correct).padStart(3)} | ` +
-  `good failed ${s.goodFailed}/${s.goodReps} | bad passed ${s.badPassed}/${s.badReps} | reason right ${s.faultsRight}/${s.badReps}` +
+  `${name.padEnd(46)} attempts ${String(s.attempts).padStart(3)} | found ${s.found} | right ${String(s.correct).padStart(3)} | ` +
+  `clean failed ${s.cleanFailed}/${s.cleanAttempts} | flawed passed ${s.flawedPassed}/${s.flawed}` +
   (s.extras ? ` | extra events ${s.extras}` : "");
 
 describe.skipIf(labelFiles.length === 0)("scoreboard: the rep engine against labels", () => {
@@ -53,7 +53,7 @@ describe.skipIf(labelFiles.length === 0)("scoreboard: the rep engine against lab
     const all: Score[] = [];
     for (const [ex, list] of byExercise) { const t = total(list); all.push(t); out.push(line(`TOTAL ${ex}`, t)); }
     out.push("PASS CRITERIA (all labelled recordings):");
-    for (const c of passCriteria(total(all))) out.push(`  ${c.ok ? "PASS" : "FAIL"}  ${c.name}: ${c.detail}`);
+    for (const c of passCriteria(total(all))) out.push(`  ${c.ok === null ? "INFO" : c.ok ? "PASS" : "FAIL"}  ${c.name}: ${c.detail}`);
     console.log(out.join("\n"));
     expect(all.length).toBeGreaterThan(0);
   });
