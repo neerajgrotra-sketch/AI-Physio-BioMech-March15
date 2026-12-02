@@ -1487,7 +1487,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
             // v0.35.0 (the owner: two choices, answered with a hand, no on-screen buttons).
             voice.say({ source: "celebrate", text: `${text} How was today's session? Raise a hand if it felt good. If it felt hard, just keep your hands down.`,
               onDone: () => setFeedbackListen(true) });
-            window.setTimeout(() => setFeedbackListen(true), 15000); // in case the line never reports its end
+            // In case the line never reports its end: listen once the voice has been quiet a moment. v0.35.1 (run
+            // A-039231F2): a fixed 15 s fallback fired while an 18 s closing line was still playing, and "hard" was taken
+            // from hands resting in the lap 2 s after it ended.
+            let quiet = 0;
+            const poll = window.setInterval(() => {
+              quiet = voice.speaking() ? 0 : quiet + 1;
+              if (quiet >= 3) { window.clearInterval(poll); setFeedbackListen(true); }
+            }, 500);
+            window.setTimeout(() => window.clearInterval(poll), 60000);
           };
           feedbackRef.current = null;
           feedbackSentRef.current = false;
@@ -2372,8 +2380,16 @@ At most two short natural spoken sentences. No lists.`
           const elev3d = sdR && kindR === "forward" ? inferenceLoop.getWorld3D()[sdR]?.elevDeg ?? null : null;
           const w3all = inferenceLoop.getWorld3D();
           const w3 = sdR ? w3all[sdR] : null;
-          const arms = { right: { plane: w3all.right?.planeDeg ?? null, elbow: w3all.right?.elbowDeg ?? null },
-                         left: { plane: w3all.left?.planeDeg ?? null, elbow: w3all.left?.elbowDeg ?? null } };
+          // v0.35.1: an arm's form references only while that arm itself is up (with either arm counting, below, the
+          // resting arm's readings would otherwise be taken as its "forward" and "straight").
+          const armUp = (a: "right" | "left") => {
+            const k = kindR === "side" ? (a === "right" ? "rightShoulderAbductionDeg" : "leftShoulderAbductionDeg") : (a === "right" ? "rightArmElevationDeg" : "leftArmElevationDeg");
+            const v = feats?.[k as "rightArmElevationDeg"] ?? null;
+            return v !== null && v >= (pR.targetThreshold ?? 110) - 10;
+          };
+          const armForm = (a: "right" | "left") => armUp(a)
+            ? { plane: w3all[a]?.planeDeg ?? null, elbow: w3all[a]?.elbowDeg ?? null } : { plane: null, elbow: null };
+          const arms = { right: armForm("right"), left: armForm("left") };
           // The wrong arm during the range check (the owner's run A-19D3F7EA:
           // nothing was said). The rep coach watches the other arm here too,
           // and only its wrong-arm call is spoken; the check waits meanwhile.
@@ -2384,12 +2400,14 @@ At most two short natural spoken sentences. No lists.`
             startThreshold: pR?.startThreshold,
           }) : null;
           if (wrongLine && repCoachRef.current.lastKind === "wrongArm") { voice.say({ source: "correction", text: wrongLine }); noStartRef.current = performance.now(); }
-          // Both arms on a one-arm exercise (the session's one check): the lower of the two arms, on the check's scale.
+          // Both arms on a one-arm exercise (the session's one check). v0.35.1 (run A-039231F2: the owner lifted only the
+          // right arm, the exercise's arm, and the check, reading the lower arm, never saw a lift and was skipped):
+          // the higher of the two arms counts.
           const reachMetric = sideR === "both" && pR.side !== "both"
             ? (() => {
                 const k2 = kindR === "side" ? ["rightShoulderAbductionDeg", "leftShoulderAbductionDeg"] : ["rightArmElevationDeg", "leftArmElevationDeg"];
                 const a = feats?.[k2[0] as "rightArmElevationDeg"] ?? null, b = feats?.[k2[1] as "leftArmElevationDeg"] ?? null;
-                return a === null || b === null ? null : Math.min(a, b);
+                return a === null && b === null ? null : Math.max(a ?? -Infinity, b ?? -Infinity);
               })()
             : ghostActiveMetricRef.current;
           const line = sdR && repCoachRef.current.wrongArmNow ? null : rc.update(snapNow, reachMetric,
@@ -2444,6 +2462,12 @@ At most two short natural spoken sentences. No lists.`
             writeDebugLog("success", "REACH",
               `Range ${sideR} (${kindR}): ${r.skipped ? `skipped (${r.skipped === "in_front" ? "lifted in front twice" : "no lift"})` : `peak=${r.peak?.toFixed(1)}° (3d ${r.peak3d?.toFixed(1) ?? "?"}°) target=${pR?.targetThreshold}° reached=${r.reached}`}` +
               ` | hand samples=${r.offsets.length} bias=${r.bias?.toFixed(1) ?? "?"} | refs: ${refText || "none"}`);
+            // v0.35.1 (run A-039231F2: a skipped check left the upper body unscanned, so the next exercise
+            // calibrated again): a skipped check still counts as the upper body's calibration, scanned at rest.
+            if (scanPlanRef.current.needsScan("upper")) {
+              scanPlanRef.current.markScanned("upper");
+              if (coachRef.current.bodyScanOn) startScan(SCAN_MS, "quick check skipped: scanned at rest", "upper", false);
+            }
             reachRef.current = null;
             inferenceLoop.setRepHold(false);
             ghostReadyStartRef.current = performance.now(); // the guide's demonstration starts now

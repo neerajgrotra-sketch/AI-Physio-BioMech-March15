@@ -187,6 +187,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   const planRef = useRef<PositionSetup[]>([]);
   // v0.35.0 (the owner: the on-screen buttons tested poorly): a raised hand answers the stand question.
   const handRaiseRef = useRef(new HandRaise());
+  const raiseLogRef = useRef({ at: 0, up: 0 }); // v0.35.1: what the camera saw of a raised hand, for the log
   const sitTappedRef = useRef<number | null>(null); // when the I'll sit button was clicked (its ring then fills)
   const postureTimeRef = useRef<Record<string, { seated: number; standing: number; last: number | null }>>({});
   const positionGuideKeyRef = useRef<string>("");
@@ -432,6 +433,11 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       const asking = invite.state === "asking";
       const r = asking ? handRaiseRef.current.update(nowMs, frame) : { progress: 0, raised: false, up: 0 };
       const hand = { progress: r.progress, pressed: r.raised };
+      // v0.35.1 (run A-039231F2 left no trace of whether a raised hand was seen): log hands going up and down.
+      if (asking && r.up !== raiseLogRef.current.up && nowMs - raiseLogRef.current.at > 700) {
+        raiseLogRef.current = { at: nowMs, up: r.up };
+        debugLog("STAND", r.up ? `hand up seen (${r.up}), ring ${Math.round(r.progress * 100)}%` : "hands down");
+      }
       // v0.23.1 (the owner's testers): a click fills the ring too, and counts only when it is full.
       const clickP = asking && sitTappedRef.current !== null ? Math.min(1, (nowMs - sitTappedRef.current) / DWELL_MS) : 0;
       const tap = { progress: Math.max(hand.progress, clickP), pressed: hand.pressed || clickP >= 1 };

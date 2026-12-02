@@ -608,6 +608,13 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   good. If it felt hard, just keep your hands down." `FeedbackOverlay` (`listen` once that line ends, `feedbackListen`;
   shown up to 45 s): two tiles, "🙌 Felt good · Raise a hand" and "😮‍💨 Felt hard · Keep your hands down", each filling
   as it is chosen (a touch picks too). Saved as "great" / "hard" (the column still takes "okay").
+- v0.35.1 (run A-039231F2): the both-arms quick check on one-arm exercises counts the HIGHER arm (the owner lifted only
+  the right arm; reading the lower one, it never saw a lift and was skipped), and each arm's form references are taken
+  only while that arm is up; a skipped check still marks the upper body calibrated (scanned at rest, silently), so the
+  next exercise doesn't calibrate again; the feedback listens only once the voice has been quiet 1.5 s (a fixed 15 s
+  fallback fired during an 18 s closing line and took "hard" 2 s after it ended), and "hard" needs `DOWN_MS` 10 s; a
+  raised arm whose hand is off the top of the picture counts (elbow 0.45 shoulder widths above the shoulder); STAND log
+  lines "hand up seen" / "hands down".
 
 ## Leena explains each step and sits with a seated patient (v0.34.0, the owner: "a personalised coach")
 
