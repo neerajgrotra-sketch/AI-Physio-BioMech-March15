@@ -3667,7 +3667,9 @@ At most two short natural spoken sentences. No lists.`
                 <BodyScanOverlay frameRef={ghostFrameRef} startedAt={scanAt} durationMs={scanMs} sound={voiceOn} />
                 {feedbackAsk && <FeedbackOverlay frameRef={ghostFrameRef} listen={feedbackListen} onPick={onFeedback} />}
                 {/* Positioning coach: until the patient is placed and still (before the first rep) */}
-                {positioningOnScreen && <PositionGuideOverlay guide={framingIntelligence.positionGuide!} textInPanel onSitTap={framingIntelligence.tapSit} />}
+                {/* v0.36.1: the shown guide (the "Turning on your camera…" placeholder before the first frame); reading the real one
+                    here crashed the page in that moment (v0.36.0, the owner's six-exercise protocol). */}
+                {positioningOnScreen && shownGuide && <PositionGuideOverlay guide={shownGuide} textInPanel onSitTap={framingIntelligence.tapSit} />}
                 {welcomeOnScreen && (
                   <div style={{
                     position: "absolute", inset: 0, borderRadius: 18, background: "#141A2E", overflowY: "auto",
