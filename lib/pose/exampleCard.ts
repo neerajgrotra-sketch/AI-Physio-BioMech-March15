@@ -59,6 +59,9 @@ export type ExampleCardParams = {
   /** v0.32.0 (the owner: "standing too stiff while she talks"): talking hands. How far each forearm is raised into a
    *  speaking gesture (0 rest .. 1), and a clock (ms) that moves the hands in small open-palm arcs. lib/coach/leena.ts gestureAt. */
   gesture?: { r: number; l: number; t: number };
+  /** v0.34.0 (the owner: "pulls a chair and sits if the user prefers to sit"): a chair sliding in beside her while she
+   *  is still standing, 0 (off to the side) .. 1 (behind her, ready); then `seated` sits her on it. */
+  chairIn?: number;
   /** How open the mouth is while she talks (0 = a smile). */
   talk?: number;
   /** Eyes closed for a blink. */
@@ -286,14 +289,17 @@ export function drawExampleCard(p: ExampleCardParams): void {
   type Seg = { a: P3; b: P3; w: number; style: "body" | "move" | "chair"; part: Part };
   const segs: Seg[] = [];
   const mid = (a: P3, b: P3): P3 => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
-  if (seated || standMove) {
-    const seatY = hipY + 0.08;
-    const c = [[-0.35, 0.85], [0.35, 0.85], [0.35, -0.1], [-0.35, -0.1]].map(([x, z]) => ({ x, y: seatY, z }));
+  if (seated || standMove || p.chairIn !== undefined) {
+    // Standing, the seat is at knee height; pulled in from the side (her left, the screen's right in the mirror).
+    const seatY = seated || standMove ? hipY + 0.08 : hipY + thigh + 0.08;
+    const cx = seated || standMove ? 0 : -(1 - Math.max(0, Math.min(1, p.chairIn ?? 1))) * 1.8;
+    const c = [[-0.35, 0.85], [0.35, 0.85], [0.35, -0.1], [-0.35, -0.1]].map(([x, z]) => ({ x: x + cx, y: seatY, z: z - (seated || standMove ? 0 : 0.6) }));
     for (let i = 0; i < 4; i++) segs.push({ a: c[i], b: c[(i + 1) % 4], w: 0.05, style: "chair", part: "chair" });
     for (const q of c) segs.push({ a: q, b: { ...q, y: seatY + 0.8 }, w: 0.05, style: "chair", part: "chair" });
-    segs.push({ a: { x: -0.35, y: seatY, z: -0.1 }, b: { x: -0.35, y: seatY - 1.0, z: -0.15 }, w: 0.05, style: "chair", part: "chair" });
-    segs.push({ a: { x: 0.35, y: seatY, z: -0.1 }, b: { x: 0.35, y: seatY - 1.0, z: -0.15 }, w: 0.05, style: "chair", part: "chair" });
-    segs.push({ a: { x: -0.35, y: seatY - 1.0, z: -0.15 }, b: { x: 0.35, y: seatY - 1.0, z: -0.15 }, w: 0.05, style: "chair", part: "chair" });
+    const bz = c[3].z;
+    segs.push({ a: { x: -0.35 + cx, y: seatY, z: bz }, b: { x: -0.35 + cx, y: seatY - 1.0, z: bz - 0.05 }, w: 0.05, style: "chair", part: "chair" });
+    segs.push({ a: { x: 0.35 + cx, y: seatY, z: bz }, b: { x: 0.35 + cx, y: seatY - 1.0, z: bz - 0.05 }, w: 0.05, style: "chair", part: "chair" });
+    segs.push({ a: { x: -0.35 + cx, y: seatY - 1.0, z: bz - 0.05 }, b: { x: 0.35 + cx, y: seatY - 1.0, z: bz - 0.05 }, w: 0.05, style: "chair", part: "chair" });
   }
   segs.push({ a: mid(sh.r, sh.l), b: mid(hip.r, hip.l), w: 0.5, style: "body", part: "torso" });   // torso
   segs.push({ a: sh.r, b: sh.l, w: 0.14, style: "body", part: "shoulders" });
@@ -311,7 +317,9 @@ export function drawExampleCard(p: ExampleCardParams): void {
   // Centre the figure (body and chair, raised arm included) between the
   // title and the caption.
   {
-    const pts = segs.flatMap((sg) => [project(sg.a), project(sg.b)]).concat([project({ ...head, y: head.y - 0.3 })]);
+    // A chair still being pulled in (standing) isn't framed: she stays put while it slides in.
+    const framed = seated || standMove ? segs : segs.filter((sg) => sg.part !== "chair");
+    const pts = framed.flatMap((sg) => [project(sg.a), project(sg.b)]).concat([project({ ...head, y: head.y - 0.3 })]);
     // Sit to stand: frame the standing figure too, so the guide doesn't jump as it rises.
     // Waving: frame the whole wave both ways, so she doesn't slide about as her arm moves.
     if (bendMove) pts.push(project({ x: 1.5, y: -0.75, z: 0 }), project({ x: -1.5, y: -0.75, z: 0 }));

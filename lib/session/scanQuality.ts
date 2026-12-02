@@ -114,7 +114,7 @@ export class ScanQuality {
 }
 
 /** What Leena says around a scan that isn't part of the arm quick check (the legs, or scanning again). */
-export const SCAN_START_LINE = "Hold still for a moment. I'm taking a quick scan.";
+export const SCAN_START_LINE = "Now a quick calibration, so I can follow how you move. Just hold still for a moment.";
 export const SCAN_DONE_LINE = "Got it, I can see you clearly.";
 
 /** One line for the log and the admin result. */

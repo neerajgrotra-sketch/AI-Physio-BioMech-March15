@@ -119,7 +119,7 @@ describe("AngleBias", () => {
     const c = new ReachCheck({ side: "both", kind: "side", start: 55, target: 100, nowMs: 0 });
     const said = run(c, [...seg(30, 30, 500), ...seg(30, 115, 1500), ...seg(115, 115, 3500), ...seg(115, 30, 1500), ...seg(30, 30, 500)],
       { ...S, off: null, arms: { right: { plane: 95, elbow: 165 }, left: { plane: 88, elbow: 160 } } } as unknown as typeof S);
-    expect(said[0]).toBe("First, a quick check, not counted. Watch me: lift both arms out to the sides, as high as is comfortable, and hold them there.");
+    expect(said[0]).toBe("Now a quick calibration, so I can learn how your arms move today and guide you properly. Watch me: lift both arms out to the sides, as high as is comfortable, and hold them there.");
     expect(c.result().refs).toEqual({ right: { plane: 95, elbow: 165 }, left: { plane: 88, elbow: 160 } });
   });
 

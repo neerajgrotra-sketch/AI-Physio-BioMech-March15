@@ -30,7 +30,8 @@ export const LOOK_LINES = {
 export function seenLine(posture: Posture | null, wantPosture: "seated" | "standing" | "either"): string {
   if (posture === "seated" && wantPosture === "standing") return "There you are. I can see you're sitting: for these, please stand up if it's safe.";
   if (posture === "standing" && wantPosture === "seated") return "There you are. For these, please sit down on a chair.";
-  if (posture === "seated") return "There you are, I can see you sitting. Now let's get you in the right spot.";
+  // v0.34.0: she sits with a seated patient (LeenaCanvas pulls up a chair).
+  if (posture === "seated") return "There you are, I can see you're sitting. I'll grab a chair and sit with you. Now let's get you in the right spot.";
   if (posture === "standing") return "There you are, I can see you standing. Now let's get you in the right spot.";
   return "There you are. Now let's get you in the right spot.";
 }

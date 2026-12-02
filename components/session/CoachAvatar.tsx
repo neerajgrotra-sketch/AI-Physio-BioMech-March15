@@ -14,6 +14,9 @@ import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { COACH_NAME, blinkAt, captionAt, gestureAt, pointAt, talkEnvelope, waveAt } from "@/lib/coach/leena";
 import { isAudible, mouthLevel } from "@/lib/voice/voice";
 
+/** How long the chair takes to slide in before she sits. */
+const CHAIR_MS = 1100;
+
 type Props = {
   /** What she is saying (the full text); shown a sentence at a time. */
   text: string;
@@ -30,11 +33,18 @@ type Props = {
  * picture for a moment when `pointKey` changes, talks with the voice, blinks, sways). Used by CoachAvatar and by the
  * positioning panel, where she stands beside a speech bubble with the instruction.
  */
-export function LeenaCanvas({ waveKey, pointKey, seated = false, style }: {
-  waveKey?: number | string; pointKey?: number | string; seated?: boolean; style?: React.CSSProperties;
+export function LeenaCanvas({ waveKey, pointKey, seated = false, fullBody = false, style }: {
+  waveKey?: number | string; pointKey?: number | string; seated?: boolean;
+  /** v0.34.0: the whole figure (the positioning panel), so the chair she sits on shows. */
+  fullBody?: boolean; style?: React.CSSProperties;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const waveStartRef = useRef(0);
+  // v0.34.0 (the owner: "pulls a chair and sits if the user prefers to sit"): when `seated` turns on, a chair slides in
+  // beside her (CHAIR_MS), then she sits on it; standing up again, the chair goes.
+  const sitStartRef = useRef<number | null>(null);
+  const seatedRef = useRef(seated);
+  seatedRef.current = seated;
   const pointStartRef = useRef(-1e9);
   const firstPoint = useRef(true);
   useEffect(() => { waveStartRef.current = performance.now(); }, [waveKey]);
@@ -49,6 +59,9 @@ export function LeenaCanvas({ waveKey, pointKey, seated = false, style }: {
     const tick = (now: number) => {
       // v0.32.0: talking hands while sound plays (lib/coach/leena.ts gestureAt).
       env = talkEnvelope(env, isAudible(), Math.min(100, now - last));
+      if (seatedRef.current) sitStartRef.current ??= now; else sitStartRef.current = null;
+      const sitT = sitStartRef.current === null ? null : now - sitStartRef.current;
+      const sittingNow = sitT !== null && sitT >= CHAIR_MS;
       last = now;
       const cv = canvasRef.current;
       const ctx = cv?.getContext("2d");
@@ -60,9 +73,10 @@ export function LeenaCanvas({ waveKey, pointKey, seated = false, style }: {
         ctx.clearRect(0, 0, W, H);
         drawExampleCard({
           ctx, W, H, full: true, character: "woman", title: "",
-          armDeg: 0, targetDeg: 180, seated, side: "right",
+          armDeg: 0, targetDeg: 180, seated: sittingNow, side: "right",
+          chairIn: sitT !== null && !sittingNow ? sitT / CHAIR_MS : undefined,
           yawDeg: 6 * Math.sin(t / 2300), caption: "", rgb: { r: 96, g: 190, b: 250 },
-          showTargetLine: false, closeUp: true,
+          showTargetLine: false, closeUp: !fullBody,
           wave: wave.lift > 0 ? wave : undefined,
           point: wave.lift > 0 ? undefined : pointAt(now - pointStartRef.current),
           gesture: wave.lift > 0 ? undefined : gestureAt(t, env),
@@ -74,7 +88,7 @@ export function LeenaCanvas({ waveKey, pointKey, seated = false, style }: {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [seated]);
+  }, [fullBody]);
   return <canvas ref={canvasRef} aria-label={`${COACH_NAME}, your coach`} style={{ objectFit: "contain", ...style }} />;
 }
 
