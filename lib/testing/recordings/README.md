@@ -21,21 +21,25 @@ out of git.
 
 ## Labels and the scoreboard (docs/ARCHITECTURE.md, the abduction proof)
 
-Next to a recording, `<recording>.labels.json` says what SHOULD have happened, attempt by attempt;
-`lib/testing/scoreboard.test.ts` replays the recording and scores the rep engine against it (reps right, good reps
-failed, bad reps passed, fault reasons right) and checks the proof's pass criteria. Labels are never committed either.
+Next to a recording, `<recording>.labels.json` says what was DONE in each attempt, relative to the patient's own target
+(the recording's prescription): reached it or not, held or not, and which faults. Whether it should count follows from
+that; `lib/testing/scoreboard.test.ts` replays the recording and scores the rep engine against it (attempts found, clean
+attempts failed, flawed attempts passed, each fault caught) and checks the proof's criteria. Labels are never committed.
 
-For the owner's scripted abduction runs (the 8-rep order in docs/ARCHITECTURE.md), one line is enough:
+For the owner's scripted runs (docs/ARCHITECTURE.md), one line is enough; `script` is `abduction` (normal movement) or
+`abduction_limited` (a stiff, weak shoulder, assigned with a lower target):
 
 ```json
-{ "recording": "A-1234ABCD-0-shoulder_abduction_left.json.gz", "script": "abduction" }
+{ "recording": "A-1234ABCD-0-shoulder_abduction_left.json.gz", "script": "abduction_limited" }
 ```
 
-For anything else, list the attempts (faults: in_front, bent_elbow, too_low, hold, other_arm, one_side, other):
+For anything else, list the attempts (faults: in_front, bent_elbow, too_low, hold, other_arm, one_side, trunk_lean,
+shoulder_hitch, other):
 
 ```json
 { "recording": "A-…json.gz", "source": "review",
-  "attempts": [ { "kind": "counted" }, { "kind": "missed", "fault": "in_front" } ] }
+  "attempts": [ { "reached": true, "held": true, "faults": [] },
+                { "reached": true, "held": true, "faults": ["trunk_lean"], "note": "leaned to get higher" } ] }
 ```
 
 Run it with `npx vitest run lib/testing/scoreboard.test.ts`; the report is printed.
