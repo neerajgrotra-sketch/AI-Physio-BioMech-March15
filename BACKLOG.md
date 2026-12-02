@@ -26,6 +26,103 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Live instructor-led sessions (physio's feedback, 2026-11-29)
+
+- Besides the AI coach, an instructor (the physio) runs the session live: they sign in, start a protocol for a patient
+  (or a group), and lead it by video call; the patient's camera analyses each exercise and logs reps, holds, range and
+  form exactly as now, and the instructor sees it live on their side.
+- The instructor's screen: the patient's video, live counts and angles per exercise, the protocol's next step, buttons
+  to move on, repeat or skip, and notes; the AI coach stays quiet (or whispers only to the instructor).
+- Live classes later: an instructor leading yoga or exercise for many people at once, each person's camera monitored
+  and their session logged; the instructor sees a grid with who is keeping up.
+- Needs: video calling (a WebRTC service such as LiveKit, Daily or Twilio), a shared session state between the two
+  sides (Supabase Realtime), the instructor's role and screen, and results saved for real patients.
+
+## Patient mobility profile (physio's recommendation, 2026-11-29)
+
+- On patient registration and edit, a Mobility section (stored on `patients`, e.g. a `mobility` jsonb, one migration):
+  sitting (unsupported / needs back support / wheelchair user), standing (without help / holding support: chair, frame,
+  cane / can't stand), balance (good / needs something to hold / fall risk), the physio's choice for exercises (seated
+  only / standing when able / standing), affected side and limits (e.g. "left shoulder", "no overhead"), a note.
+- Exercises adapt:
+  - Assigning a protocol: standing exercises (sit to stand, single-leg stance, step-ups, calf raises) hidden for "can't
+    stand"; a warning the physio can override for "with support" or "fall risk".
+  - The session: arm exercises seated or standing from the profile (the positioning coach asks for it, the guide sits
+    or stands from the start); "standing when able" invites standing but accepts seated.
+  - Safety: "with support" adds "Hold the back of a sturdy chair with your free hand."; "fall risk" keeps standing
+    exercises off unless the physio turns them on.
+  - The AI coach is told the profile (never pushes a seated-only patient to stand).
+- About 2-3 days with tests. Planned right after the natural voice at the session start.
+
+## Baseline assessment: the first session measures everything (owner's request, 2026-11-29)
+
+- Replaces "Baseline assessment mode" under Other open items.
+- The first session (or any the physio marks as an assessment) is a guided tour of the patient's whole range, chosen
+  from their mobility profile: each arm forward, out to the side and overhead; each knee straightened; sit to stand if
+  they can stand; single-leg stance on each side if balance allows (timed, holding support if needed); later the neck
+  turn and tilt and hand open/close. One comfortable, held movement each (like today's range check), not reps:
+  "As high as is comfortable", never pushed.
+- It records a baseline per movement: comfortable range (degrees, kept for the physio), hold or balance time, symmetry
+  (left vs right), form notes (out to the side, bent elbow, leaning). Saved per patient with the date, and the
+  measurement method (camera view, seated or standing) so later ones compare like with like.
+- A **mobility score** from it (0-100, per region and overall, each movement against age-typical normal ranges), agreed
+  with the physio. Repeated at intervals (e.g. every 2-4 weeks, or when the physio asks) to show change over time: a
+  chart for the physio and a simple "you've improved" view for the patient; the evidence investors and clinics want
+  (ties in with the validation study and the goniometer comparison).
+- It feeds the rest: the targets the physio sets, the calibration of later sessions (learning across sessions), and the
+  suggestions to raise targets.
+- Needs first: results saved for real patients; the mobility profile; for the neck and hands, those exercises built.
+
+## The physio investors' three priorities (owner's note 2026-11-29)
+
+1. **A real-looking coach, not a stick figure.** See "A realistic guide figure" below. New since: the owner's reference
+   is the yoga demo's picture of a real person in the target pose. Best of both: a short clip or photo of a real person
+   (the physio, from the reference recording session below) demonstrating each exercise, plus the 3D mannequin for live
+   mirroring of the patient (a filmed person can't mirror, change height or arm). Start with a preview for approval.
+2. **A natural voice, above all when the session starts.** See "A natural voice" below; still not done. Since then the
+   one speech queue exists (`lib/voice`, v0.14.0), and its `VoiceEngine` can play audio clips instead of the browser
+   voice, so a neural voice slots in without touching the rest. Start with the start of the session: the greeting,
+   positioning lines and exercise intros as clips generated once with a neural voice; then the AI's live lines through
+   a real, protected `/api/tts` (today a copy of `/api/coach`); browser voice only as the fallback.
+3. **Learning from the patient's past sessions.** New section below: "Learning across sessions".
+
+## Learning across sessions (physio investors, 2026-11-29)
+
+- Today each session starts from nothing: the greeting gets the last session's title and mobility score (`previousSession`
+  in `app/session/page.tsx`), and the range check, references, arm length and resting places are relearned every time.
+- Wanted, per patient and exercise, from `exercise_results` (and `session_recordings` for detail): last and best peak,
+  comfortable range (`comfortable_range_deg`), holds made, misses by reason, pace, trend over the last few sessions.
+- Uses:
+  - **Encouragement from their own history**: the session record (`SessionLedger`) gets a "last time" block, so the AI
+    says "Last time you reached head height; let's match that", and celebrates a new best. Within the physio's limits:
+    encourage up to their `rom_encourage_degrees`, never past it, never push through pain.
+  - **Better calibration from the start**: start the arm length, form references and resting places from last time
+    (refreshed by today's range check), so the first reps are judged as well as the last.
+  - **Progress suggestions for the physio**, not automatic changes: "Right arm forward: comfortable range up from 118° to
+    132° over 4 sessions; consider raising the target to 120°", accepted in the admin with one click.
+  - **The physio's view**: a chart per exercise over time (range, reps made, misses by reason).
+- Needs first: results saved for real patients (Known gaps: they only save when a physio is signed in) and a stable way
+  to match exercises across protocols (template slug + side).
+
+## Hold-a-pose matching (from the yoga demo the owner shared, 2026-11-29)
+
+- Compare all the relevant joint angles with a reference pose (each with a tolerance) and run a timer while they match;
+  a tick when the hold is done. For the physio's single-leg stance, balance and stretch holds, simple yoga-style poses.
+- The reference: the physio's own pose from a reference recording (see below), or angles typed in the admin. Feedback
+  names the joint furthest off ("lift your knee a little higher").
+
+## Joint angles on screen for physios (from the yoga demo, 2026-11-29)
+
+- A "physio view" switch (Coach Lab or a key on the session screen) that writes each joint's angle beside it on the
+  camera, for in-clinic sessions and demos. Patients keep plain words ("to shoulder height"); degrees for the physio only.
+
+## Posture check (from the "AR tape" video the owner shared, 2026-11-29)
+
+- A still assessment, front then side: shoulder tilt, head forward of the shoulders, pelvic tilt, knees inward, trunk lean,
+  as angles and simple ratios, with a picture and a short report for the physio. Reliable with our 17 points.
+- Centimetres need a scale: the patient's height typed in (then within a few cm), or a known object; a depth sensor
+  otherwise. The video itself is AI-generated, not a working app.
+
 ## Safety checks and a record of the session (the physio's question, 2026-11-29)
 
 - The physio asked how smart the camera can be about the surroundings, lighting and safety, whether that is too much
@@ -243,7 +340,7 @@ blind spots than a single depth camera.
 - Apply `supabase/migrations/20261125000100_security_hardening.sql` (needs the owner's go-ahead; see CLAUDE.md).
 - Protect `/api/coach` and `/api/tts` (open to anyone; OpenAI cost).
 - Portrait session screen to match the mockups (instruction card, ROM dial with target, reps ring, symmetry, timer).
-- Baseline assessment mode (best reach per joint, saved as the patient's starting point).
+- Baseline assessment mode: now its own section above ("Baseline assessment").
 - Tablet / kiosk packaging (installable full-screen web app first).
 - Landing page claims ("94% session completion", "3x more data", "PIPEDA compliant") need backing data or softer
   wording before a public launch.
