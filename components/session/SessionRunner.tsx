@@ -3256,9 +3256,10 @@ At most two short natural spoken sentences. No lists.`
       <div style={{
         display: "grid",
         // v0.33.0 (the owner: "the coach and camera more dominant, fitting the screen"): side by side, the camera
-        // column is as wide as the screen's height allows for its 16:10 picture (at most 66% of the width), and
+        // column is as wide as the screen's height allows for its 16:10 picture (at most 58% of the width; v0.33.1: at 66%
+        // the coach panel was squeezed), and
         // the coach takes the rest; with the details hidden the two fill the screen.
-        gridTemplateColumns: isMobile || isPortrait ? "1fr" : "minmax(320px, 1fr) minmax(0, min(calc((100vh - 150px) * 1.6), 66vw))",
+        gridTemplateColumns: isMobile || isPortrait ? "1fr" : "minmax(440px, 1fr) minmax(0, min(calc((100vh - 150px) * 1.6), 58vw))",
         gap: 16,
         alignItems: "stretch",
         marginBottom: 16,
@@ -3301,7 +3302,7 @@ At most two short natural spoken sentences. No lists.`
             // instead of being cut off above it). The plan list no longer scrolls on its
             // own inside it (the owner: scroll bars within scroll bars, v0.18.0).
             position: "absolute", inset: 12, display: "flex", flexDirection: "column", justifyContent: "safe center", overflowY: "auto",
-            scrollbarWidth: "thin",
+            scrollbarWidth: "thin", scrollbarColor: "#3A4466 transparent", // v0.33.1: no bright white bar
           }}>
           {/* Where the patient is in the protocol (any number of exercises). */}
           {sessionQueue.sessionStarted && fullQueue.length > 0 && (() => {
@@ -3312,7 +3313,7 @@ At most two short natural spoken sentences. No lists.`
             return (
               <div style={{ padding: isMobile ? "4px 8px 8px" : "4px 16px 12px", display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12 }}>
-                  <span style={{ fontSize: isMobile ? 12 : 14, fontWeight: 700, letterSpacing: "0.08em", color: "#AEB8D6" }}>
+                  <span style={{ fontSize: isMobile ? 12 : 14, fontWeight: 700, letterSpacing: "0.08em", color: "#AEB8D6", whiteSpace: "nowrap" }}>
                     EXERCISE {qi + 1} OF {fullQueue.length}
                   </span>
                   {next && <span style={{ fontSize: isMobile ? 12 : 14, color: "#8892B4", textAlign: "right" }}>Next: {nm(next)}</span>}
@@ -3425,19 +3426,28 @@ At most two short natural spoken sentences. No lists.`
                 {/* v0.28.6 (the owner's request): Leena guides the placement. She stands beside a speech bubble with the one
                     instruction (coloured by state, as the box was), points toward the camera picture when the
                     instruction changes, waves when the patient is in place, and talks with the voice. */}
-                <div style={{ display: "flex", alignItems: "center", gap: isMobile ? 8 : 14 }}>
+                {/* v0.33.1 (the owner: Leena and the bubble were squished side by side): on a wide screen she stands above
+                    the bubble, which takes the panel's full width, its tail pointing up at her. */}
+                <div style={{ display: "flex", flexDirection: stacked ? "row" : "column", alignItems: stacked ? "center" : "stretch", gap: isMobile ? 8 : 6 }}>
                   <LeenaCanvas
                     pointKey={g.state === "locked" ? undefined : (g.issue?.id ?? g.state)}
                     waveKey={g.state === "locked" ? "placed" : "positioning"}
-                    style={{ width: isMobile ? 120 : "40%", maxWidth: 320, aspectRatio: "1 / 1", flexShrink: 0 }} />
+                    style={stacked
+                      ? { width: 120, aspectRatio: "1 / 1", flexShrink: 0 }
+                      : { alignSelf: "center", height: "clamp(150px, 26vh, 280px)", aspectRatio: "1 / 1", flexShrink: 0 }} />
                   <div aria-live="polite" style={{
-                    position: "relative", flex: 1, minWidth: 0,
+                    position: "relative", flex: stacked ? 1 : "0 0 auto", minWidth: 0,
                     background: col, color: ink, borderRadius: 20, padding: isMobile ? "12px 14px" : "18px 20px",
                     display: "flex", alignItems: "center", gap: 14, boxShadow: "0 6px 24px rgba(0,0,0,0.25)",
                   }}>
-                    {/* The bubble's tail, toward Leena. */}
-                    <span aria-hidden="true" style={{ position: "absolute", left: -12, top: "50%", marginTop: -12, width: 0, height: 0,
-                      borderTop: "12px solid transparent", borderBottom: "12px solid transparent", borderRight: `14px solid ${col}` }} />
+                    {/* The bubble's tail, toward Leena (beside her on a phone, above her otherwise). */}
+                    {stacked ? (
+                      <span aria-hidden="true" style={{ position: "absolute", left: -12, top: "50%", marginTop: -12, width: 0, height: 0,
+                        borderTop: "12px solid transparent", borderBottom: "12px solid transparent", borderRight: `14px solid ${col}` }} />
+                    ) : (
+                      <span aria-hidden="true" style={{ position: "absolute", top: -13, left: "50%", marginLeft: -13, width: 0, height: 0,
+                        borderLeft: "13px solid transparent", borderRight: "13px solid transparent", borderBottom: `14px solid ${col}` }} />
+                    )}
                     {arrow && (
                       <span aria-hidden="true" style={{
                         flexShrink: 0, width: isMobile ? 40 : 56, height: isMobile ? 40 : 56, borderRadius: 40,
@@ -3446,7 +3456,7 @@ At most two short natural spoken sentences. No lists.`
                       }}>{POSITION_ICON[arrow]}</span>
                     )}
                     <span style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0, flex: 1 }}>
-                      <span style={{ fontSize: isMobile ? 19 : "clamp(22px, 2vw, 32px)", fontWeight: 800, lineHeight: 1.15 }}>
+                      <span style={{ fontSize: isMobile ? 19 : "clamp(20px, 1.7vw, 30px)", fontWeight: 800, lineHeight: 1.2 }}>
                         {g.issue?.say ?? (g.state === "locked" ? "Perfect. Stay just like that." : "Fit yourself inside the outline.")}
                       </span>
                       {g.state === "hold_still" && (
@@ -4483,8 +4493,8 @@ At most two short natural spoken sentences. No lists.`
         />
       )}
 
-      {/* ── MOVEMENT TIMELINE ── */}
-      <MovementTimelinePanel defaultOpen={true} />
+      {/* ── MOVEMENT TIMELINE ── (v0.33.1: with the other details, hidden unless the clinic shows them) */}
+      {(coach.showSessionDetails || !prescriptionQueue?.length) && <MovementTimelinePanel defaultOpen={true} />}
 
       <style>{`
         @keyframes wave {
