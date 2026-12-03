@@ -341,6 +341,24 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   kept), linked to subject S-1B406E (the owner's test patient), whose recordings consent (paper, covers earlier)
   puts all 62 in the Library.
 
+## The Movement Library, admin (v0.37.0, step 0b PR 2)
+
+- Admin tab "Movement Library" (`components/admin/library/LibraryTab.tsx`, loaded with the physio's own client, so RLS
+  keeps it to their clinic). Rules in `lib/library/library.ts` (pure, `library.test.ts`): `consentState`, `currentText`,
+  `withdrawalPlan`, `cleanProfile` / `looksIdentifying` / `profileLine`, `summarise`, `filterRecordings`, `recordingLine`.
+  The shared admin pieces (`C`, `Badge`, `Btn`, `Field`, `Input`, `Select`, `SectionHeader`, `Toast`…) are now in
+  `components/admin/ui.tsx`. The tab sets its own text colour (globals.css makes body text white).
+- Templates (`TemplatesView.tsx`): every template with its recordings, people and stages; a template's page lists them
+  (filters by source, stage, person and a search; the template version each ran, "older" when the rules have changed
+  since; download through a 60 s signed Storage link) and says how many therapy recordings are outside the Library for
+  want of consent. People are shown by code only.
+- People (`PeopleView.tsx`): add a volunteer (name and contact go to `subject_identities`, the paper consents signed,
+  coached required) or a patient; a person's page edits the profile (age band, sex, a short condition with dates, emails
+  and phone numbers refused, affected side, dominant hand; `mobility` kept), records signed consent (recordings can
+  cover earlier recordings), shows the wording, and withdraws: the plan is shown first, then `withdrawn_at` is set and,
+  for recordings, each capture's file and then its row are deleted (the owner's decision 2). Video deletion isn't built
+  (no videos yet).
+
 ## The range check (v0.12.0, the owner's idea)
 
 - Before each arm's first forward raise (once per arm per session; not when continuing a paused session; Coach Lab
