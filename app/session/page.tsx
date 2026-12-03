@@ -350,6 +350,8 @@ export default async function SessionPage({ searchParams }: PageProps) {
       if (prescription) mapped.push(prescription);
     }
   }
+  // A capture (v0.41.0): the whole body in the picture, seated or standing, so the posture can be seen and checked.
+  if (capture) for (const p of mapped) p.wholeBody = true;
 
   return (
     <SessionPageClient

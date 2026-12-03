@@ -79,6 +79,13 @@ const ARM_ABDUCTION: MetricSource[] = ["rightShoulderAbductionDeg", "leftShoulde
 const KNEE: MetricSource[] = ["rightKneeExtensionDeg", "leftKneeExtensionDeg", "bilateralKneeExtensionDeg", "kneeToHipExtensionScore"];
 
 export function positionSetupFor(p: ExercisePrescription): PositionSetup {
+  const own = setupOf(p);
+  // v0.41.0: a Library capture needs the whole body, head to feet, seated or standing (cleaner data: the posture is
+  // seen, not guessed from the upper body).
+  return p.wholeBody ? { ...own, coverage: "full_body" } : own;
+}
+
+function setupOf(p: ExercisePrescription): PositionSetup {
   const metric = p.target.metric;
   const side = p.side;
   const posture = (p.framing?.requiredStartPosture ?? p.posture ?? "either") as PositionSetup["posture"];

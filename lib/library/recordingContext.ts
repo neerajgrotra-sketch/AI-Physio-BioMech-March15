@@ -9,6 +9,7 @@
 // ============================================================
 
 import type { Recording } from "@/lib/testing/recording";
+import { postureSeen, type PostureSeen, type SeenPosture } from "@/lib/library/seenPosture";
 
 /** The pose model the browser runs (lib/pose/createPoseDetector.ts). Change it with the detector. */
 export const POSE_MODEL = "blazepose-mediapipe-full";
@@ -25,6 +26,9 @@ export type RecordingContext = {
   device?: DeviceClass;
   /** The posture and camera view the prescription asked for, and the side. */
   posture?: string;
+  /** v0.41.0: the posture the camera saw (seenPosture.ts), and the shares behind it. */
+  seenPosture?: SeenPosture | null;
+  seen?: Omit<PostureSeen, "posture">;
   camera?: string;
   side?: string;
   metric?: string;
@@ -71,12 +75,15 @@ export function contextOf(rec: Partial<Recording>, userAgent?: string | null): R
   const frames = Array.isArray(rec.frames) ? rec.frames : [];
   const events = rec.live?.events ?? [];
   const lastT = frames.length ? num(frames[frames.length - 1]?.[0]) : undefined;
+  const seen = frames.length ? postureSeen({ frames }) : null;
   const ctx: RecordingContext = {
     app: str(rec.app) ?? "",
     format: num(rec.v) ?? 0,
     poseModel: POSE_MODEL,
     device: deviceClass(userAgent),
     posture: str(p.posture),
+    seenPosture: seen ? seen.posture : undefined,
+    seen: seen ? { seated: seen.seated, standing: seen.standing, unknown: seen.unknown, read: seen.read } : undefined,
     camera: str(p.camera),
     side: str(p.side),
     metric: str(p.target?.metric),

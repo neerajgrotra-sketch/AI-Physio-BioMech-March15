@@ -119,6 +119,10 @@ describe("recordings", () => {
       .toBe("seated · target 65° · 6 reps counted, 2 missed · 1:24");
     expect(recordingLine({ frame_count: 10, context: { live: { reps: 1, misses: 0 } } })).toBe("1 rep counted · 10 frames");
     expect(recordingLine({ frame_count: 10, context: {} })).toBe("10 frames");
+    // v0.41.0: what the camera saw wins over "either"; a clash with what was asked is shown.
+    expect(recordingLine({ frame_count: 10, context: { posture: "either", seenPosture: "seated" } })).toBe("seated · 10 frames");
+    expect(recordingLine({ frame_count: 10, context: { posture: "seated", seenPosture: "standing" } })).toBe("standing (asked seated) · 10 frames");
+    expect(recordingLine({ frame_count: 10, context: { posture: "either", seenPosture: null } })).toBe("either · posture not seen · 10 frames");
   });
 });
 

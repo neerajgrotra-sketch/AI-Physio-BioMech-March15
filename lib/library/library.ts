@@ -8,6 +8,7 @@
 // Pure. Tested by library.test.ts.
 // ============================================================
 
+import { postureConflict, postureOf } from "@/lib/library/seenPosture";
 import type { RecordingContext } from "@/lib/library/recordingContext";
 
 export type ConsentKind = "coached" | "recordings" | "video";
@@ -186,7 +187,7 @@ export function filterRecordings(rows: LibraryRecording[], f: RecordingFilter, c
     (!f.source || f.source === "all" || r.source === f.source) &&
     (!f.stage || f.stage === "all" || r.stage === f.stage) &&
     (!f.subject || f.subject === "all" || r.subject_id === f.subject) &&
-    (!q || [codeOf(r.session_id), r.script ?? "", r.app_version ?? "", r.context?.posture ?? ""].some((s) => s.toLowerCase().includes(q))))
+    (!q || [codeOf(r.session_id), r.script ?? "", r.app_version ?? "", postureOf(r.context)].some((s) => s.toLowerCase().includes(q))))
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
@@ -194,7 +195,9 @@ export function filterRecordings(rows: LibraryRecording[], f: RecordingFilter, c
 export function recordingLine(r: Pick<LibraryRecording, "context" | "frame_count">): string {
   const c = r.context ?? {};
   const bits: string[] = [];
-  if (c.posture) bits.push(c.posture);
+  const seen = postureOf(c);
+  if (seen !== "unknown") bits.push(postureConflict(c) ? `${seen} (asked ${c.posture})` : seen);
+  else if (c.posture) bits.push(c.posture === "either" ? "either · posture not seen" : c.posture);
   if (typeof c.target === "number") bits.push(`target ${Math.round(c.target)}°`);
   if (c.live) bits.push(`${plural(c.live.reps, "rep")} counted${c.live.misses ? `, ${c.live.misses} missed` : ""}`);
   if (typeof c.durationMs === "number") bits.push(clock(c.durationMs));

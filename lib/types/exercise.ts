@@ -185,6 +185,9 @@ export type ExercisePrescription = {
   runtimeStatus: ExerciseRuntimeStatus;
   side: ExerciseSide;
   posture: ExercisePosture;
+  /** v0.41.0: a Library capture: the whole body, head to feet, must be in the picture whatever the posture, so the
+   *  posture can be seen and the recording is complete (positionSetupFor). */
+  wholeBody?: boolean;
   /** From the template's camera_position; absent means the exercise's default. */
   camera?: CameraPreference;
   description: string;

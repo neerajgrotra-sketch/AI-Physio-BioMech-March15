@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { C, Btn, SectionHeader } from "@/components/admin/ui";
 import type { LibraryRecording } from "@/lib/library/library";
+import { postureOf } from "@/lib/library/seenPosture";
 import { passCriteria, total, type Score } from "@/lib/testing/labels";
 import {
   agreement, allowedMoves, buildGrid, cellKey, coverage, nextToRecord, profilesOf, readinessChecks, rowsFor,
@@ -75,7 +76,7 @@ export function TemplateOverview({ data, template, rows, showToast, preload }: {
 
   const items: Item[] = useMemo(() => rows.filter((r) => r.subject_id).map((r) => {
     const subject = data.subjects.find((s) => s.id === r.subject_id);
-    const p = r.context?.posture;
+    const p = postureOf(r.context);
     return {
       recordingId: r.id, subjectId: r.subject_id!,
       posture: p === "seated" || p === "standing" ? p : "unknown",
