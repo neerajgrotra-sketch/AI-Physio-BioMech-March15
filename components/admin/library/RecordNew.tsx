@@ -15,7 +15,8 @@ import { templateLine } from "@/lib/library/clinicalNames";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
 import type { TemplateRow } from "@/components/admin/library/TemplatesView";
 
-const POSTURES = [["either", "Either (as they like)"], ["seated", "Seated"], ["standing", "Standing"]] as const;
+// v0.41.0 (the owner): a capture is seated or standing, never "either", so every recording is filed under one posture.
+const POSTURES = [["seated", "Seated"], ["standing", "Standing"]] as const;
 
 export function RecordNew({ data, template, onClose, onPeople, showToast }: {
   data: LibraryData; template: TemplateRow; onClose: () => void; onPeople: () => void;
@@ -33,7 +34,7 @@ export function RecordNew({ data, template, onClose, onPeople, showToast }: {
   const [subjectId, setSubjectId] = useState(people.find((p) => p.ready.ok)?.s.id ?? "");
   const [script, setScript] = useState<ScriptChoice>(scripts.find((s) => s.id === "abduction")?.id ?? "clean");
   const [target, setTarget] = useState<string>(String(suggestedTarget(script, template.rom_acceptable_min) ?? ""));
-  const [posture, setPosture] = useState<string>(template.patient_position === "seated" || template.patient_position === "standing" ? template.patient_position : "either");
+  const [posture, setPosture] = useState<string>(template.patient_position === "seated" || template.patient_position === "standing" ? template.patient_position : "seated");
   const [reps, setReps] = useState<string>(String(template.default_reps ?? 6));
   const [saving, setSaving] = useState(false);
   const [link, setLink] = useState<string | null>(null);
@@ -113,7 +114,7 @@ export function RecordNew({ data, template, onClose, onPeople, showToast }: {
               <Input type="number" value={target} onChange={setTarget} min={1} max={180} />
             </Field>
             {isArm && (
-              <Field label="Posture">
+              <Field label="Posture" hint="Leena checks it before the first attempt. The whole body, head to feet, must be in the picture either way.">
                 <Select value={posture} onChange={setPosture}>{POSTURES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
               </Field>
             )}

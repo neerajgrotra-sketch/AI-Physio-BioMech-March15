@@ -431,6 +431,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   name under it (`lib/library/clinicalNames.ts`: `clinicalName(slug)`, e.g. "Shoulder Abduction (Left)", "Bilateral Seated
   Knee Extension", "Lateral Trunk Flexion (Right)"; `templateNames`, `templateLine`). A new movement gets an entry in `MOVEMENTS`.
 
+## Posture in the Library: enforced for captures, seen for every recording (v0.41.0, the owner's decision)
+
+- The owner: a recording asked for "either" showed "either" although the person sat throughout; "we should enforce seated
+  vs. standing rather than guessing", or a physio can't judge the data. Record new offers only Seated or Standing, and a
+  capture's prescriptions carry `wholeBody` (app/session/page.tsx): `positionSetupFor` then asks for the whole body, head to
+  feet, seated too, so the legs are in view and the posture check really sees the posture (and asks them to sit or stand).
+- What the camera saw (`lib/library/seenPosture.ts`, pure, `seenPosture.test.ts`): `postureSeen` reads every `STEP`th frame
+  (while placed, if ever) through `extractMovementFeatures`' posture: seated / standing on `ONE_POSTURE` 80% of the readable
+  frames, else mixed; unknown (null) under `MIN_KNOWN` 20 readable frames or `MIN_KNOWN_SHARE` 25% of those read. Saved on
+  upload in the context (`contextOf`: `seenPosture`, `seen` shares). `postureOf` files a recording under what was seen, else
+  what was asked; `postureConflict` (asked one, saw another) shows as "standing (asked seated)" in `recordingLine`; the
+  coverage grid's posture filter uses `postureOf`.
+- Why not trust the live "seated": with no leg in view the stand watch ASSUMES seated once the hips are seen for a second
+  (`PostureWatch` in standInvite.ts). Run A-DE076E5B (framed to the hips, knees off the bottom of the picture) reads unknown
+  in every frame; the older recordings framed to the hips read 0-8% readable.
+- `scripts/backfill-seen-posture.ts` (vite-node; dry run, then `--apply`) adds `seenPosture` to older rows' context.
+
 ## The range check (v0.12.0, the owner's idea)
 
 - Before each arm's first forward raise (once per arm per session; not when continuing a paused session; Coach Lab

@@ -38,6 +38,11 @@ describe("what each exercise asks for", () => {
     expect(silhouetteFor(standingAbd)).toBe("front_standing");
     const seatedAbd = positionSetupFor(buildPrescription("shoulder_abduction_right", "x", 3, 2000, {}, st, nm, mn, null, null, { patientPosition: "seated" })!);
     expect(seatedAbd.coverage).toBe("upper_body");
+    // v0.41.0: a Library capture needs the whole body, seated too, so the posture is seen, not guessed.
+    const captureSeated = positionSetupFor({ ...buildPrescription("shoulder_abduction_right", "x", 3, 2000, {}, st, nm, mn, null, null, { patientPosition: "seated" })!, wholeBody: true });
+    expect(captureSeated.coverage).toBe("full_body");
+    expect(captureSeated.posture).toBe("seated");
+    expect(silhouetteFor(captureSeated)).toBe("front_seated");
     expect(silhouetteFor(KNEE_R)).toBe("side_seated");
   });
 });
