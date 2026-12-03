@@ -14,9 +14,11 @@ import {
 } from "@/lib/library/library";
 import { RECORDINGS_BUCKET } from "@/lib/library/recordingContext";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
+import { RecordNew } from "@/components/admin/library/RecordNew";
 
 export type TemplateRow = {
   id: string; slug: string; display_name: string; exercise_type: string; version: number; is_vanilla: boolean; clinic_id: string | null;
+  default_reps: number | null; rom_acceptable_min: number | null; patient_position: string | null;
 };
 
 const STAGE_COLOR: Record<Stage, string> = {
@@ -83,10 +85,11 @@ export function TemplatesView({ data, onOpen }: { data: LibraryData; onOpen: (te
   );
 }
 
-export function TemplatePage({ data, templateId, onBack, onPerson, showToast }: {
-  data: LibraryData; templateId: string; onBack: () => void; onPerson: (subjectId: string) => void;
+export function TemplatePage({ data, templateId, onBack, onPerson, onPeople, showToast }: {
+  data: LibraryData; templateId: string; onBack: () => void; onPerson: (subjectId: string) => void; onPeople: () => void;
   showToast: (msg: string, ok?: boolean) => void;
 }) {
+  const [recording, setRecording] = useState(false);
   const t = data.templates.find((x) => x.id === templateId);
   const rows = useMemo(() => data.recordings.filter((r) => r.template_id === templateId), [data.recordings, templateId]);
   const outside = data.all.filter((r) => r.template_id === templateId).length - rows.length;
@@ -108,10 +111,13 @@ export function TemplatePage({ data, templateId, onBack, onPerson, showToast }: 
   return (
     <div>
       <Btn small onClick={onBack}>← Templates</Btn>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", margin: "14px 0 4px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "14px 0 4px" }}>
         <h3 style={{ margin: 0, fontSize: 20 }}>{t.display_name}</h3>
         <span style={{ fontSize: 12, color: C.textMuted, fontFamily: "ui-monospace, monospace" }}>{t.slug} · version {t.version}</span>
+        <span style={{ flex: 1 }} />
+        {!recording && <Btn variant="danger" onClick={() => setRecording(true)}>● Record new</Btn>}
       </div>
+      {recording && <div style={{ marginTop: 12 }}><RecordNew data={data} template={t} onClose={() => setRecording(false)} onPeople={onPeople} showToast={showToast} /></div>}
 
       <div style={{ display: "flex", gap: 28, flexWrap: "wrap", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: "14px 18px", margin: "12px 0 18px" }}>
         <Stat value={s.recordings} label="recordings" />

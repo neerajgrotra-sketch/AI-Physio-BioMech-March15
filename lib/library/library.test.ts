@@ -121,3 +121,14 @@ describe("recordings", () => {
     expect(recordingLine({ frame_count: 10, context: {} })).toBe("10 frames");
   });
 });
+
+describe("canRecord", () => {
+  it("needs coached and recordings consent, both active", async () => {
+    const { canRecord } = await import("@/lib/library/library");
+    const coached = consent({ id: "c1", kind: "coached", version: "coached-v1" });
+    expect(canRecord([coached, consent({})], "s1")).toEqual({ ok: true, why: null });
+    expect(canRecord([coached], "s1").why).toBe("needs the recordings consent");
+    expect(canRecord([], "s1").why).toBe("needs the coached consent and the recordings consent");
+    expect(canRecord([coached, consent({ withdrawn_at: "2026-12-02T00:00:00Z" })], "s1").ok).toBe(false);
+  });
+});

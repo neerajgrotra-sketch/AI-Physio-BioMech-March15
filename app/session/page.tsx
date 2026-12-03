@@ -7,6 +7,7 @@
 
 import { armPosture, cleanMobility, mobilitySummary, type Mobility } from '@/lib/patient/mobility';
 import type { PastSession } from '@/lib/patient/history';
+import { isScript, type CaptureInfo } from '@/lib/library/captureScripts';
 import { getServiceClient } from '@/lib/supabase/serviceClient';
 import SessionPageClient from './SessionPageClient';
 import { buildPrescription } from '@/lib/sessions/buildSessionPrescription';
@@ -96,6 +97,9 @@ export default async function SessionPage({ searchParams }: PageProps) {
       patient_id,
       clinic_id,
       status,
+      capture_subject_id,
+      capture_script,
+      capture_posture,
       progress,
       session_blocks (
         id,
@@ -164,6 +168,14 @@ export default async function SessionPage({ searchParams }: PageProps) {
   if (clinicId) {
     const { data: cs } = await supabase.from('coach_settings').select('settings').eq('clinic_id', clinicId).maybeSingle();
     coachSettings = (cs as { settings?: unknown } | null)?.settings ?? null;
+  }
+
+  // ── A capture ("Record new", migration 20261204000000_capture_mode.sql): the person by code, the script ──
+  const cap = data as { capture_subject_id?: string | null; capture_script?: string | null; capture_posture?: string | null };
+  let capture: CaptureInfo | undefined;
+  if (cap.capture_subject_id) {
+    const { data: subj } = await supabase.from('subjects').select('code').eq('id', cap.capture_subject_id).maybeSingle();
+    capture = { subjectCode: (subj as { code?: string } | null)?.code ?? 'S-??????', script: isScript(cap.capture_script) ? cap.capture_script : 'free' };
   }
 
   // ── Fetch patient record ─────────────────────────────────────────────────
@@ -291,8 +303,10 @@ export default async function SessionPage({ searchParams }: PageProps) {
   // ── Map DB rows → ExercisePrescription[] ────────────────────────────────
   // Arm exercises run seated or standing as the patient's mobility profile says (v0.21.0); the
   // template's posture stands when there is no profile. Knees and sit to stand keep their own set-up.
+  // A capture uses the posture chosen when it was set up.
   const postureFor = (slug: string, templatePosture: string | null | undefined) =>
-    slug.startsWith('shoulder_') ? armPosture(mobility, templatePosture) : templatePosture;
+    capture && cap.capture_posture && slug.startsWith('shoulder_') ? cap.capture_posture
+      : slug.startsWith('shoulder_') ? armPosture(mobility, templatePosture) : templatePosture;
   const mapped: ExercisePrescription[] = [];
   const boundaries: { afterIndex: number; restMs: number }[] = [];
 
@@ -351,6 +365,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       savedStatus={(data as { status?: string }).status ?? null}
       savedProgress={((data as { progress?: SessionProgress | null }).progress) ?? null}
       coachSettings={coachSettings}
+      capture={capture}
     />
   );
 }

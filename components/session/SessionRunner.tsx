@@ -4,6 +4,8 @@
 // components/session/SessionRunner.tsx
 // ============================================================
 
+import { CaptureBanner, CaptureCheck } from "@/components/session/CaptureOverlay";
+import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
 import React, {
   useEffect,
   useRef,
@@ -528,6 +530,8 @@ interface SessionRunnerProps {
   savedProgress?: SessionProgress | null;
   /** The clinic's coach settings from the Coach Lab (resolved and clamped here). */
   coachSettings?: unknown;
+  /** "Record new" (step 0b PR 3): a Movement Library capture, with its script (CaptureOverlay). */
+  capture?: CaptureInfo;
 }
 
 // Debug entry types — defined outside component to avoid SWC/Next.js issues
@@ -568,7 +572,7 @@ function oppositeOf(feats: any, kind: "forward" | "side", side: "right" | "left"
   return feats?.[kind === "side" ? `${other}ShoulderAbductionDeg` : `${other}ArmElevationDeg`] ?? null;
 }
 
-export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, pastSessions, savedStatus, savedProgress, coachSettings: savedCoach }: SessionRunnerProps = {}) {
+export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, pastSessions, savedStatus, savedProgress, coachSettings: savedCoach, capture }: SessionRunnerProps = {}) {
   const { sessions } = useSessionLibrary();
   const exercises = ACTIVE_EXERCISE_LIBRARY;
   const cameraRef = useRef<CameraViewportHandle | null>(null);
@@ -668,6 +672,16 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const guideYawRef = useRef(90);                 // the guide figure's current viewing angle
   // v0.24.2 (the physio's request): "How was today's session?" at the end, answered with a hand or a touch.
   const [feedbackAsk, setFeedbackAsk] = useState(false);
+  // "Record new": the script's planned attempts, which one is next (moved on by every judged attempt, corrected with
+  // ◀ ▶), and the check card at the end (components/session/CaptureOverlay.tsx).
+  const capturePlan = useMemo(() => {
+    const first = prescriptionQueue?.[0];
+    return capture && first ? scriptAttempts(capture.script, first.id, first.repTarget) : [];
+  }, [capture, prescriptionQueue]);
+  const [captureStep, setCaptureStep] = useState(0);
+  const [captureCheck, setCaptureCheck] = useState(false);
+  const captureBumpRef = useRef(() => {});
+  captureBumpRef.current = () => { if (capture) setCaptureStep((n) => Math.min(capturePlan.length, n + 1)); };
   // v0.35.0: the raised-hand answer counts only once the question has been asked (the finale line has ended).
   const [feedbackListen, setFeedbackListen] = useState(false);
   const feedbackRef = useRef<Feedback | null>(null);
@@ -1136,6 +1150,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       coachingBrain.onRepCompleted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
       patientContext.recordRepOutcome("success", null, holdDurationMs);
       ledgerRef.current.addRep({ ok: true, reason: null, peak: peakMetric ?? repPeakRef.current, heldMs: holdDurationMs, at: nowMs });
+      captureBumpRef.current();
       {
         // v0.23.0: a counted rep higher than any in earlier sessions is celebrated, once per exercise.
         const slugPb = prescription.id;
@@ -1163,6 +1178,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       recordRepFailed(failureReason, exerciseCtx.repCount, nowMs);
       patientContext.recordRepOutcome("failed", failureReason, null);
       ledgerRef.current.addRep({ ok: false, reason: failureReason, peak: repPeakRef.current ?? inferenceLoop.activeMetricValue, heldMs: null, at: nowMs });
+      captureBumpRef.current();
       coachingBrain.onRepFailed({ prescription, patientProfile, exerciseContext: exerciseCtx, failureReason, nowMs });
       // Accumulate per-rep timeline entry for failed rep
       const failedQueueIdx = sessionQueue.getActiveQueueIndex?.() ?? 0;
@@ -1472,6 +1488,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         writeDebugLog("success", "SESSION", "All exercises complete");
         sessionDoneRef.current = true; // the rep coach and the guide stop talking (they used to call "that's your left arm" over the summary)
         voice.setStage("done"); // only the celebration from here
+        if (capture) {
+          // A capture ends with the operator's check of the script, not the patient's finale and feedback question.
+          voice.say({ source: "celebrate", text: "That's the recording done. Thank you!" });
+          postProgress("completed", fullQueue.map((_, i) => i));
+          flushDebugLogToSupabase("session_end");
+          setCaptureCheck(true);
+          return;
+        }
         {
           // The session ends with a celebration (run A-A8452F67 ended without a
           // word). The AI writes it from the whole session's record; if it is
@@ -3058,6 +3082,15 @@ At most two short natural spoken sentences. No lists.`
     endModeRef.current = mode;
     setEndDialog(false);
     setAway({ kind: "present" });
+    if (capture) {
+      // A capture keeps no session results (it isn't therapy): its recording, then the operator's check.
+      writeDebugLog("info", "CAPTURE", `Finished at attempt ${captureStep} of ${capturePlan.length}`);
+      postProgress("completed", doneIdxRef.current);
+      flushDebugLogToSupabase("session_end");
+      setCaptureCheck(true);
+      cameraRef.current?.stopCamera();
+      return;
+    }
     if (partial && sessionQueue.sessionStarted) {
       await writeSessionResults(true);
       flushDebugLogToSupabase("session_end");
@@ -4484,6 +4517,15 @@ At most two short natural spoken sentences. No lists.`
       </div>
 
       </>)}
+
+      {/* ── RECORD NEW: the script while recording, then the operator's check ── */}
+      {capture && !captureCheck && (
+        <CaptureBanner capture={capture} planned={capturePlan} step={captureStep} onStep={setCaptureStep}
+          canFinish={sessionQueue.sessionStarted} onFinish={() => { void endSession(true, { status: "completed" }); }} />
+      )}
+      {capture && captureCheck && prescriptionId && (
+        <CaptureCheck capture={capture} planned={capturePlan} sessionId={prescriptionId} index={0} />
+      )}
 
       {/* ── END SESSION: save and finish later, or finish now ── */}
       {endDialog && (

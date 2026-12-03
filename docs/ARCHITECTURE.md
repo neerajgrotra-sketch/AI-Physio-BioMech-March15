@@ -365,8 +365,9 @@ they then sit on today's measurement.
      `docs/consent/`, taken on paper first).
   2. **[done]** Admin Library: each template's page lists its recordings (filters, stage), and Library -> People with
      consent (admin tab Movement Library, `components/admin/library/`, rules in `lib/library/library.ts`).
-  3. Record new: capture mode (choose person and script; a one-exercise session run with Leena; the script on screen;
-     attempts labelled by the script, "didn't go as planned" per rep); the owner's round 1 runs are recorded through it.
+  3. **[done]** Record new: capture mode (choose person and script; a one-exercise session run with Leena; the script on
+     screen; attempts labelled by the script, "didn't go as planned" per rep, checked at the end; migration
+     `20261204000000_capture_mode.sql`, `recording_labels`); the owner's round 1 runs are recorded through it.
   4. The review screen: replay, angle graph, the engine's verdicts, per-rep observations, the physio's grade and comment.
   Then (later 0b PRs): the coverage grid and readiness, datasets and the gold test set, second reviews, opt-in video.
   The consent wording is drafted here and reviewed by someone who knows Canadian health privacy law before real patients.
