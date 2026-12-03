@@ -85,8 +85,9 @@ export function TemplatesView({ data, onOpen }: { data: LibraryData; onOpen: (te
   );
 }
 
-export function TemplatePage({ data, templateId, onBack, onPerson, onPeople, showToast }: {
+export function TemplatePage({ data, templateId, onBack, onPerson, onPeople, onReview, showToast }: {
   data: LibraryData; templateId: string; onBack: () => void; onPerson: (subjectId: string) => void; onPeople: () => void;
+  onReview: (recordingId: string) => void;
   showToast: (msg: string, ok?: boolean) => void;
 }) {
   const [recording, setRecording] = useState(false);
@@ -175,7 +176,10 @@ export function TemplatePage({ data, templateId, onBack, onPerson, onPeople, sho
                     {r.template_version != null && r.template_version < t.version && <span style={{ color: C.orange }} title="The template's rules have changed since"> · older</span>}
                     <div style={{ fontSize: 11, color: C.textDim }}>{r.app_version ?? ""}</div>
                   </td>
-                  <td style={{ padding: "10px 12px", textAlign: "right" }}><Btn small onClick={() => download(r)}>Download</Btn></td>
+                  <td style={{ padding: "10px 12px", textAlign: "right", whiteSpace: "nowrap" }}>
+                    <Btn small variant="primary" onClick={() => onReview(r.id)}>Review</Btn>{" "}
+                    <Btn small onClick={() => download(r)}>Download</Btn>
+                  </td>
                 </tr>
               ))}
             </tbody>
