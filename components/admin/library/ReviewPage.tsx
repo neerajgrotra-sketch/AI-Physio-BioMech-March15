@@ -21,6 +21,7 @@ import {
   findAttempts, GRADE_LABEL, GRADES, stageAfterReview, startingMark, verdicts, verdictText,
   type Found, type PhysioMark, type Verdict,
 } from "@/lib/library/review";
+import { templateLine, templateNames } from "@/lib/library/clinicalNames";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
 import { readRecordingFile } from "@/components/admin/library/recordingFile";
 
@@ -177,9 +178,9 @@ export function ReviewPage({ data, recordingId, onBack, onChanged, showToast, pr
   const others = reviews.filter((x) => x.reviewer !== me);
   return (
     <div>
-      <Btn small onClick={onBack}>← {template?.display_name ?? "Back"}</Btn>
+      <Btn small onClick={onBack}>← {template ? templateNames(template).title : "Back"}</Btn>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "14px 0 4px" }}>
-        <h3 style={{ margin: 0, fontSize: 20 }}>Review · {template?.display_name ?? r.slug}</h3>
+        <h3 style={{ margin: 0, fontSize: 20 }}>Review · {template ? templateLine(template) : r.slug}</h3>
         <Badge label={STAGE_LABEL[r.stage]} color={C.blue} />
       </div>
       <p style={{ margin: "0 0 16px", fontSize: 13, color: C.textMuted }}>

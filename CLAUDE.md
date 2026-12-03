@@ -427,6 +427,9 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   attempts) -> physio agreed (at least 90% on at least 20 graded attempts) -> ready for patients (reviewed therapy
   recordings from at least `REAL_USERS` 3 people; asks to confirm). Up one step only when every step up to it has its
   evidence (so the scoreboard must be run first); back any time.
+- Clinical names (v0.40.1, the owner's request): the Library shows each template by its clinical name, with the simple
+  name under it (`lib/library/clinicalNames.ts`: `clinicalName(slug)`, e.g. "Shoulder Abduction (Left)", "Bilateral Seated
+  Knee Extension", "Lateral Trunk Flexion (Right)"; `templateNames`, `templateLine`). A new movement gets an entry in `MOVEMENTS`.
 
 ## The range check (v0.12.0, the owner's idea)
 
