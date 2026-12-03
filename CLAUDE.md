@@ -383,6 +383,10 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   once a physio has reviewed it) and moves the recording to "labelled"; it answers 409 `not_yet` while the recording is
   still uploading, and the card tries again for a minute. `recording_labels` also holds the physio's grade and comment
   (source "physio") for the review screen (step 0b PR 4).
+- v0.42.2 (the owner ended a capture early: every attempt "Not done", "No attempts to save", and no way out): attempts the
+  session never reached start as "Not done" (`CaptureCheck` `reached` = the banner's step); nothing to label is a finish
+  ("No labels saved…"), "Finish without labelling" is always offered, and a finished card has Close (closes the tab Record
+  new opened, else goes to /admin).
 
 ## The review screen (v0.39.0, step 0b PR 4, migration `20261205000000_recording_review.sql`, applied)
 
