@@ -407,6 +407,27 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   reviewed, or second_review when another physio has reviewed it; never back from in_dataset. The script's rows stay
   service-role only (app/api/session/labels).
 
+## Coverage, readiness and the scoreboard (v0.40.0, step 0b PR 5, migration `20261206000000_capture_plans.sql`, applied)
+
+- A template's Library page opens on Overview (`components/admin/library/TemplateOverview.tsx`; Recordings is the other
+  tab). Saved per clinic and template in `capture_plans` (goal people per cell, the profile columns in the plan,
+  readiness with the evidence snapshot, who and when; RLS: the clinic's staff).
+- The coverage grid (`lib/library/coverage.ts`, pure, `coverage.test.ts`): rows are what was done in an attempt
+  (`rowsFor(slug)`: clean and the faults that apply; `rowsOf` puts an attempt in clean or each of its faults, via
+  `expectedOf`), columns are profiles (`profilesOf`: older = age band 70+; limited = the limited script, a target at
+  least 20% under the template's `rom_acceptable_min`, or a stiff / frozen / limited condition; hypermobile from the
+  condition; normal = none of these; a recording can be in several). Each cell: people, attempts, recordings against the
+  goal (default 3 people); a posture filter (the context's posture); `nextToRecord` names the emptiest cells.
+- Attempts come from the labels (`lib/library/scoreboard.ts` `labelsFor`): the first physio's review, else the script's.
+- The scoreboard runs on demand in the browser: each labelled recording downloaded (`recordingFile.ts`, shared with the
+  review screen), replayed and scored with labels.ts `score` (`scoreRecording`), totals and `passCriteria`; physio
+  agreement pairs each physio grade (full / partial = would count, `gradeCounts`) with the engine's verdict on that
+  attempt (review.ts `findAttempts` / `verdicts`), with Cohen's kappa (`agreement`).
+- Readiness (`readinessChecks`, `allowedMoves`): draft -> measured (bars met on at least `MIN_SCORED_ATTEMPTS` 20 labelled
+  attempts) -> physio agreed (at least 90% on at least 20 graded attempts) -> ready for patients (reviewed therapy
+  recordings from at least `REAL_USERS` 3 people; asks to confirm). Up one step only when every step up to it has its
+  evidence (so the scoreboard must be run first); back any time.
+
 ## The range check (v0.12.0, the owner's idea)
 
 - Before each arm's first forward raise (once per arm per session; not when continuing a paused session; Coach Lab
