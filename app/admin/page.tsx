@@ -20,6 +20,7 @@ import { demoCycle, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { liftCaption, targetPhrase } from "@/lib/coaching/plainHeight";
 import { C, Badge, Field, Input, Textarea, Select, UnitToggle, Btn, SectionHeader, Toast } from "@/components/admin/ui";
 import { LibraryTab } from "@/components/admin/library/LibraryTab";
+import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
 import { armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Mobility } from "@/lib/patient/mobility";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -150,6 +151,13 @@ function calcAge(dob: string) {
   let a = t.getFullYear() - b.getFullYear();
   if (t.getMonth() - b.getMonth() < 0 || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) a--;
   return a;
+}
+/** The age and sex norm for a shoulder exercise's comfortable range (v0.42.0), when the patient's age and sex are known. */
+function typicalRange(slug: string | null | undefined, patient: Pick<Patient, "date_of_birth" | "mobility"> | null | undefined, on: string | null | undefined) {
+  const movement = movementOf(slug);
+  const sex = patient?.mobility?.sex;
+  const age = patient?.date_of_birth ? ageOn(patient.date_of_birth, on ? new Date(on) : new Date()) : null;
+  return movement && slug && sex && age != null ? shoulderNorm(movement, sideOf(slug), sex, age) : null;
 }
 function calcBMI(h: number, w: number) { const hm = h / 100; return Math.round(w / (hm * hm) * 10) / 10; }
 function bmiCategory(bmi: number) {
@@ -311,7 +319,7 @@ function PatientFormPanel({ initial, onSave, onCancel, saving, title }: { initia
       <SectionHeader title="Mobility" />
       <div style={{ fontSize: 12, color: C.textDim, marginTop: -6 }}>How the patient sits, stands and balances. Exercises adapt to it: arm exercises run seated or standing, and standing exercises warn or are left out.</div>
       {([
-        ["sitting", "Sitting"], ["standing", "Standing"], ["balance", "Balance"], ["exercisePosture", "Exercise position"], ["affectedSide", "Affected side"], ["dominantHand", "Dominant hand"],
+        ["sitting", "Sitting"], ["standing", "Standing"], ["balance", "Balance"], ["exercisePosture", "Exercise position"], ["affectedSide", "Affected side"], ["dominantHand", "Dominant hand"], ["sex", "Sex (for typical ranges by age)"],
       ] as const).map(([key, label]) => (
         <Field key={key} label={label}>
           <Select value={(form.mobility as Record<string, string | undefined>)[key] ?? ""} onChange={v => setMobility(cleanMobility({ ...form.mobility, [key]: v || undefined }))}>
@@ -331,25 +339,26 @@ function PatientFormPanel({ initial, onSave, onCancel, saving, title }: { initia
 
 // ─── Session Results Drill-down ───────────────────────────────────────────────
 
-function SessionResultsPanel({ prescriptionId, sessionTitle, onClose }: { prescriptionId: string; sessionTitle: string; onClose: () => void; }) {
+function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }: { prescriptionId: string; sessionTitle: string; patient?: Pick<Patient, "date_of_birth" | "mobility"> | null; onClose: () => void; }) {
   const supabase = getSupabaseClient();
   const [result, setResult] = useState<SessionResult | null>(null);
   const [loading, setLoading] = useState(true);
-  const [prescriptionExercises, setPrescriptionExercises] = useState<{ sequence_order: number; display_name: string; }[]>([]);
+  const [prescriptionExercises, setPrescriptionExercises] = useState<{ sequence_order: number; display_name: string; slug: string | null; }[]>([]);
   const [expandedExIdx, setExpandedExIdx] = useState<number | null>(null);
 
   useEffect(() => {
     async function load() {
       const [{ data: res }, { data: blocks }, { data: peOld }] = await Promise.all([
         supabase.from("session_results").select("*, exercise_results(id, sequence_order, reps_prescribed, reps_attempted, reps_successful, reps_failed, hold_compliance_rate, failed_hold_count, failed_height_count, failed_balance_count, failed_isolation_count, avg_metric_degrees, target_metric_degrees, avg_hold_ms, landmark_confidence_pct, movement_timeline, comfortable_range_deg, posture)").eq("prescription_id", prescriptionId).order("created_at", { ascending: false }).limit(1).single(),
-        supabase.from("session_blocks").select("sequence_order, session_block_exercises(sequence_order, exercise_templates(display_name))").eq("session_id", prescriptionId).order("sequence_order"),
-        supabase.from("prescription_exercises").select("sequence_order, exercise_templates(display_name)").eq("prescription_id", prescriptionId).order("sequence_order"),
+        supabase.from("session_blocks").select("sequence_order, session_block_exercises(sequence_order, exercise_templates(display_name, slug))").eq("session_id", prescriptionId).order("sequence_order"),
+        supabase.from("prescription_exercises").select("sequence_order, exercise_templates(display_name, slug)").eq("prescription_id", prescriptionId).order("sequence_order"),
       ]);
       if (res) setResult(res as SessionResult);
       const blockExercises = (blocks ?? []).flatMap((b: Record<string, unknown>) =>
         ((b.session_block_exercises as Record<string, unknown>[]) ?? []).map(e => ({
           sequence_order: e.sequence_order as number,
           display_name: (e.exercise_templates as { display_name: string } | null)?.display_name ?? "Exercise",
+          slug: (e.exercise_templates as { slug?: string | null } | null)?.slug ?? null,
         }))
       );
       const exercises = blockExercises.length > 0
@@ -357,6 +366,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, onClose }: { prescr
         : (peOld ?? []).map((e: Record<string, unknown>) => ({
             sequence_order: e.sequence_order as number,
             display_name: (e.exercise_templates as { display_name: string } | null)?.display_name ?? "Exercise",
+          slug: (e.exercise_templates as { slug?: string | null } | null)?.slug ?? null,
           }));
       setPrescriptionExercises(exercises);
       setLoading(false);
@@ -432,7 +442,9 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, onClose }: { prescr
                 <SectionHeader title="Exercise Breakdown" />
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   {result.exercise_results.sort((a, b) => a.sequence_order - b.sequence_order).map((ex, i) => {
-                    const exName = prescriptionExercises.find(p => p.sequence_order === ex.sequence_order)?.display_name ?? `Exercise ${i + 1}`;
+                    const exPlan = prescriptionExercises.find(p => p.sequence_order === ex.sequence_order);
+                    const exName = exPlan?.display_name ?? `Exercise ${i + 1}`;
+                    const norm = ex.comfortable_range_deg != null ? typicalRange(exPlan?.slug, patient, result.started_at) : null;
                     const completionPct = ex.reps_prescribed > 0 ? Math.round(ex.reps_successful / ex.reps_prescribed * 100) : 0;
                     const holdPct = ex.hold_compliance_rate !== null ? Math.round(ex.hold_compliance_rate * 100) : null;
                     const exColor = completionPct >= 80 ? C.green : completionPct >= 60 ? C.orange : C.red;
@@ -478,6 +490,8 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, onClose }: { prescr
                               <div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Avg ROM</div>
                               {ex.target_metric_degrees !== null && <div style={{ fontSize: 10, color: C.orange, marginTop: 2 }}>target {Math.round(ex.target_metric_degrees)}°</div>}
                               {ex.comfortable_range_deg != null && <div style={{ fontSize: 10, color: C.textMuted, marginTop: 2 }} title="The range check before the first rep: as high as was comfortable">comfortable range {Math.round(ex.comfortable_range_deg)}°</div>}
+                              {ex.comfortable_range_deg != null && norm && <div style={{ fontSize: 10, color: C.textMuted, marginTop: 2 }} title={`Approximate: ${norm.source.citation} ${norm.source.method} ${norm.source.posture}. Rehably's camera has not yet been checked against an inclinometer, and reads lower near overhead.`}>≈ {shoulderLine(ex.comfortable_range_deg, norm)}</div>}
+                              {ex.comfortable_range_deg != null && !norm && movementOf(exPlan?.slug) && !(patient?.date_of_birth && patient?.mobility?.sex) && <div style={{ fontSize: 10, color: C.textDim, marginTop: 2 }}>add date of birth and sex to compare with typical ranges</div>}
                               {ex.posture && <div style={{ fontSize: 10, color: C.textMuted, marginTop: 2 }} title="Seated or standing, as the camera saw it">{ex.posture === "standing" ? "done standing" : ex.posture === "seated" ? "done seated" : "partly standing"}</div>}
                             </div>
                             <div style={{ background: C.surface, borderRadius: 6, padding: "8px", textAlign: "center" }}>
@@ -1023,7 +1037,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
           </div>
         )}
       </div>
-      {viewingResultsId && <SessionResultsPanel prescriptionId={viewingResultsId} sessionTitle={viewingResultsTitle} onClose={() => setViewingResultsId(null)} />}
+      {viewingResultsId && <SessionResultsPanel prescriptionId={viewingResultsId} sessionTitle={viewingResultsTitle} patient={patient} onClose={() => setViewingResultsId(null)} />}
     </div>
   );
 }

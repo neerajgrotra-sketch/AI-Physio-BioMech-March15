@@ -72,6 +72,9 @@ fit patient near the end of rehab reaching 70° is short. So between measurement
   went from 55° to 70° this week") instead of a row of failures. Compensations (trunk lean, shoulder hitch) are noted per
   rep with their own per-patient tolerance.
 - **Validated by physio agreement** (D), not by a fixed idea of a good rep.
+- **Set against published norms** (v0.42.0, `lib/clinical/referenceValues.ts`, docs/clinical/reference-values.md): the
+  physio sees where a patient's comfortable range sits for their age and sex, approximate until the camera is checked
+  against an inclinometer; a first input for choosing targets, never a rule on its own.
 
 The coach (E) responds to the policy's verdicts: praise for a partial rep that is improving, an offered rest when a
 patient tires, gentle encouragement for an attempt.

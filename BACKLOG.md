@@ -26,6 +26,22 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Reference values: what's still to do (v0.42.0, the owner's decisions 2026-12-03)
+
+The physio's result screen now places the comfortable range against published age and sex norms (docs/clinical/
+reference-values.md), marked approximate. Still to do:
+
+- **Camera against an inclinometer** (the owner: "for inclinometer, let's put that in backlog"): a physio measures a
+  set of people's shoulder flexion and abduction with an inclinometer, standing and seated, while Rehably records the
+  same lifts; compare per angle range (the camera reads lower near overhead). When the gap is known (and corrected, or
+  shown to be small), the "≈" comes off the comparisons, and the norms could guide default targets.
+- **Timed five-stand sit to stand**: a timed variant (five stands, arms folded, as fast as is safe) would give a
+  percentile against the CS-5 values already in `lib/clinical/referenceValues.ts`. Held while the architecture plan is
+  underway (no new exercises).
+- **Trunk side bend norms for older adults**: none found yet.
+- **Knee norms**: verify the CDC normal joint range of motion dataset against its source files before using it.
+- **OUTDOOR ACTIVE supplement tables** (older adults' joint ranges): get the supplements.
+
 ## Safety checks and a record of the session (the physio's question, 2026-11-29)
 
 - The physio asked how smart the camera can be about the surroundings, lighting and safety, whether that is too much

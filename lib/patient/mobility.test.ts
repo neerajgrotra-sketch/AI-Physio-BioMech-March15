@@ -26,6 +26,10 @@ describe("patient mobility profile (v0.21.0)", () => {
     expect(supportLine({ standing: "independent", balance: "good" })).toBeNull();
     expect(supportLine({ balance: "needs_support" })).toMatch(/hold it/);
     expect(mobilitySummary({})).toBeNull();
+    // Sex is only for the physio's typical-range comparison: kept, but never in the AI coach's summary.
+    expect(cleanMobility({ sex: "female", dominantHand: "x" })).toEqual({ sex: "female" });
+    expect(mobilitySummary({ sex: "female" })).toBeNull();
+    expect(mobilitySummary({ sex: "male", standing: "cannot" })).not.toMatch(/male/i);
     const s = mobilitySummary({ standing: "cannot", affectedSide: "left", limits: "no overhead" })!;
     expect(s).toContain("Can't stand");
     expect(s).toContain("never ask them to stand");

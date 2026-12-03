@@ -448,6 +448,21 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   in every frame; the older recordings framed to the hips read 0-8% readable.
 - `scripts/backfill-seen-posture.ts` (vite-node; dry run, then `--apply`) adds `seenPosture` to older rows' context.
 
+## Typical ranges by age and sex (v0.42.0, the owner's request)
+
+- `lib/clinical/referenceValues.ts` (pure, `referenceValues.test.ts`): published norms with their sources (`SOURCES`:
+  citation, DOI, licence, method, posture, population, limits). Gill 2020 shoulder flexion and abduction (inclinometer,
+  standing; mean, SD, median, quartiles by sex, side and five-year band from 20; `shoulderNorm`, both arms averaged),
+  and the CS-5 five-stand chair test percentiles (Gao 2021, aged 40+; `cs5Norm`, `cs5Percentile`; not shown yet: our
+  sit to stand isn't timed). `quarterOf` / `shoulderLine` place a value: "lower quarter for women 70-74 (typical 150°,
+  middle half 136-160°)".
+- The physio's session result shows it under the comfortable range (`typicalRange` in app/admin/page.tsx, age on the
+  session's date), prefixed ≈ with the source in the tooltip; patients never see it. It needs the date of birth and
+  `mobility.sex` (Mobility section, "Sex (for typical ranges by age)"; kept out of `mobilitySummary`, so the AI coach
+  never gets it).
+- Approximate until the camera is checked against an inclinometer (BACKLOG.md). Every source looked at, used or not,
+  is in `docs/clinical/reference-values.md`; copy values only from openly licensed papers.
+
 ## The range check (v0.12.0, the owner's idea)
 
 - Before each arm's first forward raise (once per arm per session; not when continuing a paused session; Coach Lab
