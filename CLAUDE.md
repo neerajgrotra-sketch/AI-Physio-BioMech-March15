@@ -359,6 +359,31 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   for recordings, each capture's file and then its row are deleted (the owner's decision 2). Video deletion isn't built
   (no videos yet).
 
+## Record new: capture mode (v0.38.0, step 0b PR 3, migration `20261204000000_capture_mode.sql`, applied)
+
+- A capture is a one-exercise session for a person in the Library, run with Leena as usual: `sessions.capture_subject_id`
+  (no `patient_id`, a check forbids both, so it never counts as therapy or enters a patient's history), `capture_script`
+  (null for free movement) and `capture_posture` (arm exercises; app/session/page.tsx uses it instead of the profile).
+- Admin: a template's Library page, "● Record new" (`components/admin/library/RecordNew.tsx`): the person (only with
+  coached and recordings consent active, `canRecord`), the script, the target (the limited script suggests 65°), posture,
+  reps; it creates the session (reps = the script's attempts) and opens `/session?prescription=<id>` (the link can be
+  opened on the camera computer instead).
+- Scripts (`lib/library/captureScripts.ts`, pure, `captureScripts.test.ts`): "clean" (any exercise), the owner's round 1
+  "abduction" and "abduction_limited" (`SCRIPTS` in lib/testing/labels.ts; abduction only; no other-arm attempt on
+  `_bilateral`), "free" (unlabelled). `stepText` is what the screen asks for each attempt, `attemptTag` its short name.
+- Session screen (`components/session/CaptureOverlay.tsx`, SessionRunner `capture`): `CaptureBanner` at the bottom (REC,
+  the person's code, "Attempt k of n" and its instruction, the next one, ◀ ▶, ■ Finish); the attempt moves on by itself
+  whenever the engine judges one (`captureBumpRef`, from the rep callbacks). Finish (or the last counted rep) ends it with
+  no session results, finale or feedback question, uploads the recording and shows `CaptureCheck`: each planned attempt
+  as planned / didn't go as planned (then what was done: clean, short of target, not held, faults, a note) / not done,
+  plus extra attempts; `labelRows` turns that into labels.
+- Saving: `app/api/session/recording` saves a capture session's recording as source "capture" with its subject and
+  script, and refuses it (403) without active recordings consent. `app/api/session/labels` (service role, the session id
+  is the key) puts the labels in `recording_labels` (source "script", `as_planned`; replaced on a second save, refused
+  once a physio has reviewed it) and moves the recording to "labelled"; it answers 409 `not_yet` while the recording is
+  still uploading, and the card tries again for a minute. `recording_labels` also holds the physio's grade and comment
+  (source "physio") for the review screen (step 0b PR 4).
+
 ## The range check (v0.12.0, the owner's idea)
 
 - Before each arm's first forward raise (once per arm per session; not when continuing a paused session; Coach Lab

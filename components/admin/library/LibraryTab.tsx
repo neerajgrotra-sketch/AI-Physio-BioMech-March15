@@ -43,7 +43,7 @@ export function LibraryTab({ showToast }: { showToast: (msg: string, ok?: boolea
   const load = useCallback(async () => {
     setError(null);
     const [t, r, a, s, c, x, i, p] = await Promise.all([
-      supabase.from("exercise_templates").select("id, slug, display_name, exercise_type, version, is_vanilla, clinic_id").order("display_name"),
+      supabase.from("exercise_templates").select("id, slug, display_name, exercise_type, version, is_vanilla, clinic_id, default_reps, rom_acceptable_min, patient_position").order("display_name"),
       supabase.from("library_recordings").select("*").order("created_at", { ascending: false }).limit(5000),
       supabase.from("session_recordings").select("id, template_id, source, subject_id").limit(20000),
       supabase.from("subjects").select("id, code, kind, patient_id, profile, created_at").order("created_at"),
@@ -98,7 +98,7 @@ export function LibraryTab({ showToast }: { showToast: (msg: string, ok?: boolea
         <>
           {view.kind === "templates" && <TemplatesView data={data} onOpen={(id) => setView({ kind: "template", id })} />}
           {view.kind === "template" && <TemplatePage data={data} templateId={view.id} onBack={() => setView({ kind: "templates" })}
-            onPerson={(id) => setView({ kind: "person", id })} showToast={showToast} />}
+            onPerson={(id) => setView({ kind: "person", id })} onPeople={() => setView({ kind: "people" })} showToast={showToast} />}
           {view.kind === "people" && <PeopleView data={data} onOpen={(id) => setView({ kind: "person", id })} onChanged={load} showToast={showToast} />}
           {view.kind === "person" && <PersonPage data={data} subjectId={view.id} onBack={() => setView({ kind: "people" })}
             onTemplate={(id) => setView({ kind: "template", id })} onChanged={load} showToast={showToast} />}

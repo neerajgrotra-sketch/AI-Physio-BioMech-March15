@@ -11,6 +11,8 @@
 // "therapy" and its context (lib/library/recordingContext.ts). If Storage fails, the bytes go in the row's `data`
 // as before, so nothing is lost. Whether a therapy recording enters the Library is decided by consent
 // (public.library_recordings), not here.
+// A capture session ("Record new", migration 20261204000000_capture_mode.sql) is saved as source "capture" with its
+// subject and script, and only while that person's recordings consent is active.
 //
 // POST /api/session/recording?session=<uuid>&index=<n>&slug=<slug>&frames=<n>&app=<label>
 //   body: the recording's JSON, gzipped (header x-recording-encoding: gzip | json)
@@ -51,7 +53,7 @@ export async function POST(req: Request) {
 
   const supabase = getServiceClient();
   const { data: session, error: sErr } = await supabase
-    .from("sessions").select("id, clinic_id, patient_id").eq("id", sessionId).maybeSingle();
+    .from("sessions").select("id, clinic_id, patient_id, capture_subject_id, capture_script").eq("id", sessionId).maybeSingle();
   if (sErr) return NextResponse.json({ error: sErr.message }, { status: 500 });
   if (!session) return NextResponse.json({ error: "Session not found" }, { status: 404 });
 
@@ -60,7 +62,14 @@ export async function POST(req: Request) {
   const template = (tmpl ?? []).find((t) => t.clinic_id === session.clinic_id) ?? (tmpl ?? [])[0] ?? null;
 
   let subjectId: string | null = null;
-  if (session.patient_id) {
+  const capture = !!session.capture_subject_id;
+  if (capture) {
+    // A capture is only kept with the person's consent to recordings, checked now (it may have been withdrawn since).
+    const { data: c } = await supabase.from("subject_consent_now").select("active")
+      .eq("subject_id", session.capture_subject_id).eq("kind", "recordings").maybeSingle();
+    if (!c?.active) return NextResponse.json({ error: "No active consent to recordings for this person" }, { status: 403 });
+    subjectId = session.capture_subject_id;
+  } else if (session.patient_id) {
     const { data } = await supabase.rpc("ensure_patient_subject", { p_patient: session.patient_id });
     subjectId = (data as string | null) ?? null;
   }
@@ -93,7 +102,8 @@ export async function POST(req: Request) {
     template_id: template?.id ?? null,
     template_version: template?.version ?? null,
     subject_id: subjectId,
-    source: "therapy",
+    source: capture ? "capture" : "therapy",
+    script: capture ? session.capture_script ?? null : null,
     context,
   });
   if (error) {

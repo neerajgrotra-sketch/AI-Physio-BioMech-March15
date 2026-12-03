@@ -209,3 +209,10 @@ export function clock(ms: number): string {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Whether a person can be recorded for the Library ("Record new"): coached and recordings consent, both active. */
+export function canRecord(consents: Consent[], subjectId: string): { ok: boolean; why: string | null } {
+  const missing = (["coached", "recordings"] as const).filter((k) => consentState(consents, subjectId, k).state !== "active");
+  if (!missing.length) return { ok: true, why: null };
+  return { ok: false, why: `needs ${missing.map((k) => (k === "coached" ? "the coached consent" : "the recordings consent")).join(" and ")}` };
+}
