@@ -12,6 +12,7 @@ import { C, Btn } from "@/components/admin/ui";
 import type { Consent, ConsentText, LibraryRecording, Subject } from "@/lib/library/library";
 import { TemplatesView, TemplatePage, type TemplateRow } from "@/components/admin/library/TemplatesView";
 import { PeopleView, PersonPage } from "@/components/admin/library/PeopleView";
+import { ReviewPage } from "@/components/admin/library/ReviewPage";
 
 export type Identity = { subject_id: string; full_name: string; contact: string | null };
 export type PatientRow = { id: string; full_name: string; mobility: Record<string, unknown> | null };
@@ -29,7 +30,8 @@ export type LibraryData = {
   patients: PatientRow[];
 };
 
-type View = { kind: "templates" } | { kind: "template"; id: string } | { kind: "people" } | { kind: "person"; id: string };
+type View = { kind: "templates" } | { kind: "template"; id: string } | { kind: "people" } | { kind: "person"; id: string }
+  | { kind: "review"; id: string; back: View };
 
 const EMPTY: LibraryData = { templates: [], recordings: [], all: [], subjects: [], consents: [], texts: [], identities: [], patients: [] };
 
@@ -69,7 +71,7 @@ export function LibraryTab({ showToast }: { showToast: (msg: string, ok?: boolea
 
   useEffect(() => { load(); }, [load]);
 
-  const section = view.kind === "people" || view.kind === "person" ? "people" : "templates";
+  const section = view.kind === "people" || view.kind === "person" || (view.kind === "review" && view.back.kind === "person") ? "people" : "templates";
   const tabBtn = (key: "templates" | "people", label: string) => (
     <button key={key} onClick={() => setView({ kind: key })}
       style={{ background: section === key ? C.blueDim : "transparent", color: section === key ? C.blue : C.textMuted, border: `1px solid ${section === key ? C.blue + "40" : C.border}`, borderRadius: 6, padding: "6px 14px", fontSize: 13, fontWeight: section === key ? 600 : 500, fontFamily: "inherit", cursor: "pointer" }}>
@@ -98,7 +100,9 @@ export function LibraryTab({ showToast }: { showToast: (msg: string, ok?: boolea
         <>
           {view.kind === "templates" && <TemplatesView data={data} onOpen={(id) => setView({ kind: "template", id })} />}
           {view.kind === "template" && <TemplatePage data={data} templateId={view.id} onBack={() => setView({ kind: "templates" })}
-            onPerson={(id) => setView({ kind: "person", id })} onPeople={() => setView({ kind: "people" })} showToast={showToast} />}
+            onPerson={(id) => setView({ kind: "person", id })} onPeople={() => setView({ kind: "people" })}
+            onReview={(id) => setView({ kind: "review", id, back: view })} showToast={showToast} />}
+          {view.kind === "review" && <ReviewPage data={data} recordingId={view.id} onBack={() => setView(view.back)} onChanged={load} showToast={showToast} />}
           {view.kind === "people" && <PeopleView data={data} onOpen={(id) => setView({ kind: "person", id })} onChanged={load} showToast={showToast} />}
           {view.kind === "person" && <PersonPage data={data} subjectId={view.id} onBack={() => setView({ kind: "people" })}
             onTemplate={(id) => setView({ kind: "template", id })} onChanged={load} showToast={showToast} />}

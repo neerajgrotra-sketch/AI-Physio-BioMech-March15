@@ -384,6 +384,29 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   still uploading, and the card tries again for a minute. `recording_labels` also holds the physio's grade and comment
   (source "physio") for the review screen (step 0b PR 4).
 
+## The review screen (v0.39.0, step 0b PR 4, migration `20261205000000_recording_review.sql`, applied)
+
+- Library -> a template's recordings -> Review (`components/admin/library/ReviewPage.tsx`, view `review` in LibraryTab,
+  with the view to go back to). It downloads the file from Storage with the physio's client (gzip found by its first
+  bytes, `DecompressionStream`), replays it in the browser through today's rules (`replayRecording`), and shows the body
+  points (mirrored, `Skeleton`), the angle over time with the calibrated start / target / finish lines, the engine's
+  ✓ / ✕ and the attempts shaded by verdict (`AngleGraph`, click to seek), play / pause / scrub / 0.5-4x, and "Engine
+  today: n counted (live: m)" when the rules have changed since.
+- Attempts (`lib/library/review.ts`, pure, `review.test.ts`): `findAttempts` = the angle rising past the start line until
+  it comes back below the finish line, or comes at least half way down and rises again `REARM_RISE_DEG` 15 (a new
+  attempt from the low point, like the engine's re-arm); under `MIN_ATTEMPT_MS` or `MIN_RISE_DEG` past the start is
+  noise. `verdicts` puts each engine event on its attempt (or just after it); on the owner's 11 recordings every event
+  lands on an attempt. Lifts before calibration or after the set show "No verdict".
+- Each attempt: its time (▶ Watch), peak, the engine's verdict in words (`REASON_WORDS`), the script's label (matched by
+  order), and the physio's marks: reached, held, faults (`MARKABLE`), a grade (`GRADES`: full, partial, attempted, would
+  not count; all needed to save) and a comment; started from their own earlier marks, else the script's (`startingMark`).
+  Plus a comment on the whole recording; other reviewers' comments are shown.
+- Saving (the physio's own client; RLS lets them write only their own physio rows and review): their physio rows in
+  `recording_labels` are replaced (`from_ms`, `to_ms`, `approx_peak_deg`, `labelled_by` = them; one per attempt per
+  physio), `recording_reviews` upserted (one per physio per recording), and the stage moved by `stageAfterReview`:
+  reviewed, or second_review when another physio has reviewed it; never back from in_dataset. The script's rows stay
+  service-role only (app/api/session/labels).
+
 ## The range check (v0.12.0, the owner's idea)
 
 - Before each arm's first forward raise (once per arm per session; not when continuing a paused session; Coach Lab
