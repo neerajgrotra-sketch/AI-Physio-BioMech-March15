@@ -14,6 +14,9 @@ import { attemptTag, FAULT_TAG, labelRows, MARKABLE, stepText, type Check, type 
 
 const RED = "#F85149";
 
+/** Room the session screen leaves at the bottom for the banner (its height and its gap from the edge). */
+export const CAPTURE_BAR_PX = 124;
+
 export function CaptureBanner({ capture, planned, step, onStep, onFinish, canFinish }: {
   capture: CaptureInfo; planned: Attempt[]; step: number; onStep: (n: number) => void; onFinish: () => void; canFinish: boolean;
 }) {

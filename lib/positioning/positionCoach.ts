@@ -382,6 +382,13 @@ export function assessPosition(
   if (setup.posture === "standing" && f.isSeated) {
     return { ok: false, body: null, issue: issue("stand_up", "Please stand up.", "Stand up tall before we start.", "stand") };
   }
+  // v0.42.3 (the owner: "it can enforce the requirement"): when the whole body is wanted and the session needs one
+  // posture, it must be SEEN before placement locks; with the legs not readable, nothing says they are seated or standing.
+  // Soft once placed (a reading lost mid-movement doesn't stop the exercise).
+  if (setup.coverage === "full_body" && setup.posture !== "either" && !f.isSeated && !f.isStanding) {
+    const how = setup.posture === "seated" ? "sitting" : "standing";
+    return { ok: false, body: null, issue: { ...issue("posture_unseen", `I can't tell yet that you're ${how}. Make sure your legs and feet are inside the outline.`, "Your legs and feet inside the outline, please.", null), soft: true } };
+  }
 
   return { ok: true, issue: null, body: { cx: cx / A, top: needTop, bottom: needBottom } };
 }

@@ -4,7 +4,8 @@ import {
   LOCK_STILL_MS, ISSUE_SETTLE_MS, UNLOCK_AFTER_MS, type PositionAssessment,
 } from "@/lib/positioning/positionCoach";
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
-import { frameFromPixels, place, seatedSide, standingFront, standingSide, type PixelBody } from "@/lib/testing/poses";
+import { frameFromPixels, place, seatedFront, seatedSide, standingFront, standingSide, type PixelBody } from "@/lib/testing/poses";
+import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 
 const W = 1280, H = 720;
 const setupOf = (slug: string, start = 0, norm = 160, min = 110) =>
@@ -267,5 +268,37 @@ describe("v0.36.2: placed patients aren't stopped mid-exercise (run A-51BBDC07)"
   it("a side-only exercise (knees) still asks to turn when turned the wrong way", () => {
     const a = assessPosition(at(goodFront()), KNEE_R, { mirrored: false });
     expect(a.issue?.soft).toBeFalsy();
+  });
+});
+
+// v0.42.3 (the owner: "it can enforce the requirement"): a whole-body set-up that needs one posture locks only once the
+// camera has really read it; legs it can't read never pass as seated.
+describe("the required posture must be seen", () => {
+  const CAPTURE_SEATED = { view: "front", side: "center", posture: "seated", coverage: "full_body", reach: "arm_up_side" } as const;
+  const blend = (k: number): PixelBody => {
+    const a = seatedFront(), b = standingFront();
+    const out = {} as PixelBody;
+    for (const key of Object.keys(a) as (keyof PixelBody)[]) {
+      const p = a[key], q = b[key];
+      out[key] = q && p ? { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k } : p;
+    }
+    return out;
+  };
+  it("seated and readable passes", () => {
+    const f = at(place(seatedFront(), 0.62, 640, 450));
+    expect(extractMovementFeatures(f).posture).toBe("seated");
+    expect(assessPosition(f, CAPTURE_SEATED, { mirrored: true }).issue).toBeNull();
+  });
+  it("legs it can't read ask for the legs and feet, softly", () => {
+    const f = at(place(blend(0.5), 0.62, 640, 450));
+    expect(extractMovementFeatures(f).posture).toBe("unknown");
+    const r = assessPosition(f, CAPTURE_SEATED, { mirrored: true });
+    expect(r.issue?.id).toBe("posture_unseen");
+    expect(r.issue?.soft).toBe(true);
+    expect(r.issue?.say).toMatch(/can't tell yet that you're sitting/);
+  });
+  it("a set-up that allows either posture doesn't ask", () => {
+    const f = at(place(blend(0.5), 0.62, 640, 450));
+    expect(assessPosition(f, { ...CAPTURE_SEATED, posture: "either" }, { mirrored: true }).issue?.id).not.toBe("posture_unseen");
   });
 });
