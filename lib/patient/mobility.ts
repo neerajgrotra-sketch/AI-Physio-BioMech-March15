@@ -22,6 +22,7 @@ export type Balance = "good" | "needs_support" | "fall_risk";
 export type ExercisePosture = "seated" | "standing_when_able" | "standing";
 export type AffectedSide = "left" | "right" | "both";
 export type DominantHand = "right" | "left";
+export type Sex = "female" | "male";
 
 export type Mobility = {
   sitting?: Sitting;
@@ -31,6 +32,9 @@ export type Mobility = {
   affectedSide?: AffectedSide;
   /** v0.24.2 (the owner): on-screen hand buttons sit on this side, within easy reach. */
   dominantHand?: DominantHand;
+  /** v0.42.0: only to pick the age and sex norms the physio's result screen compares with (lib/clinical/referenceValues.ts);
+   *  never sent to the AI coach. */
+  sex?: Sex;
   limits?: string;
 };
 
@@ -41,6 +45,7 @@ export const MOBILITY_OPTIONS = {
   exercisePosture: { seated: "Seated only", standing_when_able: "Standing when able", standing: "Standing" },
   affectedSide: { left: "Left side", right: "Right side", both: "Both sides" },
   dominantHand: { right: "Right-handed", left: "Left-handed" },
+  sex: { female: "Female", male: "Male" },
 } as const;
 
 const pick = <T extends string>(v: unknown, allowed: Record<T, string>): T | undefined =>
@@ -56,6 +61,7 @@ export function cleanMobility(raw: unknown): Mobility {
     exercisePosture: pick(r.exercisePosture, MOBILITY_OPTIONS.exercisePosture),
     affectedSide: pick(r.affectedSide, MOBILITY_OPTIONS.affectedSide),
     dominantHand: pick(r.dominantHand, MOBILITY_OPTIONS.dominantHand),
+    sex: pick(r.sex, MOBILITY_OPTIONS.sex),
     limits: typeof r.limits === "string" && r.limits.trim() ? r.limits.trim().slice(0, 300) : undefined,
   };
   return Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)) as Mobility;
@@ -123,6 +129,7 @@ export function mobilitySummary(m: Mobility): string | null {
     m.limits && `limits: ${m.limits}`,
   ].filter(Boolean);
   const rule = !canStand(m) || m.exercisePosture === "seated" ? " Keep every exercise seated; never ask them to stand." : "";
+  if (!parts.length) return null;
   return `Mobility: ${parts.join("; ")}.${rule}`;
 }
 
