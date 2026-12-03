@@ -14,6 +14,7 @@ import {
 } from "@/lib/library/library";
 import { RECORDINGS_BUCKET } from "@/lib/library/recordingContext";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
+import { templateLine, templateNames } from "@/lib/library/clinicalNames";
 import { TemplateOverview } from "@/components/admin/library/TemplateOverview";
 import { RecordNew } from "@/components/admin/library/RecordNew";
 
@@ -46,7 +47,7 @@ export function TemplatesView({ data, onOpen }: { data: LibraryData; onOpen: (te
   }, [data.recordings]);
   const unlinked = data.recordings.filter((r) => !r.template_id).length;
   const sorted = [...data.templates].sort((a, b) =>
-    (byTemplate.get(b.id)?.length ?? 0) - (byTemplate.get(a.id)?.length ?? 0) || a.display_name.localeCompare(b.display_name));
+    (byTemplate.get(b.id)?.length ?? 0) - (byTemplate.get(a.id)?.length ?? 0) || templateLine(a).localeCompare(templateLine(b)));
   const total = summarise(data.recordings);
 
   return (
@@ -66,7 +67,10 @@ export function TemplatesView({ data, onOpen }: { data: LibraryData; onOpen: (te
             <button key={t.id} onClick={() => onOpen(t.id)}
               style={{ textAlign: "left", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: 14, cursor: "pointer", fontFamily: "inherit", color: C.text, display: "flex", flexDirection: "column", gap: 8, opacity: rows.length ? 1 : 0.7 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
-                <span style={{ fontWeight: 600, fontSize: 14 }}>{t.display_name}</span>
+                <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                  <span style={{ fontWeight: 600, fontSize: 14 }}>{templateNames(t).title}</span>
+                  {templateNames(t).simple && <span style={{ fontSize: 12, color: C.textMuted }}>{templateNames(t).simple}</span>}
+                </span>
                 <span style={{ fontSize: 11, color: C.textDim, fontFamily: "ui-monospace, monospace" }}>v{t.version}</span>
               </div>
               <span style={{ fontSize: 12, color: C.textMuted }}>
@@ -115,8 +119,13 @@ export function TemplatePage({ data, templateId, onBack, onPerson, onPeople, onR
     <div>
       <Btn small onClick={onBack}>← Templates</Btn>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "14px 0 4px" }}>
-        <h3 style={{ margin: 0, fontSize: 20 }}>{t.display_name}</h3>
-        <span style={{ fontSize: 12, color: C.textMuted, fontFamily: "ui-monospace, monospace" }}>{t.slug} · version {t.version}</span>
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <h3 style={{ margin: 0, fontSize: 20 }}>{templateNames(t).title}</h3>
+          <span style={{ fontSize: 13, color: C.textMuted }}>
+            {templateNames(t).simple ? <>{templateNames(t).simple} · </> : null}
+            <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12 }}>{t.slug} · version {t.version}</span>
+          </span>
+        </div>
         <span style={{ flex: 1 }} />
         {!recording && <Btn variant="danger" onClick={() => setRecording(true)}>● Record new</Btn>}
       </div>

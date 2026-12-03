@@ -18,6 +18,7 @@ import {
   type ConsentKind, type Profile, type Subject,
 } from "@/lib/library/library";
 import { RECORDINGS_BUCKET } from "@/lib/library/recordingContext";
+import { templateLine } from "@/lib/library/clinicalNames";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
 
 type Toast = (msg: string, ok?: boolean) => void;
@@ -244,7 +245,7 @@ export function PersonPage({ data, subjectId, onBack, onTemplate, onChanged, sho
   const identity = data.identities.find((i) => i.subject_id === s.id);
   const recs = data.recordings.filter((r) => r.subject_id === s.id);
   const outside = data.all.filter((r) => r.subject_id === s.id).length - recs.length;
-  const templateName = (id: string | null) => data.templates.find((t) => t.id === id)?.display_name ?? "No template";
+  const templateName = (id: string | null) => { const t = data.templates.find((x) => x.id === id); return t ? templateLine(t) : "No template"; };
 
   const startEdit = () => {
     const p = s.profile ?? {};

@@ -11,6 +11,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { C, Btn, Field, Input, Select } from "@/components/admin/ui";
 import { canRecord } from "@/lib/library/library";
 import { attemptTag, scriptAttempts, scriptsFor, suggestedTarget, type ScriptChoice } from "@/lib/library/captureScripts";
+import { templateLine } from "@/lib/library/clinicalNames";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
 import type { TemplateRow } from "@/components/admin/library/TemplatesView";
 
@@ -82,7 +83,7 @@ export function RecordNew({ data, template, onClose, onPeople, showToast }: {
   return (
     <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: 18, margin: "0 0 18px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-        <span style={{ fontWeight: 700, fontSize: 15 }}>● Record new: {template.display_name}</span>
+        <span style={{ fontWeight: 700, fontSize: 15 }}>● Record new: {templateLine(template)}</span>
         <button onClick={onClose} aria-label="Close" style={{ background: "none", border: "none", color: C.textMuted, fontSize: 18, cursor: "pointer" }}>✕</button>
       </div>
 
