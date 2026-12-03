@@ -7,9 +7,13 @@
 //
 //   - Lines are cached by their text, so a line said again (and lines fetched
 //     ahead with `preload`, e.g. the positioning instructions) plays at once.
-//   - If the audio isn't back within FETCH_TIMEOUT_MS, or fails, the fallback
-//     engine (the browser's voice) says the line instead, so the patient is
-//     never left in silence.
+//   - If the audio fails (an error, no connection), the fallback engine (the
+//     browser's voice) says the line instead.
+//   - v0.42.4 (run A-867AE7F6: 53 lines switched to the robotic voice because
+//     the speech service took over 3.5 s, so the voice flipped from line to
+//     line): slow audio is waited for, up to `giveUpAfter`; a line still not
+//     back by then is skipped, not read out robotically. Positioning and
+//     coaching lines are said again while they still apply.
 //   - cancel() stops the audio, and a line still being fetched is not played
 //     when it arrives.
 // The browser parts (fetch, Audio) are passed in, so the logic is tested
@@ -18,12 +22,17 @@
 
 import type { VoiceEngine } from "./director";
 
-export const FETCH_TIMEOUT_MS = 3500;
-/** v0.23.3 (run A-1B0CD2D1): a long line takes longer to make. The AI's ~280-character greeting wasn't back in
- *  3.5 s and was read by the robotic browser voice, then Marin took over. Long lines get more time. */
+export const FETCH_TIMEOUT_MS = 3500; // a preload is aborted after 4 times this
+/** v0.42.4: how long a slow line is waited for before it is skipped (never handed to the robotic voice). Long lines
+ *  take longer to make (v0.23.3, run A-1B0CD2D1: the AI's ~280-character greeting), so they get more time. */
+export const GIVE_UP_MS = 7000;
 export const MS_PER_CHAR_WAIT = 25;
-export const MAX_WAIT_MS = 12000;
-export const waitFor = (text: string) => Math.min(MAX_WAIT_MS, FETCH_TIMEOUT_MS + Math.max(0, text.length - 60) * MS_PER_CHAR_WAIT);
+export const MAX_WAIT_MS = 14000;
+export const giveUpAfter = (text: string) => Math.min(MAX_WAIT_MS, GIVE_UP_MS + Math.max(0, text.length - 60) * MS_PER_CHAR_WAIT);
+/** A line whose audio took longer than this is noted in the log (how long the speech service took). */
+export const SLOW_LOG_MS = 2500;
+/** Lines made ahead at the same time. */
+export const PRELOAD_AT_ONCE = 6;
 
 export type Player = { play(onStart: () => void, onEnd: () => void): void; stop(): void };
 export type NaturalDeps = {
@@ -44,10 +53,24 @@ export class NaturalEngine implements VoiceEngine {
 
   constructor(private d: NaturalDeps) {}
 
-  /** Fetches lines ahead so they play without a wait. */
+  private waiting: string[] = [];
+  private inFlight = 0;
+
+  /** Fetches lines ahead so they play without a wait. v0.42.4: a few at a time (`PRELOAD_AT_ONCE`), so a long list
+   *  doesn't hold up the lines being said now. */
   preload(texts: string[]) {
     if (!this.d.enabled()) return;
-    for (const t of texts) this.audioFor(t);
+    for (const t of texts) if (!this.cache.has(t) && !this.waiting.includes(t)) this.waiting.push(t);
+    this.pump();
+  }
+
+  private pump() {
+    while (this.inFlight < PRELOAD_AT_ONCE && this.waiting.length) {
+      const t = this.waiting.shift()!;
+      if (this.cache.has(t)) continue;
+      this.inFlight++;
+      this.audioFor(t).finally(() => { this.inFlight--; this.pump(); });
+    }
   }
 
   private audioFor(text: string): Promise<string | null> {
@@ -66,19 +89,26 @@ export class NaturalEngine implements VoiceEngine {
   speak(text: string, onEnd: () => void, onStart?: () => void): void {
     if (!this.d.enabled()) { this.d.fallback.speak(text, onEnd, onStart); return; }
     const token = ++this.token;
+    const asked = Date.now();
+    const cached = this.cache.has(text);
     let settled = false;
-    const useFallback = (why: string) => {
+    const timer = setTimeout(() => {
       if (settled || token !== this.token) return;
       settled = true;
-      this.d.log?.(`natural voice ${why}: browser voice`);
-      this.d.fallback.speak(text, onEnd, onStart);
-    };
-    const timer = setTimeout(() => useFallback("slow"), waitFor(text));
+      this.d.log?.(`natural voice slow (no audio after ${Date.now() - asked} ms): line skipped`);
+      onEnd();
+    }, giveUpAfter(text));
     this.audioFor(text).then((url) => {
       clearTimeout(timer);
-      if (settled || token !== this.token) return; // cancelled, or the fallback already spoke
-      if (!url) { useFallback("failed"); return; }
+      const took = Date.now() - asked;
+      if (!cached && took > SLOW_LOG_MS && url) this.d.log?.(`natural voice took ${took} ms`);
+      if (settled || token !== this.token) return; // cancelled, or given up on
       settled = true;
+      if (!url) {
+        this.d.log?.("natural voice failed: browser voice");
+        this.d.fallback.speak(text, onEnd, onStart);
+        return;
+      }
       const pl = this.d.player(url, this.d.rate());
       this.playing = pl;
       pl.play(() => onStart?.(), () => { if (this.playing === pl) this.playing = null; onEnd(); });

@@ -114,6 +114,9 @@ export const ALLOWED: Record<VoiceStage, VoiceSource[]> = {
 export const GAP_MS = 350;              // silence between two lines
 const WATCHDOG_MIN_MS = 4000;          // if the engine never says it ended
 const MS_PER_CHAR = 90;                // ~11 characters a second, generous
+/** v0.42.4: before any sound, the engine may still be making the line (the natural voice waits for slow audio
+ *  rather than switching to the robotic voice), so the watchdog allows this much more until the sound starts. */
+export const FETCH_GRACE_MS = 15000;
 
 type Queued = SayRequest & { at: number; prio: number };
 type Current = { req: SayRequest; prio: number; endBy: number; token: number; at: number; soundAt: number | null };
@@ -127,6 +130,7 @@ export class SpeechDirector {
   private quietSince = -Infinity;
   private token = 0;
   private reserved: { source: VoiceSource; until: number } | null = null;
+  private vary: ((text: string) => string) | null = null;
 
   constructor(
     private engine: VoiceEngine,
@@ -136,6 +140,8 @@ export class SpeechDirector {
 
   setLogger(log: VoiceLog) { this.log = log; }
   setEngine(engine: VoiceEngine) { this.engine = engine; }
+  /** v0.42.4: other wordings for lines said again and again (lineVariants.ts); applied as a line starts. */
+  setVariety(vary: ((text: string) => string) | null) { this.vary = vary; }
 
   /** Muted: only the Test sound button speaks. */
   setMuted(muted: boolean) {
@@ -221,11 +227,15 @@ export class SpeechDirector {
     const next = this.queue.shift()!;
     if (next.stillWanted && !next.stillWanted()) { this.finish(next, false, "dropped", "no longer wanted"); return this.tick(); }
     const token = ++this.token;
-    this.current = { req: next, prio: next.prio, endBy: t + Math.max(WATCHDOG_MIN_MS, next.text.length * MS_PER_CHAR * 2), token, at: t, soundAt: null };
+    const spoken = this.vary ? this.vary(next.text) : next.text;
+    const length = () => Math.max(WATCHDOG_MIN_MS, spoken.length * MS_PER_CHAR * 2);
+    this.current = { req: next, prio: next.prio, endBy: t + FETCH_GRACE_MS + length(), token, at: t, soundAt: null };
     this.lastSaid.set(`${next.source}|${next.key ?? next.text}`, t);
-    this.log("said", next.source, next.text);
-    this.engine.speak(next.text, () => this.ended(token), () => {
-      if (this.current?.token === token) this.current.soundAt = this.now();
+    this.log("said", next.source, spoken);
+    this.engine.speak(spoken, () => this.ended(token), () => {
+      if (this.current?.token !== token) return;
+      this.current.soundAt = this.now();
+      this.current.endBy = this.current.soundAt + length(); // the sound has started: the usual watchdog from here
     });
   }
 

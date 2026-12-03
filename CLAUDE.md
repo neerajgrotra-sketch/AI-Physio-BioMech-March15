@@ -479,6 +479,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   speech bubble), her canvas shrinks first (the bubble doesn't), and the camera placeholder ("Your camera turns on in a
   moment") has the picture's 16:10 shape, so the screen is laid out as it will be once the camera is on.
 
+## The voice stays Marin (v0.42.4, run A-867AE7F6 and the owner's request for variety)
+
+- Run A-867AE7F6: 53 lines switched to the robotic browser voice because the speech service took over 3.5 s, so the voice
+  flipped line by line, mostly while positioning. `NaturalEngine` now waits for slow audio (`giveUpAfter`: `GIVE_UP_MS`
+  7 s, + 25 ms a character over 60, at most 14 s) and skips a line still not back ("natural voice slow (…): line
+  skipped"); the browser voice is used only when the audio fails ("natural voice failed: browser voice"). Fetches over
+  `SLOW_LOG_MS` 2.5 s are logged ("natural voice took N ms"). The director's watchdog allows `FETCH_GRACE_MS` 15 s until
+  the sound starts, then the usual length. Lines made ahead go `PRELOAD_AT_ONCE` 6 at a time (up to 140 on Begin), so
+  they don't hold up the line being said.
+- Variety: `lib/voice/lineVariants.ts` `LINE_VARIANTS` gives the positioning lines other wordings; the director
+  (`setVariety`, a `LineVariety` in voice.ts, `resetVariety` on Begin) says a line as written the first time, then each
+  other wording in turn; the log shows the wording said. All are made ahead. The Coach Lab's "Hear the voice" has more
+  samples and 🎲 Something else (any of Leena's wordings).
+
 ## The range check (v0.12.0, the owner's idea)
 
 - Before each arm's first forward raise (once per arm per session; not when continuing a paused session; Coach Lab

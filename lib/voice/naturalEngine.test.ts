@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { NaturalEngine, FETCH_TIMEOUT_MS, type Player } from "./naturalEngine";
+import { NaturalEngine, GIVE_UP_MS, PRELOAD_AT_ONCE, type Player } from "./naturalEngine";
 
 function setup(fetchAudio: (t: string) => Promise<string | null>) {
   const said: string[] = [];
@@ -34,13 +34,30 @@ describe("NaturalEngine (the natural voice)", () => {
     expect(played).toEqual([]);
   });
 
-  it("falls back when the audio is slow, and doesn't play it late", async () => {
+  it("waits for slow audio instead of switching to the browser voice (v0.42.4)", async () => {
     vi.useFakeTimers();
     let resolve!: (v: string) => void;
     const { e, said, played } = setup(() => new Promise((r) => { resolve = r; }));
-    e.speak("Turn sideways.", () => {});
-    vi.advanceTimersByTime(FETCH_TIMEOUT_MS + 10);
-    expect(said).toEqual(["Turn sideways."]);
+    const ended = vi.fn();
+    e.speak("Turn sideways.", ended);
+    vi.advanceTimersByTime(5000); // well past the old 3.5 s cutoff
+    expect(said).toEqual([]);
+    resolve("blob:slow"); await vi.runAllTimersAsync();
+    expect(played).toEqual(["blob:slow"]);
+    expect(said).toEqual([]);
+    expect(ended).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("skips a line whose audio never comes, silently, and doesn't play it late", async () => {
+    vi.useFakeTimers();
+    let resolve!: (v: string) => void;
+    const { e, said, played } = setup(() => new Promise((r) => { resolve = r; }));
+    const ended = vi.fn();
+    e.speak("Turn sideways.", ended);
+    vi.advanceTimersByTime(GIVE_UP_MS + 10);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(said).toEqual([]);
     resolve("blob:late"); await vi.runAllTimersAsync();
     expect(played).toEqual([]);
     vi.useRealTimers();
@@ -53,5 +70,18 @@ describe("NaturalEngine (the natural voice)", () => {
     e.cancel();
     resolve("blob:x"); await flush();
     expect(played).toEqual([]);
+  });
+
+  it("makes lines ahead a few at a time; a line said now isn't queued behind them", async () => {
+    const pending: Array<() => void> = [];
+    const asked: string[] = [];
+    const { e, played } = setup((t) => new Promise((r) => { asked.push(t); pending.push(() => r(`blob:${t}`)); }));
+    e.preload(Array.from({ length: 20 }, (_, i) => `line ${i}`));
+    expect(asked).toHaveLength(PRELOAD_AT_ONCE);
+    e.speak("Hold it there.", () => {});
+    expect(asked).toContain("Hold it there.");
+    pending.forEach((f) => f()); await flush(); await flush();
+    expect(played).toContain("blob:Hold it there.");
+    expect(asked.length).toBeGreaterThan(PRELOAD_AT_ONCE + 1);
   });
 });
