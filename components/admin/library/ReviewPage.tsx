@@ -22,6 +22,7 @@ import {
   type Found, type PhysioMark, type Verdict,
 } from "@/lib/library/review";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
+import { readRecordingFile } from "@/components/admin/library/recordingFile";
 
 export type LabelRow = {
   id: string; attempt: number; source: "script" | "physio"; reached: boolean | null; held: boolean | null; faults: string[];
@@ -39,14 +40,6 @@ const BONES: Array<[string, string]> = [
 ];
 const SPEEDS = [0.5, 1, 2, 4];
 const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-
-/** The recording file: gzip (from its first two bytes) or plain JSON. */
-async function readFile(blob: Blob): Promise<Recording> {
-  const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
-  const gz = head[0] === 0x1f && head[1] === 0x8b;
-  const text = gz ? await new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).text() : await blob.text();
-  return JSON.parse(text) as Recording;
-}
 
 export function ReviewPage({ data, recordingId, onBack, onChanged, showToast, preload }: {
   data: LibraryData; recordingId: string; onBack: () => void; onChanged: () => void;
@@ -87,7 +80,7 @@ export function ReviewPage({ data, recordingId, onBack, onChanged, showToast, pr
       const { data: blob, error } = await supabase.storage.from(RECORDINGS_BUCKET).download(r.storage_path);
       if (gone) return;
       if (error || !blob) { setProblem(error?.message ?? "Couldn't download the recording."); return; }
-      try { setRec(await readFile(blob)); } catch { setProblem("The recording file couldn't be read."); }
+      try { setRec(await readRecordingFile(blob)); } catch { setProblem("The recording file couldn't be read."); }
     })();
     return () => { gone = true; };
   }, [r, supabase]);

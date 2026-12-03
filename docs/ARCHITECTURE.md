@@ -370,7 +370,11 @@ they then sit on today's measurement.
      `20261204000000_capture_mode.sql`, `recording_labels`); the owner's round 1 runs are recorded through it.
   4. **[done]** The review screen: replay, angle graph, the engine's verdicts, per-rep observations, the physio's grade and comment
      (`components/admin/library/ReviewPage.tsx`, `lib/library/review.ts`, migration `20261205000000_recording_review.sql`).
-  Then (later 0b PRs): the coverage grid and readiness, datasets and the gold test set, second reviews, opt-in video.
+  5. **[done]** The coverage grid and readiness: a template's Overview (readiness with its evidence, the grid of what was
+     done x profiles against a goal of people per cell, what to record next, the scoreboard and physio agreement run in
+     the browser; `components/admin/library/TemplateOverview.tsx`, `lib/library/coverage.ts`, `lib/library/scoreboard.ts`,
+     migration `20261206000000_capture_plans.sql`).
+  Then (later 0b PRs): datasets and the gold test set, second reviews, opt-in video.
   The consent wording is drafted here and reviewed by someone who knows Canadian health privacy law before real patients.
 - [ ] **1. Movement engine.** Clinical joint angles with confidence and per-view reliability, from today's features,
   `flexionView` and `world3d`; the scoreboard must not get worse.
