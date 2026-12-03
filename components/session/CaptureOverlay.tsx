@@ -67,12 +67,20 @@ const navBtn: React.CSSProperties = {
   width: 42, height: 42, fontSize: 16, cursor: "pointer",
 };
 
-type Status = { kind: "idle" } | { kind: "saving"; msg: string } | { kind: "saved"; n: number } | { kind: "error"; msg: string };
+type Status = { kind: "idle" } | { kind: "saving"; msg: string } | { kind: "saved"; n: number } | { kind: "none" } | { kind: "error"; msg: string };
 
-export function CaptureCheck({ capture, planned, sessionId, index }: {
+/** Leave the finished capture: close the tab Record new opened, else go back to the admin. */
+function leave() {
+  window.close();
+  setTimeout(() => { window.location.assign("/admin"); }, 300);
+}
+
+export function CaptureCheck({ capture, planned, sessionId, index, reached }: {
   capture: CaptureInfo; planned: Attempt[]; sessionId: string; index: number;
+  /** v0.42.2: attempts the session got to (the banner's step); the rest start as "Not done". */
+  reached?: number;
 }) {
-  const [checks, setChecks] = useState<Check[]>(() => planned.map(() => ({ kind: "planned" })));
+  const [checks, setChecks] = useState<Check[]>(() => planned.map((_, i) => (reached != null && i >= reached ? { kind: "skipped" } : { kind: "planned" })));
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const free = planned.length === 0;
   const set = (i: number, c: Check) => setChecks((cs) => cs.map((x, k) => (k === i ? c : x)));
@@ -85,7 +93,9 @@ export function CaptureCheck({ capture, planned, sessionId, index }: {
 
   const save = async () => {
     const rows = labelRows(planned, checks);
-    if (!rows.length) { setStatus({ kind: "error", msg: "No attempts to save." }); return; }
+    // v0.42.2 (the owner: ended early, every attempt "Not done", and the card had no way out): nothing to label is a
+    // finish, not an error.
+    if (!rows.length) { setStatus({ kind: "none" }); return; }
     // The recording may still be uploading: try for up to a minute.
     for (let tryNo = 0; tryNo < 12; tryNo++) {
       setStatus({ kind: "saving", msg: tryNo ? "Waiting for the recording to finish uploading…" : "Saving…" });
@@ -113,7 +123,7 @@ export function CaptureCheck({ capture, planned, sessionId, index }: {
           </div>
         </div>
 
-        {!free && status.kind !== "saved" && (
+        {!free && status.kind !== "saved" && status.kind !== "none" && (
           <>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {checks.map((c, i) => {
@@ -151,14 +161,21 @@ export function CaptureCheck({ capture, planned, sessionId, index }: {
               background: "#3FB950", color: "#08240F", border: "none", borderRadius: 14, padding: "14px 20px", fontSize: 18, fontWeight: 800,
               cursor: status.kind === "saving" ? "default" : "pointer", opacity: status.kind === "saving" ? 0.7 : 1,
             }}>{status.kind === "saving" ? status.msg : "Save the labels"}</button>
+            <button onClick={() => setStatus({ kind: "none" })} disabled={status.kind === "saving"} style={{ ...quiet, alignSelf: "center" }}>Finish without labelling</button>
           </>
         )}
         {status.kind === "error" && <div style={{ color: RED, fontSize: 14 }}>Not saved: {status.msg}</div>}
-        {(status.kind === "saved" || free) && (
-          <div style={{ fontSize: 16, lineHeight: 1.5 }}>
-            {status.kind === "saved" ? `Saved: ${status.n} labelled attempt${status.n === 1 ? "" : "s"}. ` : ""}
-            The recording is in the Movement Library. You can close this tab.
-          </div>
+        {(status.kind === "saved" || status.kind === "none" || free) && (
+          <>
+            <div style={{ fontSize: 16, lineHeight: 1.5 }}>
+              {status.kind === "saved" ? `Saved: ${status.n} labelled attempt${status.n === 1 ? "" : "s"}. The recording is in the Movement Library.`
+                : status.kind === "none" ? "No labels saved. Anything recorded stays in the Movement Library, unlabelled; a physio can still review it there."
+                : "The recording is in the Movement Library."}
+            </div>
+            <button onClick={leave} style={{
+              background: "#3FB950", color: "#08240F", border: "none", borderRadius: 14, padding: "14px 20px", fontSize: 18, fontWeight: 800, cursor: "pointer",
+            }}>Close</button>
+          </>
         )}
       </div>
     </div>

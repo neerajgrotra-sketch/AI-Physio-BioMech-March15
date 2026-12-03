@@ -4529,7 +4529,7 @@ At most two short natural spoken sentences. No lists.`
           canFinish={sessionQueue.sessionStarted} onFinish={() => { void endSession(true, { status: "completed" }); }} />
       )}
       {capture && captureCheck && prescriptionId && (
-        <CaptureCheck capture={capture} planned={capturePlan} sessionId={prescriptionId} index={0} />
+        <CaptureCheck capture={capture} planned={capturePlan} sessionId={prescriptionId} index={0} reached={captureStep} />
       )}
 
       {/* ── END SESSION: save and finish later, or finish now ── */}
