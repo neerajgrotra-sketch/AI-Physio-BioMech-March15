@@ -451,6 +451,14 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`PostureWatch` in standInvite.ts). Run A-DE076E5B (framed to the hips, knees off the bottom of the picture) reads unknown
   in every frame; the older recordings framed to the hips read 0-8% readable.
 - `scripts/backfill-seen-posture.ts` (vite-node; dry run, then `--apply`) adds `seenPosture` to older rows' context.
+- v0.42.3 (the owner's run A-36EC4E55: framed to the hips, Leena showed a seated outline and sat down without having seen
+  him sit): her first look reads posture from the legs only (`PostureWatch(…, legsOnly)`; no "hips seen, so seated"). When
+  she can't tell, `seenLine` says what the session needs ("This session is done sitting down. If you aren't already, please
+  sit on a chair, if it's safe. Then move yourself, or the camera, so you fit inside the outline…"), then the outline for
+  that posture shows; she sits only once the legs show seated (`legsRef`, `coachSeated`). Enforced: a whole-body set-up
+  that needs one posture doesn't lock until it is read (`assessPosition` issue `posture_unseen`, "I can't tell yet that
+  you're sitting. Make sure your legs and feet are inside the outline."; soft once placed; the checklist's Sit or stand).
+  While recording, the session row leaves room for the Record new bar (`CAPTURE_BAR_PX`); it covered the bottom of her panel.
 
 ## Typical ranges by age and sex (v0.42.0, the owner's request)
 

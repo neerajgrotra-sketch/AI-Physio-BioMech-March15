@@ -41,13 +41,16 @@ export class PostureWatch {
   private refHip: number | null = null;
   private otherSince: number | null = null;
   private firstSeen: number | null = null;
-  constructor(private steadyMs: number) {}
+  /** `legsOnly` (v0.42.3): a posture only from the legs, never assumed from the hips (Leena's first look: the owner's
+   *  run A-36EC4E55, framed to the hips, was taken for seated without a leg in view). */
+  constructor(private steadyMs: number, private legsOnly = false) {}
 
   get(): Posture | null { return this.value; }
   setSteady(ms: number) { this.steadyMs = ms; }
 
   private raw(f: PostureFrame): Posture | null {
     if (f.legs !== "unknown") return f.legs;
+    if (this.legsOnly) return this.value;
     if (this.value === null || f.hipY === null || this.refHip === null || !f.torso || f.torso < 1e-3) return this.value;
     const up = (this.refHip - f.hipY) / f.torso;
     if (this.value === "seated" && up > HIP_SHIFT) return "standing";
@@ -60,7 +63,7 @@ export class PostureWatch {
     if (this.value === null) {
       // Start from the legs, or assume seated once the hips have been seen for a second with no leg reading.
       if (f.legs !== "unknown") { this.value = f.legs; this.refHip = f.hipY; return null; }
-      if (f.hipY === null) return null;
+      if (f.hipY === null || this.legsOnly) return null;
       this.firstSeen ??= nowMs;
       if (nowMs - this.firstSeen >= 1000) { this.value = "seated"; this.refHip = f.hipY; }
       return null;

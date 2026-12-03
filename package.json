@@ -1,7 +1,7 @@
 {
   "name": "ai-physio-biomech-march15",
   "private": true,
-  "version": "0.42.2",
+  "version": "0.42.3",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

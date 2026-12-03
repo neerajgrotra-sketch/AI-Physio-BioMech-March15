@@ -50,10 +50,24 @@ export function tooCloseIn(frame: { landmarks: Record<string, { x: number; y: nu
   return false;
 }
 
+/**
+ * What she says once she has looked, when she isn't about to ask them to stand (v0.42.3, the owner: when she can't tell
+ * how they sit or stand, she says what the session needs, asks them to sit or stand if it's safe, then to line up with
+ * the outline; she never claims to have seen a posture she didn't). `posture` is what she saw from the legs, or null.
+ */
 export function seenLine(posture: Posture | null, wantPosture: "seated" | "standing" | "either"): string {
-  if (posture === "seated" && wantPosture === "standing") return "There you are. I can see you're sitting: for these, please stand up if it's safe.";
-  if (posture === "standing" && wantPosture === "seated") return "There you are. For these, please sit down on a chair.";
-  // v0.34.0: she sits with a seated patient (LeenaCanvas pulls up a chair).
+  const fit = "Then move yourself, or the camera, so you fit inside the outline on the screen.";
+  if (wantPosture === "seated") {
+    // v0.34.0: she sits with a seated patient (LeenaCanvas pulls up a chair), once she has seen them sitting.
+    if (posture === "seated") return "There you are, I can see you're sitting. I'll grab a chair and sit with you. Now let's get you lined up with the outline.";
+    if (posture === "standing") return `There you are. This session is done sitting down. If it's safe, please grab a chair and sit down. ${fit}`;
+    return `There you are. This session is done sitting down. If you aren't already, please sit on a chair, if it's safe. ${fit}`;
+  }
+  if (wantPosture === "standing") {
+    if (posture === "standing") return "There you are, I can see you standing. Now let's get you lined up with the outline.";
+    if (posture === "seated") return `There you are. This session is done standing. If it's safe, please stand up, with a chair or support beside you. ${fit}`;
+    return `There you are. This session is done standing. If you aren't already, please stand up, if it's safe. ${fit}`;
+  }
   if (posture === "seated") return "There you are, I can see you're sitting. I'll grab a chair and sit with you. Now let's get you in the right spot.";
   if (posture === "standing") return "There you are, I can see you standing. Now let's get you in the right spot.";
   return "There you are. Now let's get you in the right spot.";
@@ -64,7 +78,7 @@ export type LookStep = { pending: boolean; say?: { text: string; key: string }; 
 export class FirstLook {
   state: "looking" | "seeing" | "done" = "looking";
   posture: Posture | null = null;
-  watch = new PostureWatch(1200);
+  watch = new PostureWatch(1200, true);
   private startMs: number | null = null;
   private seenSince: number | null = null;
   private lastNag = -Infinity;
@@ -117,6 +131,6 @@ export class FirstLook {
   reset() {
     this.state = "looking"; this.posture = null; this.startMs = null; this.seenSince = null; this.lastNag = -Infinity;
     this.close = false; this.closeSince = null; this.lastClose = -Infinity;
-    this.watch = new PostureWatch(1200);
+    this.watch = new PostureWatch(1200, true);
   }
 }

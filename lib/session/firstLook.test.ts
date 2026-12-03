@@ -63,6 +63,27 @@ describe("FirstLook (Leena looks before anything is asked)", () => {
     expect(seenLine("seated", "standing")).toMatch(/stand up/);
     expect(seenLine(null, "either")).toMatch(/There you are/);
   });
+
+  // v0.42.3 (the owner's run A-36EC4E55: framed to the hips, she showed a seated outline and sat down without seeing him sit).
+  it("never takes hips alone for seated", () => {
+    const look = new FirstLook();
+    const hipsOnly: PostureFrame = { legs: "unknown", hipY: 0.85, torso: 0.3 };
+    const r = run(look, 0, LOOK_MAX_MS + 1000, hipsOnly, true);
+    expect(r.last.pending).toBe(false);
+    expect(look.posture).toBeNull();
+  });
+
+  it("when it can't tell, says what the session needs, then the outline; it never claims to have seen it", () => {
+    const sit = seenLine(null, "seated");
+    expect(sit).toMatch(/done sitting down/);
+    expect(sit).toMatch(/sit on a chair, if it's safe/);
+    expect(sit).toMatch(/fit inside the outline/);
+    expect(sit).not.toMatch(/I can see/);
+    expect(seenLine("standing", "seated")).toMatch(/grab a chair and sit down/);
+    expect(seenLine("seated", "seated")).toMatch(/I can see you're sitting/);
+    expect(seenLine(null, "standing")).toMatch(/done standing.*stand up, if it's safe/);
+    expect(seenLine("seated", "standing")).toMatch(/please stand up, with a chair or support beside you/);
+  });
 });
 
 import { tooCloseIn, CLOSE_MS } from "./firstLook";

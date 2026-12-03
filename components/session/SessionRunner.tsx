@@ -4,7 +4,7 @@
 // components/session/SessionRunner.tsx
 // ============================================================
 
-import { CaptureBanner, CaptureCheck } from "@/components/session/CaptureOverlay";
+import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck } from "@/components/session/CaptureOverlay";
 import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
 import React, {
   useEffect,
@@ -3335,10 +3335,12 @@ At most two short natural spoken sentences. No lists.`
         // of the width it left a third of the screen empty below; now the screen's height decides, leaving the coach at
         // least ~460 px), and
         // the coach takes the rest; with the details hidden the two fill the screen.
-        gridTemplateColumns: isMobile || isPortrait ? "1fr" : "minmax(440px, 1fr) minmax(0, min(calc((100dvh - 118px) * 1.6), calc(100vw - 500px)))",
+        // v0.42.3 (the owner's photos): while recording, the Record new bar is fixed at the bottom; the row leaves room for it
+        // (CAPTURE_BAR_PX) instead of running under it and hiding the bottom of Leena's panel.
+        gridTemplateColumns: isMobile || isPortrait ? "1fr" : `minmax(440px, 1fr) minmax(0, min(calc((100dvh - ${118 + (capture && !captureCheck ? CAPTURE_BAR_PX : 0)}px) * 1.6), calc(100vw - 500px)))`,
         gap: 16,
         alignItems: "stretch",
-        marginBottom: 16,
+        marginBottom: capture && !captureCheck ? CAPTURE_BAR_PX + 16 : 16,
       }}>
 
         {/* LEFT: the guide */}

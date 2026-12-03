@@ -53,7 +53,7 @@ export type PositionGuide = {
   videoHeight: number;
 };
 import type { PrerequisiteResult } from "@/lib/framing/framingMonitor";
-import { StandInvite, type StandMode, type Posture } from "@/lib/session/standInvite";
+import { PostureWatch, StandInvite, type StandMode, type Posture } from "@/lib/session/standInvite";
 import { FirstLook, LOOK_LINES, seenLine, tooCloseIn } from "@/lib/session/firstLook";
 import { DWELL_MS, type TapButton } from "@/lib/session/handTap";
 import { HandRaise } from "@/lib/session/handRaise";
@@ -183,6 +183,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   const standRef = useRef<StandInvite | null>(null);
   // v0.32.0: Leena looks first (lib/session/firstLook.ts): no ask and no outline until she has seen the patient.
   const lookRef = useRef<FirstLook | null>(null);
+  // v0.42.3: how the patient sits or stands as the legs show it (never assumed): Leena sits only once she has seen it.
+  const legsRef = useRef(new PostureWatch(1200, true));
   // v0.22.1: every exercise's set-up, so the first placement suits the whole protocol (planSetup).
   const planRef = useRef<PositionSetup[]>([]);
   // v0.35.0 (the owner: the on-screen buttons tested poorly): a raised hand answers the stand question.
@@ -414,6 +416,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     // v0.32.0: Leena looks first. Until she has seen the patient and how they sit or stand, nothing else happens.
     const look = lookRef.current;
     const seenNow = !!frame?.personDetected && tracked.issue?.id !== "no_person";
+    legsRef.current.update(nowMs, seenNow ? { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength } : { legs: "unknown", hipY: null, torso: null });
     let lookPending = false;
     if (look && look.state !== "done") {
       const step = look.update(nowMs, { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength }, seenNow,
@@ -505,7 +508,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       silhouette: lookPending || standPending ? null : silhouetteFor(outlineSetup(setup, invite?.choice ?? invite?.watch.get() ?? look?.posture ?? null)),
       looking: lookPending,
       coachSeated: invite ? invite.state === "done" && invite.choice === "seated"
-        : !lookPending && (look?.posture === "seated" || (setup.posture === "seated")),
+        // v0.42.3 (the owner: she sat down although she had not seen him sitting): only once the legs show it.
+        : !lookPending && legsRef.current.get() === "seated",
       sitButton,
       raise,
       faces: setup.view === "side" && setup.side === "right" ? "left" : "right",
@@ -613,6 +617,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   const configureStandInvite = useCallback((mode: StandMode | null, support: string | null, side?: "left" | "right") => {
     standRef.current = mode ? new StandInvite(mode, support) : null;
     lookRef.current = new FirstLook();
+    legsRef.current = new PostureWatch(1200, true);
     void side; // the hand buttons' side; a raised hand needs none
     handRaiseRef.current.reset();
     postureTimeRef.current = {};
