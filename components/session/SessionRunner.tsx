@@ -3461,7 +3461,9 @@ At most two short natural spoken sentences. No lists.`
           {!welcomeOnScreen && sessionPhase === "greeting" && (
             // v0.27.0 (the owner's request): Leena greets the patient, waves and talks; a sentence at a time
             // under her, not the whole paragraph.
-            <div style={{ padding: isMobile ? 8 : 16, height: "100%", boxSizing: "border-box" as const, display: "flex", flexDirection: "column" }}>
+            // v0.42.1 (the owner's photo): it takes the room left under the "EXERCISE 1 OF n" bar, not 100% of the panel
+            // on top of it, which overflowed and cut her speech bubble off at the bottom.
+            <div style={{ padding: isMobile ? 8 : 16, flex: stacked ? undefined : "1 1 0", minHeight: 0, boxSizing: "border-box" as const, display: "flex", flexDirection: "column" }}>
               <CoachAvatar
                 text={greetingCaption ?? openerLine}
                 isMobile={isMobile}
@@ -3479,7 +3481,7 @@ At most two short natural spoken sentences. No lists.`
             </div>
           )}
           {!welcomeOnScreen && sessionPhase === "confirmed" && (
-            <div style={{ padding: isMobile ? 8 : 16, height: "100%", boxSizing: "border-box" as const, display: "flex", flexDirection: "column" }}>
+            <div style={{ padding: isMobile ? 8 : 16, flex: stacked ? undefined : "1 1 0", minHeight: 0, boxSizing: "border-box" as const, display: "flex", flexDirection: "column" }}>
               <CoachAvatar
                 text="Perfect, I can see you clearly. Let's begin."
                 isMobile={isMobile}
@@ -3665,7 +3667,10 @@ At most two short natural spoken sentences. No lists.`
                 camera panel only says what is happening to the camera. */}
             {(sessionPhase === "greeting" || sessionPhase === "confirmed") && (
               <div style={{
-                minHeight: isMobile ? 200 : 360, display: "flex", flexDirection: "column",
+                // v0.42.1: the camera picture's own 16:10 shape, so the screen is laid out as it will be once the camera
+                // is on (a fixed 360 px left the row short and the coach panel squeezed).
+                minHeight: isMobile ? 200 : 360, aspectRatio: isMobile ? undefined : "16 / 10", width: "100%", boxSizing: "border-box" as const,
+                display: "flex", flexDirection: "column",
                 alignItems: "center", justifyContent: "center", gap: 14, padding: 24, textAlign: "center",
               }}>
                 {sessionPhase === "confirmed" ? (

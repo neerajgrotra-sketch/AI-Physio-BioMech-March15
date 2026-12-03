@@ -462,6 +462,10 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   never gets it).
 - Approximate until the camera is checked against an inclinometer (BACKLOG.md). Every source looked at, used or not,
   is in `docs/clinical/reference-values.md`; copy values only from openly licensed papers.
+- v0.42.1 (the owner's photo: the greeting screen was cut off): the greeting and "you're in place" coach panels take the
+  room under the "EXERCISE i OF n" bar (`flex: 1 1 0`, not `height: 100%` on top of it, which overflowed and cut Leena's
+  speech bubble), her canvas shrinks first (the bubble doesn't), and the camera placeholder ("Your camera turns on in a
+  moment") has the picture's 16:10 shape, so the screen is laid out as it will be once the camera is on.
 
 ## The range check (v0.12.0, the owner's idea)
 
