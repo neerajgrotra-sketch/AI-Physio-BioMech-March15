@@ -25,7 +25,7 @@ import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ScanPlan, reachPlanFor, scanGroupOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lightingOf, scanLine, type ScanSummary } from "@/lib/session/scanQuality";
-import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, guideReachLift } from "@/lib/session/reachCheck";
+import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, reachLines } from "@/lib/session/reachCheck";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { pathSidewaysNow, abdFrontNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef } from "@/lib/interpreter/movementInterpreter";
@@ -657,7 +657,6 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const handSamplesRef = useRef<Array<{ dx: number; dy: number }>>([]);
   // The range check before each arm's first forward raise (lib/session/reachCheck.ts).
   const reachRef = useRef<ReachCheck | null>(null);
-  const reachStageSeenRef = useRef<{ stage: string | null; at: number }>({ stage: null, at: 0 });
   // v0.30.0 (the owner's request): Leena's "no, no" on a wrong move, and her celebration when a set is done.
   const noStartRef = useRef(-1e9);
   const cheerStartRef = useRef(-1e9);
@@ -2054,6 +2053,8 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
       const lines = new Set<string>(COMMON_LINES);
       allVariantLines().forEach((t) => lines.add(t)); // v0.42.4: the positioning lines' other wordings
       REACH_TIMED_LINES.forEach((t) => lines.add(t)); // v0.28.6: the quick check's hold count and "slowly down"
+      // v0.44.4: its explanation, "watch me" and the ask, for each movement and arm.
+      for (const k of ["forward", "side"] as const) for (const sd of ["right", "left", "both"] as const) reachLines(k, sd).forEach((t) => lines.add(t));
       [SCAN_START_LINE, SCAN_DONE_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
@@ -2074,7 +2075,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
           else if (Array.isArray(v)) v.forEach((x) => typeof x === "string" && x.length <= 160 && lines.add(x));
         }
       }
-      preloadLines([...lines].slice(0, 140));
+      preloadLines([...lines].slice(0, 170)); // v0.44.4: 170 (the quick check's own lines)
     }
     exerciseLandmarkConfidenceRef.current = {};
     exercisePeakMetricsRef.current = {};
@@ -2762,6 +2763,10 @@ At most two short natural spoken sentences. No lists.`
             if ((recentlyActive && !firstShowing) || repCoachRef.current.wrongArmNow) {
               ghostReadyStartRef.current = performance.now() - lead * 1000;
             }
+            // v0.44.4 (run A-6853436F): the first showing waits until Leena has finished speaking (the end of the
+            // quick check, the exercise intro). Its clock ran under the intro, its first lines were skipped, and the
+            // first thing heard was "And down." with the patient's arm at rest.
+            if (reps === 0 && s0 < 0.5 && voice.busy()) ghostReadyStartRef.current = performance.now();
           }
           const sinceReady = (performance.now() - ghostReadyStartRef.current) / 1000;
           const clock = demoClock(reps === 0 ? sinceReady : sinceReady - BETWEEN_REPS_REST_S);
@@ -2952,9 +2957,8 @@ At most two short natural spoken sentences. No lists.`
         const target = ghostPrescriptionRef.current?.targetThreshold ?? 110;
         const metricNow = ghostActiveMetricRef.current;
         const reaching = reachRef.current;
-        // v0.29.0: how long the quick check has been at its current step, for Leena's lead (guideReachLift).
-        if ((reaching?.stage ?? null) !== reachStageSeenRef.current.stage) reachStageSeenRef.current = { stage: reaching?.stage ?? null, at: now };
-        const reachLift = reaching && !legGuide && !standGuide && !bendGuide ? guideReachLift(reaching.stage, now - reachStageSeenRef.current.at) : null;
+        // v0.29.0: Leena leads the quick check; v0.44.4: the check keeps its own step clock (arms down while she explains).
+        const reachLift = reaching && !legGuide && !standGuide && !bendGuide ? reaching.guideLift(Date.now()) : null;
         for (const side of config.sides) {
           if (reaching || !frontFlexion) break; // the range check isn't about the target; the markers are forward-raise geometry
           if (infPhase === "lifting" || infPhase === "top" || infPhase === "holding") {
@@ -3058,10 +3062,13 @@ At most two short natural spoken sentences. No lists.`
             : `Reach up, lean to your ${bendWord}`)
           : null;
         const caption = bendCaption ?? legCaption ??
-          (reaching ? (reaching.stage === "intro" ? "Calibration · watch me first"
+          (reaching ? (reaching.stage === "intro"
+                ? (reaching.introStep === "demo" ? "Calibration · watch me first"
+                  : reaching.introStep === "invite" ? "Your turn · lift and hold"
+                  : "Calibration · not counted")
               : reaching.stage === "up" ? "As high as is comfortable…"
-              : reaching.stage === "hold" ? "Hold it here · scanning…"
-              : reaching.stage === "down" ? "I can see you. Slowly down"
+              : reaching.stage === "hold" ? "Hold it there · scanning…"
+              : reaching.stage === "down" ? "And slowly down"
               : "All set")
           : wrongArm ? `Use your ${sideNow} arm`
           : wrongPathNow ? (abductionGuide ? (bothArms ? "Lower, then out to the sides" : "Lower, then out to the side") : "Lower, then lift in front")

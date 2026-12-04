@@ -50,12 +50,19 @@ function words(kind: ReachKind, side: Arm | "both") {
   const how = kind === "forward" ? "forward" : side === "both" ? "out to the sides" : "out to the side";
   return {
     // v0.22.1 (the owner: patients couldn't tell the check from the exercise): say it isn't counted.
-    // v0.29.0 (the owner: Leena should lead the check, not copy): she demonstrates while she says it.
     // v0.34.0 (the owner: "Leena needs to explain like a coach what is happening"): she says what the calibration is for.
-    // v0.36.0: shorter (the owner: the start felt slow; the line took 14 s).
-    ask: `Quick calibration now, so I can learn how your arms move. Watch me, then lift ${arm} ${how}, as high as is comfortable, and hold.`,
-    remind: `Lift ${arm} ${how}, as high as is comfortable.`,
+    // v0.44.4 (run A-6853436F, the owner: she was already raising her arms as the calibration began): she explains
+    // first with her arms down, then shows it once ("watch me"), then asks the patient to follow (`invite`).
+    explain: `Before we start the exercises, a quick calibration. It isn't counted. I just want to see how ${side === "both" ? "your arms move" : `your ${side} arm moves`} today, so I can guide you properly.`,
+    watch: "Watch me first.",
+    invite: `Now you. Lift ${arm} ${how}, as high as is comfortable, and hold it there.`,
+    remind: `Whenever you're ready: lift ${arm} ${how}, as high as is comfortable.`,
   };
+}
+/** Every line the check can say for a movement, to make them ahead on Begin. */
+export function reachLines(kind: ReachKind, side: Arm | "both"): string[] {
+  const w = words(kind, side);
+  return [w.explain, w.watch, w.invite, w.remind];
 }
 
 const side2 = (side: Arm | "both") => side === "both"
@@ -63,27 +70,38 @@ const side2 = (side: Arm | "both") => side === "both"
   : "That looked like a forward lift. Once more, please: lift it out to the side, like the guide.";
 
 /** v0.28.6 (the owner: "bring it down" came seconds too late, and nothing said to hold): the lines said at the top,
- *  made ahead on Begin (SessionRunner preloads REACH_TIMED_LINES) and said over anything still playing (`urgent`). */
-// v0.29.0 (the owner): "raise, hold it here, taking a scan, yes I see you properly now, all set, ready to begin".
-export const REACH_HOLD_LINE = "Hold it here. I'm taking a scan.";
-export const REACH_DOWN_LINE = "Yes, I can see you properly now. And slowly down.";
-export const REACH_THANKS_LINE = "Thank you, I can see you properly now.";
-export const REACH_DONE_LINE = "All set, I've got what I need. Ready to begin the exercises.";
-export const REACH_DONE_LOWER_LINE = "All set, I've got what I need. We'll work towards a little higher. Ready to begin the exercises.";
-export const REACH_TIMED_LINES = [REACH_HOLD_LINE, REACH_DOWN_LINE, REACH_THANKS_LINE, REACH_DONE_LINE, REACH_DONE_LOWER_LINE];
+ *  made ahead on Begin (SessionRunner preloads REACH_TIMED_LINES) and said over anything still playing (`urgent`).
+ *  v0.44.4 (run A-6853436F: "Yes, I can see you properly now. And slowly down." took 5.7 s and the arms were down
+ *  1.5 s into it): "slowly down" is short and said only while the arm is still up; the thanks comes once it is down. */
+export const REACH_HOLD_LINE = "Hold it there. I'm taking a scan.";
+export const REACH_DOWN_LINE = "Lovely. And slowly down.";
+export const REACH_DONE_LINE = "That's it, thank you. I can see you properly now.";
+export const REACH_DONE_LOWER_LINE = "Thank you. That's your comfortable range today, and we'll work towards a little higher.";
+export const REACH_TIMED_LINES = [REACH_HOLD_LINE, REACH_DOWN_LINE, REACH_DONE_LINE, REACH_DONE_LOWER_LINE];
+
+/** The steps before the lift (v0.44.4): wait for the voice, explain (arms down), show it once, then ask. */
+export type IntroStep = "wait" | "explain" | "demo" | "invite";
+export const EXPLAIN_MIN_MS = 1500; // the explanation is at least this long, then waits until it has been said
+export const DEMO_MOVE_MS = 4500;   // the one demonstration: up 1.5 s, at the top 1.8 s, down 1.2 s
+export const DEMO_MIN_MS = 5000;    // ...then a moment's pause before "now you"
+export const INVITE_UP_MS = 1500;   // while asking, she lifts and holds at the top for them to copy
 
 /**
- * v0.29.0: where Leena's arm is during the quick check, as a share of the target (0 rest .. 1 at the target). She
- * leads: before the patient lifts she demonstrates (up, hold, down, a pause, again); once they are up she holds at the
- * top with them ("hold it here"); then she lowers over `DOWN_GUIDE_MS`.
+ * Where Leena's arm is during the quick check, as a share of the target (0 rest .. 1 at the target). v0.29.0: she
+ * leads rather than copies. v0.44.4: arms down while she explains, one demonstration, then up and held at the top
+ * while she asks; at the top with the patient; lowered over `DOWN_GUIDE_MS`.
  */
 export const DEMO_CYCLE_MS = 5500;
 export const DOWN_GUIDE_MS = 1300;
-export function guideReachLift(stage: ReachStage, msInStage: number): number {
-  const ease = (x: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, x)));
+const ease = (x: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, x)));
+function demoShape(t: number): number {
+  return t < 1500 ? ease(t / 1500) : t < 3300 ? 1 : t < DEMO_MOVE_MS ? 1 - ease((t - 3300) / 1200) : 0;
+}
+export function guideReachLift(stage: ReachStage, msInStage: number, step: IntroStep = "demo"): number {
   if (stage === "intro") {
-    const t = msInStage % DEMO_CYCLE_MS;
-    return t < 1500 ? ease(t / 1500) : t < 3300 ? 1 : t < 4500 ? 1 - ease((t - 3300) / 1200) : 0;
+    if (step === "wait" || step === "explain") return 0;
+    if (step === "invite") return ease(msInStage / INVITE_UP_MS);
+    return demoShape(msInStage);
   }
   if (stage === "up") return Math.max(0.6, ease(Math.min(1, msInStage / 600)));
   if (stage === "hold") return 1;
@@ -118,6 +136,10 @@ export class ReachCheck {
   private holdSaid = false;
 
   stage: ReachStage = "intro";
+  /** v0.44.4: where the check is before the lift. */
+  introStep: IntroStep = "wait";
+  private stepAt: number;
+  private stageAt: number;
   private began: number;
   private reminded = false;
   private peak: number | null = null;
@@ -132,7 +154,6 @@ export class ReachCheck {
   private armPlanes: Record<Arm, number[]> = { right: [], left: [] };
   private armElbows: Record<Arm, number[]> = { right: [], left: [] };
   private skipped: ReachResult["skipped"] = null;
-  private introSaid = false;
   // v0.19.1 (run A-121F5771): an out-to-the-side check accepted a forward lift.
   private abd: Record<Arm, AbdSample[]> = { right: [], left: [] };
   private retried = false;
@@ -141,6 +162,23 @@ export class ReachCheck {
     private o: { side: Arm | "both"; start: number; target: number; nowMs: number; kind?: ReachKind }
   ) {
     this.began = o.nowMs;
+    this.stepAt = o.nowMs;
+    this.stageAt = o.nowMs;
+  }
+
+  /** Leena's arm now (0 rest .. 1 at the target), on the same clock as `update`. */
+  guideLift(nowMs: number): number {
+    return guideReachLift(this.stage, nowMs - (this.stage === "intro" ? this.stepAt : this.stageAt), this.introStep);
+  }
+
+  private go(stage: ReachStage, nowMs: number) {
+    if (stage !== this.stage) this.stageAt = nowMs;
+    this.stage = stage;
+  }
+
+  private step(step: IntroStep, nowMs: number) {
+    this.introStep = step;
+    this.stepAt = nowMs;
   }
 
   /** Feed one frame; returns a line to say now, or null. `canSpeak`: nothing else is talking. */
@@ -150,21 +188,34 @@ export class ReachCheck {
     const w = words(this.o.kind ?? "forward", this.o.side);
     if (this.stage === "done") return null;
     if (this.stage === "intro") {
-      if (!this.introSaid) {
-        if (!canSpeak) { this.began = nowMs; return null; } // the clock starts once it has been asked
-        this.introSaid = true;
-        this.began = nowMs;
-        return w.ask;
+      const inStep = nowMs - this.stepAt;
+      // Lifting once she has started to explain (an eager patient, or copying her demonstration): go with it.
+      if (this.introStep !== "wait" && metric !== null && metric >= this.o.start) { this.go("up", nowMs); }
+      else if (this.introStep === "wait") {
+        if (!canSpeak) return null;        // the line before (placement, "let's begin") is still being said
+        this.step("explain", nowMs);
+        return w.explain;
+      } else if (this.introStep === "explain") {
+        if (inStep < EXPLAIN_MIN_MS || !canSpeak) return null;
+        this.step("demo", nowMs);
+        return w.watch;
+      } else if (this.introStep === "demo") {
+        if (inStep < DEMO_MIN_MS || !canSpeak) return null;
+        this.step("invite", nowMs);
+        this.began = nowMs;                // the reminder and giving up count from the ask
+        return w.invite;
+      } else {
+        if (!this.reminded && nowMs - this.began >= REMIND_MS && canSpeak) {
+          this.reminded = true;
+          return w.remind;
+        }
+        if (nowMs - this.began >= GIVE_UP_MS) {
+          this.skipped = "no_lift";
+          this.go("done", nowMs);
+          return "That's all right. Let's start the exercise.";
+        }
+        return null;
       }
-      if (metric !== null && metric >= this.o.start) { this.stage = "up"; }
-      else if (!this.reminded && nowMs - this.began >= REMIND_MS && canSpeak) {
-        this.reminded = true;
-        return w.remind;
-      } else if (nowMs - this.began >= GIVE_UP_MS) {
-        this.skipped = "no_lift";
-        this.stage = "done";
-        return "That's all right. Let's start the exercise.";
-      } else return null;
     }
     if (metric === null) return null;
 
@@ -199,29 +250,33 @@ export class ReachCheck {
       const p = this.peak!;
       if (metric >= p - STEADY_BAND && p >= this.o.start + 15) {
         this.steadySince ??= nowMs;
-        if (nowMs - this.steadySince >= STEADY_MS) { this.stage = "hold"; this.holdSince = nowMs; }
+        if (nowMs - this.steadySince >= STEADY_MS) { this.go("hold", nowMs); this.holdSince = nowMs; }
       } else this.steadySince = null;
-      // Came down without holding: the peak still counts. Already on the way down: no "slowly down", just thanks.
+      // Came down without holding: the peak still counts. They are already lowering, so nothing is said until the arm
+      // is down (v0.44.4: "and slowly down" over an arm already coming down didn't match what they did).
       if (metric < p - 15 && p >= this.o.start + 15) {
-        this.stage = "down"; this.downSince = nowMs; this.urgent = true;
-        return metric < this.o.start + 10 ? REACH_THANKS_LINE : REACH_DOWN_LINE;
+        this.go("down", nowMs); this.downSince = nowMs;
+        return null;
       }
-      if (metric < this.o.start - 5) { this.stage = "intro"; this.steadySince = null; } // a false start
-      // Up and steady (the scan starts now): ask them to hold, with a count that ends as the hold does.
+      if (metric < this.o.start - 5) { this.go("intro", nowMs); this.steadySince = null; } // a false start
+      // Up and steady (the scan starts now): ask them to hold.
       if (this.atTop && !this.holdSaid) { this.holdSaid = true; this.urgent = true; return REACH_HOLD_LINE; }
       return null;
     }
     if (this.stage === "hold") {
       if (!this.holdSaid) { this.holdSaid = true; this.urgent = true; return REACH_HOLD_LINE; }
-      if (nowMs - this.holdSince! >= HOLD_MS || metric < this.peak! - 15) {
-        this.stage = "down";
+      const lowering = metric < this.peak! - 15;
+      if (nowMs - this.holdSince! >= HOLD_MS || lowering) {
+        this.go("down", nowMs);
         this.downSince = nowMs;
+        // Still up: now they may lower, slowly. Already on the way down by themselves: nothing to say yet.
+        if (lowering || metric < this.o.start + 10) return null;
         this.urgent = true;
-        return metric < this.o.start + 10 ? REACH_THANKS_LINE : REACH_DOWN_LINE;
+        return REACH_DOWN_LINE;
       }
       return null;
     }
-    // down
+    // down: the thanks once the arm is really down (or after DOWN_MS, an arm left resting high).
     if (metric < this.o.start || nowMs - this.downSince! >= DOWN_MS) {
       // Out to the side, but it went up in front: once more; a second time, it isn't recorded.
       if (this.o.kind === "side" && this.wentInFront()) {
@@ -232,10 +287,10 @@ export class ReachCheck {
         }
         this.skipped = "in_front";
         this.peak = null;
-        this.stage = "done";
+        this.go("done", nowMs);
         return "That's all right. Let's start the exercise, and lift out to the side, like the guide.";
       }
-      this.stage = "done";
+      this.go("done", nowMs);
       return this.peak !== null && this.peak >= this.o.target ? REACH_DONE_LINE : REACH_DONE_LOWER_LINE;
     }
     return null;
@@ -247,7 +302,7 @@ export class ReachCheck {
   }
 
   private restart(nowMs: number) {
-    this.stage = "intro"; this.began = nowMs; this.peak = null; this.peak3d = null; this.holdSaid = false;
+    this.go("intro", nowMs); this.step("invite", nowMs); this.began = nowMs; this.peak = null; this.peak3d = null; this.holdSaid = false;
     this.steadySince = null; this.holdSince = null; this.downSince = null;
     this.planes = []; this.elbows = []; this.armPlanes = { right: [], left: [] }; this.armElbows = { right: [], left: [] };
     this.abd = { right: [], left: [] }; this.reminded = true;

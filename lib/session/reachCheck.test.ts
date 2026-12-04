@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AngleBias, GIVE_UP_MS, REACH_DONE_LINE, guideReachLift, REACH_DOWN_LINE, REACH_HOLD_LINE, REACH_THANKS_LINE, ReachCheck } from "@/lib/session/reachCheck";
+import { AngleBias, GIVE_UP_MS, REACH_DONE_LINE, guideReachLift, REACH_DOWN_LINE, REACH_HOLD_LINE, ReachCheck } from "@/lib/session/reachCheck";
 
 const S = { off: { dx: 0.1, dy: -1.2 }, straight: true, elev3d: null as number | null };
 /** Runs a metric path (per 33 ms frame); returns the lines said. */
@@ -17,7 +17,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   it("asks, waits for the top, holds, asks to lower, and records the range", () => {
     const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
     const said = run(c, [...seg(30, 30, 2000), ...seg(30, 125, 1500), ...seg(125, 125, 3500), ...seg(125, 30, 1500), ...seg(30, 30, 500)], { ...S, elev3d: 0 });
-    expect(said[0]).toMatch(/right arm.*as high as is comfortable/);
+    expect(said[0]).toMatch(/quick calibration.*isn't counted.*right arm/);
     // v0.28.6: asked to hold as the arm settles at the top, then to lower as the hold ends, in that order.
     expect(said.indexOf(REACH_HOLD_LINE)).toBeGreaterThan(0);
     expect(said.indexOf(REACH_DOWN_LINE)).toBeGreaterThan(said.indexOf(REACH_HOLD_LINE));
@@ -46,23 +46,53 @@ describe("ReachCheck (the range check before the first rep)", () => {
     expect(urgentDown).toBe(true);
   });
 
-  it("Leena leads the check: demonstrates before the lift, holds at the top, then lowers", () => {
-    expect(guideReachLift("intro", 0)).toBe(0);
-    expect(guideReachLift("intro", 2000)).toBe(1);            // demonstrating, at the top
-    expect(guideReachLift("intro", 5000)).toBe(0);            // the pause
-    expect(guideReachLift("intro", 5500 + 2000)).toBe(1);     // and again
+  it("Leena leads the check: arms down while she explains, one demonstration, up while she asks, then lowers", () => {
+    expect(guideReachLift("intro", 2000, "wait")).toBe(0);
+    expect(guideReachLift("intro", 2000, "explain")).toBe(0);    // v0.44.4: not raising her arms while she explains
+    expect(guideReachLift("intro", 2000, "demo")).toBe(1);       // demonstrating, at the top
+    expect(guideReachLift("intro", 4800, "demo")).toBe(0);       // once, then down
+    expect(guideReachLift("intro", 7500, "demo")).toBe(0);       // not again
+    expect(guideReachLift("intro", 0, "invite")).toBe(0);
+    expect(guideReachLift("intro", 2000, "invite")).toBe(1);     // up and held while she asks
     expect(guideReachLift("up", 0)).toBeGreaterThanOrEqual(0.6);
     expect(guideReachLift("hold", 1000)).toBe(1);
     expect(guideReachLift("down", 2000)).toBe(0);
     expect(guideReachLift("done", 0)).toBe(0);
   });
 
-  it("already lowered: just thanks, no 'slowly down'", () => {
+  it("v0.44.4: explain, then 'watch me', then the ask, each only once the last line has been said", () => {
+    const c = new ReachCheck({ side: "both", start: 63, target: 110, nowMs: 0 });
+    const said: string[] = [];
+    let busyUntil = 0;
+    // Each line takes 4 s to say; the check is fed `canSpeak` like the session screen does.
+    for (let t = 0; t < 30000; t += 33) {
+      const l = c.update(t, 39, S, t >= busyUntil);
+      if (l) { said.push(l); busyUntil = t + 4000; }
+      if (said.length === 1) expect(c.guideLift(t)).toBe(0); // arms down the whole time she explains
+    }
+    expect(said[0]).toMatch(/^Before we start the exercises, a quick calibration\. It isn't counted\./);
+    expect(said[1]).toBe("Watch me first.");
+    expect(said[2]).toMatch(/^Now you\. Lift both arms forward, as high as is comfortable, and hold it there\.$/);
+    expect(c.introStep).toBe("invite");
+  });
+
+  it("v0.44.4 (run A-6853436F): 'slowly down' only while the arm is up; the thanks once it is down", () => {
+    const c = new ReachCheck({ side: "both", start: 63, target: 110, nowMs: 0 });
+    const at: Record<string, number> = {};
+    const path = [...seg(39, 39, 1000), ...seg(39, 124, 1000), ...seg(124, 124, 3200), ...seg(124, 120, 600), ...seg(120, 45, 900), ...seg(45, 40, 3000)];
+    path.forEach((m, k) => { const l = c.update(k * 33, m, S); if (l && !(l in at)) at[l] = k * 33; });
+    const downAt = at[REACH_DOWN_LINE], doneAt = at[REACH_DONE_LINE];
+    expect(downAt).toBeGreaterThan(at[REACH_HOLD_LINE]);
+    expect(path[Math.round(downAt / 33)]).toBeGreaterThan(110);  // said while the arm was still up
+    expect(path[Math.round(doneAt / 33)]).toBeLessThan(63);      // thanks only once it was down
+  });
+
+  it("already lowering by themselves: no 'slowly down', just the thanks once down", () => {
     const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
-    // Seen again only once the arm is down (a tracking gap while it lowered).
-    const said = run(c, [...seg(30, 30, 500), ...seg(30, 120, 1000), ...seg(40, 40, 500)]);
-    expect(said).toContain(REACH_THANKS_LINE);
+    // Up, then straight back down without settling at the top.
+    const said = run(c, [...seg(30, 30, 500), ...seg(30, 120, 1000), ...seg(120, 30, 800), ...seg(30, 30, 500)]);
     expect(said).not.toContain(REACH_DOWN_LINE);
+    expect(said[said.length - 1]).toBe(REACH_DONE_LINE);
   });
 
   it("below the target: still thanks them (no failure), and says so gently", () => {
@@ -82,8 +112,9 @@ describe("ReachCheck (the range check before the first rep)", () => {
 
   it("no lift: reminds once, then carries on without it", () => {
     const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
-    const said = run(c, seg(30, 30, GIVE_UP_MS + 1000));
-    expect(said.length).toBe(3);
+    const said = run(c, seg(30, 30, GIVE_UP_MS + 10000));
+    expect(said.length).toBe(5);                  // explain, watch me, the ask, a reminder, carry on
+    expect(said[3]).toMatch(/Whenever you're ready/);
     expect(c.stage).toBe("done");
     expect(c.result().skipped).toBe("no_lift");
   });
@@ -91,7 +122,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   it("waits for silence before asking", () => {
     const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
     expect(c.update(0, 30, S, false)).toBeNull();
-    expect(c.update(5000, 30, S, true)).toMatch(/as high as is comfortable/);
+    expect(c.update(5000, 30, S, true)).toMatch(/quick calibration/);
   });
 });
 
@@ -117,9 +148,9 @@ describe("AngleBias", () => {
 
   it("both arms, out to the side (v0.17.0): its own words, and each arm's readings", () => {
     const c = new ReachCheck({ side: "both", kind: "side", start: 55, target: 100, nowMs: 0 });
-    const said = run(c, [...seg(30, 30, 500), ...seg(30, 115, 1500), ...seg(115, 115, 3500), ...seg(115, 30, 1500), ...seg(30, 30, 500)],
+    const said = run(c, [...seg(30, 30, 7000), ...seg(30, 115, 1500), ...seg(115, 115, 3500), ...seg(115, 30, 1500), ...seg(30, 30, 500)],
       { ...S, off: null, arms: { right: { plane: 95, elbow: 165 }, left: { plane: 88, elbow: 160 } } } as unknown as typeof S);
-    expect(said[0]).toBe("Quick calibration now, so I can learn how your arms move. Watch me, then lift both arms out to the sides, as high as is comfortable, and hold.");
+    expect(said).toContain("Now you. Lift both arms out to the sides, as high as is comfortable, and hold it there.");
     expect(c.result().refs).toEqual({ right: { plane: 95, elbow: 165 }, left: { plane: 88, elbow: 160 } });
   });
 
