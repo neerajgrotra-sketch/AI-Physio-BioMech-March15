@@ -54,6 +54,26 @@ her session state and what she has adapted), and can take over or hand back. To 
 request by a raised hand, when Leena flags something), consent and recording rules, and how Leena steps back and hands
 over a summary.
 
+## Making the Movement Library data count (the owner's question, 2026-12-04, after v0.43.0 video)
+
+The owner asked how useful the labelled videos will be across hundreds of people. As built, they show whether the engine
+counts reps as a physio would (per exercise and per profile), and let the rules be tuned per group and small models be
+trained on the body points (roughly 300 people x 6 exercises x 8 attempts is about 15,000 labelled attempts). They
+cannot prove the angles: a physio judging by eye is off by 5-10°. Parked, the owner's decision ("put that in backlog"):
+
+- **An instrument reading per attempt**: the physio measures the top of each attempt with a goniometer or inclinometer
+  and types it into the capture check or the review screen (a field beside the physio's marks in `recording_labels`).
+  This turns captures into a validation study (accuracy in degrees, by angle range and profile); it is the same work as
+  "Camera against an inclinometer" below, done inside Record new.
+- **Keep the videos for the dataset**: the long-term value is re-running better pose models on the same videos later;
+  90-day retention throws that away. Consent wording for long-term research and model training (the drafts in
+  `docs/consent/`, reviewed under Canadian health privacy law), then "keep" for people in the dataset only.
+- **A second physio on about 1 in 5 recordings**: how often physios agree is the ceiling the engine is judged against
+  (the review screen already allows a second review).
+- **A held-out test group**: people never used for tuning, only for scoring the engine.
+- **Recruit to the coverage grid**: older, limited, standing, both sexes, different rooms, devices, clothing and mobility
+  aids; not only the clinic's own set-up. Scripted faults are acted, so keep therapy recordings in the mix.
+
 ## Reference values: what's still to do (v0.42.0, the owner's decisions 2026-12-03)
 
 The physio's result screen now places the comfortable range against published age and sex norms (docs/clinical/

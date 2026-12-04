@@ -35,6 +35,8 @@ export type CoachSettings = {
   voiceRate: number;
   naturalVoice: boolean;
   demoNarrationOn: boolean;
+  /** v0.44.0: Leena's brain decides what to do at calm moments (lib/brain). */
+  brainOn: boolean;
   // Watching the other arm
   wrongArmRiseDeg: number;
   wrongArmSeconds: number;
@@ -93,6 +95,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   voiceRate: 0.95,
   naturalVoice: true,
   demoNarrationOn: true,
+  brainOn: true,
   wrongArmRiseDeg: 30,
   wrongArmSeconds: 0.4,
   otherArmAllowanceDeg: 35,
@@ -143,6 +146,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "A natural human-sounding voice for everything the coach says. Off uses the computer's built-in voice. If the natural voice is slow or unavailable, the built-in voice says the line instead." },
   { key: "voiceRate", group: "Voice", kind: "number", min: 0.7, max: 1.2, step: 0.05, unit: "×", label: "Speaking speed",
     help: "1 is normal speed; lower is slower and clearer for older patients." },
+  { key: "brainOn", group: "Coaching cues", kind: "boolean", label: "Leena decides what to do (AI)",
+    help: "Between repetitions, when something starts (tiring, two misses in a row, the same fault again, stopping short, not trying for a while), Leena's AI chooses one move: a specific tip, a rest, showing it again, easing the exercise a little within safe limits (never above your target, at most a fifth of the way back to the start, at most 2 fewer reps, once per exercise), or moving on. Everything she changes is listed on the session result. Off: the earlier remarks between reps." },
   { key: "demoNarrationOn", group: "Voice", kind: "boolean", label: "Talk through the demonstration",
     help: "\"Watch me first… up to here… and slowly down… your turn.\"" },
   { key: "sidewaysAllowanceDeg", group: "Holding at the target", kind: "number", min: 45, max: 90, step: 5, unit: "°", label: "Arm may drift out to the side by",

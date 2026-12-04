@@ -51,12 +51,18 @@ if (!mine.length) { console.error(`No recordings for ${arg}`); process.exit(1); 
 const out = join(dirname(fileURLToPath(import.meta.url)), "..", "lib", "testing", "recordings");
 mkdirSync(out, { recursive: true });
 const code = `A-${mine[0].session_id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+const written = new Set();
 for (const r of mine) {
   const buf = r.storage_path ? await fromStorage(r.storage_path) : await rowData(r.id);
   const json = r.encoding === "gzip" ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
   const rec = JSON.parse(json);
   if (rec.frames.length < 60 && !rec.live.events.length) { console.log(`skip ${r.slug} #${r.exercise_index} (${rec.frames.length} frames)`); continue; }
-  const file = join(out, `${code}-${r.exercise_index}-${r.slug}.json.gz`);
+  // A second recording with the same index and slug (a sliver left at the switch to the next
+  // exercise) must not overwrite the first: it gets a letter.
+  let name = `${code}-${r.exercise_index}-${r.slug}`;
+  for (let k = 0; written.has(name); k++) name = `${code}-${r.exercise_index}${"bcdefgh"[k]}-${r.slug}`;
+  written.add(name);
+  const file = join(out, `${name}.json.gz`);
   writeFileSync(file, r.encoding === "gzip" ? buf : Buffer.from(json));
   const reps = rec.live.events.filter((e) => e.kind === "rep").length;
   const fails = rec.live.events.filter((e) => e.kind === "fail").map((e) => e.reason);

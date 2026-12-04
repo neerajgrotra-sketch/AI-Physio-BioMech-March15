@@ -104,6 +104,7 @@ export class RepCoach {
   private best: { v: number; at: number } | null = null; // best angle this lift, and when
   private bentSince: number | null = null;
   private planeSince: number | null = null;
+  private pathSince: number | null = null;
   private oneArmSince: number | null = null;
   private lastSaid: Record<string, number> = {};
   private againForRep = -1;
@@ -135,6 +136,7 @@ export class RepCoach {
     this.best = null;
     this.bentSince = null;
     this.planeSince = null;
+    this.pathSince = null;
     this.oneArmSince = null;
     this.lastSaid = {};
     this.againForRep = -1;
@@ -248,8 +250,12 @@ export class RepCoach {
     // Form first: it matters more than height. A lift that went up out to
     // the side is a side raise: say so once and ask for a fresh one (moving
     // the arm in front at the top no longer rescues it).
+    // v0.44.2 (run A-12D1914B): the verdict must last FORM_PERSIST_MS. Early in a lift it can read
+    // "sideways" for a moment (the resting arm's plane reads high) and then settle on "forward"; the
+    // call came 70 ms into a good lift that went on to count.
+    this.pathSince = active && i.wrongPath ? (this.pathSince ?? now) : null;
     if (active && i.wrongPath) {
-      if (!this.pathCued) {
+      if (!this.pathCued && now - (this.pathSince ?? now) >= FORM_PERSIST_MS) {
         this.pathCued = true;
         this.planeCued = false;
         return this.say("plane", now, i.movement === "side"

@@ -22,6 +22,8 @@ import { demoCycle, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { liftCaption, targetPhrase } from "@/lib/coaching/plainHeight";
 import { C, Badge, Field, Input, Textarea, Select, UnitToggle, Btn, SectionHeader, Toast } from "@/components/admin/ui";
 import { LibraryTab } from "@/components/admin/library/LibraryTab";
+import { adaptationLine, type Adaptation } from "@/lib/brain/gate";
+import { clinicalName } from "@/lib/library/clinicalNames";
 import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
 import { armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Mobility } from "@/lib/patient/mobility";
 
@@ -76,6 +78,7 @@ interface SessionResult {
   mobility_score: number | null; claude_summary: string | null;
   patient_feedback?: "great" | "okay" | "hard" | null; // the patient's own answer at the end (v0.24.2)
   scan_quality?: Array<{ group: string; rating: string; seenPct: number | null; lighting: string; brightness: number | null; why: string }> | null; // v0.31.0
+  adaptations?: Adaptation[] | null; // v0.44.0: what Leena's brain did
   exercise_results: ExerciseResult[];
 }
 
@@ -438,6 +441,27 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
                   <div><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Exercises</div><div style={{ fontSize: 13, color: C.text, marginTop: 2 }}>{result.exercise_results.length}</div></div>
                 </div>
               </div>
+              {Array.isArray(result.adaptations) && result.adaptations.length > 0 && (() => {
+                // v0.44.0: what Leena decided during the session (lib/brain), by exercise; refusals are her guardrails at work.
+                const done = result.adaptations.filter((x) => x.action !== "refused");
+                const refusedN = result.adaptations.reduce((n, x) => n + (x.refused?.length ?? 0), 0);
+                const nameOf = (slug: string) => clinicalName(slug) ?? slug.replace(/_/g, " ");
+                return (
+                  <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "16px 20px", marginTop: 14 }}>
+                    <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 8 }}>
+                      What Leena decided · {done.length}{refusedN ? ` · ${refusedN} refused by the safety limits` : ""}
+                    </div>
+                    {done.length === 0 && <div style={{ fontSize: 13, color: C.textMuted }}>Nothing changed: every move she proposed was outside the limits.</div>}
+                    {done.map((x, i) => (
+                      <div key={i} style={{ fontSize: 13, color: C.text, padding: "5px 0", borderTop: i ? `1px solid ${C.border}` : "none" }}
+                        title={[x.why ? `Why: ${x.why}` : "", x.refused?.length ? `Refused: ${x.refused.join("; ")}` : ""].filter(Boolean).join("\n")}>
+                        <span style={{ color: C.textMuted }}>{x.exercise ? nameOf(x.exercise) : "?"}{x.at ? ` · ${new Date(x.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}: </span>
+                        <span style={{ fontWeight: x.action === "ease" || x.action === "move_on" || x.action === "flag_for_physio" ? 700 : 400, color: x.action === "flag_for_physio" ? C.orange : C.text }}>{adaptationLine(x)}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* ── EXERCISE BREAKDOWN ── */}
               <div>

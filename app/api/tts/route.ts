@@ -20,8 +20,7 @@
 // ============================================================
 
 import { NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/supabase/serviceClient";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { callerOf, underLimit } from "@/lib/server/callerGate";
 
 const VOICE = process.env.REHABLY_VOICE ?? "marin";
 const MODEL = process.env.REHABLY_TTS_MODEL ?? "gpt-4o-mini-tts";
@@ -30,28 +29,6 @@ const INSTRUCTIONS =
   "Speak clearly at a relaxed pace, friendly and reassuring, never rushed or robotic.";
 const MAX_CHARS = 600;
 const RATE_LIMIT = 400;          // lines per hour per session or user
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// Per server instance: known sessions (so each line doesn't query the database)
-// and how many lines each caller asked for this hour.
-const knownSessions = new Map<string, number>(); // id -> checked at
-const calls = new Map<string, { hourStart: number; n: number }>();
-
-async function sessionExists(id: string): Promise<boolean> {
-  const at = knownSessions.get(id);
-  if (at && Date.now() - at < 60 * 60 * 1000) return true;
-  const { data } = await getServiceClient().from("sessions").select("id").eq("id", id).maybeSingle();
-  if (data) knownSessions.set(id, Date.now());
-  return !!data;
-}
-
-function underLimit(key: string): boolean {
-  const now = Date.now();
-  const c = calls.get(key);
-  if (!c || now - c.hourStart > 60 * 60 * 1000) { calls.set(key, { hourStart: now, n: 1 }); return true; }
-  c.n += 1;
-  return c.n <= RATE_LIMIT;
-}
 
 export async function POST(req: Request) {
   const apiKey = process.env.OPENAI_API_KEY;
@@ -62,20 +39,10 @@ export async function POST(req: Request) {
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   if (!text || text.length > MAX_CHARS) return NextResponse.json({ error: "Text missing or too long" }, { status: 400 });
 
-  // Who is asking: a real session link, or a signed-in clinic user.
-  let caller: string | null = null;
-  const sessionId = body?.sessionId;
-  if (typeof sessionId === "string" && UUID.test(sessionId) && (await sessionExists(sessionId))) {
-    caller = `s:${sessionId}`;
-  } else {
-    try {
-      const supabase = await createSupabaseServerClient();
-      const { data } = await supabase.auth.getUser();
-      if (data.user) caller = `u:${data.user.id}`;
-    } catch { /* not signed in */ }
-  }
+  // Who is asking: a real session link, or a signed-in clinic user (lib/server/callerGate.ts).
+  const caller = await callerOf(body?.sessionId);
   if (!caller) return NextResponse.json({ error: "Not allowed" }, { status: 401 });
-  if (!underLimit(caller)) return NextResponse.json({ error: "Too many lines this hour" }, { status: 429 });
+  if (!underLimit("tts", caller, RATE_LIMIT)) return NextResponse.json({ error: "Too many lines this hour" }, { status: 429 });
 
   const r = await fetch("https://api.openai.com/v1/audio/speech", {
     method: "POST",

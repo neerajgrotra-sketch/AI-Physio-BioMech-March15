@@ -20,7 +20,44 @@ export type CleanSession = {
   patient_feedback?: "great" | "okay" | "hard";
   /** v0.31.0: each body scan's quality (lib/session/scanQuality.ts), at most 20. */
   scan_quality?: CleanScan[];
+  /** v0.44.0: what Leena's brain did (lib/brain/gate.ts Adaptation), at most 60. */
+  adaptations?: CleanAdaptation[];
 };
+
+export type CleanAdaptation = {
+  at: string | null; exercise: string | null; index: number; situations: string[]; action: string;
+  detail: Record<string, number | string | boolean> | null; say: string | null; why: string | null; refused: string[]; ms: number | null;
+};
+
+const ACTIONS = new Set(["say", "demonstrate_again", "offer_rest", "ease", "encourage_more", "move_on", "flag_for_physio", "stay_quiet", "refused"]);
+
+export function cleanAdaptations(raw: unknown): CleanAdaptation[] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const text = (v: unknown, n: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
+  const out = raw.slice(0, 60).filter((x) => x && typeof x === "object" && ACTIONS.has((x as any).action)).map((x: any) => {
+    const detail: Record<string, number | string | boolean> = {};
+    if (x.detail && typeof x.detail === "object") {
+      for (const [k, v] of Object.entries(x.detail).slice(0, 6)) {
+        if (!/^[a-zA-Z_]{1,20}$/.test(k)) continue;
+        if (typeof v === "number" && Number.isFinite(v)) detail[k] = v;
+        else if (typeof v === "boolean") detail[k] = v;
+        else if (typeof v === "string") detail[k] = v.slice(0, 300);
+      }
+    }
+    return {
+      at: iso(x.at),
+      exercise: typeof x.exercise === "string" && /^[a-z0-9_]{1,80}$/.test(x.exercise) ? x.exercise : null,
+      index: int(x.index, 0, 200),
+      situations: Array.isArray(x.situations) ? x.situations.filter((k: unknown) => typeof k === "string" && /^[a-z_]{1,30}$/.test(k)).slice(0, 8) : [],
+      action: x.action as string,
+      detail: Object.keys(detail).length ? detail : null,
+      say: text(x.say, 200), why: text(x.why, 300),
+      refused: Array.isArray(x.refused) ? x.refused.filter((r: unknown) => typeof r === "string").map((r: string) => r.slice(0, 120)).slice(0, 6) : [],
+      ms: num(x.ms, 0, 60_000),
+    };
+  });
+  return out.length ? out : undefined;
+}
 
 export type CleanScan = {
   at: string | null; group: "upper" | "lower"; why: string; rating: "good" | "fair" | "poor";
@@ -84,6 +121,7 @@ export function cleanSession(raw: any): CleanSession | null {
     claude_summary: typeof raw?.claude_summary === "string" ? raw.claude_summary.slice(0, 8000) : null,
     ...(raw?.patient_feedback === "great" || raw?.patient_feedback === "okay" || raw?.patient_feedback === "hard" ? { patient_feedback: raw.patient_feedback } : {}),
     ...(cleanScans(raw?.scan_quality) ? { scan_quality: cleanScans(raw?.scan_quality) } : {}),
+    ...(cleanAdaptations(raw?.adaptations) ? { adaptations: cleanAdaptations(raw?.adaptations) } : {}),
   };
 }
 
