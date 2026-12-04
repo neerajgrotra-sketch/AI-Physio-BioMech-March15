@@ -592,7 +592,11 @@ export function useInferenceLoop() {
             const gateClosed =
               repStateRef.current.phase === "ready" &&
               repStateRef.current.repCount === 0 &&
-              (!framingCallbacks.getPrerequisiteResult().allMet || repHoldRef.current);
+              (!framingCallbacks.getPrerequisiteResult().allMet || repHoldRef.current ||
+                // v0.44.2 (run A-12D1914B): nor before this exercise's resting baseline is taken. Going
+                // straight on to the left arm, the default lines (start 38°) ran for 3 s against a left
+                // arm resting at 42-51°: "lifting" at once, and "That's out to the side" before the intro.
+                !calibrationCompleteRef.current);
             if (frozenRef.current && repStateRef.current.phase !== "complete") {
               output.repState = dropRepInProgress(repStateRef.current);
             } else if (gateClosed) {
@@ -608,7 +612,9 @@ export function useInferenceLoop() {
             repStateRef.current = output.repState;
 
             // ── Recording for replay tests (lib/testing/recording.ts) ──
-            if (recordOnRef.current) {
+            // Not after the exercise is complete (its recording was sent then): the frames until the next exercise
+            // started went up as a second sliver under the same slug (v0.44.2, run A-12D1914B).
+            if (recordOnRef.current && prevPhaseRef.current !== "complete") {
               if (!recorderRef.current || recorderRef.current.slug !== (activePrescription.id ?? "")) {
                 closeRecording();
                 recorderRef.current = new Recorder({

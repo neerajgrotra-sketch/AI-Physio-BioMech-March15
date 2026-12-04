@@ -287,6 +287,24 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The finale is written by the AI from `sessionSummary()` (two short sentences, no degrees); if it isn't back in 4 s
   the fixed line is said ("Finale (AI | fixed: …)" in the log).
 
+## Smoother exercise changes (v0.44.2, run A-12D1914B: right then left arm raises, the owner found the switch jerky)
+
+- Reps stay shut until the exercise's resting baseline is taken (`gateClosed` in the loop and the replay: `!calibrated`).
+  Going straight on to the left arm, the default lines (start 38°) ran for the 3 s calibration against a left arm resting
+  at 42-51°: "lifting" at once, the lift path read "sideways" from the resting arm, and "That's out to the side" came
+  0.3 s into the exercise, before its intro. Framing also only re-evaluates in phase ready, so the stuck "lifting" held
+  off the placement check for those 3 s.
+- Placement is kept between right and left arm raises with view "either" (`setupFamily` has the side only for view
+  "side"; a facing issue for the new exercise on the frame, `FACING_ISSUES`, still drops it). It used to unlock and say
+  "Hold still for a moment" between them.
+- The rep coach's "That's out to the side…" needs the path verdict to last `FORM_PERSIST_MS` (0.7 s): early in a lift
+  it read sideways for 70 ms (the resting arm's plane is high) and was called on a rep that went on to count.
+- The next rep starts only once the arm has stayed below the half-way line `REARM_LOW_MS` (0.3 s): after rep 1 a 0.2 s
+  tracking glitch (elbow lost, 78° between 130s) re-armed the counter, a phantom hold began and "failed" (recordings.test.ts
+  EXPECT; buildSessionPrescription.test.ts "a 0.2 s dip").
+- No recording after an exercise is complete (the frames until the switch were uploaded as a second sliver under the same
+  slug, and `pull-recordings.mjs` wrote it over the real file; the script now gives a repeat a letter, `-0b-`).
+
 ## Leena's brain, L0 (v0.44.0, the owner: "an AI driven coach that is intelligent and can act like a real coach and physio")
 
 - Reflexes are unchanged (hold count, wrong arm, rep praise, placement, the AI's failed-rep correction). The brain acts only

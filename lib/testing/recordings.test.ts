@@ -57,6 +57,10 @@ describe("recordings replay as they were counted", () => {
 // meant to change with a fix gets its new expectation here, keyed by file name.
 type Refs = { right: number | null; left: number | null };
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }> = {
+  // v0.44.2: after rep 1 the arm was still up when tracking lost the elbow for 0.2 s (reading 78° between 130s);
+  // that re-armed the counter, a phantom second hold began and "failed" as out to the side. The arm must now
+  // stay down REARM_LOW_MS before the next rep can start.
+  "A-12D1914B-0-shoulder_flexion_right.json.gz": { repCount: 6, fails: [], why: "a 0.2 s tracking glitch no longer re-arms" },
   // v0.16.2: a hold paused by the arm reading out to the side, then lowered,
   // is a form miss, not a short hold (it used to say "hold the full two seconds").
   "A-19D3F7EA-0-shoulder_flexion_right.json.gz": {
