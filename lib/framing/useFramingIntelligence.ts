@@ -21,9 +21,13 @@ import {
 
 // Set-ups that need the patient in the same place. Facing the camera,
 // which arm moves doesn't change where to sit; side on, the side does.
+// v0.44.2 (run A-12D1914B): "either" leaves the side out too; whether this patient's facing suits
+// the new exercise is checked on the frame itself (FACING_ISSUES). Right then left arm raises facing
+// the camera dropped the placement and said "Hold still for a moment" between them.
 function setupFamily(s: ReturnType<typeof positionSetupFor>): string {
-  return [s.view, s.view === "front" ? "" : s.side, s.posture, s.coverage, s.reach].join("|");
+  return [s.view, s.view === "side" ? s.side : "", s.posture, s.coverage, s.reach].join("|");
 }
+const FACING_ISSUES = new Set(["face_front", "turn_side", "wrong_side"]);
 
 /** v0.32.0: the outline to draw: a set-up that allows either posture is drawn in the posture seen or chosen. */
 function outlineSetup(setup: PositionSetup, posture: Posture | null): PositionSetup {
@@ -398,16 +402,17 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     const isArm = /ArmElevationDeg|ShoulderAbductionDeg/.test(prescription.target?.metric ?? "");
     const invite = isArm ? standRef.current : null;
     if (invite) setup = { ...setup, posture: "either", coverage: invite.choice === "standing" ? "full_body" : setup.coverage };
+    // The preview is mirrored (front camera): see CameraViewport.
+    const assessment = assessPosition(frame, setup, { mirrored: true });
     if (positionForIdRef.current !== prescription.id) {
       positionForIdRef.current = prescription.id;
       const family = setupFamily(setup);
-      const same = family === positionFamilyRef.current && positionTrackerRef.current.isLocked();
+      const facingWrong = !!assessment.issue && FACING_ISSUES.has(assessment.issue.id);
+      const same = family === positionFamilyRef.current && positionTrackerRef.current.isLocked() && !facingWrong;
       if (!same) positionTrackerRef.current.reset();
-      debugLog("position set-up", `${family}${same ? " (same as before: still placed)" : ""}`);
+      debugLog("position set-up", `${family}${same ? " (same as before: still placed)" : facingWrong ? ` (facing: ${assessment.issue!.id})` : ""}`);
       positionFamilyRef.current = family;
     }
-    // The preview is mirrored (front camera): see CameraViewport.
-    const assessment = assessPosition(frame, setup, { mirrored: true });
     let tracked = positionTrackerRef.current.update(assessment, nowMs);
 
     const sitButton: PositionGuide["sitButton"] = undefined; // v0.35.0: no on-screen button (a raised hand instead)

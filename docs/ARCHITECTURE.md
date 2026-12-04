@@ -259,6 +259,52 @@ the files.
   asserting on the transcript ("never asks to stand before the patient is visible", "reps never paused while readable",
   "no encouragement gap over 30 s while exercising").
 
+### G. Leena, the intelligent coach (the owner's decision, 2026-12-04)
+
+The owner: Rehably is "an AI-driven coach that is intelligent and can act like a real coach and physio", guiding the
+patient properly through a whole session and through several exercises. Not a fixed script. E above is the skeleton;
+this is the full design, and it is now the first track of work (the steps, "The Leena track").
+
+**No patient talk-back.** The owner's decision: the patient does not speak to Leena (too complex, too many privacy
+concerns). Talking happens only with a live physio (BACKLOG.md "Live physio connect"). The patient still answers without
+words: a raised hand (`lib/session/handRaise.ts`) or a touch on the screen, at moments Leena asks. So Leena must read
+the patient from their movement, as a physio watching through a window would.
+
+How a real coach works: watch, understand, decide, act, with one mind. Leena gets each of those as a layer.
+
+1. **Eyes: situations, not just numbers.** Perception (fast, rule-based, repeatable) already measures angles and counts
+   reps. It also reports what is going on, each with a confidence: wrong arm, out to the side, bent elbow, shrugging or
+   leaning to cheat; slower reps, falling range over the last reps (tiring); not moving after an instruction (unsure);
+   stuck getting placed; a sudden stop, guarding or a much smaller range than earlier (possible discomfort); left the
+   picture; a raised hand. Each situation has an id, a start, a confidence and the evidence, and is logged.
+2. **Memory: what Leena knows.** One live session state: the physio's plan and limits, the patient's profile and history,
+   every rep and exercise so far (`SessionLedger` grows into this), the situations now, what she has said and shown, and
+   what she is trying to achieve. The one source of truth: nothing else keeps its own flags.
+3. **Reflexes and judgement, kept apart.** Reflexes are instant and on the device: the hold count, "other arm", a rep's
+   praise, safety stops. Judgement is Claude's, at decision moments (a situation starts or ends, a rep is judged, an
+   exercise or phase ends, a pause), never in the frame loop: "they're tiring, offer a rest", "the side raise keeps
+   happening, show it from the side", "range dropped and they stopped short: check in, ease the target, tell the physio".
+4. **A brain with tools.** Claude reads the session state and chooses an action: speak (her words), demonstrate (or
+   demonstrate another way: side on, slower, one part at a time), rest, adjust the target within the physio's limits,
+   ease off (fewer reps, a shorter hold), repeat calibration, ask a yes/no question answered by a raised hand, move on,
+   skip an exercise, flag for the physio, or stay quiet. Every decision has a time limit (about 1.5 s); past it, the
+   conductor makes the default move. Likely next lines are prepared ahead so the natural voice is ready.
+5. **One conductor, one CoachMove.** The conductor owns the session: objectives with priorities (E: safety, visible,
+   readable, calibrated, reps done well, engaged, pace), the phase table, turn-taking. Every action becomes one
+   CoachMove (her line, her gesture, the panel, the camera overlay, what she is listening for: a raised hand, a posture)
+   rendered together by the voice, Leena and the screen. Nothing else speaks or draws.
+6. **Guardrails.** The physio sets the limits (minimum, target, ceiling; reps and holds she may ease; exercises she may
+   skip; contraindications). The conductor enforces them, not the model: an action outside them is refused and logged.
+   Every adaptation goes into the physio's report with its reason.
+7. **The session simulator.** Whole sessions replayed without a browser: recorded patients plus scripted behaviours
+   (confused, tired, wrong arm, side raise, walks away, stops short and guards, never gets placed, raises a hand). Each
+   scenario is graded by rules ("never two lines at once", "no rep paused while readable", "offers a rest within 2 reps
+   of a clear fatigue signal", "never above the physio's ceiling"), by Claude as judge for the rest, and by a physio on
+   a sample. Every change runs the whole library. This is what stops the regressions of the last twenty releases.
+
+What she sits on: today's measurement. The conductor reads it only through the situations and the session state, so the
+movement engine (A) and the exercise specs (B) can replace what is underneath later without touching Leena.
+
 ### F. Foundations a clinical product needs anyway
 
 - **Regulation**: software that measures patients and guides them clinically is likely regulated medical-device software
@@ -358,6 +404,58 @@ Do them in order; each is one or two PRs. Steps 0-2 are the foundations and show
 the goal is the product. If the goal is a short-term demo of a few exercises, steps 4-5 can be pulled forward, knowing
 they then sit on today's measurement.
 
+### The Leena track (first, the owner's priority 2026-12-04; design in G)
+
+Each phase ends in something the owner can demo. Feature work stops meanwhile; bug fixes land in the new layers.
+Rough times, for focused work.
+
+- [ ] **L0. The weekend brain (the owner: "run through the full stack of exercises intelligently by this weekend",
+  2026-12-04).** A first slice of G built on today's code, so the owner can run the whole protocol with Leena deciding,
+  before the L1 rebuild. Its pieces (situations, Leena's view, the brain, the actions) are the ones L1 keeps; only the
+  wiring into `SessionRunner` is temporary. Reflexes (hold count, wrong arm, rep praise, placement) stay as they are;
+  the brain acts only at safe moments (between reps, after an exercise, at rest, in a long pause), never mid-rep, so it
+  can't collide with them. One PR, v0.44.0:
+  1. **Situations** (`lib/brain/situations.ts`, pure, tested on scripted sessions and the recordings): tiring (peaks
+     falling or reps slowing over the last 3), struggling (two misses in a row for the same reason), a fault that keeps
+     coming back, stopped short (peak well under this exercise's best and the earlier reps), hesitating (no attempt
+     8 s after "your turn"), doing well (every rep well above target), back after being away.
+  2. **Leena's view** (`lib/brain/view.ts`, pure): one snapshot for the brain from the session record, the patient's
+     history and profile, the situations, the plan (exercise i of n, reps left), what she said recently, and the limits.
+  3. **The brain** (`app/api/coach/decide`): Claude with tools, fast model, a 2.5 s limit (past it, the default move),
+     checked like /api/tts (a real session id, a rate limit). Tools: `say`, `demonstrate_again` (side on / slower),
+     `offer_rest` (10-30 s, a countdown), `ease` (target, reps or hold), `encourage_more` (only back up to the physio's
+     target), `move_on`, `flag_for_physio`, `stay_quiet`.
+  4. **Guardrails in code** (`lib/brain/guardrails.ts`, pure, tested): never above the physio's target, never below the
+     template's acceptable minimum or 80% of the target, at most two reps fewer, a hold never under 1 s, one ease and one
+     rest per exercise, at most one spoken decision every 10 s; refused actions are logged.
+  5. **The decision gate** in SessionRunner: at each safe moment, when a situation starts, ask the brain and carry out the
+     answer through what exists (voice, the guide's demonstration, the rest screen, the rep loop's thresholds). BRAIN
+     entries in the debug log (the view sent, the decision, refused actions, time taken).
+  6. **The physio's record**: every adaptation and flag saved with the results (`session_results.adaptations`) and shown
+     on the admin result ("Right Arm Raise: target eased 100° -> 90° after rep 4, tiring").
+  7. **Tests and a scenario run**: the policy on scripted views (tiring -> rest or ease; stopped short -> check in and
+     flag; doing well -> praise, no change), the guardrails, and the situations on the owner's recordings.
+- [ ] **L1. Foundation (2-3 weeks).** The session state, the situations, the conductor with its objectives and phase
+  table, one CoachMove rendered by the voice, Leena and the screen, the reflex layer; today's behaviour moved into it
+  with no new features (FirstLook, StandInvite, PositionTracker, ReachCheck, ScanPlan, RepCoach, DemoNarrator, awayState,
+  useCoachingBrain become situations, objectives or reflexes); `SessionRunner` shrinks to layout. The session simulator
+  and its first scenario library. Demo: the full shoulder protocol with no collisions, and the simulator's report.
+  (Takes in steps 4 and 5 below.)
+- [ ] **L2. The brain (about 2 weeks).** Claude chooses actions with tools at decision moments, with the time limit, the
+  default moves, prepared lines, the guardrails in the conductor and a decision log. Demo: tiring -> she offers a rest; a
+  repeated side raise -> she demonstrates side on; not moving after an instruction -> she explains it another way.
+  (Step 6 below.)
+- [ ] **L3. Reading the patient without words (about 2 weeks).** The richer situations: hesitation, compensation
+  (shrug, trunk lean), quality falling over a set, possible discomfort (sudden stop, guarding, range well under earlier
+  reps), each answered with care: a yes/no check-in by raised hand ("If that hurt, raise your hand"), easing within the
+  limits, a safety stop, a flag for the physio. Demo: range drops with guarding -> she checks in, eases the target and
+  flags it.
+- [ ] **L4. Knowing the person (about 2 weeks).** Coaching memory across sessions (what helps them, where they struggled,
+  what was eased), the physio's report of every adaptation and its reason, her tone fitted to the person. Demo: "Your
+  left side was sore on Tuesday; we'll start a little lower and see how it feels."
+
+### The measurement track (alongside, after L1)
+
 - [ ] **0. The abduction proof (above), then ground truth for all.** After a pass: the "Review reps" tab in the admin
   (a skeleton replay of a recording beside its angle graph, the app's reps marked; agree, mark wrong, change the reason,
   or drag to add a missed rep), labels in a table, and the scoreboard run in the test suite for every labelled exercise.
@@ -386,16 +484,17 @@ they then sit on today's measurement.
   interpreter of specs; every recording replays exactly as before (or better on the scoreboard, recorded as such).
 - [ ] **3. Readable and constraints from the spec.** Once placed, only "readable" stops an exercise (replacing the
   soft-issue patches in `positionCoach.ts`); constraint cues from a shared cue library.
-- [ ] **4. Patient snapshot, conductor for setup, whole-session recording and flow tests.** Visible -> agree posture ->
+- [ ] **4. (Now part of L1.) Patient snapshot, conductor for setup, whole-session recording and flow tests.** Visible -> agree posture ->
   readable / placed -> calibrated, owning the order now spread over FirstLook, StandInvite, PositionTracker, ReachCheck
   and ScanPlan.
-- [ ] **5. CoachMove and expression; exercises into the conductor.** One move drives the panel, the voice and Leena;
+- [ ] **5. (Now part of L1.) CoachMove and expression; exercises into the conductor.** One move drives the panel, the voice and Leena;
   intro, demo, reps, wrap, rest; `SessionRunner` shrinks to layout and the old flags go.
-- [ ] **6. Claude as the tool-using strategist**, with per-patient bounds set in the admin.
+- [ ] **6. (Now L2.) Claude as the tool-using strategist**, with per-patient bounds set in the admin.
 - [ ] **7. Physio spec authoring**, with AI drafting and a validation run against the scoreboard.
 - [ ] **8. Learned models (D3, phases 1-2)**, once about 50 people per joint are labelled: camera angle correction
   first, each model shipping only when it beats the geometry on the scoreboard.
 
-While this is underway, hold new exercises and new coach features, so nothing more is built on the old shape. Bug fixes
+While this is underway, hold new exercises and new coach features outside the Leena track, so nothing more is built
+on the old shape. Bug fixes
 from live runs continue, ideally landing in the new layers. Recording files stay out of git (movement data about real
 people; the repository is public), and so do any labels that could identify a patient.

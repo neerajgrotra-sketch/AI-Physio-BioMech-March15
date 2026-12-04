@@ -1,7 +1,7 @@
 // ============================================================
 // lib/server/usageLog.ts
 // ============================================================
-// One `ai_usage` row per paid AI call (v0.44.1): tokens or characters, the
+// One `ai_usage` row per paid AI call (v0.44.3): tokens or characters, the
 // model, the time and the cost (lib/ai/pricing.ts). The caller comes from
 // lib/server/callerGate.ts ("s:<session>" or "u:<user>"); the clinic is looked
 // up from the session or the user's physio profile (remembered for an hour).

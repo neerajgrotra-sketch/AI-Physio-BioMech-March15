@@ -134,7 +134,7 @@ function writeDebugLog(level: LogLevel, category: string, message: string, detai
 }
 
 let fetchPatched = false;
-// The session every AI call on this page is for (v0.44.1): added to /api/coach bodies that don't carry one, so the
+// The session every AI call on this page is for (v0.44.3): added to /api/coach bodies that don't carry one, so the
 // server logs their tokens and cost against the session (ai_usage).
 let aiSessionId: string | null = null;
 

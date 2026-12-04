@@ -43,6 +43,10 @@ export function createInitialRepState(): RuntimeRepState {
 export const REARM_SHARE = 0.5;
 export const LAST_REP_WAIT_MS = 3000;
 export const REARM_RISE_DEG = 12;
+// v0.44.2 (run A-12D1914B): the arm must STAY down that long before the next rep can start (back at
+// rest, or half way down and rising again). A 0.2 s tracking glitch with the arm still up (the elbow
+// lost, the reading 78° between 130s) re-armed the counter and made a phantom rep that then failed.
+export const REARM_LOW_MS = 300;
 
 function judgeRep(
   prescription: ExercisePrescription,
@@ -82,7 +86,7 @@ export function dropRepInProgress(cur: RuntimeRepState): RuntimeRepState {
     phase: "ready",
     enteredTopAtMs: null, enteredLoweringAtMs: null, holdSatisfied: false, hasDescendedFromPeak: false,
     everReachedTarget: false, everViolatedIsolation: false, everHadBilateralParticipationGap: false,
-    dipStartedAtMs: null, attemptPeak: null, everBadForm: false, formBadSinceMs: null,
+    dipStartedAtMs: null, attemptPeak: null, lowSinceMs: null, lowHeld: false, everBadForm: false, formBadSinceMs: null,
     heldBeforeSlipMs: null, badFormKind: null, liftPath: [],
     justCompletedRep: false, justFailedRep: false, justCompletedHold: false,
     lastRepEvaluation: { outcome: "none", reason: null },
@@ -140,6 +144,8 @@ export function updateRepState(
   let lastRepEvaluation: RepEvaluation = buildRepEvaluation("none", null);
   let dipStartedAtMs = currentState.dipStartedAtMs ?? null;
   let attemptPeak = currentState.attemptPeak ?? null;
+  let lowSinceMs = currentState.lowSinceMs ?? null;
+  let lowHeld = currentState.lowHeld ?? false;
 
   if (currentState.phase === "complete") {
     return {
@@ -327,8 +333,15 @@ export function updateRepState(
       const low = attemptPeak === null ? value : Math.min(attemptPeak, value);
       attemptPeak = low;
       const range = prescription.targetThreshold - prescription.finishThreshold;
-      const cameDownEnough = low <= prescription.targetThreshold - REARM_SHARE * range;
-      const backAtRest = value <= prescription.finishThreshold;
+      const halfWayLine = prescription.targetThreshold - REARM_SHARE * range;
+      if (value <= halfWayLine) {
+        if (lowSinceMs === null) lowSinceMs = nowMs;
+        if (nowMs - lowSinceMs >= REARM_LOW_MS) lowHeld = true;
+      } else {
+        lowSinceMs = null;
+      }
+      const cameDownEnough = lowHeld && low <= halfWayLine;
+      const backAtRest = lowHeld && value <= prescription.finishThreshold;
       const risingAgain = cameDownEnough && value >= low + REARM_RISE_DEG;
 
       // v0.18.0: after the last rep there is no next rep to wait for. Run
@@ -384,6 +397,8 @@ export function updateRepState(
     badFormKind: everBadForm ? badFormKind : null,
     dipStartedAtMs: phase === "holding" ? dipStartedAtMs : null,
     attemptPeak: phase === "lifting" || phase === "lowering" ? attemptPeak : null,
+    lowSinceMs: phase === "lowering" ? lowSinceMs : null,
+    lowHeld: phase === "lowering" ? lowHeld : false,
 
     lastRepEvaluation
   };

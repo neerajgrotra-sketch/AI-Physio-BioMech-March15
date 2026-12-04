@@ -1,7 +1,7 @@
 // ============================================================
 // lib/ai/pricing.ts
 // ============================================================
-// What each AI call costs (v0.44.1, the owner: "how many tokens used and cost
+// What each AI call costs (v0.44.3, the owner: "how many tokens used and cost
 // per session"). Pure: a price table and `costOf`. Claude's prices are per
 // million tokens (Anthropic's list prices, 2026-11); cache writes cost 1.25 x
 // input. The speech model (OpenAI gpt-4o-mini-tts) reports no usage, so its

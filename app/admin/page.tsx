@@ -355,7 +355,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
 
   useEffect(() => {
     async function load() {
-      // v0.44.1: the AI calls made for this assignment (every run of it), with their tokens and cost.
+      // v0.44.3: the AI calls made for this assignment (every run of it), with their tokens and cost.
       supabase.from("ai_usage").select("route, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, chars, cost_usd").eq("session_id", prescriptionId).limit(5000)
         .then(({ data }) => setUsage((data ?? []) as UsageRow[]));
       const [{ data: res }, { data: blocks }, { data: peOld }] = await Promise.all([
@@ -469,7 +469,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
               })()}
 
               {usage.length > 0 && (() => {
-                // v0.44.1 (the owner): tokens and cost of the AI behind this assignment, by kind of call (lib/ai/pricing.ts).
+                // v0.44.3 (the owner): tokens and cost of the AI behind this assignment, by kind of call (lib/ai/pricing.ts).
                 const { total, byRoute } = sumUsage(usage);
                 const cell = (label: string, value: string, hint?: string) => (
                   <div title={hint}><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>{label}</div><div style={{ fontSize: 15, color: C.text, marginTop: 2, fontWeight: 700 }}>{value}</div></div>

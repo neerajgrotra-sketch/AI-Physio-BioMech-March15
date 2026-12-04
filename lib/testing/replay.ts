@@ -97,7 +97,8 @@ export function replay(
     });
     // Position gate, as in the loop: before the first rep, nothing moves
     // until the patient is placed.
-    const gateClosed = rep.phase === "ready" && rep.repCount === 0 && (!positioned(i) || repHold(i));
+    // (And, as in the loop since v0.44.2, until the resting baseline is taken.)
+    const gateClosed = rep.phase === "ready" && rep.repCount === 0 && (!positioned(i) || repHold(i) || !calibrated);
     rep = frozen(i) && rep.phase !== "complete" ? dropRepInProgress(rep)
       : gateClosed ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false } : out.repState;
     metric.push(out.activeMetricValue);

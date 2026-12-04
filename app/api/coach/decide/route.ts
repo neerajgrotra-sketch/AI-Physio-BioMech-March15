@@ -11,7 +11,7 @@
 // Only a real session id or a signed-in user (lib/server/callerGate.ts), at
 // most RATE_LIMIT decisions an hour each.
 //
-// Each call's tokens and cost go to ai_usage (v0.44.1).
+// Each call's tokens and cost go to ai_usage (v0.44.3).
 //
 // POST { sessionId?: string, view: string } -> { decision | null, ms, model?, error? }
 // ============================================================

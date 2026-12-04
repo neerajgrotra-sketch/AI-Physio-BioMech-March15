@@ -12,7 +12,7 @@
 // POST body (either):
 //   { prompt: string, system?: string, maxTokens?: number, fast?: boolean, sessionId?: string }
 //   { messages: [{ role, content }], system?: string, maxTokens?: number, fast?: boolean, sessionId?: string }
-// Each call's tokens and cost go to ai_usage (v0.44.1, lib/server/usageLog.ts).
+// Each call's tokens and cost go to ai_usage (v0.44.3, lib/server/usageLog.ts).
 // Returns { text, ms, model } (and `content: [{ type: "text", text }]` for
 // older callers that read the raw Messages shape).
 // ============================================================
@@ -39,7 +39,7 @@ type Body = {
   system?: string;
   maxTokens?: number;
   fast?: boolean;
-  /** The session the line is for (v0.44.1): its tokens and cost are logged against it (ai_usage). */
+  /** The session the line is for (v0.44.3): its tokens and cost are logged against it (ai_usage). */
   sessionId?: string;
 };
 

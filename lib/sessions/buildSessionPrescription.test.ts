@@ -294,6 +294,18 @@ describe("the owner's session log of 2026-11-26, replayed", () => {
     const r = replay(p, pts2.map(({ t, v }) => frameFromPixels(flexionFront(v, { seated: true }), 1280, 720, { timestamp: t })));
     expect(r.repCount).toBe(2);
   });
+
+  it("a 0.2 s dip in the reading while the arm stays up does not start a phantom rep (v0.44.2)", () => {
+    // Run A-12D1914B: after the count the elbow was lost for 0.2 s (78° between 130s), the counter re-armed,
+    // a second hold began on the arm still up and "failed" when it came down.
+    const pts2 = timeline([
+      [4000, hold(33)],
+      [900, ramp(33, 125)], [2400, hold(125)], [200, hold(70)], [1800, hold(125)], [1200, ramp(125, 33)], [1500, hold(33)],
+    ]);
+    const r = replay(p, pts2.map(({ t, v }) => frameFromPixels(flexionFront(v, { seated: true }), 1280, 720, { timestamp: t })));
+    expect(r.events.filter((e) => e.kind === "fail")).toEqual([]);
+    expect(r.repCount).toBe(1);
+  });
 });
 
 describe("the owner's session of 2026-11-26 (v0.3.0): hands resting on the lap", () => {

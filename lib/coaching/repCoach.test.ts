@@ -61,6 +61,16 @@ describe("RepCoach", () => {
     expect(next.some((s) => s[1].includes("side"))).toBe(false);
   });
 
+  it("a moment of 'sideways' early in a lift that settles on forward: nothing said", () => {
+    const c = new RepCoach();
+    const said = run(c, [
+      ...repeat({ phase: "lifting", metric: 70, wrongPath: true }, 3),
+      ...repeat({ phase: "lifting", metric: 95, wrongPath: false }, 5),
+      ...repeat({ phase: "holding", metric: 120, wrongPath: false }, 20),
+    ]);
+    expect(said.some((s) => s[1].includes("side"))).toBe(false);
+  });
+
   it("going out to the side: 'Bring your arm in front of you' (before anything else)", () => {
     const c = new RepCoach();
     const said = run(c, repeat({ phase: "lifting", metric: 70, elbowBent: true, wrongPlane: true }, 12));
