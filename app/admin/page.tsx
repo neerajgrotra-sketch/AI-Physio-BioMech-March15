@@ -23,6 +23,7 @@ import { liftCaption, targetPhrase } from "@/lib/coaching/plainHeight";
 import { C, Badge, Field, Input, Textarea, Select, UnitToggle, Btn, SectionHeader, Toast } from "@/components/admin/ui";
 import { LibraryTab } from "@/components/admin/library/LibraryTab";
 import { adaptationLine, type Adaptation } from "@/lib/brain/gate";
+import { sumUsage, money, tokenCount, ROUTE_NAMES, type UsageRow } from "@/lib/ai/pricing";
 import { clinicalName } from "@/lib/library/clinicalNames";
 import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
 import { armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Mobility } from "@/lib/patient/mobility";
@@ -350,9 +351,13 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
   const [loading, setLoading] = useState(true);
   const [prescriptionExercises, setPrescriptionExercises] = useState<{ sequence_order: number; display_name: string; slug: string | null; }[]>([]);
   const [expandedExIdx, setExpandedExIdx] = useState<number | null>(null);
+  const [usage, setUsage] = useState<UsageRow[]>([]);
 
   useEffect(() => {
     async function load() {
+      // v0.44.1: the AI calls made for this assignment (every run of it), with their tokens and cost.
+      supabase.from("ai_usage").select("route, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, chars, cost_usd").eq("session_id", prescriptionId).limit(5000)
+        .then(({ data }) => setUsage((data ?? []) as UsageRow[]));
       const [{ data: res }, { data: blocks }, { data: peOld }] = await Promise.all([
         supabase.from("session_results").select("*, exercise_results(id, sequence_order, reps_prescribed, reps_attempted, reps_successful, reps_failed, hold_compliance_rate, failed_hold_count, failed_height_count, failed_balance_count, failed_isolation_count, avg_metric_degrees, target_metric_degrees, avg_hold_ms, landmark_confidence_pct, movement_timeline, comfortable_range_deg, posture)").eq("prescription_id", prescriptionId).order("created_at", { ascending: false }).limit(1).single(),
         supabase.from("session_blocks").select("sequence_order, session_block_exercises(sequence_order, exercise_templates(display_name, slug))").eq("session_id", prescriptionId).order("sequence_order"),
@@ -457,6 +462,34 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
                         title={[x.why ? `Why: ${x.why}` : "", x.refused?.length ? `Refused: ${x.refused.join("; ")}` : ""].filter(Boolean).join("\n")}>
                         <span style={{ color: C.textMuted }}>{x.exercise ? nameOf(x.exercise) : "?"}{x.at ? ` · ${new Date(x.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}: </span>
                         <span style={{ fontWeight: x.action === "ease" || x.action === "move_on" || x.action === "flag_for_physio" ? 700 : 400, color: x.action === "flag_for_physio" ? C.orange : C.text }}>{adaptationLine(x)}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
+              {usage.length > 0 && (() => {
+                // v0.44.1 (the owner): tokens and cost of the AI behind this assignment, by kind of call (lib/ai/pricing.ts).
+                const { total, byRoute } = sumUsage(usage);
+                const cell = (label: string, value: string, hint?: string) => (
+                  <div title={hint}><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>{label}</div><div style={{ fontSize: 15, color: C.text, marginTop: 2, fontWeight: 700 }}>{value}</div></div>
+                );
+                return (
+                  <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "16px 20px", marginTop: 14 }}>
+                    <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 10 }}>
+                      AI use for this assignment · {total.calls} calls{" "}
+                      <span style={{ textTransform: "none" as const, letterSpacing: 0 }}>(every run of it; list prices, voice estimated)</span>
+                    </div>
+                    <div style={{ display: "flex", gap: 28, flexWrap: "wrap" as const, marginBottom: 10 }}>
+                      {cell("Cost", money(total.cost), "Claude at list prices; the voice estimated from the characters spoken")}
+                      {cell("Tokens in", tokenCount(total.input + total.cacheRead + total.cacheWrite), total.cacheRead ? `${tokenCount(total.cacheRead)} read from the cache` : undefined)}
+                      {cell("Tokens out", tokenCount(total.output))}
+                      {cell("Voice", `${tokenCount(total.chars)} chars`, `About ${Math.round(total.chars / 15 / 60)} min of speech`)}
+                    </div>
+                    {Object.entries(byRoute).sort((a, b) => b[1].cost - a[1].cost).map(([route, t], i) => (
+                      <div key={route} style={{ fontSize: 13, color: C.text, padding: "5px 0", borderTop: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", gap: 12 }}>
+                        <span>{ROUTE_NAMES[route] ?? route} <span style={{ color: C.textMuted }}>· {t.calls} {t.calls === 1 ? "call" : "calls"} · {route === "tts" ? `${tokenCount(t.chars)} chars` : `${tokenCount(t.input + t.cacheRead + t.cacheWrite)} in / ${tokenCount(t.output)} out`}</span></span>
+                        <span style={{ fontWeight: 700 }}>{money(t.cost)}</span>
                       </div>
                     ))}
                   </div>

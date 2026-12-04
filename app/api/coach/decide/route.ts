@@ -11,12 +11,15 @@
 // Only a real session id or a signed-in user (lib/server/callerGate.ts), at
 // most RATE_LIMIT decisions an hour each.
 //
+// Each call's tokens and cost go to ai_usage (v0.44.1).
+//
 // POST { sessionId?: string, view: string } -> { decision | null, ms, model?, error? }
 // ============================================================
 
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { callerOf, underLimit } from "@/lib/server/callerGate";
+import { logUsage } from "@/lib/server/usageLog";
 import { BRAIN_SYSTEM, BRAIN_TOOLS, decisionFrom } from "@/lib/brain/tools";
 
 const MODEL = process.env.COACH_BRAIN_MODEL || process.env.COACH_FAST_MODEL || "claude-haiku-5-5";
@@ -47,13 +50,16 @@ export async function POST(req: Request) {
         output_config: { effort: "low" },
         system: BRAIN_SYSTEM,
         tools: BRAIN_TOOLS as unknown as Anthropic.Beta.BetaTool[],
-        tool_choice: { type: "any", disable_parallel_tool_use: true },
+        // "auto", not "any": forced tool choice is refused by some current models (the system prompt asks for exactly
+        // one tool); an answer without a tool call is no decision.
+        tool_choice: { type: "auto", disable_parallel_tool_use: true },
         messages: [{ role: "user", content: view }],
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+        // Server-side refusal fallback where the model supports it (not Haiku).
+        ...(MODEL.includes("haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
       },
       { timeout: TIME_LIMIT_MS, maxRetries: 0 },
     );
+    await logUsage({ caller, route: "decide", model: response.model, usage: response.usage, ms: Date.now() - started });
     const use = response.content.find((b) => b.type === "tool_use") as Anthropic.Beta.BetaToolUseBlock | undefined;
     const decision = use ? decisionFrom(use.name, (use.input ?? {}) as Record<string, unknown>) : null;
     return NextResponse.json({ decision, ms: Date.now() - started, model: response.model });

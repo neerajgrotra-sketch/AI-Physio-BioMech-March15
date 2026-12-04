@@ -10,14 +10,17 @@
 // fallbacks, and it accepts both request shapes the app sends.
 //
 // POST body (either):
-//   { prompt: string, system?: string, maxTokens?: number }
-//   { messages: [{ role, content }], system?: string, maxTokens?: number }
+//   { prompt: string, system?: string, maxTokens?: number, fast?: boolean, sessionId?: string }
+//   { messages: [{ role, content }], system?: string, maxTokens?: number, fast?: boolean, sessionId?: string }
+// Each call's tokens and cost go to ai_usage (v0.44.1, lib/server/usageLog.ts).
 // Returns { text, ms, model } (and `content: [{ type: "text", text }]` for
 // older callers that read the raw Messages shape).
 // ============================================================
 
 import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
+import { callerOf } from "@/lib/server/callerGate";
+import { logUsage } from "@/lib/server/usageLog";
 
 const MODEL = process.env.COACH_MODEL || "claude-opus-5-5";
 // Live cues between reps and after a miss (`fast: true`): they must land while
@@ -36,6 +39,8 @@ type Body = {
   system?: string;
   maxTokens?: number;
   fast?: boolean;
+  /** The session the line is for (v0.44.1): its tokens and cost are logged against it (ai_usage). */
+  sessionId?: string;
 };
 
 export async function POST(req: NextRequest) {
@@ -64,6 +69,8 @@ export async function POST(req: NextRequest) {
 
   const started = Date.now();
   const model = body.fast ? FAST_MODEL : MODEL;
+  // Who the tokens are logged against; looked up while Claude answers. Not a gate (yet): see CLAUDE.md, Known gaps.
+  const caller = callerOf(body.sessionId).catch(() => null);
   try {
     const response = await getClient().beta.messages.create({
       model,
@@ -73,10 +80,10 @@ export async function POST(req: NextRequest) {
       system: body.system ?? DEFAULT_SYSTEM,
       messages,
       // If a request is declined by a safety classifier, the API re-runs it on
-      // a fallback model in the same call.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      // a fallback model in the same call (not offered on Haiku, the fast model).
+      ...(model.includes("haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
     });
+    await logUsage({ caller: await caller, route: "coach", model: response.model, usage: response.usage, ms: Date.now() - started, ok: response.stop_reason !== "refusal" });
 
     if (response.stop_reason === "refusal") {
       return NextResponse.json({ error: "The model declined this request.", ms: Date.now() - started }, { status: 502 });
