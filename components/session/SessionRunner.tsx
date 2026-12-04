@@ -87,6 +87,10 @@ import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceS
 import { allVariantLines } from "@/lib/voice/lineVariants";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
+import { BrainGate } from "@/lib/brain/gate";
+import { viewText, type BrainView } from "@/lib/brain/view";
+import type { BrainDecision, ExerciseLimits } from "@/lib/brain/guardrails";
+import type { Situation } from "@/lib/brain/situations";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
 import { uploadRecording } from "@/lib/session/recordingUpload";
 import {
@@ -298,7 +302,7 @@ const LOG_COLORS: Record<LogLevel, { bg: string; color: string; label: string }>
 // ============================================================
 // Shown between protocol blocks. Counts down and auto-advances.
 
-function RestScreenOverlay({ restMs, onDone }: { restMs: number; onDone: () => void }) {
+function RestScreenOverlay({ restMs, onDone, label }: { restMs: number; onDone: () => void; label?: string }) {
   const [remaining, setRemaining] = useState(Math.ceil(restMs / 1000));
 
   useEffect(() => {
@@ -317,7 +321,7 @@ function RestScreenOverlay({ restMs, onDone }: { restMs: number; onDone: () => v
       fontFamily: "system-ui, sans-serif",
     }}>
       <div style={{ fontSize: 13, color: "#7cc6ff", textTransform: "uppercase", letterSpacing: "0.1em", fontWeight: 700 }}>
-        Rest Period
+        {label ? "A short rest" : "Rest Period"}
       </div>
       {/* Countdown ring */}
       <div style={{ position: "relative", width: 160, height: 160 }}>
@@ -340,7 +344,7 @@ function RestScreenOverlay({ restMs, onDone }: { restMs: number; onDone: () => v
         </div>
       </div>
       <div style={{ fontSize: 15, color: "#e6edf3", fontWeight: 500 }}>
-        Next exercise coming up…
+        {label ?? "Next exercise coming up…"}
       </div>
       <button
         onClick={onDone}
@@ -351,7 +355,7 @@ function RestScreenOverlay({ restMs, onDone }: { restMs: number; onDone: () => v
           fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
         }}
       >
-        Skip Rest →
+        {label ? "I'm ready →" : "Skip Rest →"}
       </button>
     </div>
   );
@@ -854,12 +858,18 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const framingConfirmedRef = useRef(false);
   const prereqWasFailingRef = useRef(false); // tracks transition from fail→pass for auto-advance
   // Rest screen state — shown between protocol blocks
-  const [restScreen, setRestScreen] = useState<{ restMs: number; onDone: () => void } | null>(null);
+  const [restScreen, setRestScreen] = useState<{ restMs: number; onDone: () => void; label?: string } | null>(null);
   const restScreenRef = useRef(false);
   restScreenRef.current = !!restScreen;
   // What the AI coach knows (lib/coaching/sessionLedger.ts): every rep, the
   // range check and what was last said; every AI prompt starts with it.
   const ledgerRef = useRef(new SessionLedger());
+  // v0.44.0, Leena's brain (lib/brain): when to ask, its limits, and what it changed (saved as adaptations).
+  const brainRef = useRef(new BrainGate());
+  const brainActiveAtRef = useRef<number | null>(null);  // the patient moving or Leena speaking, last seen
+  const brainBackAtRef = useRef<number | null>(null);    // came back into view mid-exercise
+  const brainPresentRef = useRef(true);
+  const handleExerciseCompleteRef = useRef<() => void>(() => {});
   // v0.23.0: what the coach remembers from earlier sessions (streak, last and best per exercise).
   const patientHistory = useMemo(() => buildHistory(pastSessions ?? []), [pastSessions]);
   const pbSaidRef = useRef<Set<string>>(new Set()); // "that's your best yet" once per exercise
@@ -1185,7 +1195,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       }
       {
         // Between reps, the AI has a word only when the record shows something.
-        const why = ledgerRef.current.noteDue();
+        // v0.44.0: with Leena's brain on, it decides at calm moments instead (the tick, lib/brain).
+        const why = coachRef.current.brainOn ? null : ledgerRef.current.noteDue();
         if (why) {
           writeDebugLog("info", "COACHING", `AI note asked: ${why}`);
           coachingBrain.onCoachNote({ prescription, patientProfile, exerciseContext: exerciseCtx, note: NOTE_ASK[why], nowMs });
@@ -1575,6 +1586,102 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       }
     );
   }, [sessionQueue, patientContext, coachingBrain, patientProfile, inferenceLoop, framingIntelligence, restBoundaries, postProgress, fullQueue.length]);
+  handleExerciseCompleteRef.current = handleExerciseComplete;
+
+  // ── Leena's brain (v0.44.0, lib/brain) ─────────────────────────────────
+  // Ask for one move (app/api/coach/decide), check it against the guardrails, then do it: say it, show the movement
+  // again, a short rest, ease this exercise, move on, or a note for the physio. Everything done (and refused) is
+  // logged as BRAIN and kept for the physio (session_results.adaptations).
+  const brainLimits = (): ExerciseLimits | null => {
+    const p = sessionQueue.getActivePrescription();
+    const ex = ledgerRef.current.current;
+    if (!p || !ex) return null;
+    const noTarget = p.id === "sit_to_stand";
+    return {
+      target: noTarget ? null : p.targetThreshold ?? null, start: noTarget ? null : p.startThreshold ?? null,
+      repTarget: p.repTarget, holdMs: p.hold?.required ? p.hold.durationMs : 0,
+      counted: ex.reps.filter((r) => r.ok).length, tried: ex.reps.length,
+    };
+  };
+  const askBrain = async (fresh: Situation[], index: number, slug: string) => {
+    const t0 = Date.now();
+    const limits = brainLimits();
+    const ex = ledgerRef.current.current;
+    if (!limits || !ex) { brainRef.current.decided(null, { target: null, start: null, repTarget: 0, holdMs: 0, counted: 0, tried: 0 }, t0); return; }
+    const last = ex.reps[ex.reps.length - 1];
+    const nextItem = sessionQueue.getActiveQueue()[index + 1];
+    const v: BrainView = {
+      moment: fresh.some((s) => s.kind === "back_after_away") ? "back" : fresh.some((s) => s.kind === "hesitating") ? "long_pause" : last && !last.ok ? "after_miss" : "between_reps",
+      slug, record: ledgerRef.current.summary(t0), situations: fresh, limits, guard: brainRef.current.guard,
+      next: nextItem?.displayName ?? nextItem?.prescription.name ?? null, profile: patientProfile.clinicalNotes ?? null,
+    };
+    const kinds = fresh.map((s) => s.kind);
+    writeDebugLog("info", "BRAIN", `Asked: ${kinds.join(", ")}`, fresh.map((s) => `${s.kind}: ${s.detail}`).join("; "));
+    let d: BrainDecision | null = null, ms = 0, err: string | null = null;
+    try {
+      const r = await fetch("/api/coach/decide", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: prescriptionId ?? null, view: viewText(v) }),
+        signal: AbortSignal.timeout(4000),
+      });
+      const j = await r.json().catch(() => ({}));
+      d = j.decision ?? null; ms = j.ms ?? 0; err = j.error ?? (r.ok ? null : `HTTP ${r.status}`);
+    } catch (e) { err = e instanceof Error ? e.message : String(e); }
+    const now = Date.now();
+    // The moment may have passed: another exercise, or a rep under way. Only a note for the physio is still kept.
+    const cur = ledgerRef.current.current;
+    const passed = !cur || cur.index !== index || cur.slug !== slug || !!cur.doneAt || ghostPhaseInfRef.current !== "ready" || restScreenRef.current || sessionDoneRef.current;
+    const limitsNow = brainLimits() ?? limits;
+    const { decision, refused } = brainRef.current.decided(passed && d?.action.type !== "flag_for_physio" ? null : d, limitsNow, now);
+    writeDebugLog(err ? "warning" : "info", "BRAIN",
+      err ? `No decision (${err}, ${now - t0} ms)` : `Decided ${d ? d.action.type : "nothing"}${d?.say ? `: "${d.say}"` : ""} (${ms} ms model, ${now - t0} ms total)`,
+      [d?.why ? `why: ${d.why}` : "", passed && d ? "the moment passed: dropped" : "", refused.length ? `refused: ${refused.join("; ")}` : ""].filter(Boolean).join(" | "));
+    if (!decision) {
+      if (refused.length && d) brainRef.current.adaptations.push({ at: new Date(now).toISOString(), exercise: slug, index, situations: kinds, action: "refused", say: null, why: d.why ?? null, refused, ms: now - t0, detail: { proposed: d.action.type } });
+      return;
+    }
+    const a = decision.action;
+    const p = sessionQueue.getActivePrescription();
+    const say = (source: "ai" | "wrapup") => { if (decision.say) voice.say({ source, text: decision.say, key: "brain" }); };
+    switch (a.type) {
+      case "say":
+      case "encourage_more":
+        say("ai");
+        break;
+      case "demonstrate_again":
+        say("ai");
+        // The guide shows the movement again from the start of its demonstration.
+        narratorRef.current.reset();
+        ghostReadyStartRef.current = performance.now() - (ghostRepCountRef.current === 0 ? 0 : BETWEEN_REPS_REST_S * 1000);
+        break;
+      case "offer_rest":
+        say("wrapup");
+        setRestScreen({ restMs: a.seconds * 1000, onDone: () => { ghostReadyStartRef.current = performance.now(); }, label: "Take a breather. We'll carry on in a moment." });
+        break;
+      case "ease":
+        if (p) {
+          if (a.target != null) {
+            p.targetThreshold = a.target;
+            if (p.target) p.target.targetValue = a.target;
+            if (cur) cur.target = a.target;
+          }
+          if (a.reps != null) { p.repTarget = a.reps; if (cur) cur.repTarget = a.reps; }
+          if (a.holdS != null && p.hold) { p.hold.durationMs = Math.round(a.holdS * 1000); if (cur) cur.holdMs = p.hold.durationMs; }
+        }
+        say("ai");
+        break;
+      case "move_on":
+        say("wrapup");
+        handleExerciseCompleteRef.current();
+        break;
+      case "flag_for_physio":
+      case "stay_quiet":
+        break;
+    }
+    brainRef.current.done(decision, { at: new Date(now).toISOString(), exercise: slug, index, situations: kinds, refused: refused.length ? refused : undefined, ms: now - t0 }, now);
+  };
+  const askBrainRef = useRef(askBrain);
+  askBrainRef.current = askBrain;
 
   // ============================================================
   // SESSION RESULTS WRITER
@@ -1762,7 +1869,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
           sessionId: prescriptionId,
           session: { started_at: startedAt, completed_at: completedAt, duration_ms: durationMs, mobility_score: mobilityScore, claude_summary: aiSummary,
             ...(feedbackRef.current ? { patient_feedback: feedbackRef.current } : {}),
-            scan_quality: scanResultsRef.current },
+            scan_quality: scanResultsRef.current, adaptations: brainRef.current.adaptations },
           exercises: exerciseRows,
         }),
       });
@@ -1970,6 +2077,8 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     sessionDoneRef.current = false;
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
+    brainRef.current = new BrainGate();
+    brainBackAtRef.current = null;
     pbSaidRef.current = new Set();
     for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setSideRef(sd, null); setStraightRef(sd, null); }
     deferredIntroRef.current = false;
@@ -2126,6 +2235,8 @@ At most two short natural spoken sentences. No lists.`
     sessionDoneRef.current = false;
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
+    brainRef.current = new BrainGate();
+    brainBackAtRef.current = null;
     pbSaidRef.current = new Set();
     for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setSideRef(sd, null); setStraightRef(sd, null); }
     deferredIntroRef.current = false;
@@ -2391,7 +2502,7 @@ At most two short natural spoken sentences. No lists.`
       // slip mid-exercise must not silence the coaching.)
       // The rep counter stays held from the start of the exercise until its
       // range check is done, so a patient can't start reps before it.
-      inferenceLoop.setRepHold(reachRef.current !== null || reachDue());
+      inferenceLoop.setRepHold(reachRef.current !== null || reachDue() || restScreenRef.current);
       {
         // v0.25.3 (the owner: "0" and "0 / 6" showed during the scan and quick check): the score ring and rep count
         // appear once the exercise itself has started.
@@ -2421,6 +2532,25 @@ At most two short natural spoken sentences. No lists.`
           : !framingIntelligence.prerequisiteResultRef.current.allMet ? "positioning"
           : "exercise";
         voice.setStage(stage);
+        // ── Leena's brain (v0.44.0, lib/brain) ─────────────────────────────
+        // At a calm moment in an exercise (placed, between reps, nothing being said), when something has just
+        // started (tiring, struggling, the same fault, stopping short, not trying), ask her brain for one move.
+        {
+          const ph = ghostPhaseInfRef.current;
+          const present = presenceRef.current.present && awayKindRef.current === "present";
+          if (present && !brainPresentRef.current && ghostRepCountRef.current > 0) brainBackAtRef.current = snapNow;
+          brainPresentRef.current = present;
+          const quiet = !voice.speaking() && !voice.busy();
+          if (ph !== "ready" || !quiet || stage !== "exercise") brainActiveAtRef.current = snapNow;
+          if (coachRef.current.brainOn && stage === "exercise" && placedForCoaching && !capture && ph === "ready") {
+            const ex = ledgerRef.current.current;
+            const fresh = brainRef.current.look(ex, {
+              now: snapNow, quiet, midRep: false, askedAt: ex?.startedAt ?? null,
+              activeAt: brainActiveAtRef.current, backAt: brainBackAtRef.current,
+            });
+            if (fresh && ex) void askBrainRef.current(fresh, ex.index, ex.slug);
+          }
+        }
       }
       {
         // The highest angle of the rep under way, for the record of a missed rep.
@@ -4635,6 +4765,7 @@ At most two short natural spoken sentences. No lists.`
       {restScreen && (
         <RestScreenOverlay
           restMs={restScreen.restMs}
+          label={restScreen.label}
           onDone={() => { setRestScreen(null); restScreen.onDone(); }}
         />
       )}

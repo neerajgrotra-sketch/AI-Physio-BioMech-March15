@@ -29,3 +29,21 @@ describe("scan quality in the saved results (v0.31.0)", () => {
     expect(cleanScans([])).toBeUndefined();
   });
 });
+
+describe("adaptations (v0.44.0, Leena's brain)", () => {
+  it("keeps what the brain did, cleaned", () => {
+    const s = cleanSession({
+      started_at: "2026-12-04T10:00:00Z", completed_at: "2026-12-04T10:10:00Z",
+      adaptations: [
+        { at: "2026-12-04T10:03:00Z", exercise: "shoulder_flexion_right", index: 0, situations: ["struggling", "BAD KIND"], action: "ease",
+          detail: { target: 84, evil: { x: 1 } }, say: "Let's aim a touch lower.", why: "two short reps", ms: 900 },
+        { action: "launch_missiles" },
+        { action: "refused", refused: ["ease: above the physio's target"] },
+      ],
+    });
+    expect(s?.adaptations).toHaveLength(2);
+    expect(s?.adaptations?.[0]).toMatchObject({ exercise: "shoulder_flexion_right", situations: ["struggling"], action: "ease", detail: { target: 84 }, say: "Let's aim a touch lower." });
+    expect(s?.adaptations?.[1].refused).toEqual(["ease: above the physio's target"]);
+    expect(cleanSession({ started_at: "2026-12-04T10:00:00Z", completed_at: "2026-12-04T10:10:00Z", adaptations: [] })).not.toHaveProperty("adaptations");
+  });
+});
