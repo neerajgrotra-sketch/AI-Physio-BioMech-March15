@@ -325,7 +325,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - `lib/brain/view.ts` `viewText`: the session record (`SessionLedger.summary`), what started, the reps left and the next
   exercise, the profile (`clinicalNotes`), and WHAT YOU MAY DO NOW (the limits up front).
 - `app/api/coach/decide` (`lib/brain/tools.ts`: `BRAIN_TOOLS`, `BRAIN_SYSTEM`, `decisionFrom`): Claude chooses ONE move
-  as a tool call (`tool_choice: any`), fast model (`COACH_BRAIN_MODEL`, else `COACH_FAST_MODEL`, default
+  as a tool call (`tool_choice: auto` since v0.44.3), fast model (`COACH_BRAIN_MODEL`, else `COACH_FAST_MODEL`, default
   `claude-haiku-5-5`), 2.5 s limit, no retries; a late answer is no answer. Callers: a real session id or a signed-in user,
   150 an hour (`lib/server/callerGate.ts`, now shared with /api/tts).
 - `lib/brain/guardrails.ts` `check` (pure) decides what happens: never above the physio's target; ease once per
@@ -341,6 +341,25 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Saved as `session_results.adaptations` (migration `20261208000000_session_adaptations.sql`, applied; cleaned by
   `cleanAdaptations`), shown on the admin result as "What Leena decided" (`adaptationLine`). Known L0 limits: an eased rep
   count isn't reflected in `reps_prescribed` (the adaptations say it), and "slower" demonstrations aren't built.
+
+## AI usage and cost per session (v0.44.3, the owner: "how many tokens used and cost per session"; migration `20261209000000_ai_usage.sql`, applied)
+
+- `public.ai_usage`: one row per paid AI call (`route` coach / decide / tts; `session_id` from a patient's session page or
+  `user_id` for a signed-in user; `clinic_id`; model, input / output / cache tokens as Claude reports them, `chars` for
+  speech, ms, `cost_usd` at the prices when made). Written only by `lib/server/usageLog.ts` `logUsage` (service role,
+  never throws; awaited before the route answers, since a serverless function may freeze after it has answered; the
+  speech route starts it alongside the speech request). RLS: the clinic's staff read.
+- Prices in `lib/ai/pricing.ts` (pure, `pricing.test.ts`): per model prefix, per 1M tokens (Opus 5.5 $4 / $20, Haiku 5.5
+  $0.10 / $0.50, cache reads 0.05-0.1x, writes 1.25x input), unknown models priced as Opus. OpenAI's speech model reports
+  no usage, so speech is an ESTIMATE: 15 characters a second at $0.015 a minute (`TTS_USD_PER_MINUTE` overrides).
+  Update the table when prices or models change; old rows keep the cost they were logged with.
+- `/api/coach` takes `sessionId` (attribution only, not yet a gate: Known gaps); SessionRunner's fetch wrapper adds the
+  session id (`aiSessionId`) to every `/api/coach*` body that lacks one. Calls with no session and no signed-in user
+  are not logged.
+- The admin session result shows "AI use for this assignment" (every run of it): cost, tokens in and out, voice
+  characters, and each kind of call (`sumUsage`, `ROUTE_NAMES`).
+- Also in v0.44.3: `/api/coach/decide` uses `tool_choice: auto` (the system prompt asks for exactly one tool call; no
+  tool call is no decision), and both coach routes send the server-side refusal fallback only to non-Haiku models.
 
 ## Recorded sessions as tests (v0.16.0, the rebuild's step 4)
 

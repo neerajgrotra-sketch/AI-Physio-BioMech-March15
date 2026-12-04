@@ -134,6 +134,9 @@ function writeDebugLog(level: LogLevel, category: string, message: string, detai
 }
 
 let fetchPatched = false;
+// The session every AI call on this page is for (v0.44.3): added to /api/coach bodies that don't carry one, so the
+// server logs their tokens and cost against the session (ai_usage).
+let aiSessionId: string | null = null;
 
 function patchFetch() {
   if (fetchPatched || typeof window === "undefined") return;
@@ -142,6 +145,12 @@ function patchFetch() {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input.toString();
     if (url.includes("/api/coach")) {
+      if (aiSessionId && typeof init?.body === "string") {
+        try {
+          const b = JSON.parse(init.body);
+          if (b && typeof b === "object" && !b.sessionId) init = { ...init, body: JSON.stringify({ ...b, sessionId: aiSessionId }) };
+        } catch { /* not JSON: leave it */ }
+      }
       let promptSnippet = "";
       try {
         const body = JSON.parse((init?.body as string) ?? "{}");
@@ -789,7 +798,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   useEffect(() => { setVoiceRate(coach.voiceRate); }, [coach.voiceRate]);
   // v0.20.0: the natural voice (Marin); /api/tts answers only for this session's id.
   useEffect(() => { setNaturalVoice(coach.naturalVoice); }, [coach.naturalVoice]);
-  useEffect(() => { setVoiceSession(prescriptionId ?? null); }, [prescriptionId]);
+  useEffect(() => { setVoiceSession(prescriptionId ?? null); aiSessionId = prescriptionId ?? null; }, [prescriptionId]);
   useEffect(() => {
     setNaturalLog((what) => writeDebugLog("warning", "VOICE", what));
     return () => setNaturalLog(undefined);
