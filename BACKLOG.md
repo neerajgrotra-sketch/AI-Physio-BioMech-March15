@@ -76,6 +76,54 @@ and hold. It is a Safety situation in the Playbook (docs/LEENA.md, part 4, step 
 If 1 and 2 pass, build it in step S4. If side-on exercises need one, the candidate is standing still with both hands on
 the thighs for a few seconds, or a pause button only. Test it the same way.
 
+## More of the body: feet, wrists, neck, trunk, hands (the owner's question, 2026-12-04)
+
+Today: BlazePose "full" gives 33 points but `lib/pose/normalizePoseFrame.ts` keeps 17 (it drops the heel, toe, mouth
+and the base of the thumb, index and little finger). No neck joint, no spine points, no finger joints. The plan:
+
+- **Keep all 33 points** (about a day plus recording format version 2): feet and the base of the hands recorded from then
+  on, so the Movement Library collects them before they are used.
+- **Feet and ankles** (easy): ankle up / down, heel and toe raises, from the heel and toe points.
+- **Wrist, roughly** (easy to medium): bending up / down side on, rough palm turning, from the hand base points.
+- **Neck** (medium, about 2-3 weeks): MediaPipe's face model (about 470 points and the head's 3D angle): turning and
+  tilting measured well, chin down / look up less so; chin tucks.
+- **Trunk** (easy to medium a movement): forward and back bending, sitting tall; side bend exists. Twisting is hard on one
+  camera (mostly depth); single vertebrae are impossible.
+- **Hands and fingers** (biggest, about 4-6 weeks): MediaPipe's hand model (21 points a hand); a close-up set-up (hand
+  40-60 cm from the camera, at a table: new placement, words and outline); fingers hide each other (only some hand angles
+  reliable); Leena needs drawn hands and their animation; load only the model a group needs (speed on cheap laptops); a
+  new recording version.
+- **When**: after the Leena track's L1 and measurement steps 1-2 (one movement engine, exercises as data), which make a new
+  body part an addition rather than weeks of patches. Then neck, trunk, ankles, hands last as their own mode.
+
+## Live physio connect (the owner's decision, 2026-12-04)
+
+The patient does not talk to Leena: speech from the patient is too complex and raises too many privacy concerns. Talking
+happens only with a live physio: a physio joins a session (video and voice), sees what Leena sees (the camera, the angles,
+her session state and what she has adapted), and can take over or hand back. To design: when it is offered (booked, on
+request by a raised hand, when Leena flags something), consent and recording rules, and how Leena steps back and hands
+over a summary.
+
+## Making the Movement Library data count (the owner's question, 2026-12-04, after v0.43.0 video)
+
+The owner asked how useful the labelled videos will be across hundreds of people. As built, they show whether the engine
+counts reps as a physio would (per exercise and per profile), and let the rules be tuned per group and small models be
+trained on the body points (roughly 300 people x 6 exercises x 8 attempts is about 15,000 labelled attempts). They
+cannot prove the angles: a physio judging by eye is off by 5-10°. Parked, the owner's decision ("put that in backlog"):
+
+- **An instrument reading per attempt**: the physio measures the top of each attempt with a goniometer or inclinometer
+  and types it into the capture check or the review screen (a field beside the physio's marks in `recording_labels`).
+  This turns captures into a validation study (accuracy in degrees, by angle range and profile); it is the same work as
+  "Camera against an inclinometer" below, done inside Record new.
+- **Keep the videos for the dataset**: the long-term value is re-running better pose models on the same videos later;
+  90-day retention throws that away. Consent wording for long-term research and model training (the drafts in
+  `docs/consent/`, reviewed under Canadian health privacy law), then "keep" for people in the dataset only.
+- **A second physio on about 1 in 5 recordings**: how often physios agree is the ceiling the engine is judged against
+  (the review screen already allows a second review).
+- **A held-out test group**: people never used for tuning, only for scoring the engine.
+- **Recruit to the coverage grid**: older, limited, standing, both sexes, different rooms, devices, clothing and mobility
+  aids; not only the clinic's own set-up. Scripted faults are acted, so keep therapy recordings in the mix.
+
 ## Reference values: what's still to do (v0.42.0, the owner's decisions 2026-12-03)
 
 The physio's result screen now places the comfortable range against published age and sex norms (docs/clinical/

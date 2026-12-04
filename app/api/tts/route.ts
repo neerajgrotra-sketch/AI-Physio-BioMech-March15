@@ -21,6 +21,7 @@
 
 import { NextResponse } from "next/server";
 import { callerOf, underLimit } from "@/lib/server/callerGate";
+import { logUsage } from "@/lib/server/usageLog";
 
 const VOICE = process.env.REHABLY_VOICE ?? "marin";
 const MODEL = process.env.REHABLY_TTS_MODEL ?? "gpt-4o-mini-tts";
@@ -44,11 +45,15 @@ export async function POST(req: Request) {
   if (!caller) return NextResponse.json({ error: "Not allowed" }, { status: 401 });
   if (!underLimit("tts", caller, RATE_LIMIT)) return NextResponse.json({ error: "Too many lines this hour" }, { status: 429 });
 
+  // The speech model reports no usage: the characters are logged (cost estimated, lib/ai/pricing.ts), alongside the
+  // request so the audio isn't held up.
+  const logged = logUsage({ caller, route: "tts", model: MODEL, chars: text.length });
   const r = await fetch("https://api.openai.com/v1/audio/speech", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model: MODEL, voice: VOICE, input: text, instructions: INSTRUCTIONS, response_format: "mp3" }),
   });
+  await logged;
   if (!r.ok || !r.body) {
     const detail = await r.text().catch(() => "");
     return NextResponse.json({ error: `Speech service: ${r.status}`, detail: detail.slice(0, 200) }, { status: 502 });
