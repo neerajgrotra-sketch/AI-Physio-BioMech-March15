@@ -18,6 +18,7 @@ import {
   type ConsentKind, type Profile, type Subject,
 } from "@/lib/library/library";
 import { RECORDINGS_BUCKET } from "@/lib/library/recordingContext";
+import { VIDEO_BUCKET } from "@/lib/library/captureVideo";
 import { templateLine } from "@/lib/library/clinicalNames";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
 
@@ -272,13 +273,22 @@ export function PersonPage({ data, subjectId, onBack, onTemplate, onChanged, sho
     const st = consentState(data.consents, s.id, k);
     if (!st.latest || st.state !== "active") return;
     const plan = withdrawalPlan(k, recs, s.id);
-    if (plan.deleteVideos.length) { showToast("Deleting videos isn't built yet; no videos should exist.", false); return; }
     if (!window.confirm(`Withdraw ${s.code}'s consent: ${CONSENT_LABEL[k]}?\n\n${plan.summary}\n\nThis can't be undone (a new consent can be recorded later).`)) return;
     setBusy(true);
     const supabase = getSupabaseClient();
     try {
       const { error } = await supabase.from("consents").update({ withdrawn_at: new Date().toISOString() }).eq("id", st.latest.id);
       if (error) throw error;
+      // Videos first (v0.43.0): the files, then the row's video details (a capture row deleted below goes anyway).
+      let videos = 0;
+      for (const v of plan.deleteVideos) {
+        const { error: vErr } = await supabase.storage.from(VIDEO_BUCKET).remove([v.video_path]);
+        if (vErr) throw new Error(`Consent withdrawn, but a video couldn't be deleted: ${vErr.message}`);
+        const { error: uErr } = await supabase.from("session_recordings")
+          .update({ video_path: null, video_meta: null, video_bytes: null, video_expires_at: null }).eq("id", v.id);
+        if (uErr) throw new Error(`Consent withdrawn and the video deleted, but its recording couldn't be updated: ${uErr.message}`);
+        videos++;
+      }
       let deleted = 0;
       for (const r of plan.deleteCaptures) {
         if (r.storage_path) {
@@ -289,7 +299,7 @@ export function PersonPage({ data, subjectId, onBack, onTemplate, onChanged, sho
         if (rErr) throw new Error(`Consent withdrawn, but a recording couldn't be deleted: ${rErr.message}`);
         deleted++;
       }
-      showToast(`Withdrawn.${deleted ? ` ${deleted} recording${deleted === 1 ? "" : "s"} deleted.` : ""}`);
+      showToast(`Withdrawn.${deleted ? ` ${deleted} recording${deleted === 1 ? "" : "s"} deleted.` : ""}${videos ? ` ${videos} video${videos === 1 ? "" : "s"} deleted.` : ""}`);
     } catch (e) {
       showToast(e instanceof Error ? e.message : "Not withdrawn.", false);
     } finally { setBusy(false); await onChanged(); }

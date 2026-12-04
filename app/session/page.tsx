@@ -8,6 +8,7 @@
 import { armPosture, cleanMobility, mobilitySummary, type Mobility } from '@/lib/patient/mobility';
 import type { PastSession } from '@/lib/patient/history';
 import { isScript, type CaptureInfo } from '@/lib/library/captureScripts';
+import { resolveCoachSettings } from '@/lib/coach/coachSettings';
 import { getServiceClient } from '@/lib/supabase/serviceClient';
 import SessionPageClient from './SessionPageClient';
 import { buildPrescription } from '@/lib/sessions/buildSessionPrescription';
@@ -176,6 +177,13 @@ export default async function SessionPage({ searchParams }: PageProps) {
   if (cap.capture_subject_id) {
     const { data: subj } = await supabase.from('subjects').select('code').eq('id', cap.capture_subject_id).maybeSingle();
     capture = { subjectCode: (subj as { code?: string } | null)?.code ?? 'S-??????', script: isScript(cap.capture_script) ? cap.capture_script : 'free' };
+    // v0.43.0: video, when the clinic films captures and this person's video (and recordings) consent is active.
+    const lab = resolveCoachSettings(coachSettings);
+    if (lab.captureVideo) {
+      const { data: cons } = await supabase.from('subject_consent_now').select('kind, active').eq('subject_id', cap.capture_subject_id);
+      const on = (k: string) => (cons ?? []).some((r: { kind: string; active: boolean }) => r.kind === k && r.active);
+      if (on('video') && on('recordings')) capture.video = { quality: lab.videoQuality, maxSeconds: lab.videoMaxSeconds, awaySeconds: lab.captureAwayEndSeconds };
+    }
   }
 
   // ── Fetch patient record ─────────────────────────────────────────────────

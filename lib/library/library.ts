@@ -45,6 +45,8 @@ export type LibraryRecording = {
   template_version: number | null; subject_id: string | null; source: Source; script: string | null;
   context: Partial<RecordingContext> & { backfilled?: boolean }; stage: Stage; storage_path: string | null;
   video_path: string | null; frame_count: number; byte_size: number; app_version: string | null; created_at: string;
+  /** The capture's video (v0.43.0): what it holds, its size and when it is deleted (null: kept until consent is withdrawn). */
+  video_meta?: import("./captureVideo").VideoMeta | null; video_bytes?: number | null; video_expires_at?: string | null;
 };
 
 // ── Consent ────────────────────────────────────────────────
@@ -84,6 +86,8 @@ export function withdrawalPlan(kind: ConsentKind, recordings: LibraryRecording[]
   const plan: WithdrawalPlan = { deleteCaptures: [], deleteVideos: [], therapyLeaving: 0, summary: "" };
   if (kind === "recordings") {
     plan.deleteCaptures = theirs.filter((r) => r.source === "capture").map((r) => ({ id: r.id, storage_path: r.storage_path }));
+    // A deleted capture takes its video with it (v0.43.0).
+    plan.deleteVideos = theirs.filter((r) => r.source === "capture" && r.video_path).map((r) => ({ id: r.id, video_path: r.video_path! }));
     plan.therapyLeaving = theirs.filter((r) => r.source === "therapy").length;
     const parts: string[] = [];
     if (plan.deleteCaptures.length) parts.push(`${plural(plan.deleteCaptures.length, "recording")} made for the library will be deleted`);

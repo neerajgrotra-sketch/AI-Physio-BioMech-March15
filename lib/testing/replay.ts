@@ -54,6 +54,14 @@ export function replay(
   const events: ReplayEvent[] = [];
   let completeAt: number | null = null;
   const metric: Array<number | null> = [];
+  // v0.43.0: each side's own reading (the review screen draws it at each joint; bilateral metrics are the lower one).
+  const sides: Array<{ right: number | null; left: number | null }> = [];
+  const base = p.target.metric.replace(/^(right|left|bilateral)/, "");
+  const sideOf = (f: object, s: "right" | "left") => {
+    const key = base === "KneeExtensionDeg" ? `kneeAngle${s === "right" ? "Right" : "Left"}` : s + base;
+    const v = (f as Record<string, unknown>)[key];
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  };
 
   for (const [i, frame] of frames.entries()) {
     const now = frame.timestamp;
@@ -93,13 +101,14 @@ export function replay(
     rep = frozen(i) && rep.phase !== "complete" ? dropRepInProgress(rep)
       : gateClosed ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false } : out.repState;
     metric.push(out.activeMetricValue);
+    sides.push({ right: sideOf(f, "right"), left: sideOf(f, "left") });
     if (rep.justCompletedRep) events.push({ t: now, kind: "rep" });
     if (rep.justFailedRep) events.push({ t: now, kind: "fail", reason: rep.lastRepEvaluation.reason });
     if (rep.justCompletedHold) events.push({ t: now, kind: "hold" });
     if (rep.phase === "complete" && completeAt === null) completeAt = now;
   }
 
-  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, metric, prescription: p, view: view.currentView() };
+  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, metric, sides, prescription: p, view: view.currentView() };
 }
 
 /** A timeline of [durationMs, value-or-function-of-progress] segments, sampled at `fps`. */

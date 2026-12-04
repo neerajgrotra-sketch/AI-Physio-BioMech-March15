@@ -14,7 +14,10 @@ import { assignmentCode } from "@/lib/app/assignment";
 import { STAGE_LABEL, type LibraryRecording } from "@/lib/library/library";
 import { RECORDINGS_BUCKET } from "@/lib/library/recordingContext";
 import { FAULT_TAG, MARKABLE } from "@/lib/library/captureScripts";
-import { decodeFrames, REC_LANDMARKS, type DecodedFrame, type Recording } from "@/lib/testing/recording";
+import { decodeFrames, type Recording } from "@/lib/testing/recording";
+import { resolveCoachSettings } from "@/lib/coach/coachSettings";
+import { VIDEO_BUCKET } from "@/lib/library/captureVideo";
+import { SkeletonView, VideoView, type AngleInfo } from "@/components/admin/library/BodyView";
 import { replayRecording } from "@/lib/testing/replay";
 import type { Fault } from "@/lib/testing/labels";
 import {
@@ -32,13 +35,6 @@ export type LabelRow = {
 };
 export type ReviewRow = { id: string; reviewer: string; comment: string | null; updated_at: string };
 
-const BONES: Array<[string, string]> = [
-  ["left_shoulder", "right_shoulder"], ["left_shoulder", "left_elbow"], ["left_elbow", "left_wrist"],
-  ["right_shoulder", "right_elbow"], ["right_elbow", "right_wrist"], ["left_shoulder", "left_hip"],
-  ["right_shoulder", "right_hip"], ["left_hip", "right_hip"], ["left_hip", "left_knee"], ["left_knee", "left_ankle"],
-  ["right_hip", "right_knee"], ["right_knee", "right_ankle"], ["left_ear", "left_eye"], ["right_ear", "right_eye"],
-  ["left_eye", "nose"], ["right_eye", "nose"],
-];
 const SPEEDS = [0.5, 1, 2, 4];
 const s1 = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
@@ -61,6 +57,33 @@ export function ReviewPage({ data, recordingId, onBack, onChanged, showToast, pr
   const [marks, setMarks] = useState<PhysioMark[]>([]);
   const [comment, setComment] = useState("");
   const [saving, setSaving] = useState(false);
+  // v0.43.0: the capture's video, and what to show (the clinic's Coach Lab choice, switchable here).
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoNote, setVideoNote] = useState<string | null>(null);
+  const [show, setShow] = useState({ video: true, skeleton: true, angles: true });
+  useEffect(() => {
+    if (preload) return;
+    let gone = false;
+    void supabase.from("coach_settings").select("settings").maybeSingle().then(({ data: cs }) => {
+      if (gone) return;
+      const lab = resolveCoachSettings((cs as { settings?: unknown } | null)?.settings);
+      setShow({ video: lab.reviewShowVideo, skeleton: lab.reviewShowSkeleton, angles: lab.reviewShowAngles });
+    });
+    return () => { gone = true; };
+  }, [supabase, preload]);
+  const wantVideo = show.video && !!r?.video_path && !!r?.video_meta;
+  useEffect(() => {
+    if (!wantVideo || !r?.video_path || videoUrl) return;
+    let gone = false;
+    setVideoNote("Loading the video…");
+    void supabase.storage.from(VIDEO_BUCKET).download(r.video_path).then(({ data: blob, error }) => {
+      if (gone) return;
+      if (error || !blob) { setVideoNote(`The video couldn't be loaded: ${error?.message ?? "no file"}. Showing the body points.`); return; }
+      setVideoUrl(URL.createObjectURL(blob)); setVideoNote(null);
+    });
+    return () => { gone = true; };
+  }, [wantVideo, r?.video_path, videoUrl, supabase]);
+  useEffect(() => () => { if (videoUrl) URL.revokeObjectURL(videoUrl); }, [videoUrl]);
 
   // Load the file, the labels and the reviews.
   useEffect(() => {
@@ -96,7 +119,7 @@ export function ReviewPage({ data, recordingId, onBack, onChanged, showToast, pr
     const lines = { start: p.startThreshold, target: p.targetThreshold, finish: p.finishThreshold ?? p.startThreshold };
     const found = findAttempts(t, out.metric, lines.start, lines.finish);
     const v = verdicts(found, out.events);
-    return { frames, t, metric: out.metric, lines, found, per: v.per, extra: v.extra, repCount: out.repCount, liveCount: rec.live.repCount, events: out.events };
+    return { frames, t, metric: out.metric, sides: out.sides, lines, found, per: v.per, extra: v.extra, repCount: out.repCount, liveCount: rec.live.repCount, events: out.events };
   }, [rec]);
 
   // Starting marks: the physio's own earlier ones, else the script's.
@@ -138,6 +161,10 @@ export function ReviewPage({ data, recordingId, onBack, onChanged, showToast, pr
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (t[mid] <= at) lo = mid; else hi = mid - 1; }
     return lo;
   }, [analysis, at]);
+  const angles = useMemo<AngleInfo | null>(() => {
+    if (!analysis || !show.angles || !r) return null;
+    return { slug: r.slug, value: analysis.metric[frameAt] ?? null, sides: analysis.sides[frameAt] ?? null, lines: analysis.lines };
+  }, [analysis, show.angles, frameAt, r]);
 
   const save = async () => {
     if (!r || !analysis || !me) return;
@@ -193,8 +220,20 @@ export function ReviewPage({ data, recordingId, onBack, onChanged, showToast, pr
 
       {analysis && (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(240px, 340px) minmax(0, 1fr)", gap: 14, alignItems: "stretch" }} className="rv-top">
-            <Skeleton frame={analysis.frames[frameAt]} />
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 480px) minmax(0, 1fr)", gap: 14, alignItems: "stretch" }} className="rv-top">
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+              {wantVideo && videoUrl && r.video_meta && rec
+                ? <VideoView src={videoUrl} meta={r.video_meta} startedAt={rec.startedAt} at={at} playing={playing} speed={speed}
+                    frame={analysis.frames[frameAt]} angles={angles} skeleton={show.skeleton} />
+                : <SkeletonView frame={analysis.frames[frameAt]} angles={angles} skeleton={show.skeleton || !show.angles} />}
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 12 }}>
+                {r.video_path && r.video_meta && <Toggle on={show.video} onClick={() => setShow((x) => ({ ...x, video: !x.video }))}>🎥 Video</Toggle>}
+                <Toggle on={show.skeleton} onClick={() => setShow((x) => ({ ...x, skeleton: !x.skeleton }))}>Stick figure</Toggle>
+                <Toggle on={show.angles} onClick={() => setShow((x) => ({ ...x, angles: !x.angles }))}>Angles</Toggle>
+                {r.video_path && r.video_meta && <span style={{ color: C.textMuted }}>{videoLine(r)}</span>}
+              </div>
+              {videoNote && <span style={{ fontSize: 12, color: C.textMuted }}>{videoNote}</span>}
+            </div>
             <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: 12, display: "flex", flexDirection: "column", gap: 10, minWidth: 0 }}>
               <AngleGraph t={analysis.t} metric={analysis.metric} lines={analysis.lines} found={analysis.found} per={analysis.per}
                 events={analysis.events} at={at} end={end} onSeek={seek} />
@@ -247,39 +286,6 @@ export function ReviewPage({ data, recordingId, onBack, onChanged, showToast, pr
       )}
     </div>
   );
-}
-
-function Skeleton({ frame }: { frame: DecodedFrame | undefined }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const cv = ref.current; if (!cv) return;
-    const ctx = cv.getContext("2d"); if (!ctx) return;
-    const W = cv.width, H = cv.height;
-    ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, W, H);
-    if (!frame || !frame.frame.personDetected) {
-      ctx.fillStyle = "#94a3b8"; ctx.font = "14px sans-serif"; ctx.textAlign = "center";
-      ctx.fillText("No one seen", W / 2, H / 2); return;
-    }
-    // Fit the camera picture's shape into the canvas; mirrored, as the patient saw it.
-    const fw = frame.frame.sourceWidth || 16, fh = frame.frame.sourceHeight || 10;
-    const s = Math.min(W / fw, H / fh); const ox = (W - fw * s) / 2, oy = (H - fh * s) / 2;
-    const pts = new Map<string, { x: number; y: number; ok: boolean }>();
-    for (const [name, l] of Object.entries(frame.frame.landmarks)) if (l) pts.set(name, { x: ox + (1 - l.x) * fw * s, y: oy + l.y * fh * s, ok: (l.score ?? 0) >= 0.35 });
-    ctx.strokeStyle = "#1e293b"; ctx.strokeRect(ox, oy, fw * s, fh * s);
-    ctx.lineCap = "round";
-    for (const [a, b] of BONES) {
-      const p = pts.get(a), q = pts.get(b); if (!p || !q) continue;
-      ctx.strokeStyle = p.ok && q.ok ? "#38bdf8" : "#334155"; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
-    }
-    for (const name of REC_LANDMARKS) {
-      const p = pts.get(name); if (!p) continue;
-      ctx.fillStyle = p.ok ? "#f8fafc" : "#475569"; ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.fillStyle = "#64748b"; ctx.font = "11px sans-serif"; ctx.textAlign = "left";
-    ctx.fillText("Body points only, mirrored as the patient saw it", 8, H - 8);
-  }, [frame]);
-  return <canvas ref={ref} width={340} height={300} style={{ width: "100%", height: "auto", borderRadius: 10, border: `1px solid ${C.border}`, background: "#0f172a" }} />;
 }
 
 function AngleGraph({ t, metric, lines, found, per, events, at, end, onSeek }: {
@@ -372,3 +378,19 @@ function AttemptCard({ k, a, verdict, script, mark, active, onSeek, onPlay, onCh
   );
 }
 
+
+function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button onClick={onClick} aria-pressed={on} style={{ background: on ? C.blueDim : "transparent", color: on ? C.blue : C.textMuted,
+      border: `1px solid ${on ? C.blue : C.border}`, borderRadius: 999, padding: "3px 10px", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>
+      {on ? "✓ " : ""}{children}
+    </button>
+  );
+}
+
+function videoLine(r: LibraryRecording) {
+  const m = r.video_meta; if (!m) return "";
+  const mb = r.video_bytes ? ` · ${(r.video_bytes / 1e6).toFixed(1)} MB` : "";
+  const until = r.video_expires_at ? ` · kept until ${new Date(r.video_expires_at).toLocaleDateString()}` : " · kept until consent is withdrawn";
+  return `${m.quality}p, ${Math.round(m.recordedMs / 1000)} s filmed${mb}${until}`;
+}

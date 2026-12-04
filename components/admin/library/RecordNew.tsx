@@ -9,7 +9,7 @@
 import { useMemo, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { C, Btn, Field, Input, Select } from "@/components/admin/ui";
-import { canRecord } from "@/lib/library/library";
+import { canRecord, consentState } from "@/lib/library/library";
 import { attemptTag, scriptAttempts, scriptsFor, suggestedTarget, type ScriptChoice } from "@/lib/library/captureScripts";
 import { templateLine } from "@/lib/library/clinicalNames";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
@@ -102,7 +102,7 @@ export function RecordNew({ data, template, onClose, onPeople, showToast }: {
       ) : (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
-            <Field label="Person" hint={chosen && !chosen.ready.ok ? `${chosen.s.code} ${chosen.ready.why}.` : "Only people with both consents can be recorded."}>
+            <Field label="Person" hint={chosen && !chosen.ready.ok ? `${chosen.s.code} ${chosen.ready.why}.` : chosen ? (consentState(data.consents, chosen.s.id, "video").state === "active" ? "🎥 Video too (they consented; the attempts only, per the Coach Lab settings)." : "Body points only: no video consent.") : "Only people with both consents can be recorded."}>
               <Select value={subjectId} onChange={setSubjectId}>
                 {!people.length && <option value="">No one in the library yet</option>}
                 {people.map(({ s, ready }) => (
