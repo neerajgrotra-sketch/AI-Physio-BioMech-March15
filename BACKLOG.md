@@ -26,6 +26,56 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## A stop signal: cross both arms and hold (the owner's idea, 2026-12-04)
+
+With no talk-back (the owner's decision), the patient has no hands-free way to say "stop" or "pause". A raised hand
+already means "yes" or "stay seated" at question moments. The owner's idea is to cross both arms in front of the chest
+and hold. It is a Safety situation in the Playbook (docs/LEENA.md, part 4, step S4).
+
+**What goes for it**
+- It is deliberate and widely understood as "stop / no".
+- None of our exercises pass through it: arm raises, side bends, knee extensions and sit to stand all keep the wrists
+  apart or at the sides.
+- It works seated.
+- It needs no hand above the head. That matters: a patient with a painful shoulder may not manage a raised hand, which
+  is when they most need to stop.
+
+**What goes against it**
+- **People cross their arms to rest or keep warm**, especially while listening to an intro or a rest screen. Treating
+  it as a final "stop" would cause false stops.
+- **The tracking is weakest exactly there.** Crossed wrists in front of the chest hide each other. BlazePose's wrist
+  scores drop, and it can swap left and right as the arms cross. The detector must rely on the forearms' crossing (each
+  elbow-to-wrist line crossing the body's midline, at chest height) more than on clean wrist points.
+- **Side on it is invisible**: knee extensions and sit to stand are filmed side on. There it needs another signal (see
+  below).
+- A patient in real pain may not be able to cross their arms either.
+
+**How to make it safe: pause first, then confirm**
+- Arms crossed at chest height, forearms crossing the midline, held `CROSS_MS` (about 1.5 s; to be tuned) → Leena
+  **pauses at once** (reps frozen, the hold stopped) and asks: "Do you want to stop? Keep your arms crossed to end the
+  session, or put them down to carry on."
+- Still crossed for about 3 s more → the session ends and is saved as paused, with the reason `stop_signal`. Arms down →
+  carry on, with the rep in progress dropped, not failed.
+- A false alarm costs a few seconds. A missed stop could cost an injury. So the trigger leans toward pausing, and the
+  confirmation decides the rest.
+- During an intro, a rest screen or a question, crossed arms only pause. Nothing ends without the confirmation.
+
+**Other ways to stop, alongside the gesture (never instead of it)**
+- A big Pause button that is always visible, and the space bar or Escape key on a computer.
+- Leena tells the patient about the stop signal once, in the greeting, and shows it on screen while she does.
+
+**How to find out if it is worth it, before building the screen part**
+1. **False alarms**: run a crossed-arms detector over every recording we have (therapy
+   recordings and Library captures) and count how often it would have fired. It should be never. The arms at rest crossed in a lap may trigger
+   it; if so, require chest height.
+2. **Hits**: record a short Library capture script ("cross your arms and hold" at different moments, seated and
+   standing, facing the camera and turned slightly) with three or four people. Measure how many are caught, and how fast.
+3. **People**: ask two or three older testers to try it. Is it natural? Do they remember it? Is a painful shoulder a
+   problem?
+
+If 1 and 2 pass, build it in step S4. If side-on exercises need one, the candidate is standing still with both hands on
+the thighs for a few seconds, or a pause button only. Test it the same way.
+
 ## More of the body: feet, wrists, neck, trunk, hands (the owner's question, 2026-12-04)
 
 Today: BlazePose "full" gives 33 points but `lib/pose/normalizePoseFrame.ts` keeps 17 (it drops the heel, toe, mouth

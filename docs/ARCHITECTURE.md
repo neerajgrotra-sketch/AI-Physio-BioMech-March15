@@ -237,6 +237,16 @@ the files.
 
 ### E. The coach runtime (the objective-driven design, now consuming B and D)
 
+> **2026-12-04: see `docs/LEENA.md`.** It makes this section concrete. It has an inventory of every input Leena is
+> given and every situation she handles today, and it adds two pieces:
+> - the **Session Brief**: one compiled set of inputs from template, clinic, patient and assignment, with a "What
+>   Leena knows" preview for the physio;
+> - the **Situation Playbook**: the conductor's objectives as a catalogue of situations, each with a detector,
+>   priority, ladder and end, run by one manager.
+>
+> Its plan (S1-S7) would implement steps 3-5 below. Whether it goes ahead of steps 1-2 is the owner's decision
+> (LEENA.md part 6).
+
 - A **patient snapshot** each frame (from A, with confidence) plus events (rep counted / missed and why, hold, stood up,
   left, hand raised).
 - A **conductor** holding the coach's objectives, each with a check, a priority and a repair ladder (gentle cue -> clear
