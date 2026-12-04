@@ -4,8 +4,10 @@
 // components/session/SessionRunner.tsx
 // ============================================================
 
-import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck } from "@/components/session/CaptureOverlay";
+import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
 import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
+import { CaptureVideo, uploadCaptureVideo, videoSupported } from "@/lib/session/videoCapture";
+import { endReason, END_WORDS, type EndReason } from "@/lib/library/captureVideo";
 import React, {
   useEffect,
   useRef,
@@ -681,6 +683,25 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   }, [capture, prescriptionQueue]);
   const [captureStep, setCaptureStep] = useState(0);
   const [captureCheck, setCaptureCheck] = useState(false);
+  // v0.43.0: the capture's video (lib/session/videoCapture.ts): filmed only during the calibration and the attempts.
+  const captureVideoRef = useRef<CaptureVideo | null>(null);
+  const captureVideoDoneRef = useRef(false);
+  const captureEndingRef = useRef(false);
+  const [videoUi, setVideoUi] = useState<VideoUi | null>(null);
+  const videoUiAtRef = useRef(0);
+  /** Stops the video and sends it (once). */
+  const finishCaptureVideo = (why: EndReason | null) => {
+    const v = captureVideoRef.current;
+    captureVideoRef.current = null;
+    captureVideoDoneRef.current = true;
+    if (!v || !prescriptionId) return;
+    const sid = prescriptionId;
+    void v.finish(Date.now(), why).then((r) => {
+      if (!r) { writeDebugLog("info", "VIDEO", "Nothing was filmed"); return; }
+      writeDebugLog("info", "VIDEO", `Filmed ${Math.round(r.meta.recordedMs / 1000)} s in ${r.meta.segments.length} part(s), ${(r.blob.size / 1e6).toFixed(1)} MB; sending`);
+      return uploadCaptureVideo(sid, r.blob, r.meta, (ok, msg) => writeDebugLog(ok ? "info" : "warning", "VIDEO", msg));
+    });
+  };
   const captureBumpRef = useRef(() => {});
   captureBumpRef.current = () => { if (capture) setCaptureStep((n) => Math.min(capturePlan.length, n + 1)); };
   // v0.35.0: the raised-hand answer counts only once the question has been asked (the finale line has ended).
@@ -1492,6 +1513,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         if (capture) {
           // A capture ends with the operator's check of the script, not the patient's finale and feedback question.
           voice.say({ source: "celebrate", text: "That's the recording done. Thank you!" });
+          finishCaptureVideo(null);
           postProgress("completed", fullQueue.map((_, i) => i));
           flushDebugLogToSupabase("session_end");
           setCaptureCheck(true);
@@ -2327,6 +2349,41 @@ At most two short natural spoken sentences. No lists.`
           `guide=${postureLatchRef.current?.get() ?? "?"} legs=${inferenceLoop.getFeatures()?.posture ?? "?"} shY=${inferenceLoop.getFeatures()?.shoulderCenterY?.toFixed(3) ?? "?"}`);
       }
 
+      // ── 3b2. Capture video (v0.43.0): film the calibration and the attempts, end at the limits ──
+      if (capture?.video && sessionPhaseRef.current === "running" && !captureVideoDoneRef.current && !captureEndingRef.current) {
+        const cv = capture.video;
+        if (!captureVideoRef.current && videoElementRef.current?.videoWidth) {
+          if (!videoSupported()) { captureVideoDoneRef.current = true; writeDebugLog("warning", "VIDEO", "This browser can't record video; body points only"); }
+          else {
+            try {
+              captureVideoRef.current = new CaptureVideo(videoElementRef.current, cv.quality);
+              writeDebugLog("info", "VIDEO", `Ready: ${captureVideoRef.current.width}x${captureVideoRef.current.height} ${captureVideoRef.current.type || "default type"}, up to ${cv.maxSeconds} s`);
+            } catch (e) { captureVideoDoneRef.current = true; writeDebugLog("warning", "VIDEO", `Video could not start: ${e instanceof Error ? e.message : String(e)}`); }
+          }
+        }
+        const v = captureVideoRef.current;
+        if (v) {
+          const ph = ghostPhaseInfRef.current;
+          const rs = reachRef.current?.stage;
+          const active = ph === "lifting" || ph === "top" || ph === "holding" || ph === "lowering" || rs === "up" || rs === "hold" || rs === "down";
+          v.tick(snapNow, active);
+          const used = v.recordedMs(snapNow);
+          if (snapNow - videoUiAtRef.current > 500) {
+            videoUiAtRef.current = snapNow;
+            setVideoUi({ filming: v.gate.recording, usedS: used / 1000, maxS: cv.maxSeconds });
+          }
+          const why = endReason({ recordedMs: used, maxSeconds: cv.maxSeconds, awayMs: snapNow - lastSeenMsRef.current,
+            awaySeconds: cv.awaySeconds, started: sessionQueue.sessionStarted });
+          if (why) {
+            captureEndingRef.current = true;
+            writeDebugLog("info", "CAPTURE", `Ended: ${why === "video_full" ? "the video time was used up" : "nobody seen"}`);
+            voice.say({ source: "system", text: END_WORDS[why] });
+            finishCaptureVideo(why);
+            void endSession(true, { status: "completed" });
+          }
+        }
+      }
+
       // ── 3c. Coaching through the rep (lib/coaching/repCoach.ts) ─────────
       // Only once the patient is placed: while they are being positioned the
       // positioning coach talks, nothing else (the owner's run).
@@ -3087,6 +3144,7 @@ At most two short natural spoken sentences. No lists.`
     setAway({ kind: "present" });
     if (capture) {
       // A capture keeps no session results (it isn't therapy): its recording, then the operator's check.
+      finishCaptureVideo(null);
       writeDebugLog("info", "CAPTURE", `Finished at attempt ${captureStep} of ${capturePlan.length}`);
       postProgress("completed", doneIdxRef.current);
       flushDebugLogToSupabase("session_end");
@@ -4531,7 +4589,8 @@ At most two short natural spoken sentences. No lists.`
       {/* ── RECORD NEW: the script while recording, then the operator's check ── */}
       {capture && !captureCheck && (
         <CaptureBanner capture={capture} planned={capturePlan} step={captureStep} onStep={setCaptureStep}
-          canFinish={sessionQueue.sessionStarted} onFinish={() => { void endSession(true, { status: "completed" }); }} />
+          canFinish={sessionQueue.sessionStarted} onFinish={() => { void endSession(true, { status: "completed" }); }}
+          video={capture.video ? videoUi ?? { filming: false, usedS: 0, maxS: capture.video.maxSeconds } : null} />
       )}
       {capture && captureCheck && prescriptionId && (
         <CaptureCheck capture={capture} planned={capturePlan} sessionId={prescriptionId} index={0} reached={captureStep} />

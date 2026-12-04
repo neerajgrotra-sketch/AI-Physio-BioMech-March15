@@ -49,11 +49,20 @@ export type CoachSettings = {
   awayPauseSeconds: number;
   awayCountdownSeconds: number;
   awayEndSeconds: number;
+  // Movement Library (v0.43.0): video of Record new sessions, and the review screen
+  captureVideo: boolean;
+  videoQuality: "480" | "360" | "240";
+  videoMaxSeconds: number;
+  captureAwayEndSeconds: number;
+  videoRetention: "30" | "60" | "90" | "180" | "365" | "keep";
+  reviewShowVideo: boolean;
+  reviewShowSkeleton: boolean;
+  reviewShowAngles: boolean;
 };
 
 export type SettingDef = {
   key: keyof CoachSettings;
-  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "Walking away" | "Session screen";
+  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "Walking away" | "Session screen" | "Movement Library";
   label: string;
   help: string;
   kind: "number" | "boolean" | "choice";
@@ -94,6 +103,14 @@ export const COACH_DEFAULTS: CoachSettings = {
   awayPauseSeconds: 10,
   awayCountdownSeconds: 60,
   awayEndSeconds: 90,
+  captureVideo: true,
+  videoQuality: "480",
+  videoMaxSeconds: 180,
+  captureAwayEndSeconds: 20,
+  videoRetention: "90",
+  reviewShowVideo: true,
+  reviewShowSkeleton: true,
+  reviewShowAngles: true,
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
@@ -150,6 +167,24 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "When the \"Saving and closing in…\" countdown appears." },
   { key: "awayEndSeconds", group: "Walking away", kind: "number", min: 20, max: 600, step: 5, unit: "s", label: "Save and close at",
     help: "When the session is saved as paused and closed." },
+  { key: "captureVideo", group: "Movement Library", kind: "boolean", label: "Record video in Record new sessions",
+    help: "Only when the person has signed the video consent. Video is recorded only during the calibration and each attempt (not while getting into place or resting), to keep the files small. Therapy sessions are never videoed." },
+  { key: "videoQuality", group: "Movement Library", kind: "choice", label: "Video quality",
+    options: [{ value: "480", label: "480p (clearest, ~2.5 MB a minute)" }, { value: "360", label: "360p (~1.5 MB a minute)" }, { value: "240", label: "240p (smallest, ~0.8 MB a minute; faces and hands are hard to make out)" }],
+    help: "The size of the saved video. 15 frames a second. Measurements don't depend on it: they are taken from the full camera picture." },
+  { key: "videoMaxSeconds", group: "Movement Library", kind: "number", min: 60, max: 300, step: 15, unit: "s", label: "Most video per recording",
+    help: "When this much video has been recorded, the recording ends and goes to the check of attempts." },
+  { key: "captureAwayEndSeconds", group: "Movement Library", kind: "number", min: 10, max: 120, step: 5, unit: "s", label: "End a recording when nobody is seen for",
+    help: "Once the recording has started, nobody in view this long ends it (what was recorded is kept)." },
+  { key: "videoRetention", group: "Movement Library", kind: "choice", label: "Keep videos for",
+    options: [{ value: "30", label: "30 days" }, { value: "60", label: "60 days" }, { value: "90", label: "90 days" }, { value: "180", label: "6 months" }, { value: "365", label: "1 year" }, { value: "keep", label: "Until consent is withdrawn" }],
+    help: "Videos are deleted this long after they are recorded (the body points and labels stay). A withdrawn video consent deletes them at once. Applies to videos recorded from now on." },
+  { key: "reviewShowVideo", group: "Movement Library", kind: "boolean", label: "Review: show the video",
+    help: "The review screen plays the video, when the recording has one." },
+  { key: "reviewShowSkeleton", group: "Movement Library", kind: "boolean", label: "Review: show the stick figure",
+    help: "The body points the camera tracked, drawn over the video (or on their own when there is no video)." },
+  { key: "reviewShowAngles", group: "Movement Library", kind: "boolean", label: "Review: show the measured angles",
+    help: "The angle the system measures, written at the joint on the video, so it can be checked against a goniometer or inclinometer." },
 ];
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));

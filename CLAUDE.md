@@ -493,6 +493,32 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   other wording in turn; the log shows the wording said. All are made ahead. The Coach Lab's "Hear the voice" has more
   samples and 🎲 Something else (any of Leena's wordings).
 
+## Video of Record new captures (v0.43.0, the owner: physios find the stick figure alone hard to review; migration `20261207000000_capture_video.sql`)
+
+- Only captures, only for a person with active `video` AND `recordings` consent, and only while Coach Lab `captureVideo`
+  (Movement Library group) is on (app/session/page.tsx puts `capture.video` on the capture). Therapy sessions are never filmed.
+- Small files (`lib/library/captureVideo.ts`, pure, `captureVideo.test.ts`): the camera picture is copied to a canvas at
+  `videoQuality` 480 / 360 / 240 (`VIDEO_SIZES`, ~2.6 / 1.5 / 0.8 MB a minute, 15 fps) and recorded with MediaRecorder
+  (`lib/session/videoCapture.ts` `CaptureVideo`); `ClipGate` pauses the recorder except during the calibration (the quick
+  check's up / hold / down) and each attempt (lifting, top, holding, lowering) plus `POST_ROLL_MS` 1.5 s. The filmed
+  stretches are kept as epoch ms (`segments`), the clock of the body-point recording (`startedAt` + frame t).
+- Limits (`endReason`, SessionRunner tick "3b2"): the capture ends when `videoMaxSeconds` (default 180) of video are used,
+  or nobody is seen for `captureAwayEndSeconds` (20) once it started; Leena says why (`END_WORDS`). The banner shows "🎥 m:ss / m:ss".
+- Upload: a signed upload link from `app/api/session/video` ("start": checks it is a capture with both consents), the
+  browser puts the file straight into the private bucket `capture-videos/<clinic>/<session>-<t>.webm` (Vercel caps request
+  bodies at 4.5 MB), then "done" links it to the session's capture recording (`video_path`, `video_meta`, `video_bytes`,
+  `video_expires_at`; 409 until the recording has arrived). VIDEO entries in the log.
+- Retention: `videoRetention` (30 / 60 / 90 / 180 / 365 days, or until consent is withdrawn) sets `video_expires_at`;
+  `sweepExpiredVideos` (lib/library/videoSweep.ts) deletes expired files and clears the fields, run on each upload and
+  whenever the Library opens (`/api/library/videos/sweep`, signed-in staff, their clinic). No scheduled job.
+- Withdrawal: video consent deletes the person's videos; recordings consent deletes their captures and the captures' videos.
+- Review (`components/admin/library/BodyView.tsx`): with a video the review shows it mirrored, kept in step with the review
+  clock (`videoTimeAt`; between stretches "not filmed"), with the stick figure and the measured angles drawn over it
+  (`lib/library/videoOverlay.ts` `angleJoints`: an arc at the shoulder from straight down, at the knee between thigh and
+  shin, at the hips for side bends, each side's own number (`replayRecording` `sides`), and the engine's number large with
+  the target, coloured by the lines). The number is always the engine's measurement, not the angle as drawn. Coach Lab
+  `reviewShowVideo` / `reviewShowSkeleton` / `reviewShowAngles` set what shows; the physio can switch each here.
+
 ## The range check (v0.12.0, the owner's idea)
 
 - Before each arm's first forward raise (once per arm per session; not when continuing a paused session; Coach Lab

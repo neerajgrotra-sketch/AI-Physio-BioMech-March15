@@ -150,4 +150,8 @@ export function parseLabelRows(input: unknown): LabelRow[] | null {
 export const isScript = (s: unknown): s is ScriptId => s === "clean" || s === "abduction" || s === "abduction_limited";
 
 /** What the session screen is told about a capture (app/session/page.tsx): the person by code, and the script. */
-export type CaptureInfo = { subjectCode: string; script: ScriptChoice };
+export type CaptureInfo = {
+  subjectCode: string; script: ScriptChoice;
+  /** v0.43.0: film this capture (video consent active, the clinic films captures): quality and limits. */
+  video?: { quality: "480" | "360" | "240"; maxSeconds: number; awaySeconds: number };
+};

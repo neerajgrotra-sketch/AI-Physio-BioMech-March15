@@ -17,8 +17,13 @@ const RED = "#F85149";
 /** Room the session screen leaves at the bottom for the banner (its height and its gap from the edge). */
 export const CAPTURE_BAR_PX = 124;
 
-export function CaptureBanner({ capture, planned, step, onStep, onFinish, canFinish }: {
+/** v0.43.0: the video's state for the banner: filming now, and how much of the allowance is used. */
+export type VideoUi = { filming: boolean; usedS: number; maxS: number };
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+export function CaptureBanner({ capture, planned, step, onStep, onFinish, canFinish, video }: {
   capture: CaptureInfo; planned: Attempt[]; step: number; onStep: (n: number) => void; onFinish: () => void; canFinish: boolean;
+  video?: VideoUi | null;
 }) {
   const n = planned.length;
   const cur = n ? planned[Math.min(step, n - 1)] : null;
@@ -34,6 +39,12 @@ export function CaptureBanner({ capture, planned, step, onStep, onFinish, canFin
           <span style={{ width: 10, height: 10, borderRadius: 5, background: RED, animation: "capBlink 1.2s infinite" }} /> REC
         </span>
         <span style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, color: "#AEB8D6" }}>{capture.subjectCode}</span>
+        {video && (
+          <span title={video.filming ? "Filming now (only the calibration and the attempts are filmed)" : "Video paused between attempts"}
+            style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, color: video.filming ? "#FFB4AE" : "#8B95B5", whiteSpace: "nowrap" }}>
+            🎥 {mmss(video.usedS)} / {mmss(video.maxS)}
+          </span>
+        )}
       </div>
       <div style={{ flex: "1 1 260px", minWidth: 0 }}>
         {cur ? (

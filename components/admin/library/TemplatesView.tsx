@@ -190,7 +190,7 @@ export function TemplatePage({ data, templateId, onBack, onPerson, onPeople, onR
                   </td>
                   <td style={{ padding: "10px 12px", whiteSpace: "nowrap" }}>{SOURCE_LABEL[r.source]}{r.script && <div style={{ fontSize: 11, color: C.textDim }}>script: {r.script}</div>}</td>
                   <td style={{ padding: "10px 12px" }}><Badge label={STAGE_LABEL[r.stage]} color={STAGE_COLOR[r.stage]} /></td>
-                  <td style={{ padding: "10px 12px", color: C.textMuted }}>{recordingLine(r)}</td>
+                  <td style={{ padding: "10px 12px", color: C.textMuted }}>{recordingLine(r)}{r.video_path ? <span title="Has video" style={{ marginLeft: 6 }}>🎥</span> : null}</td>
                   <td style={{ padding: "10px 12px", whiteSpace: "nowrap", fontSize: 12 }}>
                     <span title="Template version it ran">v{r.template_version ?? "?"}</span>
                     {r.template_version != null && r.template_version < t.version && <span style={{ color: C.orange }} title="The template's rules have changed since"> · older</span>}

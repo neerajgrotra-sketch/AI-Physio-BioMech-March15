@@ -43,6 +43,8 @@ export function LibraryTab({ showToast }: { showToast: (msg: string, ok?: boolea
   const [view, setView] = useState<View>({ kind: "templates" });
 
   const load = useCallback(async () => {
+    // v0.43.0: videos past the clinic's retention are deleted whenever the Library opens (no scheduled job).
+    void fetch("/api/library/videos/sweep", { method: "POST" }).catch(() => {});
     setError(null);
     const [t, r, a, s, c, x, i, p] = await Promise.all([
       supabase.from("exercise_templates").select("id, slug, display_name, exercise_type, version, is_vanilla, clinic_id, default_reps, rom_acceptable_min, patient_position").order("display_name"),
