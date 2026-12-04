@@ -227,8 +227,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   "Record new" capture mode with scripted labels, physio review, coverage grid, datasets; step 0b builds it first) for
   learned models later, then the objective-driven
   coach runtime (conductor, one CoachMove for voice, Leena and screen, Claude as a tool-using strategist) and whole-session
-  flow tests. Its step list is the work order (step 0, ground truth, first): start with the next unchecked step, tick it
-  off in the same PR, and hold new exercises and coach features while it is underway.
+  flow tests. Since 2026-12-04 the owner's priority is Leena as an intelligent coach (G in the plan: situations, one
+  session state, reflexes apart from Claude's judgement, a conductor with one CoachMove, guardrails from the physio, a
+  session simulator); "The Leena track" (L1-L4) comes first, the measurement steps alongside. No patient talk-back
+  (talking only with a live physio, BACKLOG.md). Start with the next unchecked step, tick it off in the same PR, and
+  hold new exercises and coach features outside the track.
 
 ## Known gaps (not yet fixed)
 
