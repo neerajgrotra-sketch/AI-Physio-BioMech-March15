@@ -11,6 +11,7 @@
 import { MouthEnvelope, levelFromRms, rms, wordPulse } from "@/lib/voice/lipSync";
 import { SpeechDirector, type VoiceEngine } from "./director";
 import { NaturalEngine } from "./naturalEngine";
+import { LineVariety } from "./lineVariants";
 
 let rate = 0.95;
 let current: SpeechSynthesisUtterance | null = null; // kept so the browser doesn't drop its onend
@@ -164,6 +165,11 @@ const natural = new NaturalEngine({
 });
 
 export const voice = new SpeechDirector(natural, () => Date.now());
+// v0.42.4: lines said again and again (positioning) take turns with other wordings (lineVariants.ts).
+const variety = new LineVariety();
+voice.setVariety((t) => variety.next(t));
+/** A new session starts each line with its first wording again. */
+export function resetVariety() { variety.reset(); }
 
 export function setVoiceRate(r: number) { rate = r; }
 /** The natural voice on or off (Coach Lab); off uses the browser's voice. */

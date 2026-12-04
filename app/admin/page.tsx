@@ -7,6 +7,8 @@
 // Patient profile → View Results (completed session drill-down)
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { VARIANTS as LEENA_VARIANTS } from "@/lib/coach/leena";
+import { allVariantLines } from "@/lib/voice/lineVariants";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { ExerciseTemplate, CoachingStrings } from "@/lib/supabase/types";
 import { BRAND, BrandLogo } from "@/components/brand/brand";
@@ -1394,6 +1396,15 @@ function SessionTemplatesTab({ showToast }: { showToast: (msg: string, ok?: bool
     </div>
   );
 }
+// v0.42.4 (the owner: more variety in Leena's voice samples): a few to pick from, and 🎲 for any line she can say.
+const SAMPLE_LINES = [
+  "Watch me first. Up to here. And slowly down. Your turn.", "A little higher.", "Hold… 3… 2… 1.",
+  "That's your left arm. Rest it down and lift your right arm.", "That's your best yet! Brilliant.",
+  "Lovely. And slowly down.", "I can't see you yet. Step in front of the camera.", "Yay! Set complete!",
+  "Now a quick calibration, so I can learn how your arms move today and guide you properly.",
+];
+const ALL_SAMPLES = [...new Set([...SAMPLE_LINES, ...Object.values(LEENA_VARIANTS).flat(), ...allVariantLines()])];
+
 
 // ─── Coach Lab Tab ────────────────────────────────────────────────────────────
 // Play with the coach (the owner's request): a live guide figure that follows
@@ -1470,6 +1481,7 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
   const dirty = JSON.stringify(settings) !== JSON.stringify(saved);
 
   const sampleAudio = useRef<HTMLAudioElement | null>(null);
+  const [lastSample, setLastSample] = useState<string | null>(null);
   const speakBrowser = (text: string) => {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
     window.speechSynthesis.cancel();
@@ -1549,10 +1561,12 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
           </label>
           <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", color: C.textDim, textTransform: "uppercase" as const, marginTop: 4 }}>Hear the voice</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" as const }}>
-            {["Watch me first. Up to here. And slowly down. Your turn.", "A little higher.", "Hold it there… 3, 2, 1.", "That's your left arm. Rest it down and lift your right arm.", "I can't see you. Your session is paused."].map(line => (
+            {SAMPLE_LINES.map(line => (
               <Btn key={line} small onClick={() => speak(line)}>▶ {line.length > 26 ? line.slice(0, 24) + "…" : line}</Btn>
             ))}
+            <Btn small variant="primary" onClick={() => { const l = ALL_SAMPLES[Math.floor(Math.random() * ALL_SAMPLES.length)]; setLastSample(l); speak(l); }}>🎲 Something else</Btn>
           </div>
+          {lastSample && <div style={{ fontSize: 12, color: C.textMuted }}>“{lastSample}”</div>}
         </div>
 
         {/* Settings */}

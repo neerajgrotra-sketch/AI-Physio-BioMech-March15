@@ -81,7 +81,8 @@ import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSessi
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
 import { COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor } from "@/lib/coach/leena";
-import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog } from "@/lib/voice/voice";
+import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog, resetVariety } from "@/lib/voice/voice";
+import { allVariantLines } from "@/lib/voice/lineVariants";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
@@ -1911,7 +1912,9 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     // Fetch the lines every session says, and each exercise's own coaching lines, ahead of time,
     // so the natural voice plays them without a wait (v0.20.0).
     {
+      resetVariety();
       const lines = new Set<string>(COMMON_LINES);
+      allVariantLines().forEach((t) => lines.add(t)); // v0.42.4: the positioning lines' other wordings
       REACH_TIMED_LINES.forEach((t) => lines.add(t)); // v0.28.6: the quick check's hold count and "slowly down"
       [SCAN_START_LINE, SCAN_DONE_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
       // v0.30.0: every wording the coach rotates through, made ahead too.
@@ -1933,7 +1936,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
           else if (Array.isArray(v)) v.forEach((x) => typeof x === "string" && x.length <= 160 && lines.add(x));
         }
       }
-      preloadLines([...lines].slice(0, 80));
+      preloadLines([...lines].slice(0, 140));
     }
     exerciseLandmarkConfidenceRef.current = {};
     exercisePeakMetricsRef.current = {};

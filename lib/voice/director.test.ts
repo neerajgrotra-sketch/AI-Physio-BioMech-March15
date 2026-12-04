@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SpeechDirector, GAP_MS, type VoiceEngine } from "./director";
+import { SpeechDirector, GAP_MS, FETCH_GRACE_MS, type VoiceEngine } from "./director";
+import { LineVariety, LINE_VARIANTS, allVariantLines } from "./lineVariants";
 
 function rig(stage: Parameters<SpeechDirector["setStage"]>[0] = "exercise") {
   let t = 0;
@@ -104,8 +105,8 @@ describe("SpeechDirector", () => {
     const r = rig();
     const done: boolean[] = [];
     r.d.say({ source: "rep", text: "That's one.", onDone: (s) => done.push(s) });
-    r.d.say({ source: "intro", text: "Next exercise.", maxWaitMs: 20000 });
-    r.advance(6000);
+    r.d.say({ source: "intro", text: "Next exercise.", maxWaitMs: 30000 });
+    r.advance(FETCH_GRACE_MS + 6000); // no sound ever started either, so it waits the fetch grace first (v0.42.4)
     expect(done).toEqual([true]);
     expect(r.said).toEqual(["That's one.", "Next exercise."]);
   });
@@ -147,5 +148,41 @@ describe("SpeechDirector", () => {
     r.d.reserve("intro", 1000);
     r.advance(1100);
     expect(r.d.busy()).toBe(false); // it gave up waiting
+  });
+
+  it("v0.42.4: a slow engine isn't cut off by the watchdog before its sound starts", () => {
+    const r = rig();
+    r.d.say({ source: "position", text: "Turn to face the screen." });
+    r.d.say({ source: "coach", text: "And again." });
+    r.advance(6000); // the old watchdog (4.3 s for this line) would have moved on
+    expect(r.said).toEqual(["Turn to face the screen."]);
+    r.advance(FETCH_GRACE_MS);
+    expect(r.d.speaking()).toBe(false);
+  });
+
+  it("v0.42.4: a line said again uses the next wording", () => {
+    const r = rig("positioning");
+    const v = new LineVariety();
+    r.d.setVariety((t) => v.next(t));
+    const line = "I can't see you yet. Step in front of the camera.";
+    for (let i = 0; i < 3; i++) { r.d.say({ source: "position", text: line, key: "no_person" }); r.finish(); r.advance(7000); }
+    expect(r.said).toEqual([line, ...LINE_VARIANTS[line].slice(0, 2)]);
+    expect(r.log.filter((l) => l.startsWith("said")).map((l) => l.slice("said position ".length))).toEqual(r.said);
+  });
+});
+
+describe("LineVariety", () => {
+  it("cycles back to the original, and leaves other lines alone", () => {
+    const v = new LineVariety();
+    const line = "Turn to face the screen.";
+    const all = [line, ...LINE_VARIANTS[line]];
+    expect([...all, line].map(() => v.next(line))).toEqual([...all, line]);
+    expect(v.next("Hold it there.")).toBe("Hold it there.");
+  });
+  it("every wording is short enough to make ahead, and differs from the line it replaces", () => {
+    const lines = allVariantLines();
+    expect(lines.length).toBeGreaterThan(20);
+    for (const l of lines) expect(l.length).toBeLessThan(120);
+    for (const [k, alts] of Object.entries(LINE_VARIANTS)) expect(alts).not.toContain(k);
   });
 });
