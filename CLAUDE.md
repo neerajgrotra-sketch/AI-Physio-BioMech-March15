@@ -300,6 +300,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The finale is written by the AI from `sessionSummary()` (two short sentences, no degrees); if it isn't back in 4 s
   the fixed line is said ("Finale (AI | fixed: …)" in the log).
 
+## The quick check explains, then follows the patient (v0.44.4, run A-6853436F, the owner's report)
+
+- The owner: Leena was raising her arms the moment the calibration began, before saying what it was; and once the scan
+  was done the lines didn't match what the patient did ("Yes, I can see you properly now. And slowly down." took 5.7 s
+  and the arms were down 1.5 s into it; then a lone "And down." with the arms at rest).
+- `ReachCheck` (lib/session/reachCheck.ts) has steps before the lift (`introStep`: wait -> explain -> demo -> invite),
+  each starting only once the last line has been said (`canSpeak`): she explains with her arms down ("Before we start
+  the exercises, a quick calibration. It isn't counted…", `EXPLAIN_MIN_MS`), shows it once ("Watch me first.",
+  `DEMO_MOVE_MS`, `DEMO_MIN_MS`), then asks ("Now you. Lift … and hold it there.") with her arms up and held for them to
+  copy (`INVITE_UP_MS`); the reminder and giving up count from the ask. A lift any time after she starts explaining is
+  taken. `guideLift(now)` gives her arm (SessionRunner draws it; the stage clock `reachStageSeenRef` is gone);
+  `reachLines` are made ahead on Begin (the preload cap is 170).
+- After the scan: "Lovely. And slowly down." only if the arm is still up when the hold ends; an arm already coming down
+  hears nothing until it is down, then the thanks (`REACH_DONE_LINE` / `REACH_DONE_LOWER_LINE`). `REACH_THANKS_LINE` is gone.
+- The exercise's first demonstration waits until the voice is quiet (`reps === 0 && s0 < 0.5 && voice.busy()` holds
+  `ghostReadyStartRef`): its clock ran under the exercise intro, its first lines were skipped, and "And down." came first.
+
 ## Smoother exercise changes (v0.44.2, run A-12D1914B: right then left arm raises, the owner found the switch jerky)
 
 - Reps stay shut until the exercise's resting baseline is taken (`gateClosed` in the loop and the replay: `!calibrated`).
