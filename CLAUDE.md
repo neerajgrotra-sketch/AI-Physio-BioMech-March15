@@ -230,6 +230,16 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   flow tests. Its step list is the work order (step 0, ground truth, first): start with the next unchecked step, tick it
   off in the same PR, and hold new exercises and coach features while it is underway.
 
+## Leena's inputs and situations (docs/LEENA.md, 2026-12-04, the owner's request)
+
+- The design for the Session Brief (one compiled set of inputs from template, clinic, patient and assignment, with a
+  "What Leena knows" preview on Assign Protocol) and the Situation Playbook (every situation as a detector, priority,
+  ladder and end, run by one manager; the brain acts only when no situation is in charge). It inventories every input
+  and situation today. Found: the patient's goals, the per-exercise note (`coaching_notes`), the stretch target
+  (`rom_encourage_degrees`, only logged), the objectives and the template's `clinical_objective` are entered but never
+  reach Leena; `exercise_phases` / `phase_coaching_scripts` are unused; the pose model tracks one person (`poses[0]`).
+  Its plan S1-S7 awaits the owner's order. The crossed-arms stop signal is assessed in BACKLOG.md.
+
 ## Known gaps (not yet fixed)
 
 - `/api/coach` is open to anyone (patients use it without logging in), so it can run up the Claude bill. It needs the
