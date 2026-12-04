@@ -1,0 +1,67 @@
+// ============================================================
+// app/api/coach/decide/route.ts
+// ============================================================
+// Leena's brain, L0 (v0.44.0). The session page sends the brain's view (lib/
+// brain/view.ts: the session record, what just started, the limits) at a calm
+// moment; Claude chooses ONE move as a tool call (lib/brain/tools.ts), which
+// comes back as a decision. The page checks it against the guardrails (lib/
+// brain/guardrails.ts) before anything happens. Fast model, a hard time limit
+// (TIME_LIMIT_MS): a late answer is no answer, and the session carries on.
+//
+// Only a real session id or a signed-in user (lib/server/callerGate.ts), at
+// most RATE_LIMIT decisions an hour each.
+//
+// POST { sessionId?: string, view: string } -> { decision | null, ms, model?, error? }
+// ============================================================
+
+import Anthropic from "@anthropic-ai/sdk";
+import { NextResponse } from "next/server";
+import { callerOf, underLimit } from "@/lib/server/callerGate";
+import { BRAIN_SYSTEM, BRAIN_TOOLS, decisionFrom } from "@/lib/brain/tools";
+
+const MODEL = process.env.COACH_BRAIN_MODEL || process.env.COACH_FAST_MODEL || "claude-haiku-5-5";
+const TIME_LIMIT_MS = 2500;
+const RATE_LIMIT = 150;
+const MAX_VIEW = 8000;
+
+let client: Anthropic | null = null;
+const getClient = () => (client ??= new Anthropic());
+
+export async function POST(req: Request) {
+  const started = Date.now();
+  if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ decision: null, error: "not configured" }, { status: 503 });
+  let body: any;
+  try { body = await req.json(); } catch { return NextResponse.json({ decision: null, error: "Invalid JSON" }, { status: 400 }); }
+  const view = typeof body?.view === "string" ? body.view.trim() : "";
+  if (!view || view.length > MAX_VIEW) return NextResponse.json({ decision: null, error: "view missing or too long" }, { status: 400 });
+
+  const caller = await callerOf(body?.sessionId);
+  if (!caller) return NextResponse.json({ decision: null, error: "Not allowed" }, { status: 401 });
+  if (!underLimit("decide", caller, RATE_LIMIT)) return NextResponse.json({ decision: null, error: "Too many decisions this hour" }, { status: 429 });
+
+  try {
+    const response = await getClient().beta.messages.create(
+      {
+        model: MODEL,
+        max_tokens: 400,
+        output_config: { effort: "low" },
+        system: BRAIN_SYSTEM,
+        tools: BRAIN_TOOLS as unknown as Anthropic.Beta.BetaTool[],
+        tool_choice: { type: "any", disable_parallel_tool_use: true },
+        messages: [{ role: "user", content: view }],
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+      },
+      { timeout: TIME_LIMIT_MS, maxRetries: 0 },
+    );
+    const use = response.content.find((b) => b.type === "tool_use") as Anthropic.Beta.BetaToolUseBlock | undefined;
+    const decision = use ? decisionFrom(use.name, (use.input ?? {}) as Record<string, unknown>) : null;
+    return NextResponse.json({ decision, ms: Date.now() - started, model: response.model });
+  } catch (error) {
+    const timedOut = error instanceof Anthropic.APIConnectionTimeoutError;
+    return NextResponse.json(
+      { decision: null, ms: Date.now() - started, error: timedOut ? "timed out" : error instanceof Error ? error.message.slice(0, 200) : String(error) },
+      { status: timedOut ? 504 : 502 },
+    );
+  }
+}

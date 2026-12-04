@@ -287,6 +287,40 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The finale is written by the AI from `sessionSummary()` (two short sentences, no degrees); if it isn't back in 4 s
   the fixed line is said ("Finale (AI | fixed: …)" in the log).
 
+## Leena's brain, L0 (v0.44.0, the owner: "an AI driven coach that is intelligent and can act like a real coach and physio")
+
+- Reflexes are unchanged (hold count, wrong arm, rep praise, placement, the AI's failed-rep correction). The brain acts only
+  at calm moments: an exercise under way, placed, phase ready, at least `REST_AFTER_REP_MS` 1.2 s after a rep, nothing
+  being said; never in a capture. Coach Lab `brainOn` ("Leena decides what to do (AI)", Coaching cues, default on); with it
+  on, the old between-rep remarks (`noteDue` / `onCoachNote`) are not asked for.
+- `lib/brain/situations.ts` `situationsOf` (pure): tiring (three falling peaks, `TIRING_DROP_DEG` 12, or the last gap
+  `SLOWING_RATIO` 1.6 x the earlier ones), struggling (two misses, same reason), recurring_fault (the same reason
+  `RECURRING` 3 times), stopped_short (`SHORT_OF_BEST_DEG` 15 under the exercise's best), hesitating (`HESITATE_MS` 8 s
+  with no attempt since the later of the last rep or intro and the last moment moving or speaking, `activeAt`),
+  doing_well (every rep `WELL_ABOVE_DEG` 10 past the target), back_after_away. `newSituations` reports each once, until it ends.
+- `lib/brain/gate.ts` `BrainGate` (SessionRunner `brainRef`, new each session): `look` asks only when a situation starts,
+  nothing is in flight, at most every `ASK_GAP_MS` 12 s, not once the set is done; per-exercise limits reset with the
+  exercise; `adaptations` is what was done (and refused).
+- `lib/brain/view.ts` `viewText`: the session record (`SessionLedger.summary`), what started, the reps left and the next
+  exercise, the profile (`clinicalNotes`), and WHAT YOU MAY DO NOW (the limits up front).
+- `app/api/coach/decide` (`lib/brain/tools.ts`: `BRAIN_TOOLS`, `BRAIN_SYSTEM`, `decisionFrom`): Claude chooses ONE move
+  as a tool call (`tool_choice: any`), fast model (`COACH_BRAIN_MODEL`, else `COACH_FAST_MODEL`, default
+  `claude-haiku-5-5`), 2.5 s limit, no retries; a late answer is no answer. Callers: a real session id or a signed-in user,
+  150 an hour (`lib/server/callerGate.ts`, now shared with /api/tts).
+- `lib/brain/guardrails.ts` `check` (pure) decides what happens: never above the physio's target; ease once per
+  exercise, the target at most `EASE_SHARE` 0.2 of the way back to the start line (clipped), at most `MAX_FEWER_REPS` 2
+  fewer reps (never fewer than counted + 1), the hold never under `MIN_HOLD_MS` 1 s; one rest, 10-30 s; move_on only once
+  half the reps were tried; at most 2 demonstrations; spoken lines at most every `SPEAK_GAP_MS` 10 s, never with degrees.
+  Sit to stand has no target to ease.
+- Doing it (SessionRunner `askBrain`): say (`ai`); demonstrate_again (the guide's demo clock and narrator restart);
+  offer_rest (the rest overlay with a label, `wrapup` line, reps held while it shows); ease (mutates the active
+  prescription's `targetThreshold` / `repTarget` / `hold.durationMs` and the ledger); move_on (`handleExerciseComplete`);
+  flag_for_physio (recorded only). If the moment passed (a rep under way, another exercise) only a flag is kept. BRAIN log
+  entries: asked, decided (model and total ms, why), refused.
+- Saved as `session_results.adaptations` (migration `20261208000000_session_adaptations.sql`, applied; cleaned by
+  `cleanAdaptations`), shown on the admin result as "What Leena decided" (`adaptationLine`). Known L0 limits: an eased rep
+  count isn't reflected in `reps_prescribed` (the adaptations say it), and "slower" demonstrations aren't built.
+
 ## Recorded sessions as tests (v0.16.0, the rebuild's step 4)
 
 - The rep loop records each exercise (`lib/testing/recording.ts`: `Recorder`, format version 1, `REC_LANDMARKS` order
