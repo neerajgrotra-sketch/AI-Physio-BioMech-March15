@@ -38,6 +38,11 @@ export type RuntimeRepState = {
   // (null when it has not). See HOLD_DIP_GRACE_MS.
   dipStartedAtMs?: number | null;
 
+  // LOWERING: since when the arm has been below the half-way line, and whether it stayed there
+  // REARM_LOW_MS (only then can the next rep start). See repStateMachine.ts.
+  lowSinceMs?: number | null;
+  lowHeld?: boolean;
+
   // Highest metric value of the current lift (LIFTING only).
   attemptPeak?: number | null;
   /** Where the opposite arm rests (updated while ready), for the isolation check. */
