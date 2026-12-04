@@ -409,6 +409,32 @@ they then sit on today's measurement.
 Each phase ends in something the owner can demo. Feature work stops meanwhile; bug fixes land in the new layers.
 Rough times, for focused work.
 
+- [ ] **L0. The weekend brain (the owner: "run through the full stack of exercises intelligently by this weekend",
+  2026-12-04).** A first slice of G built on today's code, so the owner can run the whole protocol with Leena deciding,
+  before the L1 rebuild. Its pieces (situations, Leena's view, the brain, the actions) are the ones L1 keeps; only the
+  wiring into `SessionRunner` is temporary. Reflexes (hold count, wrong arm, rep praise, placement) stay as they are;
+  the brain acts only at safe moments (between reps, after an exercise, at rest, in a long pause), never mid-rep, so it
+  can't collide with them. One PR, v0.44.0:
+  1. **Situations** (`lib/brain/situations.ts`, pure, tested on scripted sessions and the recordings): tiring (peaks
+     falling or reps slowing over the last 3), struggling (two misses in a row for the same reason), a fault that keeps
+     coming back, stopped short (peak well under this exercise's best and the earlier reps), hesitating (no attempt
+     8 s after "your turn"), doing well (every rep well above target), back after being away.
+  2. **Leena's view** (`lib/brain/view.ts`, pure): one snapshot for the brain from the session record, the patient's
+     history and profile, the situations, the plan (exercise i of n, reps left), what she said recently, and the limits.
+  3. **The brain** (`app/api/coach/decide`): Claude with tools, fast model, a 2.5 s limit (past it, the default move),
+     checked like /api/tts (a real session id, a rate limit). Tools: `say`, `demonstrate_again` (side on / slower),
+     `offer_rest` (10-30 s, a countdown), `ease` (target, reps or hold), `encourage_more` (only back up to the physio's
+     target), `move_on`, `flag_for_physio`, `stay_quiet`.
+  4. **Guardrails in code** (`lib/brain/guardrails.ts`, pure, tested): never above the physio's target, never below the
+     template's acceptable minimum or 80% of the target, at most two reps fewer, a hold never under 1 s, one ease and one
+     rest per exercise, at most one spoken decision every 10 s; refused actions are logged.
+  5. **The decision gate** in SessionRunner: at each safe moment, when a situation starts, ask the brain and carry out the
+     answer through what exists (voice, the guide's demonstration, the rest screen, the rep loop's thresholds). BRAIN
+     entries in the debug log (the view sent, the decision, refused actions, time taken).
+  6. **The physio's record**: every adaptation and flag saved with the results (`session_results.adaptations`) and shown
+     on the admin result ("Right Arm Raise: target eased 100° -> 90° after rep 4, tiring").
+  7. **Tests and a scenario run**: the policy on scripted views (tiring -> rest or ease; stopped short -> check in and
+     flag; doing well -> praise, no change), the guardrails, and the situations on the owner's recordings.
 - [ ] **L1. Foundation (2-3 weeks).** The session state, the situations, the conductor with its objectives and phase
   table, one CoachMove rendered by the voice, Leena and the screen, the reflex layer; today's behaviour moved into it
   with no new features (FirstLook, StandInvite, PositionTracker, ReachCheck, ScanPlan, RepCoach, DemoNarrator, awayState,

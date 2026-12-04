@@ -26,6 +26,26 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## More of the body: feet, wrists, neck, trunk, hands (the owner's question, 2026-12-04)
+
+Today: BlazePose "full" gives 33 points but `lib/pose/normalizePoseFrame.ts` keeps 17 (it drops the heel, toe, mouth
+and the base of the thumb, index and little finger). No neck joint, no spine points, no finger joints. The plan:
+
+- **Keep all 33 points** (about a day plus recording format version 2): feet and the base of the hands recorded from then
+  on, so the Movement Library collects them before they are used.
+- **Feet and ankles** (easy): ankle up / down, heel and toe raises, from the heel and toe points.
+- **Wrist, roughly** (easy to medium): bending up / down side on, rough palm turning, from the hand base points.
+- **Neck** (medium, about 2-3 weeks): MediaPipe's face model (about 470 points and the head's 3D angle): turning and
+  tilting measured well, chin down / look up less so; chin tucks.
+- **Trunk** (easy to medium a movement): forward and back bending, sitting tall; side bend exists. Twisting is hard on one
+  camera (mostly depth); single vertebrae are impossible.
+- **Hands and fingers** (biggest, about 4-6 weeks): MediaPipe's hand model (21 points a hand); a close-up set-up (hand
+  40-60 cm from the camera, at a table: new placement, words and outline); fingers hide each other (only some hand angles
+  reliable); Leena needs drawn hands and their animation; load only the model a group needs (speed on cheap laptops); a
+  new recording version.
+- **When**: after the Leena track's L1 and measurement steps 1-2 (one movement engine, exercises as data), which make a new
+  body part an addition rather than weeks of patches. Then neck, trunk, ankles, hands last as their own mode.
+
 ## Live physio connect (the owner's decision, 2026-12-04)
 
 The patient does not talk to Leena: speech from the patient is too complex and raises too many privacy concerns. Talking
