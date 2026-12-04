@@ -26,6 +26,14 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Live physio connect (the owner's decision, 2026-12-04)
+
+The patient does not talk to Leena: speech from the patient is too complex and raises too many privacy concerns. Talking
+happens only with a live physio: a physio joins a session (video and voice), sees what Leena sees (the camera, the angles,
+her session state and what she has adapted), and can take over or hand back. To design: when it is offered (booked, on
+request by a raised hand, when Leena flags something), consent and recording rules, and how Leena steps back and hands
+over a summary.
+
 ## Reference values: what's still to do (v0.42.0, the owner's decisions 2026-12-03)
 
 The physio's result screen now places the comfortable range against published age and sex norms (docs/clinical/
