@@ -949,7 +949,10 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 ## Answering with a raised hand (v0.35.0, the owner: buttons tested poorly; voice has privacy and noise problems)
 
 - `lib/session/handRaise.ts` (pure, `handRaise.test.ts`): `handsUp` (a wrist clearly above the nose, or a shoulder width
-  above the shoulders with no nose, AND its elbow above the shoulder: a hand at the face doesn't count), `HandRaise` (held
+  above the shoulders with no nose, AND its elbow above the shoulder: a hand at the face doesn't count; since v0.44.5 also a natural raise, the owner's report that patients raise a hand in
+  front of the chest and nothing happened: the wrist at upper-chest height or above (`CHEST_DROP` 0.35 shoulder widths
+  below the shoulders), the forearm pointing up (`FOREARM_UP`), on its own side of the body, not at the face
+  (`FACE_NEAR`), not hands clasped together (`CLASP_NEAR`) and not a hand across the chest), `HandRaise` (held
   `RAISE_MS` 1.5 s, a blip under `GAP_MS` doesn't restart it, fires once), `TwoChoiceRaise` (good = a hand raised; hard =
   hands kept down while in view for `DOWN_MS` 8 s; nothing counts until `listen`). Only at question moments, never
   during exercises.

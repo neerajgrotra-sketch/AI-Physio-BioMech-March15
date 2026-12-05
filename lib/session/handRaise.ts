@@ -8,9 +8,15 @@
 //   - the stand question: stand up, or raise a hand to stay seated;
 //   - the end-of-session question: raise a hand if it felt good, keep both hands down if it felt hard (two choices,
 //     the owner's decision).
-// A hand counts as up when its wrist is clearly above the nose (or, with no nose seen, a shoulder width above the
-// shoulders) AND its elbow is above the shoulder (a hand at the face or scratching the head doesn't count). It must stay
-// up RAISE_MS (a ring fills meanwhile; a tracking blip under GAP_MS doesn't restart it). Pure. Tested by handRaise.test.ts.
+// A hand counts as up in either of two ways. It must stay up RAISE_MS (a ring fills meanwhile; a tracking blip under
+// GAP_MS doesn't restart it). Pure. Tested by handRaise.test.ts.
+//   - High: the wrist clearly above the nose (or, with no nose seen, a shoulder width above the shoulders) AND the
+//     elbow above the shoulder.
+//   - Natural (v0.44.5, the owner: patients raise a hand in front of the chest or a little higher, like answering in
+//     class, and nothing happened): the wrist at upper-chest height or above (`CHEST_DROP`), the forearm pointing up
+//     (`FOREARM_UP`), and the hand on its own side of the body. It doesn't count when the hand is at the face
+//     (`FACE_NEAR`), the hands are clasped together in front of the chest (`CLASP_NEAR`), or the hand is across the
+//     chest (a hand on the heart).
 // ============================================================
 
 import type { PoseFrame, PoseLandmark } from "@/lib/types/pose";
@@ -20,6 +26,14 @@ export const GAP_MS = 300;
 export const MIN_SCORE = 0.4;
 /** Hands down this long (the patient in view) answers "hard" to the end-of-session question. */
 export const DOWN_MS = 10000;
+/** Natural raise: the wrist no lower than this many shoulder widths below the shoulder line (upper chest). */
+export const CHEST_DROP = 0.35;
+/** Natural raise: the wrist at least this many shoulder widths above its elbow (the forearm pointing up). */
+export const FOREARM_UP = 0.3;
+/** A wrist this close to the nose (shoulder widths) is a hand at the face, not a raise. */
+export const FACE_NEAR = 0.35;
+/** Both wrists this close together, below the shoulders, are hands clasped in front of the chest. */
+export const CLASP_NEAR = 0.45;
 
 const seen = (p: PoseLandmark | undefined) => (p && (p.score ?? 1) >= MIN_SCORE ? p : null);
 
@@ -35,13 +49,21 @@ export function handsUp(frame: PoseFrame | null): number {
   const nose = seen(L.nose);
   const shoulderY = (ls.y + rs.y) / 2;
   const top = nose ? nose.y - 0.15 * sw : shoulderY - 1.0 * sw;
+  const midX = (ls.x + rs.x) / 2;
+  const dist = (a: PoseLandmark, b: PoseLandmark) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+  const lw = seen(L.left_wrist), rw = seen(L.right_wrist);
+  const clasped = !!lw && !!rw && dist(lw, rw) < CLASP_NEAR * sw && lw.y > shoulderY && rw.y > shoulderY;
   let n = 0;
   for (const s of ["left", "right"] as const) {
-    const w = seen(L[`${s}_wrist`]), e = seen(L[`${s}_elbow`]), sh = s === "left" ? ls : rs;
-    if (w && e && w.y < top && e.y < sh.y) n++;
+    const w = s === "left" ? lw : rw, e = seen(L[`${s}_elbow`]), sh = s === "left" ? ls : rs;
+    if (w && e && w.y < top && e.y < sh.y) { n++; continue; }
     // v0.35.1 (run A-039231F2: sitting close to the camera, a raised hand goes off the top of the picture): the elbow
     // well above the shoulder counts too when the wrist isn't seen or is above the elbow.
-    else if (e && e.y < sh.y - 0.45 * sw && (!w || w.y < e.y)) n++;
+    if (e && e.y < sh.y - 0.45 * sw && (!w || w.y < e.y)) { n++; continue; }
+    if (!w || !e || clasped) continue;
+    const ownSide = (sh.x < midX ? midX - w.x : w.x - midX) * aspect;  // > 0 on the hand's own side of the body
+    const atFace = !!nose && dist(w, nose) < FACE_NEAR * sw;
+    if (w.y < shoulderY + CHEST_DROP * sw && w.y < e.y - FOREARM_UP * sw && ownSide > -0.1 * sw && !atFace) n++;
   }
   return n;
 }

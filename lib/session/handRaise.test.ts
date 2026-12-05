@@ -3,13 +3,16 @@ import type { PoseFrame } from "@/lib/types/pose";
 import { DOWN_MS, HandRaise, RAISE_MS, TwoChoiceRaise, handsUp } from "./handRaise";
 
 // A person facing the camera, shoulders at y 0.4, nose at 0.3. `l`/`r`: where each hand is.
-type Hand = "down" | "up" | "face";
+type Hand = "down" | "up" | "face" | "chest" | "clasp" | "heart";
 function frame(l: Hand = "down", r: Hand = "down", present = true): PoseFrame {
   const p = (x: number, y: number) => ({ x, y, score: 0.9 });
   const arm = (side: "left" | "right", h: Hand) => {
     const x = side === "left" ? 0.58 : 0.42;
     if (h === "up") return { e: p(x, 0.3), w: p(x, 0.18) };
     if (h === "face") return { e: p(x, 0.5), w: p(0.5, 0.31) }; // hand at the chin: elbow below the shoulder
+    if (h === "chest") return { e: p(x, 0.55), w: p(x, 0.42) }; // a natural raise: hand up in front of the chest
+    if (h === "clasp") return { e: p(x, 0.58), w: p(side === "left" ? 0.51 : 0.49, 0.47) }; // hands together
+    if (h === "heart") return { e: p(x, 0.6), w: p(side === "left" ? 0.44 : 0.56, 0.45) }; // hand across the chest
     return { e: p(x, 0.55), w: p(x, 0.7) };
   };
   const L = arm("left", l), R = arm("right", r);
@@ -29,6 +32,19 @@ describe("hand raise (v0.35.0)", () => {
     expect(handsUp(frame("up", "up"))).toBe(2);
     expect(handsUp(frame("face"))).toBe(0);
     expect(handsUp(frame("up", "down", false))).toBe(0);
+  });
+
+  it("counts a natural raise in front of the chest, not clasped hands or a hand on the heart (v0.44.5)", () => {
+    expect(handsUp(frame("chest"))).toBe(1);
+    expect(handsUp(frame("chest", "chest"))).toBe(2);
+    expect(handsUp(frame("down", "chest"))).toBe(1);
+    expect(handsUp(frame("clasp", "clasp"))).toBe(0);
+    expect(handsUp(frame("heart"))).toBe(0);
+    expect(handsUp(frame("down", "heart"))).toBe(0);
+    const low = frame("chest");
+    low.landmarks.left_wrist = { x: 0.58, y: 0.53, score: 0.9 }; // only at the belly: not raised
+    low.landmarks.left_elbow = { x: 0.58, y: 0.65, score: 0.9 };
+    expect(handsUp(low)).toBe(0);
   });
 
   it("counts a raised arm whose hand is off the top of the picture (elbow well above the shoulder)", () => {
@@ -66,6 +82,13 @@ describe("hand raise (v0.35.0)", () => {
 });
 
 describe("two-choice question (good / hard)", () => {
+  it("a hand raised in front of the chest answers good", () => {
+    const q = new TwoChoiceRaise();
+    let picked = null;
+    for (let t = 0; t <= RAISE_MS + 200; t += 50) picked ??= q.update(t, frame("down", "chest"), true).picked;
+    expect(picked).toBe("good");
+  });
+
   it("a raised hand answers good", () => {
     const q = new TwoChoiceRaise();
     let picked = null;
