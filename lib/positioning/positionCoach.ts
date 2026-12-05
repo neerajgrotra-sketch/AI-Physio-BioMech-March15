@@ -259,14 +259,19 @@ export function assessPosition(
   const shin = Math.max(shinOf("left") ?? 0, shinOf("right") ?? 0) || torso * 0.9;
 
   // 3. Top to bottom, with room for the movement.
+  const f = extractMovementFeatures(frame);
+  // v0.45.1 (run A-F5D18BAB, sit to stand): room to stand up was added above the head of a patient already standing,
+  // which no placement could give ("move further from the camera, so I can see room to stand up", again and again).
+  // Standing, the head is already as high as it goes: no extra room; the posture check then asks them to sit.
+  const standRoom = f.isStanding ? 0 : 0.75;
   const headTop = (nose ? nose.y : shMid.y - torso * 0.45) - torso * 0.3;
   let needTop = headTop;
   if (setup.reach === "arm_up_forward" || setup.reach === "arm_up_side") needTop = Math.min(headTop, shMid.y - arm);
-  if (setup.reach === "stand_up") needTop = headTop - torso * 0.75;
+  if (setup.reach === "stand_up") needTop = headTop - torso * standRoom;
   const ownTop = needTop;
   // Head room for the protocol's later exercises (planSetup): asked for only until placed.
   for (const r of setup.room ?? []) {
-    if (r === "stand_up") needTop = Math.min(needTop, headTop - torso * 0.75);
+    if (r === "stand_up") needTop = Math.min(needTop, headTop - torso * standRoom);
     if (r === "arm_up_forward" || r === "arm_up_side") needTop = Math.min(needTop, shMid.y - arm);
   }
 
@@ -372,8 +377,7 @@ export function assessPosition(
     return { ok: false, body: null, issue: issue(`shift_${scr}`, `Move a little toward the ${scr} side of the screen.`, `A little more toward the ${scr}.`, arrow) };
   }
 
-  // 6. Seated / standing.
-  const f = extractMovementFeatures(frame);
+  // 6. Seated / standing (f, above).
   // Leg extensions: a straightened knee reads "standing" from the knee angle (run A-D72C855F told a
   // patient doing Both Legs Straight to sit down). Seated, the thigh stays level; standing, it hangs down.
   const thighLevel = (() => {

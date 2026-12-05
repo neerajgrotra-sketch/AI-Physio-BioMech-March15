@@ -694,7 +694,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const reachRangeRef = useRef<Record<number, number>>({}); // queue index -> comfortable range (measured degrees)
   const angleBiasRef = useRef(new AngleBias());            // 3D minus measured near the top, for the hand circle
   const deferredIntroRef = useRef(false);                  // the exercise intro waits for the range check
-  const sessionDoneRef = useRef(false);                    // all exercises finished: no more coaching
+  const sessionDoneRef = useRef(false);
+  const endingRef = useRef(false); // v0.45.1: ended early, results being saved: nothing may speak or watch for the patient                    // all exercises finished: no more coaching
   // A range check is still to come for the current exercise (before its first rep).
   const reachDue = () => {
     const p = sessionQueue.getActivePrescription();
@@ -2003,6 +2004,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     const live = sessionQueue.sessionStarted && sessionPhase === "running" && !isPaused && !sessionSummary && !restScreen;
     if (!live) { setAway((a) => (a.kind === "present" ? a : { kind: "present" })); return; }
     const t = window.setInterval(() => {
+      if (endingRef.current) return;
       const c = coachRef.current;
       const next = awayState((Date.now() - lastSeenMsRef.current) / 1000, { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds });
       setAway((prev) => {
@@ -2017,7 +2019,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
   useEffect(() => {
     const before = awayKindRef.current;
     awayKindRef.current = away.kind;
-    if (before === away.kind) return;
+    if (before === away.kind || endingRef.current) return;
     const say = (text: string) => { voice.say({ source: "system", text }); };
     if (away.kind === "paused" && before === "present") {
       writeDebugLog("warning", "SESSION", "Patient not seen for 10 s: pausing");
@@ -2106,7 +2108,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     liveConfidenceSnapshotRef.current = null;
     checkAiEngine(true);
 
-    sessionDoneRef.current = false;
+    sessionDoneRef.current = false; endingRef.current = false;
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
     brainRef.current = new BrainGate();
@@ -2266,7 +2268,7 @@ At most two short natural spoken sentences. No lists.`
     inferenceLoop.setRepHold(false);
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     scanResultsRef.current = [];
-    sessionDoneRef.current = false;
+    sessionDoneRef.current = false; endingRef.current = false;
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
     brainRef.current = new BrainGate();
@@ -3353,6 +3355,15 @@ At most two short natural spoken sentences. No lists.`
       return;
     }
     if (partial && sessionQueue.sessionStarted) {
+      // v0.45.1 (run A-F5D18BAB): the session goes quiet and stops watching the moment it is ended. Writing the
+      // results waits for the AI's summary (12 s in that run), and meanwhile the camera, the walk-away watcher and the
+      // positioning voice ran on: "I can't see you. Your session is paused", then "Welcome back. Let's carry on."
+      endingRef.current = true;
+      sessionDoneRef.current = true;
+      voice.stopAll("session ended");
+      voice.setStage("done");
+      inferenceLoop.stopLoop(); // no more reps or positioning; the camera itself stops after the save (it clears the queue the results read)
+      writeDebugLog("info", "SESSION", `Ended (${mode.status}${mode.reason ? `, ${mode.reason}` : ""}): saving`);
       await writeSessionResults(true);
       flushDebugLogToSupabase("session_end");
     }

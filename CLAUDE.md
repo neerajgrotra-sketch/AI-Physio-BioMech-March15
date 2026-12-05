@@ -319,6 +319,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `WRONG_LEG_PERSIST_MS` 0.7 s, the far knee being noisier side on): "That's your right leg. Rest it down and straighten
   your left leg." (`wrongLegLines`, made ahead), with the "no, no" and the guide holding its demonstration. TRACE `opp=`
   is the other knee there.
+- Sit to stand: it started counting on Both Legs Straight's placement (seated reads "lifting" in sit to stand, so the
+  first frame left phase ready and the positioning check never ran); after rep 1 the check finally ran with the patient
+  standing and asked for room to stand up ABOVE a standing head, which no placement could give ("Move further from the
+  camera, so I can see room to stand up", over and over). The reset and gate fixes above cover the start; and
+  `assessPosition` adds no stand-up room above a patient already standing (`standRoom`), so they are asked to sit.
+- Ending a session: End -> Finish now waited ~12 s for the results' AI summary while the camera, the walk-away watcher and
+  the positioning voice ran on ("I can't see you. Your session is paused", "Welcome back. Let's carry on."). `endSession`
+  now goes quiet at once (`endingRef`, `sessionDoneRef`, `voice.stopAll`, stage done, `inferenceLoop.stopLoop`) and the
+  away watcher ignores an ending session; the camera still stops after the save (stopping it clears the queue the results read).
 - Raise a hand to stay seated: a chin resting on a hand was taken as the answer. A hand counts only once the question has
   been heard (`ASK_HEARD_*`: the voice quiet 0.6 s after at least 1 s, or 15 s), a hand already up must come down first
   (`HandRaise(needDown)`, `DOWN_ARM_MS`; the feedback question too), the face zone is wider (`FACE_NEAR` 0.5) and a

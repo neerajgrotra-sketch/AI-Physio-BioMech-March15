@@ -316,3 +316,13 @@ describe("v0.45.1: hands out of the top of the picture (run A-F5D18BAB)", () => 
     expect(assessPosition(at(goodSeatedSide()), KNEE_R, { handsCut: true }).issue).toBeNull();
   });
 });
+
+describe("v0.45.1: sit to stand with the patient already standing (run A-F5D18BAB)", () => {
+  it("no extra room above a standing head: the patient is asked to sit, not to move back again and again", () => {
+    // A tall standing patient filling the picture (the extra room used to read "too close" at every place).
+    for (const y of [360, 400, 440]) {
+      const a = assessPosition(at(place(standingSide(), 0.9, 640, y)), STS);
+      expect(a.issue?.id, `y ${y}`).toBe("sit_down");
+    }
+  });
+});
