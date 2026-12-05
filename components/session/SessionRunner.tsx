@@ -22,6 +22,7 @@ import { drawArmLabel, drawReachGuide, reachLineY, handTargetPoint, drawHandTarg
 import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { RepCoach, wrongArmLines, wrongLegLines } from "@/lib/coaching/repCoach";
 import { HandsCutWatch } from "@/lib/positioning/handsCut";
+import { SessionFlow } from "@/lib/conductor/flow";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ScanPlan, reachPlanFor, scanGroupOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
@@ -694,13 +695,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const reachRangeRef = useRef<Record<number, number>>({}); // queue index -> comfortable range (measured degrees)
   const angleBiasRef = useRef(new AngleBias());            // 3D minus measured near the top, for the hand circle
   const deferredIntroRef = useRef(false);                  // the exercise intro waits for the range check
-  const sessionDoneRef = useRef(false);
-  const endingRef = useRef(false); // v0.45.1: ended early, results being saved: nothing may speak or watch for the patient                    // all exercises finished: no more coaching
+  // The session's one picture of where it is (lib/conductor/flow.ts): phase (ending / done replace the old
+  // sessionDoneRef and endingRef), the exercise, the placement and for which set-up, presence. Positioning, the rep
+  // gate, the freeze, the voice stage and the walk-away watcher all read it.
+  const flowRef = useRef(new SessionFlow((w) => writeDebugLog("info", "FLOW", w)));
   // A range check is still to come for the current exercise (before its first rep).
   const reachDue = () => {
     const p = sessionQueue.getActivePrescription();
     const k = p ? reachKey(p.id ?? "", p.side) : null;
-    return !!k && !!reachPlanRef.current && scanPlanRef.current.needsReach() && coachRef.current.reachCheckOn && !runIndexesRef.current && !sessionDoneRef.current;
+    return !!k && !!reachPlanRef.current && scanPlanRef.current.needsReach() && coachRef.current.reachCheckOn && !runIndexesRef.current && !flowRef.current.over;
   };
   const prevMetricForHandRef = useRef<number | null>(null);
   // The next exercise's spoken intro waits until the patient is placed (the
@@ -946,7 +949,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   ghostPhaseInfRef.current    = inferenceLoop.phase;
   ghostHoldRemRef.current     = inferenceLoop.holdRemainingMs;
   ghostRepCountRef.current    = inferenceLoop.repCount;
-  const framingIntelligence = useFramingIntelligence(patientProfile, writeDebugLog as (level: string, category: string, message: string, detail?: string) => void);
+  const framingIntelligence = useFramingIntelligence(patientProfile, writeDebugLog as (level: string, category: string, message: string, detail?: string) => void, flowRef.current);
   const coachingBrain = useCoachingBrain();
   const patientContext = usePatientContext(patientProfile);
 
@@ -1424,7 +1427,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
 
     // Prerequisites satisfied — confirm and advance
     framingConfirmedRef.current = true;
-    sessionPhaseRef.current = "confirmed";
+    sessionPhaseRef.current = "confirmed"; flowRef.current.setPhase("placing");
     setSessionPhase("confirmed");
     writeDebugLog("info", "SESSION", "Framing confirmed — prerequisites met, starting session");
 
@@ -1432,7 +1435,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
 
     // Advance to running after 1.5s
     window.setTimeout(() => {
-      sessionPhaseRef.current = "running";
+      sessionPhaseRef.current = "running"; flowRef.current.setPhase("running");
       setSessionPhase("running");
       ghostReadyStartRef.current = performance.now(); // the ghost's demo starts now, not at Begin
       writeDebugLog("info", "SESSION", "Session running — firing exercise_started");
@@ -1502,7 +1505,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
 
         const startNextExercise = () => {
           // Same camera set-up as the last exercise: the patient stays placed.
-          framingIntelligence.reset("Position yourself for the next exercise.", true, nextItem.prescription);
+          // The flow decides whether the placement carries over (the same set-up) or must be found again.
+          flowRef.current.startExercise(nextItem.prescription.id, framingIntelligence.familyOf(nextItem.prescription));
+          framingIntelligence.reset("Position yourself for the next exercise.", true);
           // ── TRANSITION: capture current ghostT before reset ────────────────
           // The tick loop will lerp ghostT from this value down to 0 over
           // TRANSITION_MS (300ms) before the new exercise teaching anim starts.
@@ -1552,7 +1557,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       },
       () => {
         writeDebugLog("success", "SESSION", "All exercises complete");
-        sessionDoneRef.current = true; // the rep coach and the guide stop talking (they used to call "that's your left arm" over the summary)
+        flowRef.current.finish("all exercises complete"); // the rep coach and the guide stop talking (they used to call "that's your left arm" over the summary)
         voice.setStage("done"); // only the celebration from here
         if (capture) {
           // A capture ends with the operator's check of the script, not the patient's finale and feedback question.
@@ -1663,7 +1668,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const now = Date.now();
     // The moment may have passed: another exercise, or a rep under way. Only a note for the physio is still kept.
     const cur = ledgerRef.current.current;
-    const passed = !cur || cur.index !== index || cur.slug !== slug || !!cur.doneAt || ghostPhaseInfRef.current !== "ready" || restScreenRef.current || sessionDoneRef.current;
+    const passed = !cur || cur.index !== index || cur.slug !== slug || !!cur.doneAt || ghostPhaseInfRef.current !== "ready" || restScreenRef.current || flowRef.current.over;
     const limitsNow = brainLimits() ?? limits;
     const { decision, refused } = brainRef.current.decided(passed && d?.action.type !== "flag_for_physio" ? null : d, limitsNow, now);
     writeDebugLog(err ? "warning" : "info", "BRAIN",
@@ -2004,7 +2009,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     const live = sessionQueue.sessionStarted && sessionPhase === "running" && !isPaused && !sessionSummary && !restScreen;
     if (!live) { setAway((a) => (a.kind === "present" ? a : { kind: "present" })); return; }
     const t = window.setInterval(() => {
-      if (endingRef.current) return;
+      if (!flowRef.current.watchesAway()) return;
       const c = coachRef.current;
       const next = awayState((Date.now() - lastSeenMsRef.current) / 1000, { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds });
       setAway((prev) => {
@@ -2019,7 +2024,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
   useEffect(() => {
     const before = awayKindRef.current;
     awayKindRef.current = away.kind;
-    if (before === away.kind || endingRef.current) return;
+    if (before === away.kind || flowRef.current.over) return;
     const say = (text: string) => { voice.say({ source: "system", text }); };
     if (away.kind === "paused" && before === "present") {
       writeDebugLog("warning", "SESSION", "Patient not seen for 10 s: pausing");
@@ -2034,7 +2039,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     } else if (away.kind === "present" && before !== "present") {
       writeDebugLog("info", "SESSION", "Patient back: carrying on");
       coachingBrain.setVoiceEnabled(voiceOn);
-      if (sessionPhaseRef.current === "running" && !sessionSummary) say("Welcome back. Let's carry on.");
+      if (flowRef.current.mayWelcomeBack() && !sessionSummary) say("Welcome back. Let's carry on.");
     } else if (away.kind === "end") {
       writeDebugLog("warning", "SESSION", "Patient away 90 s: saving and ending (paused)");
       endRef.current(true, { status: "paused", reason: "walked_away" });
@@ -2108,7 +2113,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     liveConfidenceSnapshotRef.current = null;
     checkAiEngine(true);
 
-    sessionDoneRef.current = false; endingRef.current = false;
+    flowRef.current.reset();
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
     brainRef.current = new BrainGate();
@@ -2132,7 +2137,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
 
     // ── PHASE: greeting ──────────────────────────────────────────────────
     // Generate and speak a personalised greeting before camera starts.
-    sessionPhaseRef.current = "greeting";
+    sessionPhaseRef.current = "greeting"; flowRef.current.setPhase("greeting");
     setSessionPhase("greeting");
     greetingSpokenRef.current = false;
     voice.setStage("greeting");
@@ -2219,7 +2224,7 @@ At most two short natural spoken sentences. No lists.`
     if (framingConfirmedRef.current) return; // already advanced
     if (sessionPhaseRef.current === "framing") return; // already started (it ran twice)
     greetingSpokenRef.current = true;
-    sessionPhaseRef.current = "framing";
+    sessionPhaseRef.current = "framing"; flowRef.current.setPhase("placing");
     setSessionPhase("framing");
     prereqWasFailingRef.current = false;
     framingPhaseStartMsRef.current = Date.now();
@@ -2268,7 +2273,7 @@ At most two short natural spoken sentences. No lists.`
     inferenceLoop.setRepHold(false);
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     scanResultsRef.current = [];
-    sessionDoneRef.current = false; endingRef.current = false;
+    flowRef.current.reset();
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
     brainRef.current = new BrainGate();
@@ -2391,9 +2396,11 @@ At most two short natural spoken sentences. No lists.`
             framingIntelligence.noteHandsCut();
           }
         }
-        const placedNow = framingIntelligence.prerequisiteResultRef.current.allMet;
-        const why = sessionPhaseRef.current !== "running" ? null : !present ? "patient out of view" : !placedNow ? "repositioning" : null;
-        inferenceLoop.setFrozen(why === null ? null : why === "repositioning" ? "reposition" : "away");
+        // Present or not, placed or not: the flow knows, and says why reps stand still (lib/conductor/flow.ts freeze).
+        flowRef.current.seen(present);
+        const fz = flowRef.current.freeze();
+        const why = fz === "away" ? "patient out of view" : fz === "reposition" ? "repositioning" : null;
+        inferenceLoop.setFrozen(fz);
         if (why !== frozenLoggedRef.current) {
           writeDebugLog("info", "SESSION", why ? `Reps paused: ${why}` : "Reps carry on");
           frozenLoggedRef.current = why;
@@ -2509,7 +2516,7 @@ At most two short natural spoken sentences. No lists.`
           `3d: elev=${fmt(w3?.elevDeg)} plane=${fmt(w3?.planeDeg)} elbow=${fmt(w3?.elbowDeg)} | ` +
           `opp=${fmt(inferenceLoop.getFeatures()?.[(ghostSlugRef.current ?? "").startsWith("knee_extension") ? (side === "left" ? "kneeAngleRight" : "kneeAngleLeft") : side === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"])} ` +
           `wrongArm=${repCoachRef.current.wrongArmNow} reach=${reachRef.current?.stage ?? "-"} voice=${voice.stage}${voice.speaking() ? "*" : ""} path=${pathSidewaysNow() ? "side" : abdFrontNow() ? "front" : "ok"} ` +
-          `guide=${postureLatchRef.current?.get() ?? "?"} legs=${inferenceLoop.getFeatures()?.posture ?? "?"} shY=${inferenceLoop.getFeatures()?.shoulderCenterY?.toFixed(3) ?? "?"}`);
+          `${flowRef.current.trace()} guide=${postureLatchRef.current?.get() ?? "?"} legs=${inferenceLoop.getFeatures()?.posture ?? "?"} shY=${inferenceLoop.getFeatures()?.shoulderCenterY?.toFixed(3) ?? "?"}`);
       }
 
       // ── 3b2. Capture video (v0.43.0): film the calibration and the attempts, end at the limits ──
@@ -2566,23 +2573,16 @@ At most two short natural spoken sentences. No lists.`
       // left arm" over the session summary and while out of view).
       // Placement is needed throughout, not just before the first rep: while
       // the patient is being repositioned only the positioning coach talks.
-      const coachable = !sessionDoneRef.current && ghostPhaseInfRef.current !== "complete" &&
+      const coachable = !flowRef.current.over && ghostPhaseInfRef.current !== "complete" &&
         awayKindRef.current === "present" && presenceRef.current.present;
       const placedForCoaching = coachable && !pendingIntroRef.current &&
         framingIntelligence.prerequisiteResultRef.current.allMet;
       // What the session is doing decides who may speak (lib/voice/director.ts):
       // the director drops or stops any line that doesn't belong to it.
       {
-        const ph = sessionPhaseRef.current;
-        const stage: VoiceStage = sessionDoneRef.current ? "done"
-          : restScreenRef.current ? "rest"
-          : ph === "idle" ? "idle"
-          : ph === "greeting" ? "greeting"
-          : ph !== "running" ? "positioning"
-          : awayKindRef.current !== "present" || !presenceRef.current.present ? "away"
-          : reachRef.current !== null || reachDue() ? "reach"
-          : !framingIntelligence.prerequisiteResultRef.current.allMet ? "positioning"
-          : "exercise";
+        // The session flow works it out (lib/conductor/flow.ts voiceStage): done once ending, rest, greeting,
+        // positioning before running or while not placed, away when not present, reach while a quick check is due.
+        const stage: VoiceStage = flowRef.current.voiceStage({ rest: restScreenRef.current, reach: reachRef.current !== null || reachDue() });
         voice.setStage(stage);
         // ── Leena's brain (v0.44.0, lib/brain) ─────────────────────────────
         // At a calm moment in an exercise (placed, between reps, nothing being said), when something has just
@@ -3315,6 +3315,7 @@ At most two short natural spoken sentences. No lists.`
   function pauseSession() {
     if (!sessionQueue.sessionStarted || isPaused) return;
     setIsPaused(true);
+    flowRef.current.setPhase("paused");
     inferenceLoop.stopLoop();
     cancelAnimationFrame(ghostAnimRef.current);
     voice.setStage("paused");
@@ -3329,6 +3330,7 @@ At most two short natural spoken sentences. No lists.`
     const video = videoElementRef.current;
     if (!video) { writeDebugLog("error", "SESSION", "Resume failed — no video element"); return; }
     setIsPaused(false);
+    flowRef.current.setPhase("running");
     lastSeenMsRef.current = Date.now();
     presenceRef.current.reset(Date.now());
     coachingBrain.setVoiceEnabled(voiceOn);
@@ -3358,13 +3360,13 @@ At most two short natural spoken sentences. No lists.`
       // v0.45.1 (run A-F5D18BAB): the session goes quiet and stops watching the moment it is ended. Writing the
       // results waits for the AI's summary (12 s in that run), and meanwhile the camera, the walk-away watcher and the
       // positioning voice ran on: "I can't see you. Your session is paused", then "Welcome back. Let's carry on."
-      endingRef.current = true;
-      sessionDoneRef.current = true;
+      flowRef.current.end(`${mode.status}${mode.reason ? `, ${mode.reason}` : ""}`);
       voice.stopAll("session ended");
       voice.setStage("done");
       inferenceLoop.stopLoop(); // no more reps or positioning; the camera itself stops after the save (it clears the queue the results read)
       writeDebugLog("info", "SESSION", `Ended (${mode.status}${mode.reason ? `, ${mode.reason}` : ""}): saving`);
       await writeSessionResults(true);
+      flowRef.current.finish("saved");
       flushDebugLogToSupabase("session_end");
     }
     cameraRef.current?.stopCamera();
