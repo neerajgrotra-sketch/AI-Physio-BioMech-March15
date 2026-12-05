@@ -300,6 +300,26 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The finale is written by the AI from `sessionSummary()` (two short sentences, no degrees); if it isn't back in 4 s
   the fixed line is said ("Finale (AI | fixed: …)" in the log).
 
+## The conductor, first goal: calibration (v0.45.0, docs/LEENA.md S3, the owner's decision 1)
+
+- `lib/conductor/` (pure, `conductor.test.ts`, `simulator.test.ts`): `SessionState` (state.ts: the clock, whether the
+  voice is busy, the measured arm and its sample, `held` while a reflex has the floor; it grows as goals move in),
+  `CoachMove` (move.ts: one `say` line, the guide's `guideLift`, a `caption`, `holdReps`), `Goal` (goal.ts: `step`,
+  `done`, `outcome`), and `Conductor` (conductor.ts: the highest-priority open goal gives one move per frame; reached
+  goals close; CONDUCTOR log entries). A line carries `validWhile`, the moment it was chosen for, and `stillValid` checks
+  it with the latest state as the voice is about to start it ("line no longer fits, dropped").
+- `goals/calibrate.ts` `CalibrateGoal` wraps the quick check (`ReachCheck` still measures; it now reports the kind of
+  each line, `lastLine`, and exposes `start` / `target`): "watch me", "now you" and the reminder only before a lift;
+  "hold it there" only while the arm is up; "and slowly down" only while it is `DOWN_FITS_ABOVE` 10° above the start;
+  the caption comes from the goal. SessionRunner opens it where the check starts (`conductorRef`, `calibGoalRef`; cleared
+  on resets) and carries out its moves.
+- The session simulator (`simulator.ts` `simulate`): the real conductor and the real `SpeechDirector` on a pretend clock,
+  speech at `CPS` 15 characters a second, a scripted patient (`PatientScript`: lift on hearing a line or at a time, hold,
+  lower when told or by themselves). The tests play cooperative, eager, early-lowering, partial, never-lifting and slow
+  patients, a line held up behind a system line, and a wrong-arm pause, and check no line is heard out of step.
+- It found a real bug: a patient who lifted during the explanation heard no "hold it there" (same source, same
+  priority, so it queued behind the 9 s explanation and expired). The director's `cutOwn` (opt-in) lets a part's urgent
+  line cut its own earlier line; the conductor's urgent lines use it. Positioning and the hold count don't.
 ## Fixes from run A-6F600ED1 (v0.44.6, the owner's report)
 
 - "Your last session was 4 days ago" after several sessions that day: Next.js 14 caches server `fetch()` results (the

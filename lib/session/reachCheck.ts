@@ -79,6 +79,9 @@ export const REACH_DONE_LINE = "That's it, thank you. I can see you properly now
 export const REACH_DONE_LOWER_LINE = "Thank you. That's your comfortable range today, and we'll work towards a little higher.";
 export const REACH_TIMED_LINES = [REACH_HOLD_LINE, REACH_DOWN_LINE, REACH_DONE_LINE, REACH_DONE_LOWER_LINE];
 
+/** What kind of line `update` last returned (the conductor checks each kind is still right as it starts playing). */
+export type ReachLine = "explain" | "watch" | "invite" | "remind" | "giveup" | "hold" | "down" | "done" | "retry";
+
 /** The steps before the lift (v0.44.4): wait for the voice, explain (arms down), show it once, then ask. */
 export type IntroStep = "wait" | "explain" | "demo" | "invite";
 export const EXPLAIN_MIN_MS = 1500; // the explanation is at least this long, then waits until it has been said
@@ -133,6 +136,8 @@ export class ReachCheck {
   private lastNow = 0;
   /** The last line returned should be said at once, over anything still playing (the hold count, "slowly down"). */
   urgent = false;
+  /** The kind of the last line returned (null when the last frame said nothing). */
+  lastLine: ReachLine | null = null;
   private holdSaid = false;
 
   stage: ReachStage = "intro";
@@ -166,6 +171,9 @@ export class ReachCheck {
     this.stageAt = o.nowMs;
   }
 
+  get start(): number { return this.o.start; }
+  get target(): number { return this.o.target; }
+
   /** Leena's arm now (0 rest .. 1 at the target), on the same clock as `update`. */
   guideLift(nowMs: number): number {
     return guideReachLift(this.stage, nowMs - (this.stage === "intro" ? this.stepAt : this.stageAt), this.introStep);
@@ -183,6 +191,15 @@ export class ReachCheck {
 
   /** Feed one frame; returns a line to say now, or null. `canSpeak`: nothing else is talking. */
   update(nowMs: number, metric: number | null, s: ReachSample, canSpeak = true): string | null {
+    this.lastLine = null;
+    const line = this.next(nowMs, metric, s, canSpeak);
+    if (line === null) this.lastLine = null;
+    return line;
+  }
+
+  private said(kind: ReachLine, text: string): string { this.lastLine = kind; return text; }
+
+  private next(nowMs: number, metric: number | null, s: ReachSample, canSpeak: boolean): string | null {
     this.lastNow = nowMs;
     this.urgent = false;
     const w = words(this.o.kind ?? "forward", this.o.side);
@@ -194,25 +211,25 @@ export class ReachCheck {
       else if (this.introStep === "wait") {
         if (!canSpeak) return null;        // the line before (placement, "let's begin") is still being said
         this.step("explain", nowMs);
-        return w.explain;
+        return this.said("explain", w.explain);
       } else if (this.introStep === "explain") {
         if (inStep < EXPLAIN_MIN_MS || !canSpeak) return null;
         this.step("demo", nowMs);
-        return w.watch;
+        return this.said("watch", w.watch);
       } else if (this.introStep === "demo") {
         if (inStep < DEMO_MIN_MS || !canSpeak) return null;
         this.step("invite", nowMs);
         this.began = nowMs;                // the reminder and giving up count from the ask
-        return w.invite;
+        return this.said("invite", w.invite);
       } else {
         if (!this.reminded && nowMs - this.began >= REMIND_MS && canSpeak) {
           this.reminded = true;
-          return w.remind;
+          return this.said("remind", w.remind);
         }
         if (nowMs - this.began >= GIVE_UP_MS) {
           this.skipped = "no_lift";
           this.go("done", nowMs);
-          return "That's all right. Let's start the exercise.";
+          return this.said("giveup", "That's all right. Let's start the exercise.");
         }
         return null;
       }
@@ -260,11 +277,11 @@ export class ReachCheck {
       }
       if (metric < this.o.start - 5) { this.go("intro", nowMs); this.steadySince = null; } // a false start
       // Up and steady (the scan starts now): ask them to hold.
-      if (this.atTop && !this.holdSaid) { this.holdSaid = true; this.urgent = true; return REACH_HOLD_LINE; }
+      if (this.atTop && !this.holdSaid) { this.holdSaid = true; this.urgent = true; return this.said("hold", REACH_HOLD_LINE); }
       return null;
     }
     if (this.stage === "hold") {
-      if (!this.holdSaid) { this.holdSaid = true; this.urgent = true; return REACH_HOLD_LINE; }
+      if (!this.holdSaid) { this.holdSaid = true; this.urgent = true; return this.said("hold", REACH_HOLD_LINE); }
       const lowering = metric < this.peak! - 15;
       if (nowMs - this.holdSince! >= HOLD_MS || lowering) {
         this.go("down", nowMs);
@@ -272,7 +289,7 @@ export class ReachCheck {
         // Still up: now they may lower, slowly. Already on the way down by themselves: nothing to say yet.
         if (lowering || metric < this.o.start + 10) return null;
         this.urgent = true;
-        return REACH_DOWN_LINE;
+        return this.said("down", REACH_DOWN_LINE);
       }
       return null;
     }
@@ -283,15 +300,15 @@ export class ReachCheck {
         if (!this.retried) {
           this.retried = true;
           this.restart(nowMs);
-          return side2(this.o.side);
+          return this.said("retry", side2(this.o.side));
         }
         this.skipped = "in_front";
         this.peak = null;
         this.go("done", nowMs);
-        return "That's all right. Let's start the exercise, and lift out to the side, like the guide.";
+        return this.said("giveup", "That's all right. Let's start the exercise, and lift out to the side, like the guide.");
       }
       this.go("done", nowMs);
-      return this.peak !== null && this.peak >= this.o.target ? REACH_DONE_LINE : REACH_DONE_LOWER_LINE;
+      return this.said("done", this.peak !== null && this.peak >= this.o.target ? REACH_DONE_LINE : REACH_DONE_LOWER_LINE);
     }
     return null;
   }

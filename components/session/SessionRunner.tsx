@@ -26,6 +26,8 @@ import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ScanPlan, reachPlanFor, scanGroupOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lightingOf, scanLine, type ScanSummary } from "@/lib/session/scanQuality";
 import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, reachLines } from "@/lib/session/reachCheck";
+import { Conductor } from "@/lib/conductor/conductor";
+import { CalibrateGoal } from "@/lib/conductor/goals/calibrate";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { pathSidewaysNow, abdFrontNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef } from "@/lib/interpreter/movementInterpreter";
@@ -669,6 +671,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const handSamplesRef = useRef<Array<{ dx: number; dy: number }>>([]);
   // The range check before each arm's first forward raise (lib/session/reachCheck.ts).
   const reachRef = useRef<ReachCheck | null>(null);
+  // v0.45.0 (docs/LEENA.md S3): the conductor decides what Leena does; the quick check is its first goal.
+  const conductorRef = useRef(new Conductor((w) => writeDebugLog("info", "CONDUCTOR", w)));
+  const calibGoalRef = useRef<CalibrateGoal | null>(null);
   // v0.44.6: the first showing of the demonstration starts once Leena has been quiet DEMO_QUIET_MS (see its use).
   const demoGateRef = useRef({ lastRun: 0, lastReps: 0, quietSince: 0, released: false });
   // v0.30.0 (the owner's request): Leena's "no, no" on a wrong move, and her celebration when a set is done.
@@ -1515,6 +1520,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     // sit again for a patient who had stood up.
     handSamplesRef.current = [];
     reachRef.current = null;
+    calibGoalRef.current = null;
+    conductorRef.current.clear("reset");
     inferenceLoop.setRepHold(false);
           ghostReadyStartRef.current = performance.now();
           setGhostPhase("demo"); setGhostDemoProgress(0); setGhostHoldMs(0);
@@ -2251,6 +2258,8 @@ At most two short natural spoken sentences. No lists.`
     }
     handSamplesRef.current = [];
     reachRef.current = null;
+    calibGoalRef.current = null;
+    conductorRef.current.clear("reset");
     inferenceLoop.setRepHold(false);
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     scanResultsRef.current = [];
@@ -2604,6 +2613,8 @@ At most two short natural spoken sentences. No lists.`
             ghostRepCountRef.current === 0 && ghostPhaseInfRef.current === "ready" && inferenceLoop.isCalibrated()) {
           reachScanRef.current = false;
           reachRef.current = new ReachCheck({ side: sideR, kind: kindR, start: pR.startThreshold ?? 50, target: pR.targetThreshold ?? 110, nowMs: snapNow });
+          calibGoalRef.current = new CalibrateGoal(reachRef.current);
+          conductorRef.current.open(calibGoalRef.current);
           scanPlanRef.current.markReached();
           inferenceLoop.setRepHold(true);
           writeDebugLog("info", "REACH", `Range check: ${sideR === "both" ? "both arms" : `${sideR} arm`}, ${kindR === "side" ? "out to the side" : "forward"}`);
@@ -2646,15 +2657,21 @@ At most two short natural spoken sentences. No lists.`
                 return a === null && b === null ? null : Math.max(a ?? -Infinity, b ?? -Infinity);
               })()
             : ghostActiveMetricRef.current;
-          const line = sdR && repCoachRef.current.wrongArmNow ? null : rc.update(snapNow, reachMetric,
-            { off: sdR && kindR === "forward" ? handOffset(frame, sdR) : null, straight, elev3d,
+          // v0.45.0: the conductor runs the check (lib/conductor/goals/calibrate.ts). Each line carries the moment it
+          // was chosen for and is checked again as it starts playing (`stillValid`); the hold line and "slowly down"
+          // are said at once, over the rest of the check's own explanation (`cutOwn`). The wrong arm holds it.
+          const move = conductorRef.current.tick({
+            t: snapNow, voice: { busy: voice.busy() }, held: !!sdR && repCoachRef.current.wrongArmNow,
+            arm: { metric: reachMetric, sample: { off: sdR && kindR === "forward" ? handOffset(frame, sdR) : null, straight, elev3d,
               plane3d: w3?.planeDeg ?? null, elbow3d: w3?.elbowDeg ?? null, arms: sdR ? undefined : arms,
               abd: kindR === "side" ? {
                 right: { elev: feats?.rightArmElevationDeg ?? null, out: feats?.rightArmOutShare ?? null },
                 left: { elev: feats?.leftArmElevationDeg ?? null, out: feats?.leftArmOutShare ?? null },
-              } : undefined }, !voice.busy());
-          // v0.28.6: the hold count and "slowly down" are said at once, over the rest of the check's opening line.
-          if (line) voice.say({ source: "reach", text: line, maxWaitMs: rc.stage === "done" ? 6000 : undefined, interrupt: rc.urgent || undefined });
+              } : undefined } },
+          });
+          const said = move?.say;
+          if (said) voice.say({ source: said.source, text: said.text, maxWaitMs: said.maxWaitMs, interrupt: said.urgent,
+            cutOwn: said.urgent, stillWanted: conductorRef.current.stillValid(said) });
           // The body scan runs while the arm is up and held (steady + hold), and completes when it comes down.
           if (coachRef.current.bodyScanOn) {
             if (rc.atTop && !reachScanRef.current) { reachScanRef.current = true; startScan(STEADY_MS + HOLD_MS, `quick check hold (${sideR} ${kindR})`, "upper"); scanPlanRef.current.markScanned("upper"); }
@@ -2705,6 +2722,7 @@ At most two short natural spoken sentences. No lists.`
               if (coachRef.current.bodyScanOn) startScan(SCAN_MS, "quick check skipped: scanned at rest", "upper", false);
             }
             reachRef.current = null;
+            calibGoalRef.current = null;
             inferenceLoop.setRepHold(false);
             ghostReadyStartRef.current = performance.now(); // the guide's demonstration starts now
             narratorRef.current.reset();
@@ -3083,14 +3101,7 @@ At most two short natural spoken sentences. No lists.`
             : `Reach up, lean to your ${bendWord}`)
           : null;
         const caption = bendCaption ?? legCaption ??
-          (reaching ? (reaching.stage === "intro"
-                ? (reaching.introStep === "demo" ? "Calibration · watch me first"
-                  : reaching.introStep === "invite" ? "Your turn · lift and hold"
-                  : "Calibration · not counted")
-              : reaching.stage === "up" ? "As high as is comfortable…"
-              : reaching.stage === "hold" ? "Hold it there · scanning…"
-              : reaching.stage === "down" ? "And slowly down"
-              : "All set")
+          (reaching ? (calibGoalRef.current?.caption() ?? "All set")
           : wrongArm ? `Use your ${sideNow} arm`
           : wrongPathNow ? (abductionGuide ? (bothArms ? "Lower, then out to the sides" : "Lower, then out to the side") : "Lower, then lift in front")
           : wrongPlaneNow ? "Arm in front of you"

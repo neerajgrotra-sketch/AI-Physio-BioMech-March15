@@ -387,6 +387,7 @@ The five questions were answered one at a time in chat.
 | Order | Step |
 |---|---|
 | 1 | S3: the session state, the conductor and the simulator; calibration (the quick check and the scans) as its first goal; SITUATION log entries |
+| | Progress: PR 1 (v0.45.0) built the conductor, the session state, CoachMove, the simulator and the calibrate goal (the quick check). Still to come in S3: the group scans, then placement and the stand question as goals |
 | 1b | The jump guard (reps freeze on a sudden jump between people), a small PR alongside |
 | 2 | S1, then S2: the Brief (S2 brings the ceiling and the precautions, as in decision 2) |
 | 3 | S4: safety and system (fall: pause and ask, as in decision 4) |
