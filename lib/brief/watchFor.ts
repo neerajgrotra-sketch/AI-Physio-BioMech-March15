@@ -8,6 +8,10 @@
 //   - is counted for the physio where the engine detects it (`detect`: the failure reasons that show it),
 //     `watchTally` on the session record ("bent elbow: 2 of 6 repetitions"); the rest are watched by the AI only, in
 //     words, and the physio is told so (`detected` false).
+// v0.53.0 (the owner: "why only 3, and why not the best ones pre-selected?"): no limit on how many the physio picks;
+// each exercise starts with its usual faults ticked (`defaultWatch`); Leena SAYS only the first `SAY_MAX` (the most
+// important, `cleanWatch` keeps priority order: the defaults first), the AI gets all of them (the first ones marked most
+// important), and the session result counts every measured fault seen, ticked or not (`alsoSeen`).
 // Pure: watchFor.test.ts.
 // ============================================================
 
@@ -53,23 +57,45 @@ export const WATCH: WatchItem[] = [
 ];
 
 const BY_ID = new Map(WATCH.map((w) => [w.id, w]));
-export const MAX_WATCH = 3;
+/** Leena says this many out loud after the intro; the rest go to her AI only. */
+export const SAY_MAX = 2;
+/** Most that can be stored (the column's check). */
+export const MAX_STORED = 12;
+
+/** The usual faults for each movement, most important first (the owner agreed them, v0.53.0). Matched by slug prefix,
+ *  the longest first. */
+const DEFAULTS: Array<[string, string[]]> = [
+  ["shoulder_flexion_bilateral", ["uneven_arms", "bent_elbow"]],
+  ["shoulder_abduction_bilateral", ["uneven_arms", "bent_elbow"]],
+  ["shoulder_flexion", ["out_to_side", "bent_elbow", "shoulder_hiking"]],
+  ["shoulder_abduction", ["in_front", "bent_elbow", "shoulder_hiking"]],
+  ["knee_extension", ["knee_not_straight", "trunk_lean"]],
+  ["sit_to_stand", ["hands_push", "rushing"]],
+  ["standing_side_bend", ["twisting"]],
+];
+const defaultsFor = (slug: string) => DEFAULTS.find(([p]) => slug.startsWith(p))?.[1] ?? [];
+
+/** Pre-selected on Assign Protocol. */
+export const defaultWatch = (slug: string) => defaultsFor(slug).filter((id) => watchFor(slug).some((w) => w.id === id));
 
 /** The items that fit an exercise. */
 export const watchFor = (slug: string) => WATCH.filter((w) => w.for.some((p) => slug.startsWith(p)));
 
-/** Stored choices, checked against the exercise: known ids that fit it, at most MAX_WATCH, in library order. */
+/** Stored choices, checked against the exercise: known ids that fit it, in priority order (the exercise's usual faults
+ *  first, in their order, then library order). */
 export function cleanWatch(raw: unknown, slug: string): string[] {
   if (!Array.isArray(raw)) return [];
   const ids = new Set(raw.filter((x): x is string => typeof x === "string"));
-  return watchFor(slug).filter((w) => ids.has(w.id)).map((w) => w.id).slice(0, MAX_WATCH);
+  const fits = watchFor(slug).filter((w) => ids.has(w.id)).map((w) => w.id);
+  const first = defaultsFor(slug).filter((id) => fits.includes(id));
+  return [...first, ...fits.filter((id) => !first.includes(id))].slice(0, MAX_STORED);
 }
 
 export const watchItems = (ids: string[]) => ids.map((id) => BY_ID.get(id)).filter((w): w is WatchItem => !!w);
 
 /** Said after the exercise's intro. */
 export function watchLine(ids: string[]): string | null {
-  const items = watchItems(ids);
+  const items = watchItems(ids).slice(0, SAY_MAX);
   if (!items.length) return null;
   const words = items.map((w) => w.patient);
   const list = words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
@@ -80,7 +106,10 @@ export function watchLine(ids: string[]): string | null {
 export function watchFacts(ids: string[]): string[] {
   const items = watchItems(ids);
   if (!items.length) return [];
-  return [`The physio asked you to watch for: ${items.map((w) => w.ai).join("; ")}. When you see one of these, correct it before anything else, in a few words.`];
+  const top = items.slice(0, SAY_MAX), rest = items.slice(SAY_MAX);
+  return [`The physio asked you to watch for, most important first: ${top.map((w) => w.ai).join("; ")}.` +
+    (rest.length ? ` Also watch for: ${rest.map((w) => w.ai).join("; ")}.` : "") +
+    " When you see one of these, correct it before anything else, in a few words (the most important first)."];
 }
 
 export type WatchCount = { id: string; label: string; detected: boolean; reps: number; of: number };
@@ -91,6 +120,12 @@ export function watchTally(ids: string[], reps: { reason: string | null }[]): Wa
     id: w.id, label: w.label, detected: w.detect.length > 0, of: reps.length,
     reps: w.detect.length ? reps.filter((r) => r.reason !== null && w.detect.includes(r.reason)).length : 0,
   }));
+}
+
+/** Measured faults that weren't ticked but showed in at least one repetition (the result counts them anyway). */
+export function alsoSeen(slug: string, ticked: string[], reps: { reason: string | null }[]): WatchCount[] {
+  const others = watchFor(slug).filter((w) => w.detect.length && !ticked.includes(w.id)).map((w) => w.id);
+  return watchTally(others, reps).filter((c) => c.reps > 0);
 }
 
 /** One line for the physio. */

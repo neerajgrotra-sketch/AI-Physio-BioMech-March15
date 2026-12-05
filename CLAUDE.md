@@ -380,10 +380,17 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - What to watch for (`lib/brief/watchFor.ts`, pure, `watchFor.test.ts`; migration `20261210000100_exercise_watch_for.sql`,
   applied): `WATCH`, a shared library of faults with the exercises each fits (`watchFor(slug)`), the patient's words, the
   AI's description and the failure reasons that show it (`detect`; empty = the AI watches in words, not measured). The
-  physio picks up to `MAX_WATCH` 3 per exercise on Assign Protocol (chips; `*` = not measured), saved as
+  physio picks them per exercise on Assign Protocol (chips; `*` = not measured), saved as
   `session_block_exercises.watch_for` (`cleanWatch`), carried in `BriefExercise.watch`. Leena says `watchLine` after the
   intro (useCoachingBrain `introWatch`, after the physio's note), the AI gets `watchFacts` (correct these first), and the
   session result shows "Watched for" per exercise (`watchTally` from the reps' failure reasons, `tallyLine`).
+  v0.53.0 (the owner: "why only 3, and why not the best ones pre-selected?"; migration
+  `20261211000000_watch_for_no_limit.sql`, applied, check now 12): no limit; each exercise starts with its usual faults
+  ticked (`defaultWatch`, `DEFAULTS`: forward raise out to side / bent elbow / shoulder hiking, abduction in front / bent
+  elbow / shoulder hiking, both arms uneven / bent elbow, knees not straight / trunk lean, sit to stand hands push /
+  rushing, side bend twisting); `cleanWatch` keeps priority order (the defaults first); Leena says only the first
+  `SAY_MAX` 2, the AI gets all (the first two marked most important); the result adds "Also seen" for measured faults
+  not ticked (`alsoSeen`).
 
 ## The session flow (v0.46.0, after run A-F5D18BAB: "is Leena getting any smarter or still if/else?")
 
