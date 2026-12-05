@@ -445,6 +445,10 @@ Rough times, for focused work.
      on the admin result ("Right Arm Raise: target eased 100° -> 90° after rep 4, tiring").
   7. **Tests and a scenario run**: the policy on scripted views (tiring -> rest or ease; stopped short -> check in and
      flag; doing well -> praise, no change), the guardrails, and the situations on the owner's recordings.
+- **Order decided 2026-12-05 (docs/LEENA.md, "The owner's decisions"):** L1 starts with the session state and the
+  conductor, with calibration as the first goal and the simulator (LEENA S3). Then comes the Session Brief (S1, S2),
+  and then the Playbook's safety and people situations (S4, S5). A jump guard against the tracker switching people
+  lands early.
 - [ ] **L1. Foundation (2-3 weeks).** The session state, the situations, the conductor with its objectives and phase
   table, one CoachMove rendered by the voice, Leena and the screen, the reflex layer; today's behaviour moved into it
   with no new features (FirstLook, StandInvite, PositionTracker, ReachCheck, ScanPlan, RepCoach, DemoNarrator, awayState,

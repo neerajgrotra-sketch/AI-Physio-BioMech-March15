@@ -140,6 +140,16 @@ reference-values.md), marked approximate. Still to do:
 - **Knee norms**: verify the CDC normal joint range of motion dataset against its source files before using it.
 - **OUTDOOR ACTIVE supplement tables** (older adults' joint ranges): get the supplements.
 
+## Alerting someone after a possible fall (parked, the owner's decision 2026-12-05)
+
+- Decided for now (docs/LEENA.md, decision 4): on a possible fall Leena pauses and asks on screen. It is logged for the
+  physio, and the screen says to call someone or emergency services if help is needed.
+- Parked: after about 30 s with no answer, alert the physio or an emergency contact (email or SMS).
+- Why it is parked: the owner doesn't want Rehably to take on responsibility for patient safety. An alert would make
+  people rely on it as a safety device, which brings legal expectations.
+- It would also need consent wording, the contact details, and an alert channel that can be relied on.
+- Revisit only with legal advice.
+
 ## Safety checks and a record of the session (the physio's question, 2026-11-29)
 
 - The physio asked how smart the camera can be about the surroundings, lighting and safety, whether that is too much
