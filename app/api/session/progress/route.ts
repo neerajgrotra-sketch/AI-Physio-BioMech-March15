@@ -16,7 +16,7 @@ import { NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/serviceClient";
 
 const STATUSES = new Set(["in_progress", "paused", "completed"]);
-const REASONS = new Set(["ended", "walked_away", "tab_closed"]);
+const REASONS = new Set(["ended", "walked_away", "tab_closed", "camera_lost"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(req: Request) {

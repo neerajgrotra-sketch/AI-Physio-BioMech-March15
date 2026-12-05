@@ -87,6 +87,8 @@ export type MovementFeatures = {
   // out of the picture (logged on TRACE as shY; v0.11.0 guessed posture from it).
   shoulderCenterY: number | null;
   torsoLength: number | null;
+  /** How far the knees sit below the hips, in torso lengths (knees in the picture): seated with the thigh level about 0-0.3, standing (thigh hanging) about 0.8-1. v0.53.2. */
+  thighDrop: number | null;
 
   isStanding: boolean;
   isSeated: boolean;

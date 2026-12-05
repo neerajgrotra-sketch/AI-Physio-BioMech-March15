@@ -7,6 +7,7 @@
 // If you change the order or the steps there, change them here too.
 // ============================================================
 
+import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
 import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 import { smoothMovementFeatures } from "@/lib/biomechanics/smoothMovementFeatures";
 import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
@@ -48,6 +49,7 @@ export function replay(
   const history = new FeatureHistory(5);
   const spikes = new FeatureSpikeFilter();
   const view = new FlexionViewEstimator();
+  const seatedGuard = new SeatedGuard(seatedOnly(p.id));
   const samples: number[] = [];
   let calibStart: number | null = null;
   let calibrated = false;
@@ -99,7 +101,9 @@ export function replay(
     // until the patient is placed.
     // (And, as in the loop since v0.44.2, until the resting baseline is taken.)
     const gateClosed = rep.phase === "ready" && rep.repCount === 0 && (!positioned(i) || repHold(i) || !calibrated);
-    rep = frozen(i) && rep.phase !== "complete" ? dropRepInProgress(rep)
+    // v0.53.2: a knee exercise done standing doesn't count (lib/interpreter/seatedGuard.ts), as in the loop.
+    const standing = seatedGuard.update(now, f.thighDrop ?? null);
+    rep = (frozen(i) || standing) && rep.phase !== "complete" ? dropRepInProgress(rep)
       : gateClosed ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false } : out.repState;
     metric.push(out.activeMetricValue);
     sides.push({ right: sideOf(f, "right"), left: sideOf(f, "left") });

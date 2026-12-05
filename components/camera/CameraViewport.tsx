@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState
 } from "react";
+import { CameraWatch } from "@/lib/session/cameraWatch";
 
 export type CameraViewportHandle = {
   startCamera: () => Promise<void>;
@@ -18,6 +19,8 @@ export type CameraViewportHandle = {
 type CameraViewportProps = {
   onVideoReady?: (video: HTMLVideoElement) => void | Promise<void>;
   onCameraStop?: () => void;
+  /** v0.53.2: the watchdog's news (stalled and reconnecting, back, lost), for the log and the coach. */
+  onCameraEvent?: (e: { kind: "reconnect" | "back" | "lost" | "failed"; why: string; attempt?: number }) => void;
   showStartButton?: boolean;
   className?: string;
 };
@@ -27,6 +30,7 @@ const CameraViewport = forwardRef<CameraViewportHandle, CameraViewportProps>(
     {
       onVideoReady,
       onCameraStop,
+      onCameraEvent,
       showStartButton = true,
       className
     },
@@ -46,6 +50,9 @@ const CameraViewport = forwardRef<CameraViewportHandle, CameraViewportProps>(
     useEffect(() => {
       onCameraStopRef.current = onCameraStop;
     }, [onCameraStop]);
+
+    const onCameraEventRef = useRef(onCameraEvent);
+    useEffect(() => { onCameraEventRef.current = onCameraEvent; }, [onCameraEvent]);
 
     const [cameraState, setCameraState] = useState<
       "idle" | "starting" | "running" | "error"
@@ -130,6 +137,53 @@ const CameraViewport = forwardRef<CameraViewportHandle, CameraViewportProps>(
           error instanceof Error ? error.message : "Could not start the camera."
         );
       }
+    }, [cameraState]);
+
+    // v0.53.2 (run A-27B2B914): the watchdog. The picture went black mid-session and nothing noticed. Every 2 s: is
+    // the picture still moving and the track alive? If not, a new stream on the SAME video element (the pose loop
+    // reads it and carries on); after the last try, the camera is reported lost.
+    useEffect(() => {
+      if (cameraState !== "running") return;
+      const watch = new CameraWatch();
+      watch.restart(Date.now());
+      let reconnecting = false;
+      let stalled = false;
+      const id = window.setInterval(() => {
+        const video = videoRef.current, stream = streamRef.current;
+        if (!video || !stream || reconnecting) return;
+        const tracks = stream.getVideoTracks();
+        const v = watch.check({
+          now: Date.now(), videoTime: video.currentTime,
+          ended: tracks.length === 0 || tracks.some((t) => t.readyState === "ended"),
+          muted: tracks.some((t) => t.muted),
+        });
+        if (v.kind === "ok") {
+          if (stalled) { stalled = false; onCameraEventRef.current?.({ kind: "back", why: "picture flowing again" }); }
+          return;
+        }
+        if (v.kind === "lost") { onCameraEventRef.current?.({ kind: "lost", why: v.why }); return; }
+        if (v.kind !== "reconnect") return;
+        stalled = true;
+        reconnecting = true;
+        onCameraEventRef.current?.({ kind: "reconnect", why: v.why, attempt: v.attempt });
+        void (async () => {
+          try {
+            const fresh = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+            });
+            for (const t of stream.getTracks()) { try { t.stop(); } catch {} }
+            streamRef.current = fresh;
+            video.srcObject = fresh;
+            await video.play();
+            watch.restart(Date.now());
+          } catch (error) {
+            onCameraEventRef.current?.({ kind: "failed", why: error instanceof Error ? error.message : String(error), attempt: v.attempt });
+          } finally {
+            reconnecting = false;
+          }
+        })();
+      }, 2000);
+      return () => window.clearInterval(id);
     }, [cameraState]);
 
     useImperativeHandle(
