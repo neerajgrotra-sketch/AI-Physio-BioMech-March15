@@ -96,6 +96,7 @@ import { viewText, type BrainView } from "@/lib/brain/view";
 import type { BrainDecision, ExerciseLimits } from "@/lib/brain/guardrails";
 import { ceilingReading, HIGH_ENOUGH_LINES, overCeiling } from "@/lib/brief/precautions";
 import { hearingTip, rateFactor } from "@/lib/brief/communication";
+import { eventLine, Playbook, summaryLine } from "@/lib/playbook/playbook";
 import type { Situation } from "@/lib/brain/situations";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
 import { uploadRecording } from "@/lib/session/recordingUpload";
@@ -703,6 +704,12 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // sessionDoneRef and endingRef), the exercise, the placement and for which set-up, presence. Positioning, the rep
   // gate, the freeze, the voice stage and the walk-away watcher all read it.
   const flowRef = useRef(new SessionFlow((w) => writeDebugLog("info", "FLOW", w)));
+  // v0.49.0 (S3, docs/LEENA.md Part 4): the Situation Playbook watches every situation (log only for now).
+  const playbookRef = useRef(new Playbook());
+  const closePlaybook = (why: string) => {
+    for (const e of playbookRef.current.close(Date.now())) writeDebugLog("info", "SITUATION", eventLine(e));
+    writeDebugLog("info", "SITUATION", `summary (${why}): ${summaryLine(playbookRef.current.summary())}`);
+  };
   // A range check is still to come for the current exercise (before its first rep).
   const reachDue = () => {
     const p = sessionQueue.getActivePrescription();
@@ -1580,6 +1587,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       },
       () => {
         writeDebugLog("success", "SESSION", "All exercises complete");
+        closePlaybook("all exercises complete");
         flowRef.current.finish("all exercises complete"); // the rep coach and the guide stop talking (they used to call "that's your left arm" over the summary)
         voice.setStage("done"); // only the celebration from here
         if (capture) {
@@ -2139,6 +2147,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     checkAiEngine(true);
 
     flowRef.current.reset();
+    playbookRef.current.reset();
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
     ledgerRef.current.setBrief(brief ?? null);
@@ -2300,6 +2309,7 @@ At most two short natural spoken sentences. No lists.`
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     scanResultsRef.current = [];
     flowRef.current.reset();
+    playbookRef.current.reset();
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
     ledgerRef.current.setBrief(brief ?? null);
@@ -2543,7 +2553,7 @@ At most two short natural spoken sentences. No lists.`
           `3d: elev=${fmt(w3?.elevDeg)} plane=${fmt(w3?.planeDeg)} elbow=${fmt(w3?.elbowDeg)} | ` +
           `opp=${fmt(inferenceLoop.getFeatures()?.[(ghostSlugRef.current ?? "").startsWith("knee_extension") ? (side === "left" ? "kneeAngleRight" : "kneeAngleLeft") : side === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"])} ` +
           `wrongArm=${repCoachRef.current.wrongArmNow} reach=${reachRef.current?.stage ?? "-"} voice=${voice.stage}${voice.speaking() ? "*" : ""} path=${pathSidewaysNow() ? "side" : abdFrontNow() ? "front" : "ok"} ` +
-          `${flowRef.current.trace()} guide=${postureLatchRef.current?.get() ?? "?"} legs=${inferenceLoop.getFeatures()?.posture ?? "?"} shY=${inferenceLoop.getFeatures()?.shoulderCenterY?.toFixed(3) ?? "?"}`);
+          `${flowRef.current.trace()} sit=${playbookRef.current.inCharge ?? "-"} guide=${postureLatchRef.current?.get() ?? "?"} legs=${inferenceLoop.getFeatures()?.posture ?? "?"} shY=${inferenceLoop.getFeatures()?.shoulderCenterY?.toFixed(3) ?? "?"}`);
       }
 
       // ── 3b2. Capture video (v0.43.0): film the calibration and the attempts, end at the limits ──
@@ -2611,6 +2621,22 @@ At most two short natural spoken sentences. No lists.`
         // positioning before running or while not placed, away when not present, reach while a quick check is due.
         const stage: VoiceStage = flowRef.current.voiceStage({ rest: restScreenRef.current, reach: reachRef.current !== null || reachDue() });
         voice.setStage(stage);
+        // ── The Situation Playbook (v0.49.0, lib/playbook): one snapshot, every situation, who is in charge ──
+        if (flowRef.current.phase !== "idle" && !flowRef.current.over) {
+          const pre = framingIntelligence.prerequisiteResultRef.current;
+          const evs = playbookRef.current.update({
+            now: snapNow, stage, phase: flowRef.current.phase,
+            hidden: typeof document !== "undefined" && document.hidden,
+            seen: presenceRef.current.present, away: awayKindRef.current,
+            placed: pre.allMet, issue: pre.allMet ? null : pre.failures[0]?.id ?? null,
+            handsCut: flowRef.current.placement.handsCut,
+            repPhase: ghostPhaseInfRef.current ?? null,
+            wrongLimb: repCoachRef.current.wrongArmNow,
+            wrongMove: pathSidewaysNow() || abdFrontNow(),
+            overCeiling: ceilingRepRef.current.over,
+          });
+          for (const e of evs) writeDebugLog("info", "SITUATION", eventLine(e));
+        }
         // ── Leena's brain (v0.44.0, lib/brain) ─────────────────────────────
         // At a calm moment in an exercise (placed, between reps, nothing being said), when something has just
         // started (tiring, struggling, the same fault, stopping short, not trying), ask her brain for one move.
@@ -3402,6 +3428,7 @@ At most two short natural spoken sentences. No lists.`
       // v0.45.1 (run A-F5D18BAB): the session goes quiet and stops watching the moment it is ended. Writing the
       // results waits for the AI's summary (12 s in that run), and meanwhile the camera, the walk-away watcher and the
       // positioning voice ran on: "I can't see you. Your session is paused", then "Welcome back. Let's carry on."
+      closePlaybook(mode.status);
       flowRef.current.end(`${mode.status}${mode.reason ? `, ${mode.reason}` : ""}`);
       voice.stopAll("session ended");
       voice.setStage("done");
