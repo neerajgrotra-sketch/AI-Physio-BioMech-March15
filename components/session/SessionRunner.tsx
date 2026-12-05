@@ -313,14 +313,26 @@ const LOG_COLORS: Record<LogLevel, { bg: string; color: string; label: string }>
 // ============================================================
 // Shown between protocol blocks. Counts down and auto-advances.
 
+/** v0.44.6: quiet this long (longer than the voice's gap between lines) before the first demonstration starts. */
+const DEMO_QUIET_MS = 600;
+
 function RestScreenOverlay({ restMs, onDone, label }: { restMs: number; onDone: () => void; label?: string }) {
   const [remaining, setRemaining] = useState(Math.ceil(restMs / 1000));
-
+  // v0.44.6 (the owner, run A-6F600ED1: the countdown stayed on 15): `onDone` is a new function on every render of the
+  // session screen, which re-renders many times a second, so an effect keyed on it restarted its 1 s timer each time
+  // and never fired. The countdown now runs from a fixed end time, and onDone is read from a ref.
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
   useEffect(() => {
-    if (remaining <= 0) { onDone(); return; }
-    const t = window.setTimeout(() => setRemaining(r => r - 1), 1000);
-    return () => clearTimeout(t);
-  }, [remaining, onDone]);
+    const end = Date.now() + restMs;
+    let fired = false;
+    const id = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setRemaining(left);
+      if (left <= 0 && !fired) { fired = true; window.clearInterval(id); doneRef.current(); }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [restMs]);
 
   const pct = Math.max(0, remaining / Math.ceil(restMs / 1000));
 
@@ -662,6 +674,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // v0.45.0 (docs/LEENA.md S3): the conductor decides what Leena does; the quick check is its first goal.
   const conductorRef = useRef(new Conductor((w) => writeDebugLog("info", "CONDUCTOR", w)));
   const calibGoalRef = useRef<CalibrateGoal | null>(null);
+  // v0.44.6: the first showing of the demonstration starts once Leena has been quiet DEMO_QUIET_MS (see its use).
+  const demoGateRef = useRef({ lastRun: 0, lastReps: 0, quietSince: 0, released: false });
   // v0.30.0 (the owner's request): Leena's "no, no" on a wrong move, and her celebration when a set is done.
   const noStartRef = useRef(-1e9);
   const cheerStartRef = useRef(-1e9);
@@ -1669,9 +1683,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         narratorRef.current.reset();
         ghostReadyStartRef.current = performance.now() - (ghostRepCountRef.current === 0 ? 0 : BETWEEN_REPS_REST_S * 1000);
         break;
-      case "offer_rest":
-        say("wrapup");
-        setRestScreen({ restMs: a.seconds * 1000, onDone: () => { ghostReadyStartRef.current = performance.now(); }, label: "Take a breather. We'll carry on in a moment." });
+      case "offer_rest": // v0.44.6: refused by the guardrails (no rests mid-set); never reaches here
         break;
       case "ease":
         if (p) {
@@ -2784,7 +2796,16 @@ At most two short natural spoken sentences. No lists.`
             // v0.44.4 (run A-6853436F): the first showing waits until Leena has finished speaking (the end of the
             // quick check, the exercise intro). Its clock ran under the intro, its first lines were skipped, and the
             // first thing heard was "And down." with the patient's arm at rest.
-            if (reps === 0 && s0 < 0.5 && voice.busy()) ghostReadyStartRef.current = performance.now();
+            // v0.44.6 (the owner, run A-6F600ED1: Leena shook and jerked before the calibration and each exercise): the
+            // voice leaves a 350 ms gap between lines, and in each gap the hold let go, so she began turning and lifting
+            // and was snapped back by the next line. Now the hold lets go only after DEMO_QUIET_MS of quiet, once, and
+            // holds again only for the next first showing (the block wasn't running, or the reps went back to 0).
+            const gate = demoGateRef.current, nowP = performance.now();
+            if (nowP - gate.lastRun > 300 || (gate.lastReps > 0 && reps === 0)) { gate.released = false; gate.quietSince = nowP; }
+            gate.lastRun = nowP; gate.lastReps = reps;
+            if (voice.busy()) gate.quietSince = nowP;
+            if (!gate.released && nowP - gate.quietSince >= DEMO_QUIET_MS) gate.released = true;
+            if (reps === 0 && s0 < 0.5 && !gate.released) ghostReadyStartRef.current = nowP;
           }
           const sinceReady = (performance.now() - ghostReadyStartRef.current) / 1000;
           const clock = demoClock(reps === 0 ? sinceReady : sinceReady - BETWEEN_REPS_REST_S);

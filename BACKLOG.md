@@ -140,6 +140,25 @@ reference-values.md), marked approximate. Still to do:
 - **Knee norms**: verify the CDC normal joint range of motion dataset against its source files before using it.
 - **OUTDOOR ACTIVE supplement tables** (older adults' joint ranges): get the supplements.
 
+## A patient who doesn't respond (the owner's report, run A-6F600ED1, 2026-12-05)
+
+- In that run the patient made no attempt for about 40 s (08:40:05-08:40:47): Leena checked in once (AI) and the guide
+  demonstrated again, then nothing more. She has no plan for someone who is there but not responding.
+- To design (a Situation Playbook entry, docs/LEENA.md S4): a ladder, e.g. ask simply ("Shall we try one more?"), then
+  offer a choice by raised hand (carry on / move to the next exercise / finish for today), then pause the exercise and
+  say so, logged for the physio. It must tell apart someone resting, someone confused (show again, slower), someone in
+  discomfort (never push; suggest stopping) and someone who has stepped out of view (already the walk-away pause).
+- Open: how long before each step, and whether to ask the physio for a per-patient setting.
+
+## Slouching: encourage sitting up straight (the owner's report, run A-6F600ED1, 2026-12-05)
+
+- The patient sat slouched throughout and Leena said nothing. A physio would ask them to sit up tall before starting,
+  and remind them if they slump between reps.
+- Measure: from the side, the trunk's lean and the head forward of the shoulders; facing the camera, harder (the
+  shoulders dropping towards the hips, torso length against the one seen at the start). Needs real recordings to set
+  thresholds, and care with patients who can't sit straight (kyphosis): a profile note or the physio's setting to turn it off.
+- Say it gently, once at placement and at most once an exercise ("Sit up nice and tall for me, if you can."), never as a failure.
+
 ## Alerting someone after a possible fall (parked, the owner's decision 2026-12-05)
 
 - Decided for now (docs/LEENA.md, decision 4): on a possible fall Leena pauses and asks on screen. It is logged for the

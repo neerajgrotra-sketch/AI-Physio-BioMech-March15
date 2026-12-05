@@ -53,7 +53,6 @@ export function viewText(v: BrainView): string {
   lines.push(v.guard.eased ? "  - ease: already used this exercise" :
     `  - ease: target no lower than ${f.target ?? "n/a (no target to ease)"}, reps no fewer than ${f.reps}` +
     (v.limits.holdMs > 0 ? `, hold no shorter than ${(f.holdMs / 1000).toFixed(1)} s` : ""));
-  lines.push(v.guard.rested ? "  - offer_rest: already used this exercise" : "  - offer_rest: 10-30 seconds, once this exercise");
   lines.push(v.limits.tried * 2 < v.limits.repTarget ? "  - move_on: not yet (fewer than half the reps tried)" : "  - move_on: allowed if carrying on would not help");
   if (v.guard.demos >= 2) lines.push("  - demonstrate_again: shown enough");
   return lines.join("\n");
