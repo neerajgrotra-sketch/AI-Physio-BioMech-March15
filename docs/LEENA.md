@@ -357,12 +357,39 @@ the Library) continues in parallel.
 ARCHITECTURE steps 3-5 (readable, conductor, CoachMove) are what S3-S5 implement; they are renumbered there to point
 here.
 
-### Questions for the owner
+### The owner's decisions (2026-12-05)
 
-1. The order above: Brief and Playbook before more brain work, measurement in parallel?
-2. Precautions and a ceiling: should the physio set them per patient (part of S2), and should a precaution stop an
-   exercise or only stop the coaching past it?
-3. A second person in view: pause until they leave, or carry on following the patient?
-4. A possible fall: pause and ask only, or also notify someone (the physio, an emergency contact)? Notifying needs
-   consent and a way to reach people; it is a separate decision.
-5. Drop `exercise_phases` and `phase_coaching_scripts` (unused) once the Brief is in?
+The five questions were answered one at a time in chat.
+
+1. **Order: the conductor first.** The session state and the conductor (S3) come first, and calibration is the first
+   goal they run, with the session simulator. Then the Brief (S1, S2). Measurement (the Library) continues alongside.
+   The owner's run A-6853436F showed why: the calibration's lines and the patient's actions didn't match, and
+   if-then-else handling can't fix that for good.
+2. **Precautions and a ceiling: set by the physio, per patient and per exercise** (S2). Past the ceiling, Leena says
+   that's high enough. The rep still counts, and the session record flags it for the physio. A precaution limits the
+   coaching. It doesn't stop the exercise.
+3. **A second person in view: keep following the patient, and pause only when unsure.** The owner: the tracker jumps
+   from one person to another today, and that must be prevented.
+   - A jump guard comes early, on today's model: a sudden jump in where the shoulders are, or in body size, freezes
+     reps until tracking is steady again.
+   - In S5: MediaPipe's Pose Landmarker with several poses. The placed patient is locked by place, size and
+     proportions. Reps freeze ("I'll wait until it's just you") when the match isn't confident.
+4. **A possible fall: pause and ask on screen only** ("Are you all right? Raise a hand if you're okay"). It is logged
+   and shown to the physio, and the screen says to call someone or emergency services if help is needed. Notifying the
+   physio or an emergency contact is parked in BACKLOG.md. The owner: Rehably doesn't take responsibility for patient
+   safety, and it isn't a safety device.
+5. **Drop `exercise_phases` and `phase_coaching_scripts` once the Brief is in.** It is a dated migration, applied with
+   the owner's go-ahead, after checking that they hold nothing but seed data. Physio-written lines Leena must say word
+   for word, if ever wanted, go in the Brief as "say exactly" notes on the exercise.
+
+### The order, as decided
+
+| Order | Step |
+|---|---|
+| 1 | S3: the session state, the conductor and the simulator; calibration (the quick check and the scans) as its first goal; SITUATION log entries |
+| 1b | The jump guard (reps freeze on a sudden jump between people), a small PR alongside |
+| 2 | S1, then S2: the Brief (S2 brings the ceiling and the precautions, as in decision 2) |
+| 3 | S4: safety and system (fall: pause and ask, as in decision 4) |
+| 4 | S5: people (several poses, the patient locked) |
+| 5 | S6, S7 |
+| after S1 | The migration dropping the two unused tables (decision 5) |
