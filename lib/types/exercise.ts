@@ -188,6 +188,8 @@ export type ExercisePrescription = {
   /** v0.41.0: a Library capture: the whole body, head to feet, must be in the picture whatever the posture, so the
    *  posture can be seen and the recording is complete (positionSetupFor). */
   wholeBody?: boolean;
+  /** v0.47.0: the Session Brief's part for this exercise (lib/brief/brief.ts): why, the physio's note, the stretch. */
+  brief?: import("@/lib/brief/brief").BriefExercise | null;
   /** From the template's camera_position; absent means the exercise's default. */
   camera?: CameraPreference;
   description: string;

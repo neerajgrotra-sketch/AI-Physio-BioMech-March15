@@ -33,6 +33,8 @@ export interface SessionPageClientProps {
   coachSettings?: unknown;
   /** "Record new": a Movement Library capture (lib/library/captureScripts.ts). */
   capture?: import("@/lib/library/captureScripts").CaptureInfo;
+  /** v0.47.0: the Session Brief (lib/brief/brief.ts). */
+  brief?: import("@/lib/brief/brief").SessionBrief;
 }
 
 // ─── Screens ──────────────────────────────────────────────────────────────────
@@ -88,6 +90,7 @@ export default function SessionPageClient({
   savedProgress,
   coachSettings,
   capture,
+  brief,
 }: SessionPageClientProps) {
   // No prescription param — render SessionRunner in default library mode
   if (!prescriptionId) {
@@ -131,6 +134,7 @@ export default function SessionPageClient({
         savedProgress={savedProgress}
         coachSettings={coachSettings}
         capture={capture}
+        brief={brief}
       />
     </Suspense>
     {/* v0.28.5: the Rehably loading screen stays a moment longer on a fast load, then fades away. */}

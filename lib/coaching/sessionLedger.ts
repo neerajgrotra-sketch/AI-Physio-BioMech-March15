@@ -16,6 +16,7 @@
 
 import type { PatientHistory } from "@/lib/patient/history";
 import { heightPhrase, targetPhrase } from "@/lib/coaching/plainHeight";
+import { exerciseFacts, sessionFacts, type BriefExercise, type SessionBrief } from "@/lib/brief/brief";
 
 export type RepRecord = {
   n: number;               // 1-based, counting passes and fails
@@ -39,6 +40,8 @@ export type ExerciseRecord = {
   range: number | null;    // comfortable range from the range check
   reps: RepRecord[];
   doneAt: number | null;
+  /** v0.47.0: the Session Brief's part for this exercise (why, the physio's note, the stretch). */
+  brief?: BriefExercise | null;
 };
 
 export type NoteWhy = "tiring" | "just_making_it" | "repeat_misses" | "halfway" | "above_target";
@@ -75,6 +78,10 @@ export class SessionLedger {
   /** v0.23.0: the patient's earlier sessions (lib/patient/history.ts), so the AI can speak to progress. */
   private history: PatientHistory | null = null;
   setHistory(h: PatientHistory | null) { this.history = h && h.sessions ? h : null; }
+
+  /** v0.47.0: the Session Brief (lib/brief/brief.ts): the goal, the objective, the physio's coaching brief. */
+  private brief: SessionBrief | null = null;
+  setBrief(b: SessionBrief | null) { this.brief = b; }
 
   get current(): ExerciseRecord | null { return this.exercises[this.exercises.length - 1] ?? null; }
 
@@ -158,6 +165,8 @@ export class SessionLedger {
         : ex.slug === "sit_to_stand" ? ["The target is standing up fully, tall, then sitting down with control (never in degrees)."]
         : ex.slug.startsWith("standing_side_bend") ? [`A side bend to the ${ex.slug.endsWith("left") ? "left" : "right"}: the other arm reaches up and over, the trunk leans sideways, held, then back up slowly. Say it as "lean over to your ${ex.slug.endsWith("left") ? "left" : "right"}" or "a little further, if it's comfortable" (never in degrees, never push past comfort).`] : []),
       `Done: ${passed} of ${ex.repTarget} counted, ${ex.reps.length - passed} missed.`,
+      ...exerciseFacts(ex.brief),
+      ...(this.brief ? sessionFacts(this.brief) : []),
     ];
     if (ex.range !== null) lines.push(`Comfortable range today (range check): ${deg(ex.range)}.`);
     if (ex.reps.length) {
