@@ -62,6 +62,15 @@ export class SessionFlow {
     this.log("reset");
   }
 
+  /** The camera (re)started: the placement and the exercise are forgotten, but the session keeps its phase.
+   * v0.53.1 (run A-27B2B914): the camera's start used `reset`, which put a placing session back to idle, so the
+   * voice stage was idle and every placement line (too close, the stand question) was dropped. */
+  cameraStarted() {
+    this._exercise = null; this._present = true;
+    this.p = { locked: false, family: null, checkedFor: null, handsCut: false };
+    this.log(`camera started (phase ${this._phase} kept)`);
+  }
+
   /** The session's own steps (greeting, placing, running, paused). Never moves a session back out of ending / done. */
   setPhase(next: Exclude<FlowPhase, "ending" | "done">) {
     if (this.over || next === this._phase) return;
