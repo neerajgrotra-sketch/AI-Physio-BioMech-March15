@@ -105,6 +105,30 @@ describe("RepCoach: correcting the direction", () => {
   });
 });
 
+describe("RepCoach: the wrong leg (v0.45.1, run A-F5D18BAB)", () => {
+  const leftLeg = { side: "left" as const, startThreshold: 110, movement: "knee" as const, target: 165 };
+  it("straightening the right knee in a left-leg extension: told which leg", () => {
+    const c = new RepCoach();
+    const said = run(c, [
+      ...repeat({ phase: "ready", metric: 90, oppositeMetric: 92, ...leftLeg }, 20), // both knees bent, seated
+      ...repeat({ phase: "ready", metric: 90, oppositeMetric: 165, ...leftLeg }, 12), // right knee straight
+    ]);
+    expect(said.map((s) => s[1])).toEqual(["That's your right leg. Rest it down and straighten your left leg."]);
+    expect(c.wrongArmNow).toBe(true);
+  });
+
+  it("a noisy far knee (a short jump, or not past the start line) isn't called", () => {
+    const c = new RepCoach();
+    const said = run(c, [
+      ...repeat({ phase: "ready", metric: 90, oppositeMetric: 92, ...leftLeg }, 20),
+      ...repeat({ phase: "ready", metric: 90, oppositeMetric: 160, ...leftLeg }, 5), // 0.5 s: a tracking blip
+      ...repeat({ phase: "ready", metric: 90, oppositeMetric: 92, ...leftLeg }, 5),
+      ...repeat({ phase: "ready", metric: 70, oppositeMetric: 108, ...leftLeg }, 20), // shifted, still bent
+    ]);
+    expect(said).toEqual([]);
+  });
+});
+
 describe("RepCoach: the wrong arm", () => {
   const right = { side: "right" as const, startThreshold: 50 };
   it("lifting the left arm in a right-arm exercise: told which arm, and highlighted", () => {

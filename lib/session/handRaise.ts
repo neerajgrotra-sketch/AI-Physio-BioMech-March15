@@ -30,8 +30,15 @@ export const DOWN_MS = 10000;
 export const CHEST_DROP = 0.35;
 /** Natural raise: the wrist at least this many shoulder widths above its elbow (the forearm pointing up). */
 export const FOREARM_UP = 0.3;
-/** A wrist this close to the nose (shoulder widths) is a hand at the face, not a raise. */
-export const FACE_NEAR = 0.35;
+/** A wrist this close to the nose (shoulder widths) is a hand at the face, not a raise. v0.45.1 (run A-F5D18BAB: a chin
+ *  resting on a hand answered the stand question): was 0.35; a hand under the chin sits about 0.4 from the nose. */
+export const FACE_NEAR = 0.5;
+/** Natural raise: the wrist at least this far out on its own side of the body's middle (shoulder widths); a hand in
+ *  the middle, under the chin or at the throat, isn't a raise. */
+export const OWN_SIDE = 0.2;
+/** A hand that was already up must be seen down this long before a raise can count (a hand resting at the face from
+ *  before the question was asked never answers it). */
+export const DOWN_ARM_MS = 300;
 /** Both wrists this close together, below the shoulders, are hands clasped in front of the chest. */
 export const CLASP_NEAR = 0.45;
 
@@ -63,7 +70,7 @@ export function handsUp(frame: PoseFrame | null): number {
     if (!w || !e || clasped) continue;
     const ownSide = (sh.x < midX ? midX - w.x : w.x - midX) * aspect;  // > 0 on the hand's own side of the body
     const atFace = !!nose && dist(w, nose) < FACE_NEAR * sw;
-    if (w.y < shoulderY + CHEST_DROP * sw && w.y < e.y - FOREARM_UP * sw && ownSide > -0.1 * sw && !atFace) n++;
+    if (w.y < shoulderY + CHEST_DROP * sw && w.y < e.y - FOREARM_UP * sw && ownSide >= OWN_SIDE * sw && !atFace) n++;
   }
   return n;
 }
@@ -76,23 +83,37 @@ export function inView(frame: PoseFrame | null): boolean {
 
 export type RaiseStep = { up: number; progress: number; raised: boolean };
 
-/** A hand held up for RAISE_MS. `raised` is true once, on the frame it completes. */
+/**
+ * A hand held up for RAISE_MS. `raised` is true once, on the frame it completes.
+ * v0.45.1 (run A-F5D18BAB: a hand resting under the chin answered the stand question 1.5 s after it began):
+ * - `listen` false (the question hasn't been heard yet) fills nothing;
+ * - with `needDown`, a hand counts only after the hands were seen down DOWN_ARM_MS since the last reset, so a hand
+ *   already up (resting at the face) when the question starts must go down and up again.
+ */
 export class HandRaise {
   private since: number | null = null;
   private lastUp = -Infinity;
   private fired = false;
+  private downSince: number | null = null;
+  private armed: boolean;
 
-  update(nowMs: number, frame: PoseFrame | null): RaiseStep {
+  constructor(private readonly needDown = false) { this.armed = !needDown; }
+
+  update(nowMs: number, frame: PoseFrame | null, listen = true): RaiseStep {
     const up = handsUp(frame);
-    if (up > 0) { this.since ??= nowMs; this.lastUp = nowMs; }
-    else if (this.since !== null && nowMs - this.lastUp > GAP_MS) this.since = null;
+    if (up === 0 && inView(frame)) {
+      this.downSince ??= nowMs;
+      if (nowMs - this.downSince >= DOWN_ARM_MS) this.armed = true;
+    } else this.downSince = null;
+    if (up > 0 && listen && this.armed) { this.since ??= nowMs; this.lastUp = nowMs; }
+    else if (this.since !== null && (!listen || !this.armed || nowMs - this.lastUp > GAP_MS)) this.since = null;
     const progress = this.since === null ? 0 : Math.min(1, (nowMs - this.since) / RAISE_MS);
     const raised = !this.fired && progress >= 1;
     if (raised) this.fired = true;
     return { up, progress, raised };
   }
 
-  reset() { this.since = null; this.lastUp = -Infinity; this.fired = false; }
+  reset() { this.since = null; this.lastUp = -Infinity; this.fired = false; this.downSince = null; this.armed = !this.needDown; }
 }
 
 export type TwoChoice = "good" | "hard";
@@ -104,7 +125,7 @@ export type ChoiceStep = { good: number; hard: number; picked: TwoChoice | null 
  * "hard" wait again. Leaving the view pauses it.
  */
 export class TwoChoiceRaise {
-  private raise = new HandRaise();
+  private raise = new HandRaise(true);
   private downMs = 0;
   private last: number | null = null;
   private picked: TwoChoice | null = null;
@@ -112,8 +133,9 @@ export class TwoChoiceRaise {
   update(nowMs: number, frame: PoseFrame | null, listen: boolean): ChoiceStep {
     const dt = this.last === null ? 0 : Math.min(200, nowMs - this.last);
     this.last = nowMs;
+    // The raise watches from before the question (so a hand already resting at the face must come down first).
+    const r = this.raise.update(nowMs, frame, listen && !this.picked);
     if (this.picked || !listen) return { good: this.picked === "good" ? 1 : 0, hard: this.picked === "hard" ? 1 : 0, picked: null };
-    const r = this.raise.update(nowMs, frame);
     if (r.up > 0) this.downMs = 0;
     else if (inView(frame)) this.downMs += dt;
     if (r.raised) this.picked = "good";

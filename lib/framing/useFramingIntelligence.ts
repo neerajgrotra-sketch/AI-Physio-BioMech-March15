@@ -14,10 +14,15 @@ import { voice } from "@/lib/voice/voice";
 
 import { FramingMonitor } from "@/lib/framing/framingMonitor";
 import {
-  assessPosition, positionSetupFor, planSetup, PositionTracker, silhouetteFor, setupInstruction,
+  assessPosition, positionSetupFor, planSetup, PositionTracker, silhouetteFor, setupInstruction, HANDS_CUT_LINE,
   type PositionSetup,
   type PositionIssue, type PositionState, type Silhouette,
 } from "@/lib/positioning/positionCoach";
+
+/** v0.45.1: the stand question is heard once the voice has been quiet this long after it started (not before MIN_MS). */
+const ASK_HEARD_MIN_MS = 1000;
+const ASK_HEARD_QUIET_MS = 600;
+const ASK_HEARD_MAX_MS = 15000;
 
 // Set-ups that need the patient in the same place. Facing the camera,
 // which arm moves doesn't change where to sit; side on, the side does.
@@ -175,6 +180,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // Positioning coach (lib/positioning/positionCoach.ts): one tracker per
   // exercise, so a new exercise (say, the other side) asks again.
   const positionTrackerRef = useRef(new PositionTracker());
+  // v0.45.1 (run A-F5D18BAB): set when the hands went out of the top of the picture during a rep (noteHandsCut);
+  // until placed again, room for the raised arms is enforced.
+  const handsCutRef = useRef(false);
   const positionForIdRef = useRef<string | null>(null);
   // The camera set-up the tracker was placed for (view, posture, framing,
   // movement; and which side faces the camera when side on). Moving to an
@@ -192,7 +200,10 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // v0.22.1: every exercise's set-up, so the first placement suits the whole protocol (planSetup).
   const planRef = useRef<PositionSetup[]>([]);
   // v0.35.0 (the owner: the on-screen buttons tested poorly): a raised hand answers the stand question.
-  const handRaiseRef = useRef(new HandRaise());
+  const handRaiseRef = useRef(new HandRaise(true));
+  // v0.45.1 (run A-F5D18BAB: "we'll do them seated" 1.5 s into the question): a raise counts only once the question has
+  // been said (the voice quiet ASK_HEARD_QUIET_MS after it started), or ASK_HEARD_MAX_MS at the latest.
+  const askHeardRef = useRef<{ at: number; quietSince: number | null } | null>(null);
   const raiseLogRef = useRef({ at: 0, up: 0 }); // v0.35.1: what the camera saw of a raised hand, for the log
   const sitTappedRef = useRef<number | null>(null); // when the I'll sit button was clicked (its ring then fills)
   const postureTimeRef = useRef<Record<string, { seated: number; standing: number; last: number | null }>>({});
@@ -299,8 +310,27 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // RESET
   // ----------------------------------------------------------
 
-  const reset = useCallback((message = "Position yourself in view.", keepPlacement = false) => {
+  // The set-up this exercise needs, as the positioning coach checks it.
+  // Arm exercises with a stand invite: posture is the patient's choice (never enforced). While
+  // asking, the upper body is enough; once they stand, the whole body (the testers: a standing
+  // patient was checked with the half figure).
+  const setupOf = useCallback((prescription: ExercisePrescription) => {
+    let setup = planSetup(positionSetupFor(prescription), planRef.current);
+    const isArm = /ArmElevationDeg|ShoulderAbductionDeg/.test(prescription.target?.metric ?? "");
+    const invite = isArm ? standRef.current : null;
+    if (invite) setup = { ...setup, posture: "either" as const, coverage: invite.choice === "standing" ? "full_body" as const : setup.coverage };
+    return { setup, invite };
+  }, []);
+
+  const reset = useCallback((message = "Position yourself in view.", keepPlacement = false, next?: ExercisePrescription) => {
     debugLog("reset", message + (keepPlacement ? " (keeping placement if the set-up matches)" : ""));
+    // v0.45.1 (run A-F5D18BAB: arm raises, then Right Leg Straighten counted reps facing the camera): the placement is
+    // kept only when the next exercise needs the same set-up. The check used to wait for the next ready-phase frame,
+    // which never came: facing the camera a knee reads nearly straight, so the reps began at once on the old placement.
+    if (keepPlacement && next && positionFamilyRef.current !== null && setupFamily(setupOf(next).setup) !== positionFamilyRef.current) {
+      debugLog("position set-up", `${setupFamily(setupOf(next).setup)} (new set-up: placing again)`);
+      keepPlacement = false;
+    }
     monitorRef.current.reset();
     evaluatorRef.current.cancel();
     preExerciseActiveRef.current = false;
@@ -395,15 +425,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
 
     // Positioning coach, every frame: the first thing to fix, steadied
     // over time; "met" only once the patient is placed and has held still.
-    let setup = planSetup(positionSetupFor(prescription), planRef.current);
-    // Arm exercises with a stand invite: posture is the patient's choice (never enforced). While
-    // asking, the upper body is enough; once they stand, the whole body (the testers: a standing
-    // patient was checked with the half figure).
-    const isArm = /ArmElevationDeg|ShoulderAbductionDeg/.test(prescription.target?.metric ?? "");
-    const invite = isArm ? standRef.current : null;
-    if (invite) setup = { ...setup, posture: "either", coverage: invite.choice === "standing" ? "full_body" : setup.coverage };
+    const { setup, invite } = setupOf(prescription);
     // The preview is mirrored (front camera): see CameraViewport.
-    const assessment = assessPosition(frame, setup, { mirrored: true });
+    const assessment = assessPosition(frame, setup, { mirrored: true, handsCut: handsCutRef.current });
     if (positionForIdRef.current !== prescription.id) {
       positionForIdRef.current = prescription.id;
       const family = setupFamily(setup);
@@ -414,6 +438,10 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       positionFamilyRef.current = family;
     }
     let tracked = positionTrackerRef.current.update(assessment, nowMs);
+    if (handsCutRef.current && tracked.state === "locked") {
+      handsCutRef.current = false; // placed again with room above the head
+      debugLog("hands cut", "placed again with room for the raised arms");
+    }
 
     const sitButton: PositionGuide["sitButton"] = undefined; // v0.35.0: no on-screen button (a raised hand instead)
     let raise: PositionGuide["raise"];
@@ -442,7 +470,15 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
           : { id: "looking", say: look!.state === "seeing" ? LOOK_LINES.looking : LOOK_LINES.findingYou, retry: "", arrow: null } };
     } else if (invite) {
       const asking = invite.state === "asking";
-      const r = asking ? handRaiseRef.current.update(nowMs, frame) : { progress: 0, raised: false, up: 0 };
+      if (!asking) askHeardRef.current = null;
+      else {
+        const a = (askHeardRef.current ??= { at: nowMs, quietSince: null });
+        if (voice.busy()) a.quietSince = null; else a.quietSince ??= nowMs;
+      }
+      const ah = askHeardRef.current;
+      const heard = !!ah && (nowMs - ah.at >= ASK_HEARD_MAX_MS ||
+        (nowMs - ah.at >= ASK_HEARD_MIN_MS && ah.quietSince !== null && nowMs - ah.quietSince >= ASK_HEARD_QUIET_MS));
+      const r = asking ? handRaiseRef.current.update(nowMs, frame, heard) : { progress: 0, raised: false, up: 0 };
       const hand = { progress: r.progress, pressed: r.raised };
       // v0.35.1 (run A-039231F2 left no trace of whether a raised hand was seen): log hands going up and down.
       if (asking && r.up !== raiseLogRef.current.up && nowMs - raiseLogRef.current.at > 700) {
@@ -637,6 +673,21 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // A click starts the ring on the loop's clock (useInferenceLoop nowMs is Date.now()).
   const tapSit = useCallback(() => { sitTappedRef.current ??= Date.now(); }, []);
   /** How an exercise was done: standing, seated or mixed (null: not watched). */
+  const setupCheckedFor = useCallback(() => positionForIdRef.current ?? null, []);
+
+  /** v0.45.1: the hands went out of the top of the picture during a rep: drop placement at once (reps stop) and
+   *  ask for room above the head before carrying on. */
+  const noteHandsCut = useCallback(() => {
+    if (handsCutRef.current) return;
+    handsCutRef.current = true;
+    positionTrackerRef.current.reset();
+    const failed: PrerequisiteResult = { allMet: false, failures: [{ id: "tilt_up", patientMessage: HANDS_CUT_LINE, retryMessage: "Move back a little, or tilt the camera up.", clinicalNote: "position: hands out of the top of the picture during a rep" }] };
+    prerequisiteResultRef.current = failed;
+    setPrerequisiteResult(failed);
+    debugLog("hands cut", "hands out of the top of the picture during a rep: placing again");
+    voice.say({ source: "system", text: HANDS_CUT_LINE, key: "tilt_up" });
+  }, []);
+
   const takePosture = useCallback((prescriptionId: string): Posture | "mixed" | null => {
     const pt = postureTimeRef.current[prescriptionId];
     const total = pt ? pt.seated + pt.standing : 0;
@@ -658,6 +709,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     cancelPendingEval,
     getLandmarkConfidencePct,
     sampleLandmarkConfidence,
+    // v0.45.1: the exercise whose set-up the positioning coach has checked (the loop's gate waits for it).
+    setupCheckedFor,
+    noteHandsCut,
     // New: prerequisite gate — read by useInferenceLoop via ref,
     // by SessionRunner via state
     prerequisiteResult,

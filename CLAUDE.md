@@ -300,6 +300,39 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The finale is written by the AI from `sessionSummary()` (two short sentences, no degrees); if it isn't back in 4 s
   the fixed line is said ("Finale (AI | fixed: …)" in the log).
 
+## Fixes from run A-F5D18BAB (v0.45.1, the owner's report)
+
+- Hands out of the picture: the owner stood up mid-set and the raised hands went off the top of the picture; Leena
+  carried on (room above the head is soft once placed for arm exercises, v0.36.2). `lib/positioning/handsCut.ts`
+  (pure, `handsCut.test.ts`): `armCut` = the exercising arm raised (elbow above the shoulder) with its wrist unseen or at
+  the top edge (`TOP_EDGE`); `HandsCutWatch` trips after `CUT_MS` 0.5 s of it during a rep (lifting / top / holding, or the
+  quick check's up / hold), fed in SessionRunner's tick. Then `useFramingIntelligence.noteHandsCut` drops the placement at
+  once (reps freeze as repositioning), says `HANDS_CUT_LINE` ("Your hands are going out of the top of the picture…"), and
+  `assessPosition(…, { handsCut })` makes room for the raised arms hard (not soft) with `CUT_TOP_MARGIN` extra, until
+  placed again.
+- Leg extensions after arm raises facing the camera: the placement was kept, so Right Leg Straighten counted reps facing
+  the camera. `reset(msg, true, next)` now checks the next exercise's set-up family itself (`setupOf`) and places again
+  when it differs; and the loop's gate stays shut until the positioning coach has checked the new exercise's set-up on a
+  frame (`setupCheckedFor`, `gateClosed`).
+- The wrong leg: RepCoach calls it in one-leg extensions like the wrong arm (`movement` "knee", the other knee's interior
+  angle as `oppositeMetric`; `WRONG_LEG_RISE_DEG` 35 above where it rests and past the start line, for
+  `WRONG_LEG_PERSIST_MS` 0.7 s, the far knee being noisier side on): "That's your right leg. Rest it down and straighten
+  your left leg." (`wrongLegLines`, made ahead), with the "no, no" and the guide holding its demonstration. TRACE `opp=`
+  is the other knee there.
+- Sit to stand: it started counting on Both Legs Straight's placement (seated reads "lifting" in sit to stand, so the
+  first frame left phase ready and the positioning check never ran); after rep 1 the check finally ran with the patient
+  standing and asked for room to stand up ABOVE a standing head, which no placement could give ("Move further from the
+  camera, so I can see room to stand up", over and over). The reset and gate fixes above cover the start; and
+  `assessPosition` adds no stand-up room above a patient already standing (`standRoom`), so they are asked to sit.
+- Ending a session: End -> Finish now waited ~12 s for the results' AI summary while the camera, the walk-away watcher and
+  the positioning voice ran on ("I can't see you. Your session is paused", "Welcome back. Let's carry on."). `endSession`
+  now goes quiet at once (`endingRef`, `sessionDoneRef`, `voice.stopAll`, stage done, `inferenceLoop.stopLoop`) and the
+  away watcher ignores an ending session; the camera still stops after the save (stopping it clears the queue the results read).
+- Raise a hand to stay seated: a chin resting on a hand was taken as the answer. A hand counts only once the question has
+  been heard (`ASK_HEARD_*`: the voice quiet 0.6 s after at least 1 s, or 15 s), a hand already up must come down first
+  (`HandRaise(needDown)`, `DOWN_ARM_MS`; the feedback question too), the face zone is wider (`FACE_NEAR` 0.5) and a
+  natural raise must be clearly on its own side (`OWN_SIDE` 0.2 shoulder widths).
+
 ## The conductor, first goal: calibration (v0.45.0, docs/LEENA.md S3, the owner's decision 1)
 
 - `lib/conductor/` (pure, `conductor.test.ts`, `simulator.test.ts`): `SessionState` (state.ts: the clock, whether the

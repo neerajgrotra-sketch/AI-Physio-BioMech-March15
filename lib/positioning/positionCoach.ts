@@ -162,12 +162,18 @@ type P = { x: number; y: number };
 
 const issue = (id: string, say: string, retry: string, arrow: Arrow): PositionIssue => ({ id, say, retry, arrow });
 
+export const CUT_TOP_MARGIN = 0.05;
+export const HANDS_CUT_LINE = "Your hands are going out of the top of the picture. Please move back a little, or tilt the camera up, so I can see your raised arms.";
+
 export function assessPosition(
   frame: PoseFrame | null,
   setup: PositionSetup,
-  opts: { mirrored?: boolean } = {}
+  opts: { mirrored?: boolean; handsCut?: boolean } = {}
 ): PositionAssessment {
   const mirrored = opts.mirrored ?? true;
+  // v0.45.1 (run A-F5D18BAB): the hands went out of the top of the picture during a rep (handsCut.ts). Until the
+  // patient is placed again, room for the raised arms is enforced (not soft), with a little extra margin.
+  const handsCut = !!opts.handsCut && setup.reach.startsWith("arm");
   if (!frame?.personDetected) {
     return { ok: false, body: null, issue: issue("no_person", "Step into view of the camera.", "I can't see you yet. Step in front of the camera.", null) };
   }
@@ -253,14 +259,19 @@ export function assessPosition(
   const shin = Math.max(shinOf("left") ?? 0, shinOf("right") ?? 0) || torso * 0.9;
 
   // 3. Top to bottom, with room for the movement.
+  const f = extractMovementFeatures(frame);
+  // v0.45.1 (run A-F5D18BAB, sit to stand): room to stand up was added above the head of a patient already standing,
+  // which no placement could give ("move further from the camera, so I can see room to stand up", again and again).
+  // Standing, the head is already as high as it goes: no extra room; the posture check then asks them to sit.
+  const standRoom = f.isStanding ? 0 : 0.75;
   const headTop = (nose ? nose.y : shMid.y - torso * 0.45) - torso * 0.3;
   let needTop = headTop;
   if (setup.reach === "arm_up_forward" || setup.reach === "arm_up_side") needTop = Math.min(headTop, shMid.y - arm);
-  if (setup.reach === "stand_up") needTop = headTop - torso * 0.75;
+  if (setup.reach === "stand_up") needTop = headTop - torso * standRoom;
   const ownTop = needTop;
   // Head room for the protocol's later exercises (planSetup): asked for only until placed.
   for (const r of setup.room ?? []) {
-    if (r === "stand_up") needTop = Math.min(needTop, headTop - torso * 0.75);
+    if (r === "stand_up") needTop = Math.min(needTop, headTop - torso * standRoom);
     if (r === "arm_up_forward" || r === "arm_up_side") needTop = Math.min(needTop, shMid.y - arm);
   }
 
@@ -283,7 +294,7 @@ export function assessPosition(
 
   const M = 0.03;
   const span = needBottom - needTop;
-  const topOut = needTop < M;
+  const topOut = needTop < (handsCut ? M + CUT_TOP_MARGIN : M);
   const bottomOut = needBottom > 1 - M || bottomMissing;
   const feetWord = setup.coverage === "upper_body" ? "your hips" : "your feet";
 
@@ -291,7 +302,7 @@ export function assessPosition(
     const room = setup.reach === "stand_up" ? "room to stand up" : setup.reach.startsWith("arm") ? "your arms above your head" : feetWord;
     return {
       ok: false, body: null,
-      issue: { ...issue("too_close", `Move further from the camera, so I can see ${room}.`, "A little further back from the camera, please.", "back"), soft: setup.reach === "stand_up" || setup.reach.startsWith("arm") },
+      issue: { ...issue("too_close", handsCut ? HANDS_CUT_LINE : `Move further from the camera, so I can see ${room}.`, "A little further back from the camera, please.", "back"), soft: !handsCut && (setup.reach === "stand_up" || setup.reach.startsWith("arm")) },
     };
   }
   // Once placed (v0.22.1, run A-D72C855F: "lots of interruptions on tilting the camera"): the head
@@ -301,11 +312,11 @@ export function assessPosition(
   // v0.36.2 (run A-51BBDC07: standing up mid-session, the head rose and "move back, or tilt the camera up" stopped every
   // rep): room for the arms fully overhead is asked for while placing; once placed, the targets (just above the
   // shoulder) are still in view, so it no longer stops the exercise.
-  const softTop = setup.reach === "stand_up" || ownTop >= M || setup.reach.startsWith("arm");
+  const softTop = !handsCut && (setup.reach === "stand_up" || ownTop >= M || setup.reach.startsWith("arm"));
   const softBottom = setup.reach.startsWith("arm") || !!setup.forLater;
   if (topOut) {
     const what = setup.reach.startsWith("arm") ? "your raised arms" : setup.reach === "stand_up" ? "your head when you stand" : "your head";
-    return { ok: false, body: null, issue: { ...issue("tilt_up", `Move back a little, or tilt the camera up, so I can see ${what} inside the outline.`, "Move back a little, or tilt the camera up.", "tilt_up"), soft: softTop } };
+    return { ok: false, body: null, issue: { ...issue("tilt_up", handsCut ? HANDS_CUT_LINE : `Move back a little, or tilt the camera up, so I can see ${what} inside the outline.`, "Move back a little, or tilt the camera up.", "tilt_up"), soft: softTop } };
   }
   if (bottomOut) {
     return { ok: false, body: null, issue: { ...issue("tilt_down", `Move back a little, or tilt the camera down, so I can see ${feetWord} inside the outline.`, "Move back a little, or tilt the camera down.", "tilt_down"), soft: softBottom } };
@@ -366,8 +377,7 @@ export function assessPosition(
     return { ok: false, body: null, issue: issue(`shift_${scr}`, `Move a little toward the ${scr} side of the screen.`, `A little more toward the ${scr}.`, arrow) };
   }
 
-  // 6. Seated / standing.
-  const f = extractMovementFeatures(frame);
+  // 6. Seated / standing (f, above).
   // Leg extensions: a straightened knee reads "standing" from the knee angle (run A-D72C855F told a
   // patient doing Both Legs Straight to sit down). Seated, the thigh stays level; standing, it hangs down.
   const thighLevel = (() => {

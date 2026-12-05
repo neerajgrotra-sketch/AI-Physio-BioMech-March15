@@ -20,7 +20,8 @@ import PositionGuideOverlay, { POSITION_ICON, POSITION_COLOR } from "@/component
 import { positioningSteps } from "@/lib/positioning/positioningSteps";
 import { drawArmLabel, drawReachGuide, reachLineY, handTargetPoint, drawHandTarget, handOffset, medianOffset, targetFromOffset } from "@/lib/pose/reachGuide";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { RepCoach, wrongArmLines } from "@/lib/coaching/repCoach";
+import { RepCoach, wrongArmLines, wrongLegLines } from "@/lib/coaching/repCoach";
+import { HandsCutWatch } from "@/lib/positioning/handsCut";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ScanPlan, reachPlanFor, scanGroupOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
@@ -613,6 +614,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // The guide's own panel, left of the camera (the 10-foot layout): the
   // guide figure is drawn here for forward raises facing the camera.
   const guideCanvasRef  = useRef<HTMLCanvasElement | null>(null);
+  const handsCutRef = useRef(new HandsCutWatch()); // v0.45.1: hands out of the top of the picture during a rep
   const [guideInPanel, setGuideInPanel] = useState(false);
   // The words of the spoken greeting, shown in the coach panel while it plays.
   const [greetingCaption, setGreetingCaption] = useState<string | null>(null);
@@ -692,7 +694,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const reachRangeRef = useRef<Record<number, number>>({}); // queue index -> comfortable range (measured degrees)
   const angleBiasRef = useRef(new AngleBias());            // 3D minus measured near the top, for the hand circle
   const deferredIntroRef = useRef(false);                  // the exercise intro waits for the range check
-  const sessionDoneRef = useRef(false);                    // all exercises finished: no more coaching
+  const sessionDoneRef = useRef(false);
+  const endingRef = useRef(false); // v0.45.1: ended early, results being saved: nothing may speak or watch for the patient                    // all exercises finished: no more coaching
   // A range check is still to come for the current exercise (before its first rep).
   const reachDue = () => {
     const p = sessionQueue.getActivePrescription();
@@ -1394,7 +1397,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     evaluateFraming: framingIntelligence.evaluateFraming,
     cancelPendingEval: framingIntelligence.cancelPendingEval,
     getPrerequisiteResult: () => framingIntelligence.prerequisiteResultRef.current,
-  }), [framingIntelligence.evaluateFraming, framingIntelligence.cancelPendingEval, framingIntelligence.prerequisiteResultRef]);
+    setupCheckedFor: framingIntelligence.setupCheckedFor,
+  }), [framingIntelligence.evaluateFraming, framingIntelligence.cancelPendingEval, framingIntelligence.prerequisiteResultRef, framingIntelligence.setupCheckedFor]);
 
   // ── FRAMING CONFIRMATION AUTO-ADVANCE ────────────────────────────────────
   // Watches prerequisiteResult during the framing phase.
@@ -1498,7 +1502,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
 
         const startNextExercise = () => {
           // Same camera set-up as the last exercise: the patient stays placed.
-          framingIntelligence.reset("Position yourself for the next exercise.", true);
+          framingIntelligence.reset("Position yourself for the next exercise.", true, nextItem.prescription);
           // ── TRANSITION: capture current ghostT before reset ────────────────
           // The tick loop will lerp ghostT from this value down to 0 over
           // TRANSITION_MS (300ms) before the new exercise teaching anim starts.
@@ -2000,6 +2004,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     const live = sessionQueue.sessionStarted && sessionPhase === "running" && !isPaused && !sessionSummary && !restScreen;
     if (!live) { setAway((a) => (a.kind === "present" ? a : { kind: "present" })); return; }
     const t = window.setInterval(() => {
+      if (endingRef.current) return;
       const c = coachRef.current;
       const next = awayState((Date.now() - lastSeenMsRef.current) / 1000, { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds });
       setAway((prev) => {
@@ -2014,7 +2019,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
   useEffect(() => {
     const before = awayKindRef.current;
     awayKindRef.current = away.kind;
-    if (before === away.kind) return;
+    if (before === away.kind || endingRef.current) return;
     const say = (text: string) => { voice.say({ source: "system", text }); };
     if (away.kind === "paused" && before === "present") {
       writeDebugLog("warning", "SESSION", "Patient not seen for 10 s: pausing");
@@ -2077,7 +2082,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
       [SCAN_START_LINE, SCAN_DONE_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
-      [...wrongArmLines("right"), ...wrongArmLines("left")].forEach((t) => lines.add(t));
+      [...wrongArmLines("right"), ...wrongArmLines("left"), ...wrongLegLines("right"), ...wrongLegLines("left")].forEach((t) => lines.add(t));
       {
         // v0.25.2: the stand question is made ahead too (made on the spot, it played garbled as the camera started).
         const m = initialPatientProfile?.mobility ?? {};
@@ -2103,7 +2108,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     liveConfidenceSnapshotRef.current = null;
     checkAiEngine(true);
 
-    sessionDoneRef.current = false;
+    sessionDoneRef.current = false; endingRef.current = false;
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
     brainRef.current = new BrainGate();
@@ -2263,7 +2268,7 @@ At most two short natural spoken sentences. No lists.`
     inferenceLoop.setRepHold(false);
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     scanResultsRef.current = [];
-    sessionDoneRef.current = false;
+    sessionDoneRef.current = false; endingRef.current = false;
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
     brainRef.current = new BrainGate();
@@ -2370,6 +2375,22 @@ At most two short natural spoken sentences. No lists.`
         // Reps stop while the patient is away or being repositioned (placement
         // lost: moved too close, out of the picture); the positioning coach
         // guides them back, then reps carry on.
+        // v0.45.1 (run A-F5D18BAB): hands out of the top of the picture during a rep (or the quick check's lift)
+        // drop the placement; she asks for room above the head and the reps wait until placed again.
+        {
+          const slugH = ghostSlugRef.current ?? "";
+          const armEx = slugH.startsWith("shoulder_flexion") || slugH.startsWith("shoulder_abduction");
+          const ph = ghostPhaseInfRef.current;
+          const rs = reachRef.current?.stage;
+          const lifting = ph === "lifting" || ph === "top" || ph === "holding" || rs === "up" || rs === "hold";
+          const sideH = ghostPrescriptionRef.current?.side;
+          const sidesH: Array<"left" | "right"> = sideH === "left" ? ["left"] : sideH === "right" && !reachRef.current ? ["right"] : ["left", "right"];
+          const active = armEx && sessionPhaseRef.current === "running" && present && framingIntelligence.prerequisiteResultRef.current.allMet && lifting;
+          if (handsCutRef.current.update(Date.now(), frame as any, sidesH, active)) {
+            writeDebugLog("warning", "POSITION", `Hands out of the top of the picture (${ph}${rs ? `, check ${rs}` : ""}): placing again`);
+            framingIntelligence.noteHandsCut();
+          }
+        }
         const placedNow = framingIntelligence.prerequisiteResultRef.current.allMet;
         const why = sessionPhaseRef.current !== "running" ? null : !present ? "patient out of view" : !placedNow ? "repositioning" : null;
         inferenceLoop.setFrozen(why === null ? null : why === "repositioning" ? "reposition" : "away");
@@ -2486,7 +2507,7 @@ At most two short natural spoken sentences. No lists.`
           `plane2d=${fmt(inferenceLoop.getFeatures()?.[side === "left" ? "leftArmPlaneDeg" : "rightArmPlaneDeg"])} ` +
           `bent=${inferenceLoop.getFeatures()?.[side === "left" ? "leftElbowBent" : "rightElbowBent"] ?? "?"} | ` +
           `3d: elev=${fmt(w3?.elevDeg)} plane=${fmt(w3?.planeDeg)} elbow=${fmt(w3?.elbowDeg)} | ` +
-          `opp=${fmt(inferenceLoop.getFeatures()?.[side === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"])} ` +
+          `opp=${fmt(inferenceLoop.getFeatures()?.[(ghostSlugRef.current ?? "").startsWith("knee_extension") ? (side === "left" ? "kneeAngleRight" : "kneeAngleLeft") : side === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"])} ` +
           `wrongArm=${repCoachRef.current.wrongArmNow} reach=${reachRef.current?.stage ?? "-"} voice=${voice.stage}${voice.speaking() ? "*" : ""} path=${pathSidewaysNow() ? "side" : abdFrontNow() ? "front" : "ok"} ` +
           `guide=${postureLatchRef.current?.get() ?? "?"} legs=${inferenceLoop.getFeatures()?.posture ?? "?"} shY=${inferenceLoop.getFeatures()?.shoulderCenterY?.toFixed(3) ?? "?"}`);
       }
@@ -2758,7 +2779,10 @@ At most two short natural spoken sentences. No lists.`
           wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
           side: p?.side === "both" ? "both" : sd,
           movement: abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : (ghostSlugRef.current ?? "").startsWith("standing_side_bend") ? "bend" : "forward",
-          oppositeMetric: (flexion || abduction) && p?.side !== "both" ? oppositeOf(feats, abduction ? "side" : "forward", sd) : null,
+          // v0.45.1: one-leg extensions call the wrong knee too (the other knee's interior angle).
+          oppositeMetric: (flexion || abduction) && p?.side !== "both" ? oppositeOf(feats, abduction ? "side" : "forward", sd)
+            : (ghostSlugRef.current ?? "").startsWith("knee_extension") && p?.side !== "both" ? (feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)
+            : null,
           startThreshold: p?.startThreshold,
           oneArmOnly: (flexion || abduction) && p?.side === "both" ? (() => {
             const r = feats?.[abduction ? "rightShoulderAbductionDeg" : "rightArmElevationDeg"] ?? null;
@@ -3331,6 +3355,15 @@ At most two short natural spoken sentences. No lists.`
       return;
     }
     if (partial && sessionQueue.sessionStarted) {
+      // v0.45.1 (run A-F5D18BAB): the session goes quiet and stops watching the moment it is ended. Writing the
+      // results waits for the AI's summary (12 s in that run), and meanwhile the camera, the walk-away watcher and the
+      // positioning voice ran on: "I can't see you. Your session is paused", then "Welcome back. Let's carry on."
+      endingRef.current = true;
+      sessionDoneRef.current = true;
+      voice.stopAll("session ended");
+      voice.setStage("done");
+      inferenceLoop.stopLoop(); // no more reps or positioning; the camera itself stops after the save (it clears the queue the results read)
+      writeDebugLog("info", "SESSION", `Ended (${mode.status}${mode.reason ? `, ${mode.reason}` : ""}): saving`);
       await writeSessionResults(true);
       flushDebugLogToSupabase("session_end");
     }
