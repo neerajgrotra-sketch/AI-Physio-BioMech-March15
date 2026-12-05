@@ -74,14 +74,55 @@ describe("the Situation Playbook", () => {
     expect(log).toContain("7300 end not_placed after 2.0 s");
   });
 
-  it("away long, the hidden page and the ceiling", () => {
-    const { log } = play([[0, { seen: false }], [500, { away: "paused", stage: "away" }], [1000, { hidden: true }], [1500, { hidden: false }]], 2000);
-    expect(log).toContain("500 in charge: away_long (was left_frame)");
-    expect(log).toContain("1000 in charge: tab_hidden (was away_long)");
-    expect(log).toContain("1500 in charge: away_long (was tab_hidden)");
+  it("the hidden page outranks leaving the picture; the ceiling", () => {
+    const { log } = play([[0, { seen: false }], [1000, { hidden: true }], [1500, { hidden: false }]], 2000);
+    expect(log).toContain("1000 in charge: tab_hidden (was left_frame)");
+    expect(log).toContain("1500 in charge: left_frame (was tab_hidden)");
     const c = play([[0, { overCeiling: true, repPhase: "top" }], [600, { overCeiling: false }]], 1000);
     expect(c.log).toContain("0 start past_ceiling (past the physio's precaution ceiling)");
     expect(c.log).toContain("600 end past_ceiling after 0.6 s");
+  });
+
+  describe("walking away (the first ladder, v0.50.0)", () => {
+    /** Unseen from 1 s (the presence tracker's lastSeen stops), seen again at `back` ms. */
+    const walk = (back: number | null, until: number, times?: PlaybookSnapshot["awayTimes"], watch = (t: number) => true) => {
+      const pb = new Playbook();
+      const log: string[] = [];
+      for (let t = 0; t <= until; t += 100) {
+        const gone = t >= 1000 && (back === null || t < back);
+        const snap = base(t, { seen: !gone, watchAway: watch(t), unseenMs: gone ? t - 1000 : 0, awayTimes: times, stage: gone ? "away" : "exercise" });
+        for (const e of pb.update(snap)) if (e.type !== "charge") log.push(`${t} ${eventLine(e)}`);
+      }
+      return { pb, log };
+    };
+    it("pauses at 10 s, counts down at 60 s and ends at 90 s, each once", () => {
+      const { log } = walk(null, 100000);
+      expect(log.filter((l) => l.includes("walked_away"))).toEqual([
+        "11000 start walked_away (away long enough to pause the session)",
+        "11000 step walked_away: pause",
+        "61000 step walked_away: countdown",
+        "91000 step walked_away: end",
+      ]);
+    });
+    it("coming back ends it with the welcome back step; a short absence is not walking away", () => {
+      const { log } = walk(30000, 40000);
+      expect(log).toContain("30000 end walked_away after 19.0 s");
+      expect(log).toContain("30000 step walked_away: back");
+      expect(log.some((l) => l.includes("countdown"))).toBe(false);
+      expect(walk(8000, 20000).log.some((l) => l.includes("walked_away"))).toBe(false);
+    });
+    it("follows the Coach Lab's times, and only while the watch is on", () => {
+      const { log } = walk(null, 40000, { pause: 5, countdown: 20, end: 30 });
+      expect(log.filter((l) => l.includes("step"))).toEqual(["6000 step walked_away: pause", "21000 step walked_away: countdown", "31000 step walked_away: end"]);
+      expect(walk(null, 20000, undefined, () => false).log.some((l) => l.includes("walked_away"))).toBe(false);
+      // A pause (the watch off) ends it, with the end step (the old watcher went back to "present" too).
+      const off = walk(null, 20000, undefined, (t) => t < 15000).log;
+      expect(off).toContain("15000 step walked_away: back");
+    });
+    it("is not welcomed back when the session closes while away", () => {
+      const { pb } = walk(null, 20000);
+      expect(pb.close(20000).map(eventLine)).toEqual(["end walked_away after 9.0 s", "end left_frame after 19.0 s", "in charge: nothing (was walked_away)"]);
+    });
   });
 
   it("closes what is going on at the end", () => {

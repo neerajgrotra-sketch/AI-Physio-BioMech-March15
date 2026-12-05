@@ -2033,51 +2033,45 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     return () => document.removeEventListener("visibilitychange", onVis);
   }, [sessionQueue.sessionStarted]);
 
-  // Walking away: nobody seen for 10 s pauses the coaching, a countdown
-  // shows from 60 s, and at 90 s the session is saved (paused, resumable
-  // today) and ends. Seeing the patient again carries on at once.
+  // Walking away: nobody seen for 10 s pauses the coaching, a countdown shows from 60 s, and at 90 s the session is
+  // saved (paused, resumable today) and ends. Seeing the patient again carries on at once. v0.50.0 (S3 step 2): this is
+  // the Playbook's `walked_away` situation (lib/playbook/playbook.ts): its ladder (pause, countdown, end) and its end
+  // step (back) are carried out by `awayStep`, called from the tick; `away` (the overlay) is derived there too.
   const endRef = useRef<(partial: boolean, mode: { status: "paused" | "completed"; reason?: string }) => void>(() => {});
-  useEffect(() => {
-    const live = sessionQueue.sessionStarted && sessionPhase === "running" && !isPaused && !sessionSummary && !restScreen;
-    if (!live) { setAway((a) => (a.kind === "present" ? a : { kind: "present" })); return; }
-    const t = window.setInterval(() => {
-      if (!flowRef.current.watchesAway()) return;
-      const c = coachRef.current;
-      const next = awayState((Date.now() - lastSeenMsRef.current) / 1000, { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds });
-      setAway((prev) => {
-        if (prev.kind === next.kind && (next.kind !== "countdown" || (prev as any).secondsLeft === next.secondsLeft)) return prev;
-        return next;
-      });
-    }, 500);
-    return () => window.clearInterval(t);
-  }, [sessionQueue.sessionStarted, sessionPhase, isPaused, sessionSummary, restScreen]);
+  // What the tick reads of this render (its closure would be stale).
+  const uiRef = useRef({ voiceOn: true, isPaused: false, summary: false, started: false });
+  uiRef.current = { voiceOn, isPaused, summary: !!sessionSummary, started: sessionQueue.sessionStarted };
   const awayKindRef = useRef<AwayState["kind"]>("present");
   const awaySaidAtRef = useRef(0); // "I can't see you" at most every 30 s
-  useEffect(() => {
-    const before = awayKindRef.current;
-    awayKindRef.current = away.kind;
-    if (before === away.kind || flowRef.current.over) return;
+  const awayStep = (step: string) => {
+    if (flowRef.current.over) return;
     const say = (text: string) => { voice.say({ source: "system", text }); };
-    if (away.kind === "paused" && before === "present") {
+    if (step === "pause") {
       writeDebugLog("warning", "SESSION", "Patient not seen for 10 s: pausing");
       coachingBrain.setVoiceEnabled(false);
       if (Date.now() - awaySaidAtRef.current > 30000) {
         awaySaidAtRef.current = Date.now();
         say("I can't see you. Your session is paused. Step back in front of the camera to carry on.");
       }
-    } else if (away.kind === "countdown" && before !== "countdown") {
+    } else if (step === "countdown") {
       writeDebugLog("warning", "SESSION", "Patient away 60 s: countdown to save and end");
       say("Your session will be saved and closed in thirty seconds.");
-    } else if (away.kind === "present" && before !== "present") {
+    } else if (step === "back") {
       writeDebugLog("info", "SESSION", "Patient back: carrying on");
-      coachingBrain.setVoiceEnabled(voiceOn);
-      if (flowRef.current.mayWelcomeBack() && !sessionSummary) say("Welcome back. Let's carry on.");
-    } else if (away.kind === "end") {
+      coachingBrain.setVoiceEnabled(uiRef.current.voiceOn);
+      if (flowRef.current.mayWelcomeBack() && !uiRef.current.summary) say("Welcome back. Let's carry on.");
+    } else if (step === "end") {
       writeDebugLog("warning", "SESSION", "Patient away 90 s: saving and ending (paused)");
       endRef.current(true, { status: "paused", reason: "walked_away" });
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [away.kind]);
+  };
+  /** The overlay's state from the situation (the countdown's seconds). */
+  const deriveAway = (active: boolean, unseenS: number) => {
+    const c = coachRef.current;
+    const next: AwayState = active ? awayState(unseenS, { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds }) : { kind: "present" };
+    awayKindRef.current = next.kind;
+    setAway((prev) => (prev.kind === next.kind && (next.kind !== "countdown" || (prev as any).secondsLeft === next.secondsLeft) ? prev : next));
+  };
   function imBack() {
     lastSeenMsRef.current = Date.now();
     presenceRef.current.reset(Date.now());
@@ -2624,7 +2618,12 @@ At most two short natural spoken sentences. No lists.`
         // ── The Situation Playbook (v0.49.0, lib/playbook): one snapshot, every situation, who is in charge ──
         if (flowRef.current.phase !== "idle" && !flowRef.current.over) {
           const pre = framingIntelligence.prerequisiteResultRef.current;
+          const ui = uiRef.current, c = coachRef.current;
+          const unseenMs = Date.now() - lastSeenMsRef.current;
           const evs = playbookRef.current.update({
+            // Watched while running; once away, a phase change on the way (placing again) doesn't end it (as before).
+            watchAway: ui.started && (flowRef.current.watchesAway() || playbookRef.current.isActive("walked_away")) && !ui.isPaused && !ui.summary && !restScreenRef.current,
+            unseenMs, awayTimes: { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds },
             now: snapNow, stage, phase: flowRef.current.phase,
             hidden: typeof document !== "undefined" && document.hidden,
             seen: presenceRef.current.present, away: awayKindRef.current,
@@ -2636,7 +2635,9 @@ At most two short natural spoken sentences. No lists.`
             overCeiling: ceilingRepRef.current.over,
           });
           for (const e of evs) writeDebugLog("info", "SITUATION", eventLine(e));
-        }
+          deriveAway(playbookRef.current.isActive("walked_away"), unseenMs / 1000);
+          for (const e of evs) if (e.type === "step" && e.id === "walked_away") awayStep(e.step);
+        } else if (awayKindRef.current !== "present") deriveAway(false, 0);
         // ── Leena's brain (v0.44.0, lib/brain) ─────────────────────────────
         // At a calm moment in an exercise (placed, between reps, nothing being said), when something has just
         // started (tiring, struggling, the same fault, stopping short, not trying), ask her brain for one move.

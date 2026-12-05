@@ -5,13 +5,17 @@
 // in, which one is in charge, and how long each lasted. This first step moves today's situations in as DETECTORS over
 // one snapshot of the session (`PlaybookSnapshot`, built once a frame in SessionRunner from the parts that already
 // decide them: the flow, presence, the away watcher, placement, the stand question, the rep coach, the ceiling). It
-// changes nothing Leena says or does: the modules keep their ladders for now. It gives:
+// changed nothing Leena says or does. It gives:
 //   - SITUATION log entries: start, in charge, end, each with its timing;
 //   - `inCharge`, the highest-priority situation going on (TRACE `sit=`), for the next steps, where the ladders move in
 //     and the brain may act only when nothing is in charge;
 //   - `summary()`, how often and how long each happened (logged at the end of the session).
 // Each situation has a priority (safety and system highest), the stages it may start in, a detector, and how long it
 // must last to start (`startMs`) and to end (`endMs`), so one frame's flicker neither starts nor ends it.
+// Ladders (v0.50.0, S3 step 2): a situation may carry its response as steps (`ladder`, each due on the snapshot and
+// the time in the situation, run once) and a step when it ends by itself (`onEnd`). The manager says which step is
+// due ("step" events); SessionRunner carries it out. The first one moved in is walking away (`walked_away`, which
+// replaced the old away watcher's effect): pause the coaching and say so, the countdown, save and close, welcome back.
 // Pure: playbook.test.ts.
 // ============================================================
 
@@ -41,7 +45,14 @@ export type PlaybookSnapshot = {
   wrongMove: boolean;
   /** Past the precaution's ceiling in this rep (v0.48.0). */
   overCeiling: boolean;
+  /** v0.50.0: the walk-away watch is on (running, not paused, no rest screen, no summary), the time since the patient
+   *  was last seen, and the Coach Lab's away times (seconds). */
+  watchAway?: boolean;
+  unseenMs?: number;
+  awayTimes?: { pause: number; countdown: number; end: number };
 };
+
+export type LadderStep = { id: string; due: (s: PlaybookSnapshot, inMs: number) => boolean };
 
 export type SituationDef = {
   id: string;
@@ -54,7 +65,13 @@ export type SituationDef = {
   endMs: number;
   /** What it means, for the log and the physio. */
   words: string;
+  /** Its response, step by step (each run once per time it happens), and the step when it ends by itself. */
+  ladder?: LadderStep[];
+  onEnd?: string;
 };
+
+/** The away times in force (the Coach Lab's, else the defaults: 10 s, 60 s, 90 s). */
+export const awayTimesOf = (s: PlaybookSnapshot) => s.awayTimes ?? { pause: 10, countdown: 60, end: 90 };
 
 /** The placement's question moments: the stand question and the first look are their own situation. */
 const QUESTION_ISSUES = new Set(["stand_choice", "stand_wait", "looking", "look_close", "look_nobody"]);
@@ -64,8 +81,17 @@ const REP_MOVING = new Set(["lifting", "top", "holding", "lowering"]);
 export const SITUATIONS: SituationDef[] = [
   { id: "tab_hidden", group: "system", priority: 90, stages: [], startMs: 0, endMs: 0,
     detect: (s) => s.hidden, words: "the page was hidden (another tab or app)" },
-  { id: "away_long", group: "presence", priority: 82, stages: [], startMs: 0, endMs: 0,
-    detect: (s) => s.away === "paused" || s.away === "countdown" || s.away === "end", words: "away long enough to pause the session" },
+  // Walking away (v0.50.0, was the away watcher's effect in SessionRunner): unseen for the pause time while the watch
+  // is on -> "pause" (coaching off, "I can't see you…"); the countdown time -> "countdown"; the end time -> "end"
+  // (saved as paused, the session ends); seen again (or "I'm back") -> "back" (coaching on, "Welcome back").
+  { id: "walked_away", group: "presence", priority: 82, stages: [], startMs: 0, endMs: 0,
+    detect: (s) => !!s.watchAway && (s.unseenMs ?? 0) >= awayTimesOf(s).pause * 1000, words: "away long enough to pause the session",
+    ladder: [
+      { id: "pause", due: () => true },
+      { id: "countdown", due: (s) => (s.unseenMs ?? 0) >= awayTimesOf(s).countdown * 1000 },
+      { id: "end", due: (s) => (s.unseenMs ?? 0) >= awayTimesOf(s).end * 1000 },
+    ],
+    onEnd: "back" },
   { id: "left_frame", group: "presence", priority: 80, stages: ["exercise", "reach", "rest", "away", "positioning"], startMs: 0, endMs: 0,
     detect: (s) => s.phase === "running" && !s.seen, words: "left the picture" },
   { id: "not_seen_yet", group: "presence", priority: 78, stages: ["positioning"], startMs: 1000, endMs: 0,
@@ -87,16 +113,18 @@ export const SITUATIONS: SituationDef[] = [
 
 export type SituationEvent =
   | { type: "start"; id: string; at: number }
+  | { type: "step"; id: string; step: string; at: number }
   | { type: "end"; id: string; at: number; ms: number }
   | { type: "charge"; id: string | null; from: string | null; at: number };
 
-type State = { active: boolean; since: number; pendingSince: number | null; count: number; totalMs: number };
+type State = { active: boolean; since: number; pendingSince: number | null; count: number; totalMs: number; done: Set<string> };
+const fresh = (): State => ({ active: false, since: 0, pendingSince: null, count: 0, totalMs: 0, done: new Set() });
 
 export class Playbook {
   private s = new Map<string, State>();
   private _inCharge: string | null = null;
   constructor(private defs: SituationDef[] = SITUATIONS) {
-    for (const d of defs) this.s.set(d.id, { active: false, since: 0, pendingSince: null, count: 0, totalMs: 0 });
+    for (const d of defs) this.s.set(d.id, fresh());
   }
 
   get inCharge(): string | null { return this._inCharge; }
@@ -115,16 +143,18 @@ export class Playbook {
         if (!may) { st.pendingSince = null; continue; }
         if (st.pendingSince === null) st.pendingSince = now;
         if (now - st.pendingSince >= d.startMs) {
-          st.active = true; st.since = st.pendingSince; st.pendingSince = null; st.count += 1;
+          st.active = true; st.since = st.pendingSince; st.pendingSince = null; st.count += 1; st.done = new Set();
           ev.push({ type: "start", id: d.id, at: now });
+          this.steps(d, st, snap, ev);
         }
       } else {
-        if (on) { st.pendingSince = null; continue; }
+        if (on) { st.pendingSince = null; this.steps(d, st, snap, ev); continue; }
         if (st.pendingSince === null) st.pendingSince = now;
         if (now - st.pendingSince >= d.endMs) {
           const ms = st.pendingSince - st.since;
           st.active = false; st.totalMs += ms; st.pendingSince = null;
           ev.push({ type: "end", id: d.id, at: now, ms });
+          if (d.onEnd) ev.push({ type: "step", id: d.id, step: d.onEnd, at: now });
         }
       }
     }
@@ -133,7 +163,15 @@ export class Playbook {
     return ev;
   }
 
-  /** Close whatever is going on (the session ended). */
+  private steps(d: SituationDef, st: State, snap: PlaybookSnapshot, ev: SituationEvent[]) {
+    for (const step of d.ladder ?? []) {
+      if (st.done.has(step.id) || !step.due(snap, snap.now - st.since)) continue;
+      st.done.add(step.id);
+      ev.push({ type: "step", id: d.id, step: step.id, at: snap.now });
+    }
+  }
+
+  /** Close whatever is going on (the session ended): no end steps. */
   close(now: number): SituationEvent[] {
     const ev: SituationEvent[] = [];
     for (const d of this.defs) {
@@ -153,7 +191,7 @@ export class Playbook {
       .map(({ id, count, totalMs }) => ({ id, count, totalMs }));
   }
 
-  reset() { for (const d of this.defs) this.s.set(d.id, { active: false, since: 0, pendingSince: null, count: 0, totalMs: 0 }); this._inCharge = null; }
+  reset() { for (const d of this.defs) this.s.set(d.id, fresh()); this._inCharge = null; }
 }
 
 const DEF = new Map(SITUATIONS.map((d) => [d.id, d]));
@@ -162,6 +200,7 @@ const DEF = new Map(SITUATIONS.map((d) => [d.id, d]));
 export function eventLine(e: SituationEvent): string {
   if (e.type === "start") return `start ${e.id} (${DEF.get(e.id)?.words ?? e.id})`;
   if (e.type === "end") return `end ${e.id} after ${(e.ms / 1000).toFixed(1)} s`;
+  if (e.type === "step") return `step ${e.id}: ${e.step}`;
   return `in charge: ${e.id ?? "nothing"}${e.from ? ` (was ${e.from})` : ""}`;
 }
 

@@ -324,14 +324,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - `lib/playbook/playbook.ts` (pure, `playbook.test.ts`): `SITUATIONS`, today's situations as detectors over one
   `PlaybookSnapshot` (voice stage, flow phase, hidden page, presence, the away watcher, placement and its first
   failure id, hands cut, the rep phase, the rep coach's wrong limb, the wrong lift path, past the ceiling): tab_hidden,
-  away_long, left_frame, not_seen_yet, hands_cut, question (the first look and the stand question), not_placed,
+  walked_away, left_frame, not_seen_yet, hands_cut, question (the first look and the stand question), not_placed,
   past_ceiling, wrong_limb, wrong_move. Each has a priority, the voice stages it may start in, and `startMs` / `endMs`
   steadiness (a duration counts from when the condition began). `Playbook.update` returns start / end / charge events;
   `inCharge` is the highest-priority one going on; `close` and `summary` at the end.
 - SessionRunner (`playbookRef`, after `voice.setStage` in the tick, while the flow is past idle and not over) logs each
   event as SITUATION (`eventLine`), puts `sit=` on TRACE, and logs the summary when the session finishes or is ended
-  (`closePlaybook`). Nothing reads `inCharge` yet: the modules keep their own ladders. Next: move the ladders in one
-  situation at a time, and let the brain act only when nothing is in charge.
+  (`closePlaybook`). Nothing reads `inCharge` yet.
+- Ladders (v0.50.0, S3 step 2): a `SituationDef` may carry `ladder` steps (each `due(snapshot, ms in the situation)`,
+  run once per occurrence) and an `onEnd` step (not on `close`); `update` returns `step` events (SITUATION "step …").
+  Walking away moved in first: `walked_away` (unseen `awayTimes.pause` s while `watchAway`: started, running or already
+  away, not paused, no rest screen, no summary) with steps pause / countdown / end and `back` on its end, at the Coach
+  Lab's away times. SessionRunner's `awayStep` carries them out with the same words and actions as before (the old
+  500 ms interval and the effect on `away.kind` are gone), and `deriveAway` sets the overlay's `away` from the
+  situation. Next: placement and the stand question, then the brain only when nothing is in charge.
 
 ## The Session Brief, S2 (v0.48.0, migration `20261210000000_patient_precautions.sql`, applied; the owner's decision 2)
 
