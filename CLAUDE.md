@@ -319,6 +319,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   no notes) and what each means.
 - S2 (v0.48.0, below): communication, aids, precautions with a ceiling, what to watch for.
 
+## The Situation Playbook, S3 step 1 (v0.49.0, docs/LEENA.md Part 4; log only, behaviour unchanged)
+
+- `lib/playbook/playbook.ts` (pure, `playbook.test.ts`): `SITUATIONS`, today's situations as detectors over one
+  `PlaybookSnapshot` (voice stage, flow phase, hidden page, presence, the away watcher, placement and its first
+  failure id, hands cut, the rep phase, the rep coach's wrong limb, the wrong lift path, past the ceiling): tab_hidden,
+  away_long, left_frame, not_seen_yet, hands_cut, question (the first look and the stand question), not_placed,
+  past_ceiling, wrong_limb, wrong_move. Each has a priority, the voice stages it may start in, and `startMs` / `endMs`
+  steadiness (a duration counts from when the condition began). `Playbook.update` returns start / end / charge events;
+  `inCharge` is the highest-priority one going on; `close` and `summary` at the end.
+- SessionRunner (`playbookRef`, after `voice.setStage` in the tick, while the flow is past idle and not over) logs each
+  event as SITUATION (`eventLine`), puts `sit=` on TRACE, and logs the summary when the session finishes or is ended
+  (`closePlaybook`). Nothing reads `inCharge` yet: the modules keep their own ladders. Next: move the ladders in one
+  situation at a time, and let the brain act only when nothing is in charge.
+
 ## The Session Brief, S2 (v0.48.0, migration `20261210000000_patient_precautions.sql`, applied; the owner's decision 2)
 
 - Precautions (`lib/brief/precautions.ts`, pure, `precautions.test.ts`): `patients.precautions` (jsonb list of
