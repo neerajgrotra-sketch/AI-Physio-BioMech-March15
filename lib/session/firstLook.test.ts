@@ -95,6 +95,16 @@ describe("too close to the camera (v0.36.0)", () => {
     expect(tooCloseIn(fr(0.35, 0.06, 0.12))).toBe(true);  // head at the very top
     expect(tooCloseIn(fr(0.45, 0.075, 0.3))).toBe(false); // well placed
   });
+  // v0.53.4 (run A-D68334D1).
+  it("reads sitting close to a laptop (head and upper chest only) and standing up close (head out of the top) as too close", () => {
+    expect(tooCloseIn(fr(0.8, 0.14, 0.6))).toBe(true);    // seated close: shoulders 28% of the width, hips far below
+    expect(tooCloseIn(fr(0.16, 0.12, -0.27))).toBe(true); // stood up: the head out of the top
+    const hips = (f: ReturnType<typeof fr>, y: number) => ({ ...f, landmarks: { ...f.landmarks,
+      left_hip: { x: 0.55, y, score: 0.9 }, right_hip: { x: 0.45, y, score: 0.9 } } });
+    expect(tooCloseIn(fr(0.6, 0.06, 0.45))).toBe(false);  // framed to the hips, a couple of metres back
+    expect(tooCloseIn(hips(fr(0.75, 0.075, 0.55), 0.97))).toBe(false); // hips in the picture
+    expect(tooCloseIn(fr(0.75, 0.075, 0.55))).toBe(true); // the same, hips unseen: they'd be below the picture
+  });
   it("asks them to move back before anything else, and waits for the posture once they have", () => {
     const look = new FirstLook();
     const said: string[] = [];

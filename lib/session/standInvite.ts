@@ -114,16 +114,27 @@ export const LINES = {
   sit: "That's fine, we'll do them seated. I'll grab a chair and sit with you.",
   alreadyStanding: "There you are, and you're already standing. Perfect.",
   stoodLater: "Great, you're standing now. Nice work!",
+  /** v0.53.4: asked to stand, they are too close for her to see how they sit or stand. */
+  close: "I can't see you properly from here. Please step back from the camera, so I can see you from head to toe.",
 };
+/** Too close this long while asking: she asks them to step back. */
+export const CLOSE_SAY_MS = 1500;
+export const CLOSE_RETRY = "Please step back, so I can see you from head to toe.";
 
 export class StandInvite {
   state: "waiting" | "asking" | "done" = "waiting";
   choice: Posture | null = null;
   readonly watch = new PostureWatch(STAND_STEADY_MS);
-  private askedAt = 0;
   private seenSince: number | null = null;
   private lastAck = -Infinity;
   private settledEarly = false;
+  /** Time counted towards SIT_ACCEPT_MS: only while she can see them properly (in view, not too close). */
+  private sitClock = 0;
+  private lastT: number | null = null;
+  /** Too close to be seen properly right now, while asking (the panel says "step back"). */
+  close = false;
+  private closeSince: number | null = null;
+  private loggedClose = false;
   ask: string;
   retry: string;
 
@@ -139,9 +150,11 @@ export class StandInvite {
   /**
    * Every frame of an arm exercise. `ready`: the patient is placed well enough
    * to be asked (in view, the right way round). `tap`: the I'll sit button was
-   * touched. Only the first `ready` frame starts the ask (once a session).
+   * touched. Only the first `ready` frame starts the ask (once a session). `tooClose` (v0.53.4, run A-D68334D1: she
+   * concluded "we'll do them seated" while the patient stood with the head out of the top of the picture): while
+   * asking, the time to accept sitting stops, and she asks them to step back instead.
    */
-  update(nowMs: number, f: PostureFrame, ready: boolean, tap = false): InviteStep {
+  update(nowMs: number, f: PostureFrame, ready: boolean, tap = false, tooClose = false): InviteStep {
     const switched = this.watch.update(nowMs, f);
     const now = this.watch.get();
 
@@ -155,14 +168,28 @@ export class StandInvite {
       this.ask = l.ask;
       this.retry = l.retry;
       this.state = "asking";
-      this.askedAt = nowMs;
+      this.sitClock = 0;
+      this.lastT = nowMs;
       return { pending: true, event: "asked" };
     }
 
     if (this.state === "asking") {
       if (now === "standing") return this.finish("standing", nowMs, "stood up");
       if (tap) return this.finish("seated", nowMs, "chose to stay seated (hand raised)");
-      if (nowMs - this.askedAt >= SIT_ACCEPT_MS[this.mode]) return this.finish("seated", nowMs, "stayed seated");
+      const dt = Math.min(500, Math.max(0, nowMs - (this.lastT ?? nowMs)));
+      this.lastT = nowMs;
+      if (ready && tooClose) {
+        this.closeSince ??= nowMs;
+        this.close = nowMs - this.closeSince >= CLOSE_SAY_MS;
+        // The words are the placement ladder's (issue "stand_close", LINES.close then its retry), one voice for placement.
+        if (this.close && !this.loggedClose) { this.loggedClose = true; return { pending: true, event: "too close to see the posture" }; }
+        return { pending: true };
+      }
+      this.closeSince = null;
+      this.close = false;
+      this.loggedClose = false;
+      if (ready) this.sitClock += dt;
+      if (this.sitClock >= SIT_ACCEPT_MS[this.mode]) return this.finish("seated", nowMs, "stayed seated");
       return { pending: true };
     }
 
@@ -181,6 +208,7 @@ export class StandInvite {
   private finish(choice: Posture, nowMs: number, why: string, line?: string): InviteStep {
     this.state = "done";
     this.choice = choice;
+    this.close = false;
     this.watch.setSteady(SWITCH_STEADY_MS);
     if (choice === "standing") this.lastAck = nowMs;
     return { pending: false, say: line ? { text: line, key: "already_standing" } : choice === "standing" ? { text: LINES.stood, key: "stood" } : { text: LINES.sit, key: "sit_ok" }, event: why };

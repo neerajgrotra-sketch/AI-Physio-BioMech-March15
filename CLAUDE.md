@@ -439,6 +439,16 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   - Abduction (`shoulderAbductionDeg`) reads the upper arm while it is clearly down (`UPPER_ARM_DOWN_DEG` 45), else
     the whole arm as before: elbow down with the hand resting up by the chest read 60-80° ("lifted"), so the quick
     check and the reps took it as a lift (a false rep in A-27B2B914-0b too; recordings.test.ts EXPECT).
+- v0.53.4 (run A-D68334D1: seated close to the laptop, only the head and upper chest in view, Leena asked the stand
+  question; the patient stood with the head out of the top of the picture and the hips never in view, and after 35 s
+  she said "That's fine, we'll do them seated"): `tooCloseIn` (firstLook.ts) also reads as too close the shoulders at
+  the very top (`SHOULDERS_AT_TOP` 0.18, the head out of the picture), very wide shoulders (`WIDE_SHOULDERS` 0.4 picture
+  heights) and, with no hip seen, hips that would be below the picture (`HIP_DROP_SW` 1.4 shoulder widths under the
+  shoulders, past 1.1), so the first look asks them to move back before the stand question. While asking,
+  `StandInvite.update(…, tooClose)` stops the clock for accepting sitting (`sitClock` counts only while she can see them
+  properly) and sets `close`: the issue `stand_close` (a question situation) says `LINES.close` ("…step back from the
+  camera, so I can see you from head to toe") through the placement ladder, then `CLOSE_RETRY`. Standing seen once they
+  step back counts as standing up.
 - A new report from a run becomes a scenario in `flow.test.ts` (real poses through `placeFrame`), next to the conductor's
   simulator tests. Next: move more of the session's decisions (the stand question, the quick check, rests) onto it.
 
