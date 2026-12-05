@@ -390,6 +390,7 @@ The five questions were answered one at a time in chat.
 | | Progress: PR 1 (v0.45.0) built the conductor, the session state, CoachMove, the simulator and the calibrate goal (the quick check). Still to come in S3: the group scans, then placement and the stand question as goals |
 | 1b | The jump guard (reps freeze on a sudden jump between people), a small PR alongside |
 | 2 | S1, then S2: the Brief (S2 brings the ceiling and the precautions, as in decision 2) |
+| | Progress: S1 done in v0.47.0 (`lib/brief/brief.ts`: goal, notes said aloud, stretch, objectives, clinical objective, rest after; "What Leena knows" on Assign Protocol). The session flow (v0.46.0) also landed: one picture of the session (`lib/conductor/flow.ts`). Next: S2 |
 | 3 | S4: safety and system (fall: pause and ask, as in decision 4) |
 | 4 | S5: people (several poses, the patient locked) |
 | 5 | S6, S7 |

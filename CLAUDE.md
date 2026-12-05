@@ -300,6 +300,25 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The finale is written by the AI from `sessionSummary()` (two short sentences, no degrees); if it isn't back in 4 s
   the fixed line is said ("Finale (AI | fixed: …)" in the log).
 
+## The Session Brief, S1 (v0.47.0, docs/LEENA.md Part 2: wiring what the physio already enters)
+
+- `lib/brief/brief.ts` `SessionBrief` (pure, `brief.test.ts`), compiled once in app/session/page.tsx (`compileBrief`) from
+  the patient's `goals` (not for captures), the session's `objective` (else the protocol's), the protocol's
+  `session_coaching_context` and minutes, and per exercise the template's `clinical_objective` (`why`), the assignment's
+  `coaching_notes` (`note`), `rom_encourage_degrees` (`stretch`, `stretchFor`: in measured units, only above the target;
+  knees from flexion; none for sit to stand) and `rest_after_ms`. Text is cleaned to one line and capped (`clean`,
+  `MAX_GOAL`, `MAX_NOTE`, `MAX_WHY`, `MAX_CONTEXT`). Each prescription carries its part (`ExercisePrescription.brief`); the
+  page passes `brief` to SessionRunner. No schema change: every field already existed.
+- Used by: the AI's session record (`SessionLedger.setBrief`, `ExerciseRecord.brief`; `sessionFacts` / `exerciseFacts` in
+  `summary`, so every coaching prompt and the brain get the goal, objective, coaching brief, why, the note and the stretch
+  in words, `stretchWords`, never degrees); the greeting prompt (the goal); the exercise intro (useCoachingBrain
+  `introNote`: the physio's note is said as written after the intro, `noteLine` "Your physio's note: …"); the rests
+  (`rest_after_ms` joins the block rests in `restBoundaries`, the longer wins).
+- Admin, Assign Protocol: the per-exercise note is now "Note Leena says to the patient" (it is spoken; capped at
+  `MAX_NOTE`), and "What Leena knows" (`knows`) shows the Brief in plain words with its gaps (no goal, no affected side,
+  no notes) and what each means.
+- Next (S2): communication, aids, precautions with a ceiling, what to watch for.
+
 ## The session flow (v0.46.0, after run A-F5D18BAB: "is Leena getting any smarter or still if/else?")
 
 - Every bug in that run was a part keeping its own stale copy of a fact (the last exercise's placement, "seated" for a

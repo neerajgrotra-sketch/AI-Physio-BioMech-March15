@@ -25,6 +25,7 @@ import { LibraryTab } from "@/components/admin/library/LibraryTab";
 import { adaptationLine, type Adaptation } from "@/lib/brain/gate";
 import { sumUsage, money, tokenCount, ROUTE_NAMES, type UsageRow } from "@/lib/ai/pricing";
 import { clinicalName } from "@/lib/library/clinicalNames";
+import { compileBrief, knows, MAX_NOTE } from "@/lib/brief/brief";
 import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
 import { armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Mobility } from "@/lib/patient/mobility";
 
@@ -48,6 +49,7 @@ interface PatientForm {
 
 interface SessionTemplate {
   id: string; title: string; objective: string | null;
+  session_coaching_context?: string | null;
   estimated_duration_mins: number; tags: string[]; created_at: string;
   exercises: SessionTemplateExercise[];
 }
@@ -60,6 +62,7 @@ interface SessionTemplateExercise {
     slug?: string;
     rom_start_degrees: number | null; rom_norm_degrees: number | null;
     rom_max_degrees: number | null; rom_acceptable_min: number | null;
+    clinical_objective?: string | null;
   };
 }
 
@@ -816,8 +819,8 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
                   <input type="number" value={msToSeconds(overrides[i]?.hold_ms ?? 2000)} min={0} max={10} step={0.5} onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, hold_ms: secondsToMs(e.target.value) } : o))} style={{ width: "100%", marginTop: 4, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4, padding: "5px 8px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
                 </div>
                 <div style={{ flex: 2 }}>
-                  <label style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Clinical Note</label>
-                  <input value={overrides[i]?.note ?? ""} placeholder="Optional note…" onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, note: e.target.value } : o))} style={{ width: "100%", marginTop: 4, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4, padding: "5px 8px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
+                  <label title="Leena says this to the patient, word for word, after introducing the exercise." style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Note Leena says to the patient</label>
+                  <input value={overrides[i]?.note ?? ""} maxLength={MAX_NOTE} placeholder="e.g. Keep your elbow soft" onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, note: e.target.value } : o))} style={{ width: "100%", marginTop: 4, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4, padding: "5px 8px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
                 </div>
               </div>
               {hasRom && (
@@ -907,6 +910,28 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
           );
         })}
       </div>
+      {(() => {
+        // v0.47.0: "What Leena knows" (lib/brief/brief.ts): the Session Brief this assignment gives her, and its gaps.
+        const exs = [...(selectedTemplate?.exercises ?? [])].sort((a, b) => a.sequence_order - b.sequence_order);
+        const b = compileBrief({
+          patientName: patient.full_name, goals: patient.goals, objective: selectedTemplate?.objective,
+          context: selectedTemplate?.session_coaching_context, minutes: protocolMinutes(exs) || null,
+          exercises: exs.map((ex, i) => {
+            const slug = ex.exercise_template?.slug ?? "";
+            const knee = slug.startsWith("knee_extension");
+            return { slug, name: ex.exercise_template?.display_name ?? "", clinicalObjective: ex.exercise_template?.clinical_objective,
+              note: overrides[i]?.note, encourage: knee ? null : overrides[i]?.rom_encourage, target: knee ? null : (overrides[i]?.rom_target ?? null) };
+          }),
+        });
+        const k = knows(b, { affectedSide: patient.mobility?.affectedSide ?? null, seatedOrStanding: patient.mobility?.exercisePosture ? MOBILITY_OPTIONS.exercisePosture[patient.mobility.exercisePosture].toLowerCase() : null });
+        return (
+          <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 700 }}>What Leena knows</div>
+            {k.lines.map((l, i) => <div key={i} style={{ fontSize: 13, color: C.text, lineHeight: 1.5 }}>{l}</div>)}
+            {k.gaps.map((g, i) => <div key={`g${i}`} style={{ fontSize: 12, color: C.orange, lineHeight: 1.5 }}>⚠ <strong>{g.what}:</strong> {g.effect}</div>)}
+          </div>
+        );
+      })()}
       <Btn onClick={assign} variant="primary" disabled={saving} fullWidth>{saving ? "Assigning…" : `Assign Protocol to ${patient.full_name}`}</Btn>
     </div>
   );
@@ -1226,11 +1251,12 @@ function SessionTemplatesTab({ showToast }: { showToast: (msg: string, ok?: bool
     setLoading(true);
     const [{ data: et }, { data: st }] = await Promise.all([
       supabase.from("exercise_templates").select("*").order("display_name"),
-      supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, clinical_name, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min))").order("created_at", { ascending: false }),
+      supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, clinical_name, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective))").order("created_at", { ascending: false }),
     ]);
     if (et) { setExerciseTemplates(et); const first = groupTemplates(et as ExerciseTemplate[])[0]?.items[0]; if (first) setSelectedExTemplateId(first.id); }
     if (st) setSavedTemplates(st.map((t: Record<string, unknown>) => ({
       id: t.id as string, title: t.title as string, objective: t.objective as string | null,
+      session_coaching_context: (t.session_coaching_context as string | null) ?? null,
       estimated_duration_mins: t.estimated_duration_mins as number, tags: (t.tags as string[]) ?? [],
       created_at: t.created_at as string,
       exercises: ((t.protocol_exercises as Record<string, unknown>[]) ?? []).sort((a, b) => (a.sequence_order as number) - (b.sequence_order as number)).map(e => ({
@@ -1991,7 +2017,7 @@ export default function AdminPage() {
   const loadShared = useCallback(async () => {
     const [{ data: sess }, { data: tmpl }] = await Promise.all([
       supabase.from("sessions").select(`*, session_blocks(sequence_order, session_block_exercises(sequence_order, reps_override, hold_ms_override, exercise_templates(display_name, default_reps, default_hold_ms))), prescription_exercises(sequence_order, reps_override, hold_ms_override, exercise_templates(display_name, default_reps, default_hold_ms))`).order("created_at", { ascending: false }),
-      supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min))").order("title"),
+      supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective))").order("title"),
     ]);
     if (sess) setAllPrescriptions(sess.map((s: Record<string, unknown>) => {
       const blocks = (s.session_blocks as Record<string, unknown>[]) ?? [];

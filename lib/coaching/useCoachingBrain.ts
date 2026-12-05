@@ -36,6 +36,7 @@
 //    which always fires.
 // ============================================================
 
+import { noteLine } from "@/lib/brief/brief";
 import { countdownLine } from "@/lib/voice/countdown";
 import { useRef, useState, useCallback } from "react";
 
@@ -105,7 +106,11 @@ const withLive = (prompt: string) => {
 // v0.14.0: everything goes through the session's one voice (lib/voice):
 // it decides whether the line fits the moment, waits its turn, or is dropped.
 // This used to cancel whatever was being said and speak straight away.
+// v0.47.0 (the Session Brief): the physio's note on the exercise is said as written, straight after its intro.
+let introNote: string | null = null;
+
 function speakMessage(text: string, source: VoiceSource = "ai") {
+  if (source === "intro" && introNote) { text = `${text.trim()} ${noteLine(introNote)}`; introNote = null; }
   const ok = voice.say({ source, text });
   if (ok) {
     const estimatedDurationMs = Math.round((text.length / 15) * 1000);
@@ -895,6 +900,7 @@ export function useCoachingBrain() {
     reset();
     repCountAtLastCompletionRef.current = 0;
     exerciseStartedAtMsRef.current = params.nowMs;
+    introNote = params.prescription.brief?.note ?? null;
     // The intro is being written: the guide's narration waits for it.
     voice.reserve("intro", API_TIMEOUT_MS + 500);
     triggerCoachingDecision({

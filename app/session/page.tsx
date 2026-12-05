@@ -10,6 +10,7 @@ import type { PastSession } from '@/lib/patient/history';
 import { isScript, type CaptureInfo } from '@/lib/library/captureScripts';
 import { resolveCoachSettings } from '@/lib/coach/coachSettings';
 import { getServiceClient } from '@/lib/supabase/serviceClient';
+import { compileBrief, type BriefInput } from '@/lib/brief/brief';
 import SessionPageClient from './SessionPageClient';
 
 // v0.44.6: always fresh (the patient's history, the session's status, the Coach Lab settings); see serviceClient.ts.
@@ -40,6 +41,8 @@ interface SupabaseSessionBlock {
     rom_target_degrees: number | null;
     rom_encourage_degrees: number | null;
     tolerances?: Record<string, number> | null;
+    coaching_notes?: string | null;
+    rest_after_ms?: number | null;
     exercise_templates: {
       slug: string;
       display_name: string;
@@ -52,6 +55,7 @@ interface SupabaseSessionBlock {
       rom_acceptable_min: number | null;
       camera_position?: string | null;
       patient_position?: string | null;
+      clinical_objective?: string | null;
     } | null;
   }[];
 }
@@ -99,6 +103,8 @@ export default async function SessionPage({ searchParams }: PageProps) {
       id,
       title,
       objective,
+      source_protocol_id,
+      estimated_duration_mins,
       patient_id,
       clinic_id,
       status,
@@ -118,11 +124,13 @@ export default async function SessionPage({ searchParams }: PageProps) {
           rom_target_degrees,
           rom_encourage_degrees,
           tolerances,
+          coaching_notes,
+          rest_after_ms,
           exercise_templates (
             slug,
             display_name,
-          clinical_name,
             clinical_name,
+            clinical_objective,
             default_reps,
             default_hold_ms,
             coaching_strings,
@@ -195,17 +203,19 @@ export default async function SessionPage({ searchParams }: PageProps) {
   let patientName: string | undefined;
   let patientId: string | undefined;
   let mobility: Mobility = {};
+  let patientGoals: string | null = null;
 
   if (data.patient_id) {
     patientId = data.patient_id;
     const { data: pt } = await supabase
       .from('patients')
-      .select('full_name, patient_type, condition_notes, mobility')
+      .select('full_name, patient_type, condition_notes, mobility, goals')
       .eq('id', data.patient_id)
       .single();
 
     if (pt) {
       patientName = pt.full_name as string;
+      patientGoals = (pt as { goals?: string | null }).goals ?? null;
       const typeMap: Record<string, PatientType> = {
         general_fitness: 'general_fitness',
         post_surgery: 'post_surgery',
@@ -321,6 +331,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       : slug.startsWith('shoulder_') ? armPosture(mobility, templatePosture) : templatePosture;
   const mapped: ExercisePrescription[] = [];
   const boundaries: { afterIndex: number; restMs: number }[] = [];
+  const briefIn: BriefInput['exercises'] = [];
 
   const blocks =
     (data.session_blocks as unknown as SupabaseSessionBlock[] | null) ?? [];
@@ -344,7 +355,11 @@ export default async function SessionPage({ searchParams }: PageProps) {
         const holdMs = ex.hold_ms_override ?? tmpl.default_hold_ms;
         const prescription = buildPrescription(tmpl.slug, tmpl.display_name, reps, holdMs, tmpl.coaching_strings, tmpl.rom_start_degrees ?? null, tmpl.rom_norm_degrees ?? null, tmpl.rom_acceptable_min ?? null, ex.rom_target_degrees ?? null, ex.rom_encourage_degrees ?? null, { cameraPosition: tmpl.camera_position, patientPosition: postureFor(tmpl.slug, tmpl.patient_position), clinicalName: tmpl.clinical_name });
         // This patient's tolerances for the exercise (set when assigned).
-        if (prescription) mapped.push(ex.tolerances ? { ...prescription, tolerances: ex.tolerances } : prescription);
+        if (prescription) {
+          mapped.push(ex.tolerances ? { ...prescription, tolerances: ex.tolerances } : prescription);
+          briefIn.push({ slug: tmpl.slug, name: prescription.name, clinicalObjective: tmpl.clinical_objective, note: ex.coaching_notes,
+            encourage: ex.rom_encourage_degrees, target: prescription.targetThreshold ?? null, restAfterMs: ex.rest_after_ms ?? null });
+        }
       }
     }
   } else {
@@ -359,9 +374,33 @@ export default async function SessionPage({ searchParams }: PageProps) {
       const reps = ex.reps_override ?? tmpl.default_reps;
       const holdMs = ex.hold_ms_override ?? tmpl.default_hold_ms;
       const prescription = buildPrescription(tmpl.slug, tmpl.display_name, reps, holdMs, tmpl.coaching_strings, tmpl.rom_start_degrees ?? null, tmpl.rom_norm_degrees ?? null, tmpl.rom_acceptable_min ?? null, null, null, { cameraPosition: tmpl.camera_position, patientPosition: postureFor(tmpl.slug, tmpl.patient_position), clinicalName: tmpl.clinical_name });
-      if (prescription) mapped.push(prescription);
+      if (prescription) { mapped.push(prescription); briefIn.push({ slug: tmpl.slug, name: prescription.name }); }
     }
   }
+  // ── The Session Brief (v0.47.0, lib/brief/brief.ts): what the physio entered, compiled once ──
+  let protocol: { objective?: string | null; session_coaching_context?: string | null; estimated_duration_mins?: number | null } | null = null;
+  const protocolId = (data as { source_protocol_id?: string | null }).source_protocol_id;
+  if (protocolId) {
+    const { data: pr } = await supabase.from('protocols').select('objective, session_coaching_context, estimated_duration_mins').eq('id', protocolId).maybeSingle();
+    protocol = pr ?? null;
+  }
+  const brief = compileBrief({
+    patientName,
+    goals: capture ? null : patientGoals,
+    objective: (data as { objective?: string | null }).objective || protocol?.objective,
+    context: protocol?.session_coaching_context,
+    minutes: (data as { estimated_duration_mins?: number | null }).estimated_duration_mins ?? protocol?.estimated_duration_mins ?? null,
+    exercises: briefIn,
+  });
+  brief.exercises.forEach((b, i) => { if (mapped[i]) mapped[i].brief = b; });
+  // Rest after an exercise (the assignment's rest_after_ms) joins the rests between blocks; the longer one wins.
+  brief.exercises.forEach((b, i) => {
+    if (!b.restAfterMs || i >= mapped.length - 1) return;
+    const at = boundaries.find((x) => x.afterIndex === i);
+    if (at) at.restMs = Math.max(at.restMs, b.restAfterMs); else boundaries.push({ afterIndex: i, restMs: b.restAfterMs });
+  });
+  boundaries.sort((a, b) => a.afterIndex - b.afterIndex);
+
   // A capture (v0.41.0): the whole body in the picture, seated or standing, so the posture can be seen and checked.
   if (capture) for (const p of mapped) p.wholeBody = true;
 
@@ -380,6 +419,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       savedProgress={((data as { progress?: SessionProgress | null }).progress) ?? null}
       coachSettings={coachSettings}
       capture={capture}
+      brief={brief}
     />
   );
 }

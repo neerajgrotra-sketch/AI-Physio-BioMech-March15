@@ -542,6 +542,8 @@ function SessionSummaryOverlay({ summary, patientName, sessionTitle, onDone, onV
 // ============================================================
 
 interface SessionRunnerProps {
+  /** v0.47.0: the Session Brief (lib/brief/brief.ts): the goal, the objective, the physio's notes. */
+  brief?: import("@/lib/brief/brief").SessionBrief;
   prescriptionQueue?: import("@/lib/types/exercise").ExercisePrescription[];
   /** Rest periods between protocol blocks. afterIndex = last exercise index before rest. */
   restBoundaries?: { afterIndex: number; restMs: number }[];
@@ -604,7 +606,7 @@ function oppositeOf(feats: any, kind: "forward" | "side", side: "right" | "left"
   return feats?.[kind === "side" ? `${other}ShoulderAbductionDeg` : `${other}ArmElevationDeg`] ?? null;
 }
 
-export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, pastSessions, savedStatus, savedProgress, coachSettings: savedCoach, capture }: SessionRunnerProps = {}) {
+export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, pastSessions, savedStatus, savedProgress, coachSettings: savedCoach, capture, brief }: SessionRunnerProps = {}) {
   const { sessions } = useSessionLibrary();
   const exercises = ACTIVE_EXERCISE_LIBRARY;
   const cameraRef = useRef<CameraViewportHandle | null>(null);
@@ -1312,6 +1314,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         index: sessionQueue.getActiveQueueIndex?.() ?? 0, total: queueLenRef.current, name: prescription.name,
         slug: prescription.id ?? "", side: prescription.side ?? null, target: prescription.targetThreshold ?? null,
         holdMs: prescription.hold?.durationMs ?? 0, repTarget: prescription.repTarget, at: nowMs,
+        brief: prescription.brief ?? null,
       });
       coachingBrain.onExerciseStarted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
     },
@@ -2116,6 +2119,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     flowRef.current.reset();
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
+    ledgerRef.current.setBrief(brief ?? null);
     brainRef.current = new BrainGate();
     brainBackAtRef.current = null;
     pbSaidRef.current = new Set();
@@ -2188,7 +2192,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
 - Time of day: ${timeOfDay}
 - Today's exercises: ${exerciseNames}
 - Previous session: ${prevContext}
-
+${brief?.patient.goal ? `- Their own goal (from their physio): "${brief.patient.goal}". You may link today to it in a few words.\n` : ""}
 At most two short natural spoken sentences. No lists.`
           }]
         })
@@ -2276,6 +2280,7 @@ At most two short natural spoken sentences. No lists.`
     flowRef.current.reset();
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
+    ledgerRef.current.setBrief(brief ?? null);
     brainRef.current = new BrainGate();
     brainBackAtRef.current = null;
     pbSaidRef.current = new Set();
