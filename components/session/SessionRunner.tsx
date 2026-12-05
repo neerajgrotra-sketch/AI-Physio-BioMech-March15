@@ -97,6 +97,7 @@ import type { BrainDecision, ExerciseLimits } from "@/lib/brain/guardrails";
 import { ceilingReading, HIGH_ENOUGH_LINES, overCeiling } from "@/lib/brief/precautions";
 import { hearingTip, rateFactor } from "@/lib/brief/communication";
 import { eventLine, Playbook, summaryLine } from "@/lib/playbook/playbook";
+import { placementLine } from "@/lib/playbook/placementLines";
 import type { Situation } from "@/lib/brain/situations";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
 import { uploadRecording } from "@/lib/session/recordingUpload";
@@ -2624,6 +2625,7 @@ At most two short natural spoken sentences. No lists.`
             // Watched while running; once away, a phase change on the way (placing again) doesn't end it (as before).
             watchAway: ui.started && (flowRef.current.watchesAway() || playbookRef.current.isActive("walked_away")) && !ui.isPaused && !ui.summary && !restScreenRef.current,
             unseenMs, awayTimes: { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds },
+            gateHolding: inferenceLoop.gateHolding(),
             now: snapNow, stage, phase: flowRef.current.phase,
             hidden: typeof document !== "undefined" && document.hidden,
             seen: presenceRef.current.present, away: awayKindRef.current,
@@ -2636,7 +2638,17 @@ At most two short natural spoken sentences. No lists.`
           });
           for (const e of evs) writeDebugLog("info", "SITUATION", eventLine(e));
           deriveAway(playbookRef.current.isActive("walked_away"), unseenMs / 1000);
-          for (const e of evs) if (e.type === "step" && e.id === "walked_away") awayStep(e.step);
+          for (const e of evs) {
+            if (e.type !== "step") continue;
+            if (e.id === "walked_away") awayStep(e.step);
+            // v0.51.0 (S3 step 3): the placement ladder (was the rep loop's gate voice): the problem's message, then its
+            // short repeat every 8 s; the problem's id as the line's key, so the positioning voices don't repeat it.
+            else if (e.id === "not_placed" || e.id === "question") {
+              const f = pre.allMet ? null : pre.failures[0];
+              const text = placementLine(e.step, f);
+              if (text && f) voice.say({ source: "position", text, key: f.id });
+            }
+          }
         } else if (awayKindRef.current !== "present") deriveAway(false, 0);
         // ── Leena's brain (v0.44.0, lib/brain) ─────────────────────────────
         // At a calm moment in an exercise (placed, between reps, nothing being said), when something has just

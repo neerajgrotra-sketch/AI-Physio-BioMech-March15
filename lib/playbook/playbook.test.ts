@@ -69,9 +69,10 @@ describe("the Situation Playbook", () => {
     expect(log).toContain("0 start question (looking at them, or asking to sit or stand)");
     expect(log).toContain("1000 in charge: not_seen_yet (was question)");
     expect(log).toContain("2000 end not_seen_yet after 2.0 s");
-    expect(log).toContain("5300 end question after 5.0 s");
-    expect(log).toContain("5500 start not_placed (not placed where the camera can measure)");
-    expect(log).toContain("7300 end not_placed after 2.0 s");
+    expect(log).toContain("3000 question now stand_choice (was looking)");
+    expect(log).toContain("5000 end question after 5.0 s");
+    expect(log).toContain("5000 start not_placed (not placed where the camera can measure)");
+    expect(log).toContain("7000 end not_placed after 2.0 s");
   });
 
   it("the hidden page outranks leaving the picture; the ceiling", () => {
@@ -81,6 +82,33 @@ describe("the Situation Playbook", () => {
     const c = play([[0, { overCeiling: true, repPhase: "top" }], [600, { overCeiling: false }]], 1000);
     expect(c.log).toContain("0 start past_ceiling (past the physio's precaution ceiling)");
     expect(c.log).toContain("600 end past_ceiling after 0.6 s");
+  });
+
+  describe("the placement ladder (v0.51.0, was the rep loop's gate voice)", () => {
+    const steps = (script: [number, Partial<PlaybookSnapshot>][], until: number) =>
+      play(script, until).log.filter((l) => / step | now /.test(l));
+    const placing = { phase: "placing", stage: "positioning", placed: false, gateHolding: true };
+    it("says the problem at once, then the short repeat every 8 s while it lasts", () => {
+      expect(steps([[0, { ...placing, issue: "too_far" }], [20000, { placed: true, issue: null }]], 21000)).toEqual([
+        "0 step not_placed: say", "8000 step not_placed: retry", "16000 step not_placed: retry",
+      ]);
+    });
+    it("starts again when the problem changes", () => {
+      expect(steps([[0, { ...placing, issue: "too_far" }], [5000, { issue: "turn_side" }], [14000, { placed: true, issue: null }]], 15000)).toEqual([
+        "0 step not_placed: say", "5000 not_placed now turn_side (was too_far)", "5000 step not_placed: say", "13000 step not_placed: retry",
+      ]);
+    });
+    it("speaks only while the gate holds, and repeats 8 s after the first line, wherever the problem began", () => {
+      expect(steps([[0, { ...placing, issue: "too_far", gateHolding: false }], [10000, { gateHolding: true }], [20000, { placed: true, issue: null }]], 21000)).toEqual([
+        "10000 step not_placed: say", "18000 step not_placed: retry",
+      ]);
+      expect(steps([[0, { ...placing, issue: "too_far", gateHolding: false }]], 20000)).toEqual([]);
+    });
+    it("carries the stand question too (the first look's silent wait first)", () => {
+      expect(steps([[0, { ...placing, issue: "looking" }], [3000, { issue: "stand_choice" }], [12000, { issue: null, placed: true }]], 13000)).toEqual([
+        "0 step question: say", "3000 question now stand_choice (was looking)", "3000 step question: say", "11000 step question: retry",
+      ]);
+    });
   });
 
   describe("walking away (the first ladder, v0.50.0)", () => {
@@ -131,5 +159,17 @@ describe("the Situation Playbook", () => {
     const ev = pb.close(2500).map(eventLine);
     expect(ev).toEqual(["end hands_cut after 2.5 s", "in charge: nothing (was hands_cut)"]);
     expect(pb.inCharge).toBeNull();
+  });
+});
+
+describe("the placement ladder's words", () => {
+  it("says the message, then the retry or a fallback; nothing for an empty line", async () => {
+    const { placementLine } = await import("./placementLines");
+    const f = { id: "too_far", patientMessage: "Come a little closer.", retryMessage: "A little closer." };
+    expect(placementLine("say", f)).toBe("Come a little closer.");
+    expect(placementLine("retry", f)).toBe("A little closer.");
+    expect(placementLine("retry", { id: "coverage_full_body", patientMessage: "x" })).toMatch(/feet/);
+    expect(placementLine("say", { id: "looking", patientMessage: "", retryMessage: "" })).toBeNull();
+    expect(placementLine("say", null)).toBeNull();
   });
 });

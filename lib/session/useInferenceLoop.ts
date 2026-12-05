@@ -246,30 +246,6 @@ export type FramingEventCallbacks = {
 };
 
 // ============================================================
-// PREREQUISITE RETRY MESSAGE BUILDER
-// ============================================================
-// Shorter, more specific follow-up for each failure type.
-// Fired once after PREREQ_RETRY_DELAY_MS of silence.
-
-function buildPrereqRetryMessage(failureId: string): string {
-  switch (failureId) {
-    case "coverage_full_body":        return "I still can't see your feet — try stepping a little further back.";
-    case "coverage_torso_hips":       return "I still need to see your knees — move the camera down or step back.";
-    case "coverage_upper_body":       return "I still can't see your shoulders — step back from the camera.";
-    case "posture_must_be_seated":    return "Please sit down in your chair before we start.";
-    case "posture_must_be_standing":  return "Please stand up straight before we begin.";
-    case "posture_indeterminate":     return "Sit fully back in the chair so I can confirm your position.";
-    case "side_landmarks_right":      return "Make sure your full right arm is visible — shoulder to wrist.";
-    case "side_landmarks_left":       return "Make sure your full left arm is visible — shoulder to wrist.";
-    case "side_landmarks_bilateral":  return "Step back so both arms are fully in frame.";
-    case "side_landmarks_bilateral_right": return "Shift slightly left so your right arm is fully visible.";
-    case "side_landmarks_bilateral_left":  return "Shift slightly right so your left arm is fully visible.";
-    case "bilateral_asymmetry":       return "Centre yourself so both arms are equally in view.";
-    default:                          return "Adjust your position so I can see you clearly.";
-  }
-}
-
-// ============================================================
 // HOOK
 // ============================================================
 
@@ -310,10 +286,6 @@ export function useInferenceLoop() {
   // Speaks the initial instruction once, waits 12s silently, speaks a shorter
   // retry once, then goes exhausted (visual panel only — no more speech).
   // Resets when the failure type changes or prerequisites are met.
-  const prereqVoiceStateRef   = useRef<"unsaid" | "spoken_initial" | "waiting" | "spoken_retry" | "exhausted">("unsaid");
-  const prereqVoiceSpokenAtMs = useRef<number | null>(null);
-  const prereqLastFailureId   = useRef<string | null>(null);
-  const PREREQ_RETRY_DELAY_MS = 8000;
 
   // ── Dynamic rest baseline calibration ─────────────────────────────────────
   // Sample activeMetricValue for 2s after exercise start to compute the true
@@ -333,6 +305,8 @@ export function useInferenceLoop() {
   // in progress is dropped, not failed (the owner's run: stray detections in an
   // empty room started holds and read out "rep failed").
   const frozenRef = useRef<null | "away" | "reposition">(null);
+  /** v0.51.0: when the prerequisite gate last held the rep counter (Date.now ms); the Playbook's placement ladder reads it. */
+  const gateHeldAtRef = useRef(0);
   // Recordings for replay tests (lib/testing/recording.ts): one per exercise,
   // taken by the screen when the exercise ends (takeRecordings).
   const recordOnRef = useRef(false);
@@ -386,9 +360,6 @@ export function useInferenceLoop() {
     peakMetricThisRepRef.current = null;
     lastHoldDurationMsRef.current = null;
     debugFrameCountRef.current = 0;
-    prereqVoiceStateRef.current   = "unsaid";
-    prereqVoiceSpokenAtMs.current = null;
-    prereqLastFailureId.current   = null;
 
     // Reset calibration for new exercise
     calibrationSamplesRef.current = [];
@@ -836,41 +807,10 @@ export function useInferenceLoop() {
             if (currentPhase === "ready" && (output.repState.repCount === 0 || frozenRef.current === "reposition")) {
               const prereq = framingCallbacks.getPrerequisiteResult();
               if (!prereq.allMet && prereq.failures.length > 0) {
-                const failure = prereq.failures[0];
-
-                // Reset state machine if failure type changed
-                if (prereqLastFailureId.current !== failure.id) {
-                  prereqVoiceStateRef.current   = "unsaid";
-                  prereqVoiceSpokenAtMs.current = null;
-                  prereqLastFailureId.current   = failure.id;
-                }
-
-                // Through the session's one voice (lib/voice): it waits for the
-                // coach to finish rather than cutting over it.
-                const speakOnce = (text: string) => { voice.say({ source: "position", text, key: failure.id }); };
-
-                const vs = prereqVoiceStateRef.current;
-                const spokenAt = prereqVoiceSpokenAtMs.current;
-
-                if (vs === "unsaid") {
-                  speakOnce(failure.patientMessage);
-                  prereqVoiceStateRef.current   = "spoken_initial";
-                  prereqVoiceSpokenAtMs.current = nowMs;
-                  console.log(`[PREREQ GATE] initial | id=${failure.id} | ${failure.clinicalNote}`);
-                } else if (vs === "spoken_initial" && spokenAt !== null && nowMs - spokenAt >= PREREQ_RETRY_DELAY_MS) {
-                  prereqVoiceStateRef.current = "waiting";
-                } else if (vs === "waiting") {
-                  const retry = failure.retryMessage ?? buildPrereqRetryMessage(failure.id);
-                  speakOnce(retry);
-                  prereqVoiceStateRef.current   = "spoken_retry";
-                  prereqVoiceSpokenAtMs.current = nowMs;
-                  console.log(`[PREREQ GATE] retry | id=${failure.id} | "${retry}"`);
-                } else if (vs === "spoken_retry" && spokenAt !== null && nowMs - spokenAt >= PREREQ_RETRY_DELAY_MS) {
-                  // Keep guiding: repeat the short version every
-                  // PREREQ_RETRY_DELAY_MS for as long as the problem lasts.
-                  // (It used to go silent after two tries.)
-                  prereqVoiceStateRef.current = "waiting";
-                }
+                // v0.51.0 (S3 step 3): what to say while this gate holds is the Situation Playbook's placement
+                // ladder (lib/playbook/playbook.ts `not_placed` / `question`, carried out in SessionRunner). This gate
+                // only blocks, and says it does (`gateHeldAt`), so the ladder speaks exactly while it holds.
+                gateHeldAtRef.current = Date.now();
 
                 // Block interpretMovement this frame only
                 // Jump to readiness/observation panel below
@@ -881,13 +821,6 @@ export function useInferenceLoop() {
                 });
                 if (trackingActiveRef.current) rafRef.current = window.requestAnimationFrame(loop);
                 return;
-              }
-
-              // Prerequisites just cleared — reset for next exercise
-              if (prereqLastFailureId.current !== null) {
-                prereqVoiceStateRef.current   = "unsaid";
-                prereqVoiceSpokenAtMs.current = null;
-                prereqLastFailureId.current   = null;
               }
             }
 
@@ -971,6 +904,8 @@ export function useInferenceLoop() {
   return {
     /** Facing the camera or side on, as the arm measurement judges it (null until seen). */
     getFacingView: () => flexionViewRef.current.currentView(),
+    /** v0.51.0: the prerequisite gate is holding the reps now (it held within the last 250 ms). */
+    gateHolding: () => Date.now() - gateHeldAtRef.current < 250,
     /** EXPERIMENT: the arm from BlazePose keypoints3D (logged only). */
     getWorld3D: () => world3dRef.current,
     /** The latest features (use this outside renders, not `features`). */
