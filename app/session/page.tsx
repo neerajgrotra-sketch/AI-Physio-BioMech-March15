@@ -44,6 +44,7 @@ interface SupabaseSessionBlock {
     rom_encourage_degrees: number | null;
     tolerances?: Record<string, number> | null;
     coaching_notes?: string | null;
+    watch_for?: string[] | null;
     rest_after_ms?: number | null;
     exercise_templates: {
       slug: string;
@@ -127,6 +128,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
           rom_encourage_degrees,
           tolerances,
           coaching_notes,
+          watch_for,
           rest_after_ms,
           exercise_templates (
             slug,
@@ -371,7 +373,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
           mapped.push(ex.tolerances ? { ...prescription, tolerances: ex.tolerances } : prescription);
           briefIn.push({ slug: tmpl.slug, name: prescription.name, clinicalObjective: tmpl.clinical_objective, note: ex.coaching_notes,
             encourage: ex.rom_encourage_degrees, target: prescription.targetThreshold ?? null, restAfterMs: ex.rest_after_ms ?? null,
-            ceiling: ceil?.maxDeg ?? null, precautionNote: ceil?.note ?? null });
+            ceiling: ceil?.maxDeg ?? null, precautionNote: ceil?.note ?? null, watch: ex.watch_for ?? [] });
         }
       }
     }

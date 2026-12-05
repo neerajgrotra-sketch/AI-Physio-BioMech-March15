@@ -12,6 +12,7 @@
 // ============================================================
 
 import { heightPhrase } from "@/lib/coaching/plainHeight";
+import { cleanWatch, watchFacts, watchItems } from "@/lib/brief/watchFor";
 import { cleanCommunication, communicationFacts, communicationSummary, type Communication } from "@/lib/brief/communication";
 
 export type BriefExercise = {
@@ -30,6 +31,8 @@ export type BriefExercise = {
   /** v0.48.0 (S2): the precaution's ceiling for this exercise (measured degrees), and the physio's reason. */
   ceiling?: number | null;
   precaution?: string | null;
+  /** v0.48.0 (S2): what the physio asked Leena to watch for (lib/brief/watchFor.ts ids). */
+  watch?: string[];
 };
 
 export type SessionBrief = {
@@ -72,7 +75,7 @@ export type BriefInput = {
   context?: unknown;            // protocols.session_coaching_context
   minutes?: number | null;
   exercises: { slug: string; name: string; clinicalObjective?: unknown; note?: unknown; encourage?: number | null; target?: number | null; restAfterMs?: number | null;
-    ceiling?: number | null; precautionNote?: unknown }[];
+    ceiling?: number | null; precautionNote?: unknown; watch?: unknown }[];
   /** v0.48.0: patients.coaching_preferences, and whether a caregiver is with them (the mobility profile's aids). */
   communication?: unknown;
   caregiver?: boolean;
@@ -102,6 +105,7 @@ export function compileBrief(i: BriefInput): SessionBrief {
         restAfterMs: typeof e.restAfterMs === "number" && e.restAfterMs > 0 ? e.restAfterMs : null,
         ceiling,
         precaution: ceiling !== null ? clean(e.precautionNote, MAX_NOTE) : null,
+        watch: cleanWatch(e.watch, e.slug),
       };
     }),
   };
@@ -140,6 +144,7 @@ export function exerciseFacts(e: BriefExercise | null | undefined): string[] {
   const out: string[] = [];
   if (e.why) out.push(`Why this exercise (the clinical objective; for you, not to recite): ${e.why}.`);
   if (e.note) out.push(`The physio's note for this exercise (already said to the patient; follow it in your coaching): "${e.note}".`);
+  out.push(...watchFacts(e.watch ?? []));
   if (e.ceiling != null) out.push(`PRECAUTION from the physio${e.precaution ? ` (${e.precaution})` : ""}: the patient must not go higher than ${ceilingWords(e.slug, e.ceiling)}. Never encourage them higher than that; if they go past it, tell them that's high enough.`);
   if (e.stretch !== null) out.push(`Stretch target set by the physio: ${stretchWords(e.slug, e.stretch)}. Once the patient is reaching the target comfortably, you may encourage them toward it, only if it's comfortable, never past it, and never call missing it a failure.`);
   return out;
@@ -167,6 +172,7 @@ export function knows(b: SessionBrief, o: { affectedSide?: string | null; seated
     const bits: string[] = [];
     if (e.stretch !== null) bits.push(`encourages going ${stretchWords(e.slug, e.stretch)} once the target is easy`);
     if (e.note) bits.push(`says your note: "${e.note}"`);
+    if (e.watch?.length) bits.push(`watches for ${watchItems(e.watch).map((w) => w.label.toLowerCase()).join(", ")}`);
     if (e.ceiling != null) bits.push(`never coaches above ${Math.round(e.ceiling)}° (precaution); says "that's high enough" past it, and flags it for you`);
     if (e.restAfterMs) bits.push(`then rests ${Math.round(e.restAfterMs / 1000)} s`);
     if (bits.length) lines.push(`${e.name}: ${bits.join("; ")}.`);

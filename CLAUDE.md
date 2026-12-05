@@ -340,7 +340,13 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Aids (`Mobility.aids`: walker, cane, chair with arms, caregiver; checkboxes on the patient form): in
   `mobilitySummary`; `supportLine` names the walker and asks a caregiver to stand close; a caregiver goes into the
   Brief (`patient.caregiver`).
-- Still to come in S2: what to watch for (a shared list per movement).
+- What to watch for (`lib/brief/watchFor.ts`, pure, `watchFor.test.ts`; migration `20261210000100_exercise_watch_for.sql`,
+  applied): `WATCH`, a shared library of faults with the exercises each fits (`watchFor(slug)`), the patient's words, the
+  AI's description and the failure reasons that show it (`detect`; empty = the AI watches in words, not measured). The
+  physio picks up to `MAX_WATCH` 3 per exercise on Assign Protocol (chips; `*` = not measured), saved as
+  `session_block_exercises.watch_for` (`cleanWatch`), carried in `BriefExercise.watch`. Leena says `watchLine` after the
+  intro (useCoachingBrain `introWatch`, after the physio's note), the AI gets `watchFacts` (correct these first), and the
+  session result shows "Watched for" per exercise (`watchTally` from the reps' failure reasons, `tallyLine`).
 
 ## The session flow (v0.46.0, after run A-F5D18BAB: "is Leena getting any smarter or still if/else?")
 

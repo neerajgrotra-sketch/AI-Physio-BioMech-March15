@@ -29,6 +29,7 @@ import { compileBrief, knows, MAX_NOTE } from "@/lib/brief/brief";
 import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
 import { AID_OPTIONS, armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Aid, type Mobility } from "@/lib/patient/mobility";
 import { ceilingFor, cleanPrecautions, isActive, MAX_PRECAUTION_NOTE, MAX_PRECAUTIONS, MIN_CEILING, precautionLine, PRECAUTION_MOVEMENTS, PRECAUTION_SIDES, type Precaution, type PrecautionMovement, type PrecautionSide } from "@/lib/brief/precautions";
+import { cleanWatch, MAX_WATCH, tallyLine, watchFor, watchTally } from "@/lib/brief/watchFor";
 import { cleanCommunication, communicationSummary, COMMUNICATION_OPTIONS, type Communication } from "@/lib/brief/communication";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -398,7 +399,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
   const supabase = getSupabaseClient();
   const [result, setResult] = useState<SessionResult | null>(null);
   const [loading, setLoading] = useState(true);
-  const [prescriptionExercises, setPrescriptionExercises] = useState<{ sequence_order: number; display_name: string; slug: string | null; }[]>([]);
+  const [prescriptionExercises, setPrescriptionExercises] = useState<{ sequence_order: number; display_name: string; slug: string | null; watch?: string[]; }[]>([]);
   const [expandedExIdx, setExpandedExIdx] = useState<number | null>(null);
   const [usage, setUsage] = useState<UsageRow[]>([]);
 
@@ -409,7 +410,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
         .then(({ data }) => setUsage((data ?? []) as UsageRow[]));
       const [{ data: res }, { data: blocks }, { data: peOld }] = await Promise.all([
         supabase.from("session_results").select("*, exercise_results(id, sequence_order, reps_prescribed, reps_attempted, reps_successful, reps_failed, hold_compliance_rate, failed_hold_count, failed_height_count, failed_balance_count, failed_isolation_count, avg_metric_degrees, target_metric_degrees, avg_hold_ms, landmark_confidence_pct, movement_timeline, comfortable_range_deg, posture)").eq("prescription_id", prescriptionId).order("created_at", { ascending: false }).limit(1).single(),
-        supabase.from("session_blocks").select("sequence_order, session_block_exercises(sequence_order, exercise_templates(display_name, slug))").eq("session_id", prescriptionId).order("sequence_order"),
+        supabase.from("session_blocks").select("sequence_order, session_block_exercises(sequence_order, watch_for, exercise_templates(display_name, slug))").eq("session_id", prescriptionId).order("sequence_order"),
         supabase.from("prescription_exercises").select("sequence_order, exercise_templates(display_name, slug)").eq("prescription_id", prescriptionId).order("sequence_order"),
       ]);
       if (res) setResult(res as SessionResult);
@@ -418,6 +419,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
           sequence_order: e.sequence_order as number,
           display_name: (e.exercise_templates as { display_name: string } | null)?.display_name ?? "Exercise",
           slug: (e.exercise_templates as { slug?: string | null } | null)?.slug ?? null,
+          watch: Array.isArray(e.watch_for) ? (e.watch_for as string[]) : [],
         }))
       );
       const exercises = blockExercises.length > 0
@@ -591,6 +593,15 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
                             ))}
                           </div>
 
+                          {/* v0.48.0 (S2): what the physio asked Leena to watch for, counted from the reps where measured. */}
+                          {(exPlan?.watch ?? []).length > 0 && (
+                            <div style={{ background: C.surface, borderRadius: 6, padding: "8px 10px", marginBottom: 10, fontSize: 12, color: C.text }}>
+                              <div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 2 }}>Watched for</div>
+                              {watchTally(exPlan!.watch!, repTimeline.map(r => ({ reason: r.failureReason }))).map(c => (
+                                <div key={c.id} style={{ color: c.detected && c.reps > 0 ? C.orange : c.detected ? C.green : C.textMuted }}>{tallyLine(c)}</div>
+                              ))}
+                            </div>
+                          )}
                           {/* ROM + Hold metrics row */}
                           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginBottom: 10 }}>
                             <div style={{ background: C.surface, borderRadius: 6, padding: "8px", textAlign: "center" }}>
@@ -747,7 +758,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
   const [selectedTemplate, setSelectedTemplate] = useState<SessionTemplate | null>(null);
   const [tagFilter, setTagFilter] = useState<string>("");
   const [search, setSearch] = useState("");
-  const [overrides, setOverrides] = useState<{ reps: number; hold_ms: number; note: string; rom_target: number | null; rom_encourage: number | null; }[]>([]);
+  const [overrides, setOverrides] = useState<{ reps: number; hold_ms: number; note: string; rom_target: number | null; rom_encourage: number | null; watch?: string[]; }[]>([]);
   const [saving, setSaving] = useState(false);
   // Per-patient tolerances for each exercise (lib/coach/patientTolerances.ts):
   // only what the physio changes is saved; the rest comes from the clinic.
@@ -792,7 +803,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
       const { data: block, error: bErr } = await supabase.from("session_blocks").insert({ session_id: session.id, protocol_id: selectedTemplate.id, sequence_order: 0, rest_before_ms: 0 }).select().single();
       if (bErr) throw bErr;
       const { error: eErr } = await supabase.from("session_block_exercises").insert(
-        selectedTemplate.exercises.map((ex, i) => ({ session_block_id: block.id, exercise_template_id: ex.exercise_template_id, sequence_order: i, reps_override: overrides[i]?.reps ?? null, hold_ms_override: overrides[i]?.hold_ms ?? null, coaching_notes: overrides[i]?.note || null, rom_target_degrees: overrides[i]?.rom_target ?? null, rom_encourage_degrees: overrides[i]?.rom_encourage ?? null, tolerances: Object.keys(cleanTolerances(tols[i])).length ? cleanTolerances(tols[i]) : null }))
+        selectedTemplate.exercises.map((ex, i) => ({ session_block_id: block.id, exercise_template_id: ex.exercise_template_id, sequence_order: i, reps_override: overrides[i]?.reps ?? null, hold_ms_override: overrides[i]?.hold_ms ?? null, coaching_notes: overrides[i]?.note || null, watch_for: cleanWatch(overrides[i]?.watch, ex.exercise_template?.slug ?? ""), rom_target_degrees: overrides[i]?.rom_target ?? null, rom_encourage_degrees: overrides[i]?.rom_encourage ?? null, tolerances: Object.keys(cleanTolerances(tols[i])).length ? cleanTolerances(tols[i]) : null }))
       );
       if (eErr) throw eErr;
       onAssign();
@@ -894,6 +905,27 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
                   </div>
                 </div>
               )}
+              {/* v0.48.0 (S2): what Leena watches for in this exercise (a shared list per movement; at most MAX_WATCH). */}
+              {(() => {
+                const slug = ex.exercise_template?.slug ?? "";
+                const opts = watchFor(slug);
+                if (!opts.length) return null;
+                const chosen = overrides[i]?.watch ?? [];
+                const toggle = (id: string) => setOverrides(prev => prev.map((o, j) => j !== i ? o : { ...o, watch: (o.watch ?? []).includes(id) ? (o.watch ?? []).filter(x => x !== id) : cleanWatch([...(o.watch ?? []), id], slug) }));
+                return (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 600, marginBottom: 4 }}>Leena watches for (up to {MAX_WATCH})</div>
+                    <div style={{ display: "flex", flexWrap: "wrap" as const, gap: 6 }}>
+                      {opts.map(w => {
+                        const on = chosen.includes(w.id);
+                        const full = !on && chosen.length >= MAX_WATCH;
+                        return <button key={w.id} disabled={full} onClick={() => toggle(w.id)} title={w.detect.length ? "Counted for you in the session result" : "Watched by Leena's AI only (not measured)"} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 999, border: `1px solid ${on ? C.blue : C.border}`, background: on ? C.blueDim : "transparent", color: full ? C.textDim : on ? C.blue : C.text, cursor: full ? "default" : "pointer", fontFamily: "inherit" }}>{on ? "✓ " : ""}{w.label}{w.detect.length ? "" : " *"}</button>;
+                      })}
+                    </div>
+                    <div style={{ fontSize: 10, color: C.textDim, marginTop: 3 }}>* watched by her AI only, not measured. The rest are counted in the session result.</div>
+                  </div>
+                );
+              })()}
               {/* v0.21.0: what the patient's mobility profile means for this exercise. */}
               {(() => {
                 const slug = ex.exercise_template?.slug ?? "";
@@ -970,7 +1002,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
             const slug = ex.exercise_template?.slug ?? "";
             const knee = slug.startsWith("knee_extension");
             return { slug, name: ex.exercise_template?.display_name ?? "", clinicalObjective: ex.exercise_template?.clinical_objective,
-              note: overrides[i]?.note, encourage: knee ? null : overrides[i]?.rom_encourage, target: knee ? null : (overrides[i]?.rom_target ?? null),
+              note: overrides[i]?.note, watch: overrides[i]?.watch, encourage: knee ? null : overrides[i]?.rom_encourage, target: knee ? null : (overrides[i]?.rom_target ?? null),
               ceiling: ceilingFor(patient.precautions ?? [], slug, new Date().toISOString().slice(0, 10))?.maxDeg ?? null };
           }),
           communication: patient.communication, caregiver: !!patient.mobility?.aids?.includes("caregiver"),
