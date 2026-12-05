@@ -8,7 +8,7 @@
 //   - easing: the target at most EASE_SHARE of the way back from the target
 //     to the start, at most MAX_FEWER_REPS fewer reps (never fewer than are
 //     already counted + 1), the hold never under MIN_HOLD_MS; once per exercise;
-//   - one rest per exercise, REST_MIN_S-REST_MAX_S long;
+//   - no rests mid-set (v0.44.6, the owner): rests are between exercises, from the protocol;
 //   - move_on only once at least half the reps were tried;
 //   - at most one spoken decision every SPEAK_GAP_MS.
 // Pure: guardrails.test.ts.
@@ -122,9 +122,10 @@ export function check(d: BrainDecision, l: ExerciseLimits, g: GuardState, now: n
       break;
     }
     case "offer_rest":
-      if (g.rested) { refused.push("offer_rest: already rested this exercise"); action = null; break; }
-      action = { type: "offer_rest", seconds: Math.min(REST_MAX_S, Math.max(REST_MIN_S, Math.round(a.seconds || 15))) };
-      break;
+      // v0.44.6 (the owner, run A-6F600ED1: a 15 s rest at rep 5 of 6, not in the protocol): no rests in the middle of
+      // a set. Rests come between exercises, from the protocol. Its words ("take a breather") go too.
+      refused.push("offer_rest: no rests mid-set (rests are between exercises, set in the protocol)");
+      return { decision: null, refused };
     case "move_on":
       if (l.tried * 2 < l.repTarget) { refused.push("move_on: fewer than half the reps tried"); action = null; }
       break;

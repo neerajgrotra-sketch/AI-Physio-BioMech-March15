@@ -78,13 +78,17 @@ describe("guardrails", () => {
     expect(easeFloor({ ...L, counted: 7 }).reps).toBe(8);
     expect(check({ action: { type: "ease", reps: 6 } }, { ...L, counted: 7 }, freshGuard(), 0).decision).toBeNull();
   });
-  it("eases and rests once per exercise", () => {
+  it("eases once per exercise", () => {
     const d = { action: { type: "ease" as const, reps: 7 } };
     const g = note(freshGuard(), d, 0);
     expect(check(d, L, g, 0).decision).toBeNull();
-    const r = { action: { type: "offer_rest" as const, seconds: 90 }, say: "Have a short rest." };
-    expect(check(r, L, freshGuard(), 0).decision?.action).toEqual({ type: "offer_rest", seconds: 30 });
-    expect(check(r, L, note(freshGuard(), r, 0), SPEAK_GAP_MS + 1).decision).toEqual({ say: "Have a short rest.", action: { type: "say" }, why: null });
+  });
+  it("v0.44.6: never rests mid-set, and doesn't say 'take a breather' either (the owner, run A-6F600ED1)", () => {
+    const r = { action: { type: "offer_rest" as const, seconds: 15 }, say: "Take a little breather before the last one." };
+    const c = check(r, L, freshGuard(), 0);
+    expect(c.decision).toBeNull();
+    expect(c.refused[0]).toMatch(/no rests mid-set/);
+    expect(BRAIN_TOOLS.map((t) => t.name)).not.toContain("offer_rest");
   });
   it("moves on only once half the reps were tried", () => {
     expect(check({ action: { type: "move_on" } }, { ...L, tried: 3 }, freshGuard(), 0).decision).toBeNull();

@@ -300,6 +300,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The finale is written by the AI from `sessionSummary()` (two short sentences, no degrees); if it isn't back in 4 s
   the fixed line is said ("Finale (AI | fixed: …)" in the log).
 
+## Fixes from run A-6F600ED1 (v0.44.6, the owner's report)
+
+- "Your last session was 4 days ago" after several sessions that day: Next.js 14 caches server `fetch()` results (the
+  Data Cache, which survives deploys), so the session page's service-role reads (history, Coach Lab settings) were stale.
+  `getServiceClient` (lib/supabase/serviceClient.ts) now fetches with `cache: 'no-store'`, and app/session/page.tsx is
+  `force-dynamic` / `force-no-store`. Any new server-side Supabase read must go through it.
+- The brain offered a 15 s rest at rep 5 of 6 ("tiring"): no rests mid-set any more (Leena's brain, L0, below).
+- The rest countdown never ran: `RestScreenOverlay`'s timer effect was keyed on `onDone`, a new function every render, so
+  it restarted every frame. It now counts to a fixed end time (`doneRef`, keyed on `restMs` only); between-exercise rests too.
+- Leena jerked while turning before the calibration and each exercise's first demonstration: the v0.44.4 hold released
+  in the voice's 350 ms gaps between lines, so the demo clock (and her side-on-to-orbit turn) started and snapped back.
+  The first showing now starts only once the voice has been quiet `DEMO_QUIET_MS` 0.6 s, and stays released (`demoGateRef`).
+- Backlog (BACKLOG.md): a patient who doesn't respond for a while; slouching (ask them to sit up straight).
+
 ## The quick check explains, then follows the patient (v0.44.4, run A-6853436F, the owner's report)
 
 - The owner: Leena was raising her arms the moment the calibration began, before saying what it was; and once the scan
@@ -357,11 +371,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   150 an hour (`lib/server/callerGate.ts`, now shared with /api/tts).
 - `lib/brain/guardrails.ts` `check` (pure) decides what happens: never above the physio's target; ease once per
   exercise, the target at most `EASE_SHARE` 0.2 of the way back to the start line (clipped), at most `MAX_FEWER_REPS` 2
-  fewer reps (never fewer than counted + 1), the hold never under `MIN_HOLD_MS` 1 s; one rest, 10-30 s; move_on only once
+  fewer reps (never fewer than counted + 1), the hold never under `MIN_HOLD_MS` 1 s; no rests mid-set (v0.44.6: `offer_rest` is gone from the tools and refused, words and all; rests come only between exercises, from the protocol's `rest_before_ms`); move_on only once
   half the reps were tried; at most 2 demonstrations; spoken lines at most every `SPEAK_GAP_MS` 10 s, never with degrees.
   Sit to stand has no target to ease.
 - Doing it (SessionRunner `askBrain`): say (`ai`); demonstrate_again (the guide's demo clock and narrator restart);
-  offer_rest (the rest overlay with a label, `wrapup` line, reps held while it shows); ease (mutates the active
+  ease (mutates the active
   prescription's `targetThreshold` / `repTarget` / `hold.durationMs` and the ledger); move_on (`handleExerciseComplete`);
   flag_for_physio (recorded only). If the moment passed (a rep under way, another exercise) only a flag is kept. BRAIN log
   entries: asked, decided (model and total ms, why), refused.
