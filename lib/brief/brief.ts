@@ -12,6 +12,7 @@
 // ============================================================
 
 import { heightPhrase } from "@/lib/coaching/plainHeight";
+import { cleanCommunication, communicationFacts, communicationSummary, type Communication } from "@/lib/brief/communication";
 
 export type BriefExercise = {
   slug: string;
@@ -26,10 +27,13 @@ export type BriefExercise = {
   target: number | null;
   /** Rest after this exercise (ms), from the assignment. */
   restAfterMs: number | null;
+  /** v0.48.0 (S2): the precaution's ceiling for this exercise (measured degrees), and the physio's reason. */
+  ceiling?: number | null;
+  precaution?: string | null;
 };
 
 export type SessionBrief = {
-  patient: { firstName: string | null; goal: string | null };
+  patient: { firstName: string | null; goal: string | null; communication?: Communication; caregiver?: boolean };
   session: { objective: string | null; context: string | null; minutes: number | null };
   exercises: BriefExercise[];
 };
@@ -67,27 +71,39 @@ export type BriefInput = {
   objective?: unknown;          // the session's, else the protocol's
   context?: unknown;            // protocols.session_coaching_context
   minutes?: number | null;
-  exercises: { slug: string; name: string; clinicalObjective?: unknown; note?: unknown; encourage?: number | null; target?: number | null; restAfterMs?: number | null }[];
+  exercises: { slug: string; name: string; clinicalObjective?: unknown; note?: unknown; encourage?: number | null; target?: number | null; restAfterMs?: number | null;
+    ceiling?: number | null; precautionNote?: unknown }[];
+  /** v0.48.0: patients.coaching_preferences, and whether a caregiver is with them (the mobility profile's aids). */
+  communication?: unknown;
+  caregiver?: boolean;
 };
 
 export function compileBrief(i: BriefInput): SessionBrief {
   const first = clean(i.patientName, 80)?.split(" ")[0] ?? null;
   return {
-    patient: { firstName: first, goal: clean(i.goals, MAX_GOAL) },
+    patient: { firstName: first, goal: clean(i.goals, MAX_GOAL), communication: cleanCommunication(i.communication), caregiver: !!i.caregiver },
     session: {
       objective: clean(i.objective, MAX_WHY),
       context: clean(i.context, MAX_CONTEXT),
       minutes: typeof i.minutes === "number" && i.minutes > 0 ? Math.round(i.minutes) : null,
     },
-    exercises: i.exercises.map((e) => ({
-      slug: e.slug,
-      name: e.name,
-      why: clean(e.clinicalObjective, MAX_WHY),
-      note: clean(e.note, MAX_NOTE),
-      stretch: stretchFor(e.slug, e.encourage, e.target),
-      target: typeof e.target === "number" ? e.target : null,
-      restAfterMs: typeof e.restAfterMs === "number" && e.restAfterMs > 0 ? e.restAfterMs : null,
-    })),
+    exercises: i.exercises.map((e) => {
+      const ceiling = typeof e.ceiling === "number" && isFinite(e.ceiling) ? e.ceiling : null;
+      let stretch = stretchFor(e.slug, e.encourage, e.target);
+      // Never encourage past the ceiling: the stretch stops at it, or goes when the ceiling leaves nothing to stretch to.
+      if (stretch !== null && ceiling !== null && stretch > ceiling) stretch = typeof e.target === "number" && ceiling <= e.target + 2 ? null : ceiling;
+      return {
+        slug: e.slug,
+        name: e.name,
+        why: clean(e.clinicalObjective, MAX_WHY),
+        note: clean(e.note, MAX_NOTE),
+        stretch,
+        target: typeof e.target === "number" ? e.target : null,
+        restAfterMs: typeof e.restAfterMs === "number" && e.restAfterMs > 0 ? e.restAfterMs : null,
+        ceiling,
+        precaution: ceiling !== null ? clean(e.precautionNote, MAX_NOTE) : null,
+      };
+    }),
   };
 }
 
@@ -113,6 +129,8 @@ export function sessionFacts(b: SessionBrief): string[] {
   if (b.patient.goal) out.push(`The patient's own goal (from their physio; use it to motivate, in a few words, now and then, never every line): "${b.patient.goal}".`);
   if (b.session.objective) out.push(`Today's objective (from the physio): ${b.session.objective}.`);
   if (b.session.context) out.push(`The physio's coaching brief for this session: ${b.session.context}`);
+  if (b.patient.communication) out.push(...communicationFacts(b.patient.communication));
+  if (b.patient.caregiver) out.push("A caregiver is with the patient: you may ask them to stand close by or help the patient get set up, but always speak to the patient.");
   return out;
 }
 
@@ -122,8 +140,16 @@ export function exerciseFacts(e: BriefExercise | null | undefined): string[] {
   const out: string[] = [];
   if (e.why) out.push(`Why this exercise (the clinical objective; for you, not to recite): ${e.why}.`);
   if (e.note) out.push(`The physio's note for this exercise (already said to the patient; follow it in your coaching): "${e.note}".`);
+  if (e.ceiling != null) out.push(`PRECAUTION from the physio${e.precaution ? ` (${e.precaution})` : ""}: the patient must not go higher than ${ceilingWords(e.slug, e.ceiling)}. Never encourage them higher than that; if they go past it, tell them that's high enough.`);
   if (e.stretch !== null) out.push(`Stretch target set by the physio: ${stretchWords(e.slug, e.stretch)}. Once the patient is reaching the target comfortably, you may encourage them toward it, only if it's comfortable, never past it, and never call missing it a failure.`);
   return out;
+}
+
+/** The ceiling in the words the patient (and the AI) uses. */
+export function ceilingWords(slug: string, ceiling: number): string {
+  if (slug.startsWith("shoulder")) return heightPhrase(ceiling);
+  if (slug.startsWith("standing_side_bend")) return "a gentle lean";
+  return "the limit set by the physio";
 }
 
 export type KnowsGap = { what: string; effect: string };
@@ -141,12 +167,17 @@ export function knows(b: SessionBrief, o: { affectedSide?: string | null; seated
     const bits: string[] = [];
     if (e.stretch !== null) bits.push(`encourages going ${stretchWords(e.slug, e.stretch)} once the target is easy`);
     if (e.note) bits.push(`says your note: "${e.note}"`);
+    if (e.ceiling != null) bits.push(`never coaches above ${Math.round(e.ceiling)}° (precaution); says "that's high enough" past it, and flags it for you`);
     if (e.restAfterMs) bits.push(`then rests ${Math.round(e.restAfterMs / 1000)} s`);
     if (bits.length) lines.push(`${e.name}: ${bits.join("; ")}.`);
   }
+  const talk = b.patient.communication ? communicationSummary(b.patient.communication) : null;
+  if (talk) lines.push(`She adjusts how she talks: ${talk.toLowerCase()}.`);
+  if (b.patient.caregiver) lines.push("She knows a caregiver is with them.");
   const gaps: KnowsGap[] = [];
   if (!b.patient.goal) gaps.push({ what: "No goal on the patient", effect: "Leena can't tie the exercises to what matters to them." });
   if (!o.affectedSide) gaps.push({ what: "No affected side set", effect: "Leena treats both sides the same." });
+  if (!talk) gaps.push({ what: "No communication needs set", effect: "Leena assumes they hear and see well and follow instructions easily." });
   if (n && b.exercises.every((e) => !e.note)) gaps.push({ what: "No notes on the exercises", effect: "Leena uses only her standard cues." });
   return { lines, gaps };
 }

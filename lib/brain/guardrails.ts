@@ -10,9 +10,12 @@
 //     already counted + 1), the hold never under MIN_HOLD_MS; once per exercise;
 //   - no rests mid-set (v0.44.6, the owner): rests are between exercises, from the protocol;
 //   - move_on only once at least half the reps were tried;
-//   - at most one spoken decision every SPEAK_GAP_MS.
+//   - at most one spoken decision every SPEAK_GAP_MS;
+//   - with a precaution (v0.48.0), never encouraging more once the target is near the ceiling.
 // Pure: guardrails.test.ts.
 // ============================================================
+
+import { NEAR_CEILING_DEG } from "@/lib/brief/precautions";
 
 export type BrainAction =
   | { type: "say" }
@@ -35,6 +38,8 @@ export type ExerciseLimits = {
   holdMs: number;
   counted: number;
   tried: number;
+  /** v0.48.0: the physio's precaution ceiling (metric units), when one applies. Nothing above it, ever. */
+  ceiling?: number | null;
 };
 
 export type GuardState = {
@@ -138,7 +143,11 @@ export function check(d: BrainDecision, l: ExerciseLimits, g: GuardState, now: n
       if (action && action.type === "flag_for_physio" && !action.note) { refused.push("flag_for_physio: no note"); action = null; }
       break;
     case "encourage_more":
-      // Only ever back up to the physio's target: the words carry it; nothing changes.
+      // Only ever back up to the physio's target: the words carry it; nothing changes. Not near a precaution's ceiling.
+      if (l.ceiling != null && (l.target === null || l.target >= l.ceiling - NEAR_CEILING_DEG)) {
+        refused.push("encourage_more: the target is at the physio's precaution ceiling");
+        return { decision: null, refused };
+      }
       break;
     case "say":
     case "stay_quiet":

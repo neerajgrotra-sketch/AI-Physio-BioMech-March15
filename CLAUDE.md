@@ -317,7 +317,30 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Admin, Assign Protocol: the per-exercise note is now "Note Leena says to the patient" (it is spoken; capped at
   `MAX_NOTE`), and "What Leena knows" (`knows`) shows the Brief in plain words with its gaps (no goal, no affected side,
   no notes) and what each means.
-- Next (S2): communication, aids, precautions with a ceiling, what to watch for.
+- S2 (v0.48.0, below): communication, aids, precautions with a ceiling, what to watch for.
+
+## The Session Brief, S2 (v0.48.0, migration `20261210000000_patient_precautions.sql`, applied; the owner's decision 2)
+
+- Precautions (`lib/brief/precautions.ts`, pure, `precautions.test.ts`): `patients.precautions` (jsonb list of
+  `{ movement: shoulder_flexion | shoulder_abduction | side_bend, side, maxDeg, until?, note? }`, `cleanPrecautions`), set
+  on the patient form (admin, "Precautions"). `ceilingFor(precautions, slug, today)`: the lowest ceiling in force (a
+  one-side precaution also guards both-arms exercises; ended ones after `until` don't count; knees and sit to stand have
+  none). app/session/page.tsx caps the counting target at it (passed as the physio's target, `cappedTarget`), and the
+  Brief caps the stretch (`BriefExercise.ceiling`, `precaution`). Live (SessionRunner tick, beside `repPeakRef`): past
+  the ceiling by `OVER_BY_DEG` in a rep (`overCeiling`, the higher arm in both-arms exercises), Leena says
+  `HIGH_ENOUGH_LINES` once a rep (source correction); the rep still counts, the ledger marks it (`RepRecord.overCeiling`,
+  "WENT PAST" in every prompt) and `takeCeiling` adds a `flag_for_physio` adaptation (situation `over_ceiling`), shown
+  on the admin result under "What Leena decided". The brain (`ExerciseLimits.ceiling`) may not `encourage_more` with the
+  target within `NEAR_CEILING_DEG` of it. The AI gets the precaution in `exerciseFacts` and the profile
+  (`clinicalNotes`); Assign Protocol warns per exercise and says when the target will be capped.
+- Communication (`lib/brief/communication.ts`, pure, `communication.test.ts`): hearing, vision, understanding, pace, in
+  the existing `patients.coaching_preferences` (patient form, "Communication"). `rateFactor` slows the voice (x the
+  Coach Lab speed), `communicationFacts` go into `sessionFacts` (every prompt), `hearingTip` goes before the camera
+  line. Shown in "What Leena knows"; not set is a gap.
+- Aids (`Mobility.aids`: walker, cane, chair with arms, caregiver; checkboxes on the patient form): in
+  `mobilitySummary`; `supportLine` names the walker and asks a caregiver to stand close; a caregiver goes into the
+  Brief (`patient.caregiver`).
+- Still to come in S2: what to watch for (a shared list per movement).
 
 ## The session flow (v0.46.0, after run A-F5D18BAB: "is Leena getting any smarter or still if/else?")
 

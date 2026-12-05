@@ -47,3 +47,14 @@ describe("v0.24.2: dominant hand", () => {
     expect(buttonSide({ dominantHand: "right", affectedSide: "right" })).toBe("left");
   });
 });
+
+describe("aids (v0.48.0)", () => {
+  it("are kept, shown and used in the support line", async () => {
+    const { cleanMobility, mobilitySummary, supportLine } = await import("./mobility");
+    const m = cleanMobility({ aids: ["walker", "rocket", "caregiver"], balance: "needs_support" });
+    expect(m.aids).toEqual(["walker", "caregiver"]);
+    expect(cleanMobility({ aids: [] }).aids).toBeUndefined();
+    expect(mobilitySummary(m)).toMatch(/aids: uses a walker, a caregiver is with them/);
+    expect(supportLine(m)).toMatch(/your walker.*stand close by/);
+  });
+});

@@ -23,6 +23,8 @@ export type ExercisePosture = "seated" | "standing_when_able" | "standing";
 export type AffectedSide = "left" | "right" | "both";
 export type DominantHand = "right" | "left";
 export type Sex = "female" | "male";
+/** v0.48.0 (the Session Brief, S2): what the patient has with them. */
+export type Aid = "walker" | "cane" | "chair_arms" | "caregiver";
 
 export type Mobility = {
   sitting?: Sitting;
@@ -36,6 +38,7 @@ export type Mobility = {
    *  never sent to the AI coach. */
   sex?: Sex;
   limits?: string;
+  aids?: Aid[];
 };
 
 export const MOBILITY_OPTIONS = {
@@ -47,6 +50,13 @@ export const MOBILITY_OPTIONS = {
   dominantHand: { right: "Right-handed", left: "Left-handed" },
   sex: { female: "Female", male: "Male" },
 } as const;
+
+export const AID_OPTIONS: Record<Aid, string> = {
+  walker: "Uses a walker",
+  cane: "Uses a cane",
+  chair_arms: "Has a chair with arms",
+  caregiver: "A caregiver is with them",
+};
 
 const pick = <T extends string>(v: unknown, allowed: Record<T, string>): T | undefined =>
   typeof v === "string" && v in allowed ? (v as T) : undefined;
@@ -63,7 +73,9 @@ export function cleanMobility(raw: unknown): Mobility {
     dominantHand: pick(r.dominantHand, MOBILITY_OPTIONS.dominantHand),
     sex: pick(r.sex, MOBILITY_OPTIONS.sex),
     limits: typeof r.limits === "string" && r.limits.trim() ? r.limits.trim().slice(0, 300) : undefined,
+    aids: Array.isArray(r.aids) ? (Object.keys(AID_OPTIONS) as Aid[]).filter((a) => (r.aids as unknown[]).includes(a)) : undefined,
   };
+  if (m.aids && !m.aids.length) m.aids = undefined;
   return Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)) as Mobility;
 }
 
@@ -111,7 +123,9 @@ export function exerciseCheck(slug: string, m: Mobility): { allowed: boolean; wa
 /** Said before an exercise done standing, when the patient needs something to hold. */
 export function supportLine(m: Mobility): string | null {
   if (m.standing === "with_support" || m.balance === "needs_support" || m.balance === "fall_risk") {
-    return "Before you stand, have a sturdy chair or support beside you, and hold it with your free hand.";
+    const helper = m.aids?.includes("caregiver") ? " If someone is with you, ask them to stand close by." : "";
+    const walker = m.aids?.includes("walker") ? "your walker" : "a sturdy chair or support";
+    return `Before you stand, have ${walker} beside you, and hold it with your free hand.${helper}`;
   }
   return null;
 }
@@ -127,6 +141,7 @@ export function mobilitySummary(m: Mobility): string | null {
     m.affectedSide && `affected: ${MOBILITY_OPTIONS.affectedSide[m.affectedSide].toLowerCase()}`,
     m.dominantHand && MOBILITY_OPTIONS.dominantHand[m.dominantHand].toLowerCase(),
     m.limits && `limits: ${m.limits}`,
+    m.aids?.length && `aids: ${m.aids.map((a) => AID_OPTIONS[a].toLowerCase()).join(", ")}`,
   ].filter(Boolean);
   const rule = !canStand(m) || m.exercisePosture === "seated" ? " Keep every exercise seated; never ask them to stand." : "";
   if (!parts.length) return null;
