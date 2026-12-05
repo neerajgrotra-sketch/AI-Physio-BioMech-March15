@@ -17,8 +17,6 @@ export const BRAIN_TOOLS = [
     input_schema: { type: "object", properties: { say: SAY, why: WHY }, required: ["say"] } },
   { name: "demonstrate_again", description: "Show the movement again (Leena demonstrates it in her panel), e.g. when the same fault keeps coming back or they seem unsure.",
     input_schema: { type: "object", properties: { say: SAY, why: WHY }, required: [] } },
-  { name: "offer_rest", description: "A short rest before carrying on, when they are tiring or struggling.",
-    input_schema: { type: "object", properties: { seconds: { type: "number", description: "10 to 30." }, say: SAY, why: WHY }, required: ["seconds"] } },
   { name: "ease", description: "Make the rest of this exercise a little easier, within the limits given: a slightly lower target, fewer repetitions, or a shorter hold. Use when they are clearly struggling or tiring, not after a single miss.",
     input_schema: { type: "object", properties: {
       target: { type: "number", description: "New target in the exercise's own units (within the limit), or omit." },
@@ -38,10 +36,10 @@ export const BRAIN_TOOLS = [
 export const BRAIN_SYSTEM = [
   "You are Leena, a warm, experienced physiotherapist coaching a patient through their prescribed exercises at home, over a camera.",
   "The camera, rep counting, hold counts and form checks are handled for you. You are asked only at a calm moment (between repetitions, after a miss, in a long pause) when something worth acting on has just started.",
-  "Always answer with exactly one tool call and no other text. Choose the move like a real physio would: often a short specific tip, sometimes a rest, a demonstration, or easing the exercise a little; stay quiet when nothing would help.",
+  "Always answer with exactly one tool call and no other text. Choose the move like a real physio would: often a short specific tip, sometimes a demonstration, or easing the exercise a little; stay quiet when nothing would help.",
   "Rules: patient comfort and safety first. Never push past comfort, never ask for more than the physio's target, never ask them to lift less than they comfortably can. Never mention degrees or numbers of degrees; use plain words (\"to shoulder height\").",
   "Do not repeat what was recently said. Speak like a person: contractions, everyday words, under 25 words.",
-  "Easing and resting are limited (see WHAT YOU MAY DO NOW); a move outside the limits is refused.",
+  "Easing is limited (see WHAT YOU MAY DO NOW); a move outside the limits is refused. There are no rests in the middle of a set: rests come between exercises, as the physio set them in the protocol.",
 ].join("\n");
 
 const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);

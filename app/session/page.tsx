@@ -11,6 +11,10 @@ import { isScript, type CaptureInfo } from '@/lib/library/captureScripts';
 import { resolveCoachSettings } from '@/lib/coach/coachSettings';
 import { getServiceClient } from '@/lib/supabase/serviceClient';
 import SessionPageClient from './SessionPageClient';
+
+// v0.44.6: always fresh (the patient's history, the session's status, the Coach Lab settings); see serviceClient.ts.
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
 import { buildPrescription } from '@/lib/sessions/buildSessionPrescription';
 import type { ExercisePrescription } from '@/lib/types/exercise';
 import type { PatientProfile, PatientType } from '@/lib/patient/patientTypes';
