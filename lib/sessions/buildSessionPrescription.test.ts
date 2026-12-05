@@ -625,3 +625,15 @@ describe("standing side bend (v0.28.0)", () => {
     expect(quick.events.find((e) => e.kind === "fail")?.reason).toBe("failed_hold");
   });
 });
+
+describe("the encourage-to target (v0.52.2)", () => {
+  it("knees: set as degrees short of straight, read as the interior angle", () => {
+    const p = buildPrescription("knee_extension_right", "Right Leg Straighten", 6, 3000, {}, 90, 0, 30, 30, 10) as any;
+    expect(p.encourageThreshold).toBe(170);
+    expect(p.targetThreshold).toBe(150);
+  });
+  it("sit to stand has none; arms keep the degrees as set", () => {
+    expect((buildPrescription("sit_to_stand", "Sit to Stand", 6, 3000, {}, 90, 160, 80, null, 120) as any).encourageThreshold).toBeNull();
+    expect((buildPrescription("shoulder_flexion_right", "Right Arm Raise", 6, 3000, {}, 0, 180, 90, 90, 120) as any).encourageThreshold).toBe(120);
+  });
+});

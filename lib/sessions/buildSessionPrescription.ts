@@ -8,7 +8,7 @@
 // ============================================================
 
 import type { CameraPreference, ExercisePosture, ExercisePrescription } from '@/lib/types/exercise';
-import { kneeExtensionThresholds } from '@/lib/exercises/kneeThresholds';
+import { kneeExtensionThresholds, kneeTargetToInterior } from '@/lib/exercises/kneeThresholds';
 import { FINISH_SHARE } from '@/lib/engine/calibration';
 
 // ─── Prescription builder ─────────────────────────────────────────────────────
@@ -122,7 +122,10 @@ function buildBase(
     // Physio-set patient-specific ROM target (null = use population default)
     romTargetDegrees: romTargetDegrees ?? null,
     // AI encourage-to target: if patient reaches targetThreshold, coach toward this
-    encourageThreshold: romEncourageDegrees ?? null,
+    // Knees: the physio sets it as flexion (degrees short of straight), like the target; the app measures the interior angle.
+    encourageThreshold: romEncourageDegrees == null ? null
+      : slug.startsWith('knee_extension') ? kneeTargetToInterior(romEncourageDegrees)
+      : slug === 'sit_to_stand' ? null : romEncourageDegrees,
   };
 
   const holdRaw = coachingStrings.hold;

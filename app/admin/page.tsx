@@ -25,6 +25,7 @@ import { LibraryTab } from "@/components/admin/library/LibraryTab";
 import { adaptationLine, type Adaptation } from "@/lib/brain/gate";
 import { sumUsage, money, tokenCount, ROUTE_NAMES, type UsageRow } from "@/lib/ai/pricing";
 import { clinicalName, templateLine, templateNames } from "@/lib/library/clinicalNames";
+import { kneeTargetToInterior } from "@/lib/exercises/kneeThresholds";
 import { compileBrief, knows, MAX_NOTE } from "@/lib/brief/brief";
 import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
 import { AID_OPTIONS, armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Aid, type Mobility } from "@/lib/patient/mobility";
@@ -753,7 +754,9 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
 
 // ─── Assign Protocol Flow ─────────────────────────────────────────────────────
 
-function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patient: Patient; templates: SessionTemplate[]; onAssign: () => void; onCancel: () => void; }) {
+/** v0.52.2 (testers: no way to change an assigned protocol): `editing` opens a session not yet run with its saved settings,
+ *  and saving updates its exercises in place (the same link and assignment code). */
+function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }: { patient: Patient; templates: SessionTemplate[]; onAssign: () => void; onCancel: () => void; editing?: { id: string; title: string; sourceProtocolId: string | null } }) {
   const supabase = getSupabaseClient();
   const [step, setStep] = useState<"pick" | "override">("pick");
   const [selectedTemplate, setSelectedTemplate] = useState<SessionTemplate | null>(null);
@@ -774,6 +777,59 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const [loadError, setLoadError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!editing) return;
+    (async () => {
+      const { data, error } = await supabase.from("session_blocks")
+        .select("id, sequence_order, session_block_exercises(id, sequence_order, exercise_template_id, reps_override, hold_ms_override, coaching_notes, watch_for, rom_target_degrees, rom_encourage_degrees, tolerances, exercise_templates(id, slug, clinical_name, display_name, default_reps, default_hold_ms, exercise_type, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective))")
+        .eq("session_id", editing.id).order("sequence_order");
+      if (error || !data) { setLoadError(error?.message ?? "Couldn't load this session."); return; }
+      const rows = (data as Record<string, unknown>[]).flatMap(b => ((b.session_block_exercises as Record<string, unknown>[]) ?? []))
+        .sort((a, b) => (a.sequence_order as number) - (b.sequence_order as number));
+      const proto = templates.find(t => t.id === editing.sourceProtocolId);
+      setSelectedTemplate({
+        id: proto?.id ?? editing.id, title: editing.title, objective: proto?.objective ?? null, session_coaching_context: proto?.session_coaching_context ?? null,
+        estimated_duration_mins: proto?.estimated_duration_mins ?? 0, tags: proto?.tags ?? [], created_at: proto?.created_at ?? "",
+        exercises: rows.map((r, i) => ({ id: r.id as string, template_id: proto?.id ?? "", exercise_template_id: r.exercise_template_id as string, sequence_order: i,
+          default_reps: r.reps_override as number | null, default_hold_ms: r.hold_ms_override as number | null, exercise_template: r.exercise_templates as SessionTemplateExercise["exercise_template"] })),
+      });
+      setOverrides(rows.map(r => {
+        const t = r.exercise_templates as { default_reps?: number; default_hold_ms?: number } | null;
+        return { reps: (r.reps_override as number | null) ?? t?.default_reps ?? 6, hold_ms: (r.hold_ms_override as number | null) ?? t?.default_hold_ms ?? 2000,
+          note: (r.coaching_notes as string | null) ?? "", rom_target: r.rom_target_degrees as number | null, rom_encourage: r.rom_encourage_degrees as number | null,
+          watch: (r.watch_for as string[] | null) ?? [] };
+      }));
+      setTols(rows.map(r => cleanTolerances(r.tolerances)));
+      setStep("override");
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing?.id]);
+
+  const saveEdits = async () => {
+    if (!editing || !selectedTemplate) return;
+    setSaving(true);
+    try {
+      const { data: now } = await supabase.from("sessions").select("status, progress").eq("id", editing.id).single();
+      if (!now || now.status !== "pending" || (now.progress && (now.progress as { done?: number[] }).done?.length)) {
+        alert("This session has been started since you opened it, so it can't be changed. Assign a new one instead.");
+        return;
+      }
+      for (const [i, ex] of selectedTemplate.exercises.entries()) {
+        const { error } = await supabase.from("session_block_exercises").update({
+          reps_override: overrides[i]?.reps ?? null, hold_ms_override: overrides[i]?.hold_ms ?? null, coaching_notes: overrides[i]?.note || null,
+          watch_for: cleanWatch(overrides[i]?.watch, ex.exercise_template?.slug ?? ""), rom_target_degrees: overrides[i]?.rom_target ?? null,
+          rom_encourage_degrees: overrides[i]?.rom_encourage ?? null, tolerances: Object.keys(cleanTolerances(tols[i])).length ? cleanTolerances(tols[i]) : null,
+        }).eq("id", ex.id);
+        if (error) throw error;
+      }
+      const mins = protocolMinutes(selectedTemplate.exercises.map((ex, i) => ({ ...ex, default_reps: overrides[i]?.reps ?? ex.default_reps, default_hold_ms: overrides[i]?.hold_ms ?? ex.default_hold_ms })));
+      if (mins) await supabase.from("sessions").update({ estimated_duration_mins: mins }).eq("id", editing.id);
+      onAssign();
+    } catch (err) { alert("Couldn't save: " + (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err))); }
+    finally { setSaving(false); }
+  };
 
   const filteredTemplates = templates.filter(t => {
     const matchSearch = search === "" || t.title.toLowerCase().includes(search.toLowerCase());
@@ -814,6 +870,13 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
 
   const allTags = Array.from(new Set(templates.flatMap(t => t.tags))).sort();
 
+  if (editing && step === "pick") return (
+    <div style={{ padding: "24px 0", textAlign: "center", color: loadError ? C.red : C.textMuted, fontSize: 13 }}>
+      {loadError ?? "Loading the session…"}
+      <div style={{ marginTop: 12 }}><Btn small onClick={onCancel}>Back</Btn></div>
+    </div>
+  );
+
   if (step === "pick") return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -851,8 +914,8 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <button onClick={() => setStep("pick")} style={{ background: "none", border: "none", color: C.blue, cursor: "pointer", fontSize: 13, padding: 0 }}>← Back</button>
-        <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{selectedTemplate?.title}</div>
+        <button onClick={() => editing ? onCancel() : setStep("pick")} style={{ background: "none", border: "none", color: C.blue, cursor: "pointer", fontSize: 13, padding: 0 }}>← Back</button>
+        <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{editing ? "Edit: " : ""}{selectedTemplate?.title}</div>
       </div>
       <div style={{ fontSize: 12, color: C.textMuted }}>Adjust reps, hold duration, ROM targets and how forgiving the coach is, per exercise, for {patient.full_name}.</div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 480, overflowY: "auto" }}>
@@ -885,7 +948,44 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
                   <input value={overrides[i]?.note ?? ""} maxLength={MAX_NOTE} placeholder="e.g. Keep your elbow soft" onChange={e => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, note: e.target.value } : o))} style={{ width: "100%", marginTop: 4, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 4, padding: "5px 8px", color: C.text, fontSize: 13, fontFamily: "inherit", outline: "none" }} />
                 </div>
               </div>
-              {hasRom && (
+              {/* v0.52.2: knees are set as degrees short of straight (the templates' flexion; the old sliders ran from 90 down
+                  to 0, min above max, and didn't move); sit to stand has no angle to set (it counts standing up fully). */}
+              {(ex.exercise_template?.slug ?? "") === "sit_to_stand" ? (
+                <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, fontSize: 12, color: C.textMuted, lineHeight: 1.5 }}>
+                  <b style={{ color: C.text }}>No angle to set.</b> A repetition counts when the patient stands up fully (hips and knees straight, held for the hold time) and sits back down. Reps and hold are the settings that matter here.
+                </div>
+              ) : (ex.exercise_template?.slug ?? "").startsWith("knee_extension") ? (() => {
+                const bent = romStart || 90;                       // flexion at rest
+                const tgt = currentTarget ?? romMin ?? 30;          // degrees short of straight
+                const enc = currentEncourage;
+                const words = (f: number) => f <= 0 ? "Fully straight" : `Within ${f}° of straight`;
+                return (
+                  <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                        <label style={{ fontSize: 11, color: C.orange, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 600 }}>Expected ROM — hold fires here</label>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: C.orange }}>{words(tgt)} <span style={{ fontWeight: 400, color: C.textDim }}>(knee {180 - tgt}°)</span></span>
+                      </div>
+                      <input type="range" min={10} max={bent} step={5} value={bent - tgt} onChange={e => { const f = bent - parseInt(e.target.value); setOverrides(prev => prev.map((o, j) => j !== i ? o : { ...o, rom_target: f, rom_encourage: o.rom_encourage !== null && o.rom_encourage >= f ? null : o.rom_encourage })); }} style={{ width: "100%", accentColor: C.orange, cursor: "pointer" }} />
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: C.textDim, marginTop: 2 }}>
+                        <span>{bent - 10}° short (a little lift)</span><span>straight</span>
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                        <label style={{ fontSize: 11, color: C.green, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 600 }}>Encourage-to ROM</label>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: enc !== null ? C.green : C.textDim }}>{enc !== null ? words(enc) : "Not set"}</span>
+                          {enc !== null && <button onClick={() => setOverrides(prev => prev.map((o, j) => j === i ? { ...o, rom_encourage: null } : o))} style={{ background: "none", border: "none", color: C.textDim, cursor: "pointer", fontSize: 11, padding: "0 2px", fontFamily: "inherit" }}>clear</button>}
+                        </div>
+                      </div>
+                      {tgt > 0 ? (
+                        <input type="range" min={bent - tgt + 5} max={bent} step={5} value={enc !== null ? bent - enc : Math.min(bent, bent - tgt + 10)} onChange={e => { const f = bent - parseInt(e.target.value); setOverrides(prev => prev.map((o, j) => j === i ? { ...o, rom_encourage: f } : o)); }} style={{ width: "100%", accentColor: C.green, cursor: "pointer", opacity: enc !== null ? 1 : 0.4 }} />
+                      ) : <div style={{ fontSize: 11, color: C.textDim }}>The target is already fully straight.</div>}
+                    </div>
+                  </div>
+                );
+              })() : hasRom && (
                 <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
                   <div>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
@@ -1007,7 +1107,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
             const slug = ex.exercise_template?.slug ?? "";
             const knee = slug.startsWith("knee_extension");
             return { slug, name: templateNames({ slug, display_name: ex.exercise_template?.display_name ?? "" }).title, clinicalObjective: ex.exercise_template?.clinical_objective,
-              note: overrides[i]?.note, watch: overrides[i]?.watch, encourage: knee ? null : overrides[i]?.rom_encourage, target: knee ? null : (overrides[i]?.rom_target ?? null),
+              note: overrides[i]?.note, watch: overrides[i]?.watch, encourage: overrides[i]?.rom_encourage, target: knee ? (overrides[i]?.rom_target != null ? kneeTargetToInterior(overrides[i]!.rom_target!) : null) : (overrides[i]?.rom_target ?? null),
               ceiling: ceilingFor(patient.precautions ?? [], slug, new Date().toISOString().slice(0, 10))?.maxDeg ?? null };
           }),
           communication: patient.communication, caregiver: !!patient.mobility?.aids?.includes("caregiver"),
@@ -1021,7 +1121,9 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
           </div>
         );
       })()}
-      <Btn onClick={assign} variant="primary" disabled={saving} fullWidth>{saving ? "Assigning…" : `Assign Protocol to ${patient.full_name}`}</Btn>
+      {editing
+        ? <Btn onClick={saveEdits} variant="primary" disabled={saving} fullWidth>{saving ? "Saving…" : "Save changes"}</Btn>
+        : <Btn onClick={assign} variant="primary" disabled={saving} fullWidth>{saving ? "Assigning…" : `Assign Protocol to ${patient.full_name}`}</Btn>}
     </div>
   );
 }
@@ -1039,6 +1141,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
   const pendingSessions   = patientSessions.filter(s => s.status === "pending" || s.status === "paused" || s.status === "in_progress");
 
   const [assigning, setAssigning] = useState(false);
+  const [editingSession, setEditingSession] = useState<{ id: string; title: string; sourceProtocolId: string | null } | null>(null);
   const [viewingResultsId, setViewingResultsId] = useState<string | null>(null);
   const [viewingResultsTitle, setViewingResultsTitle] = useState<string>("");
   const [sessionFilter, setSessionFilter] = useState<"all" | "pending" | "completed">("all");
@@ -1110,7 +1213,9 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
           ))}
         </div>
         <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px" }}>
-          {assigning ? (
+          {editingSession ? (
+            <AssignSessionPanel key={editingSession.id} patient={patient} templates={templates} editing={editingSession} onAssign={() => { setEditingSession(null); onRefresh(); }} onCancel={() => setEditingSession(null)} />
+          ) : assigning ? (
             <AssignSessionPanel patient={patient} templates={templates} onAssign={() => { setAssigning(false); onRefresh(); }} onCancel={() => setAssigning(false)} />
           ) : (
             <>
@@ -1206,6 +1311,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                           <Btn onClick={() => window.open(`/session?prescription=${s.id}`, "_blank")} small>{s.status === "completed" ? "↺ Re-run" : s.status === "paused" || s.status === "in_progress" ? "▶ Continue Session" : "▶ Run Session"}</Btn>
                           {s.status === "completed" && <Btn onClick={() => { setViewingResultsId(s.id); setViewingResultsTitle(s.title); }} small variant="ghost">📊 Results</Btn>}
+                          {s.status === "pending" && !s.progress?.done?.length && <Btn onClick={() => setEditingSession({ id: s.id, title: s.title, sourceProtocolId: s.source_protocol_id })} small variant="ghost">✎ Edit</Btn>}
                           {s.status !== "completed" && <button onClick={() => handleMarkCompleted([s])} disabled={closingIds.includes(s.id)} title="Close it: it no longer counts as to do"
                             style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: closingIds.includes(s.id) ? "not-allowed" : "pointer", background: "rgba(34,197,94,0.08)", color: C.green, border: `1px solid ${C.green}40`, opacity: closingIds.includes(s.id) ? 0.5 : 1 }}>
                             {closingIds.includes(s.id) ? "Marking…" : "✓ Mark completed"}</button>}

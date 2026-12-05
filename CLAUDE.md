@@ -94,7 +94,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (used by `app/session/page.tsx`). A new exercise needs a case there, a metric, and a replay test.
 - Knee templates store ROM as **flexion** (90 bent, 0 straight; `rom_acceptable_min` 30 = within 30° of straight).
   `lib/exercises/kneeThresholds.ts` converts to the interior angle the app measures. A physio knee target of 90 or
-  less is read as flexion, above 90 as an interior angle.
+  less is read as flexion, above 90 as an interior angle. Assign Protocol (v0.52.2) sets knees as "within N° of straight"
+  (flexion, the slider runs from a little lift to straight; the encourage-to target too, converted by
+  `buildPrescription`'s `encourageThreshold`); sit to stand has no angle to set (fixed thresholds), so it shows a note.
+  A session not yet run (pending, nothing done) can be edited: ✎ Edit on its card opens `AssignSessionPanel` with
+  `editing`, which loads its `session_block_exercises` and updates them in place (same link and code).
 - The camera side and set-up for each exercise are decided by `positionSetupFor` (`lib/positioning/positionCoach.ts`).
   The template's Clinical Setup is read (`buildPrescription(..., { cameraPosition, patientPosition })`, from
   `app/session/page.tsx`): `camera_position` (front / side / either) is honoured for arm-forward raises only (knees and
