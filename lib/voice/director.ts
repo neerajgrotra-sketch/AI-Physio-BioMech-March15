@@ -54,6 +54,8 @@ export type SayRequest = {
   interrupt?: boolean;
   /** Longest it may wait to be said, ms (default per source). */
   maxWaitMs?: number;
+  /** Cut this part's own line being said (`interrupt` alone only cuts lower parts). v0.45.0. */
+  cutOwn?: boolean;
   /** Asked again right before speaking; false drops it (e.g. the patient has started moving). */
   stillWanted?: () => boolean;
   /** Lines with the same key count as the same line for repeats (two parts saying one instruction in other words). */
@@ -202,7 +204,11 @@ export class SpeechDirector {
     });
     this.queue.push({ ...r, at: t, prio });
     this.queue.sort((a, b) => b.prio - a.prio || a.at - b.at);
-    if (this.current && interrupt && prio > this.current.prio) {
+    // v0.45.0 (the session simulator): a part may also cut its own earlier line when it asks to (`cutOwn`).
+    // The quick check's "hold it there" was meant to come over the rest of its own explanation (v0.28.6), but the two
+    // have the same priority, so a patient who lifted during it heard nothing until the hold line had expired.
+    const cutsOwn = r.cutOwn === true && this.current?.req.source === r.source;
+    if (this.current && interrupt && (prio > this.current.prio || cutsOwn)) {
       const c = this.current;
       this.current = null;
       this.engine.cancel();

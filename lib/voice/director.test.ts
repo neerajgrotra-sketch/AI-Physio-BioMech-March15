@@ -119,6 +119,18 @@ describe("SpeechDirector", () => {
     expect(r.said).toEqual(["First up: right arm raise. Lift your arm, hold two seconds, six repetitions.", "Hold it there."]);
   });
 
+  it("v0.45.0: a part can cut its own earlier line when it asks to (cutOwn), and interrupt alone doesn't", () => {
+    const r = rig("reach");
+    r.d.say({ source: "reach", text: "Before we start the exercises, a quick calibration." });
+    r.d.say({ source: "reach", text: "Hold it there. I'm taking a scan.", interrupt: true, cutOwn: true });
+    expect(r.said).toEqual(["Before we start the exercises, a quick calibration.", "Hold it there. I'm taking a scan."]);
+    expect(r.log.some((l) => l.startsWith("cut reach Before") && l.includes("by reach"))).toBe(true);
+    const q = rig("reach");
+    q.d.say({ source: "reach", text: "Before we start the exercises, a quick calibration." });
+    q.d.say({ source: "reach", text: "Watch me first.", interrupt: true });
+    expect(q.said).toEqual(["Before we start the exercises, a quick calibration."]);
+  });
+
   it("the last rep's praise and the finale are still said when the session ends", () => {
     const r = rig();
     r.d.say({ source: "celebrate", text: "That's all of them. Well done." });
