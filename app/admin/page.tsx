@@ -1312,7 +1312,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                           <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>
                             {s.progress.done.length} of {s.progress.total} exercise{s.progress.total !== 1 ? "s" : ""} done
                             {s.status === "paused" && s.paused_at ? ` · paused ${formatDateTime(s.paused_at)}` : ` · last activity ${formatDateTime(s.progress.updated_at)}`}
-                            {s.pause_reason === "walked_away" ? " · patient walked away" : s.pause_reason === "ended" ? " · patient ended early" : ""}
+                            {s.pause_reason === "walked_away" ? " · patient walked away" : s.pause_reason === "ended" ? " · patient ended early" : s.pause_reason === "camera_lost" ? " · the camera stopped" : ""}
                           </div>
                         )}
                         {s.exercises.length > 0 && (

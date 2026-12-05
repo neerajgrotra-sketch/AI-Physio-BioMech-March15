@@ -23,6 +23,7 @@
 // - liveObservation (what the camera sees panel)
 // ============================================================
 
+import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
 import { useRef, useState, useCallback } from "react";
 import { voice } from "@/lib/voice/voice";
 import * as poseDetection from "@tensorflow-models/pose-detection";
@@ -305,6 +306,8 @@ export function useInferenceLoop() {
   // in progress is dropped, not failed (the owner's run: stray detections in an
   // empty room started holds and read out "rep failed").
   const frozenRef = useRef<null | "away" | "reposition">(null);
+  // v0.53.2 (run A-27B2B914): a knee exercise done standing doesn't count (lib/interpreter/seatedGuard.ts).
+  const seatedGuardRef = useRef<{ slug: string; guard: SeatedGuard } | null>(null);
   /** v0.51.0: when the prerequisite gate last held the rep counter (Date.now ms); the Playbook's placement ladder reads it. */
   const gateHeldAtRef = useRef(0);
   // Recordings for replay tests (lib/testing/recording.ts): one per exercise,
@@ -573,7 +576,11 @@ export function useInferenceLoop() {
                 // straight on to the left arm, the default lines (start 38°) ran for 3 s against a left
                 // arm resting at 42-51°: "lifting" at once, and "That's out to the side" before the intro.
                 !calibrationCompleteRef.current);
-            if (frozenRef.current && repStateRef.current.phase !== "complete") {
+            const slugNow = activePrescription.id ?? "";
+            if (!seatedGuardRef.current || seatedGuardRef.current.slug !== slugNow)
+              seatedGuardRef.current = { slug: slugNow, guard: new SeatedGuard(seatedOnly(slugNow)) };
+            const standingNow = seatedGuardRef.current.guard.update(nowMs, smoothedFeatures.thighDrop ?? null);
+            if ((frozenRef.current || standingNow) && repStateRef.current.phase !== "complete") {
               output.repState = dropRepInProgress(repStateRef.current);
             } else if (gateClosed) {
               output.repState = {
@@ -928,6 +935,8 @@ export function useInferenceLoop() {
     },
     /** Stop reps (any phase) while the patient is away or being repositioned. */
     setFrozen: (why: null | "away" | "reposition") => { frozenRef.current = why; },
+    /** v0.53.2: the patient is standing in an exercise that must be done seated (reps stand still meanwhile). */
+    standingInSeated: () => seatedGuardRef.current?.guard.now ?? false,
     /** The learned upper-arm length in torso lengths (front-view flexion), or null. */
     getArmLength: (side: "right" | "left") => flexionViewRef.current.armLength(side),
     // State

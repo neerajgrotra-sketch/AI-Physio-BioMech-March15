@@ -57,6 +57,8 @@ describe("recordings replay as they were counted", () => {
 // meant to change with a fix gets its new expectation here, keyed by file name.
 type Refs = { right: number | null; left: number | null };
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }> = {
+  // v0.53.2: rep 5 (about 39 s in) was done standing, the thigh hanging (lib/interpreter/seatedGuard.ts); it no longer counts.
+  "A-27B2B914-8-knee_extension_bilateral.json.gz": { repCount: 6, fails: [], why: "a standing rep in a seated knee exercise" },
   // v0.44.2: after rep 1 the arm was still up when tracking lost the elbow for 0.2 s (reading 78° between 130s);
   // that re-armed the counter, a phantom second hold began and "failed" as out to the side. The arm must now
   // stay down REARM_LOW_MS before the next rep can start.

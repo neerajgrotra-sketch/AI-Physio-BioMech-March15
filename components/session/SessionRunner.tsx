@@ -610,6 +610,11 @@ function oppositeOf(feats: any, kind: "forward" | "side", side: "right" | "left"
   return feats?.[kind === "side" ? `${other}ShoulderAbductionDeg` : `${other}ArmElevationDeg`] ?? null;
 }
 
+const SIT_BACK_LINE = "This one is done sitting down. Please sit back on your chair, then straighten your knees from there.";
+const CAMERA_STALLED_LINE = "I've lost the camera picture for a moment. Hold on while I reconnect it.";
+const CAMERA_BACK_LINE = "That's better, I can see again.";
+const CAMERA_LOST_LINE = "I can't get the camera picture back, so I'll save your session for now. You can carry on later today.";
+
 export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, pastSessions, savedStatus, savedProgress, coachSettings: savedCoach, capture, brief }: SessionRunnerProps = {}) {
   const { sessions } = useSessionLibrary();
   const exercises = ACTIVE_EXERCISE_LIBRARY;
@@ -899,6 +904,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   //   running    → exercise is underway
   type SessionPhase = "idle" | "greeting" | "framing" | "confirmed" | "running";
   const [sessionPhase, setSessionPhase] = useState<SessionPhase>("idle");
+  // v0.53.2: set when End is pressed (or the session ends itself), so the placement panel never flashes up while it saves.
+  const [endingUi, setEndingUi] = useState(false);
+  const standSeatedRef = useRef<{ since: number | null; saidAt: number }>({ since: null, saidAt: 0 });
   const sessionPhaseRef = useRef<SessionPhase>("idle");
   const greetingSpokenRef = useRef(false);
   const framingConfirmedRef = useRef(false);
@@ -2107,6 +2115,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     {
       resetVariety();
       const lines = new Set<string>(COMMON_LINES);
+      [SIT_BACK_LINE, CAMERA_STALLED_LINE, CAMERA_BACK_LINE].forEach((l) => lines.add(l)); // v0.53.2
       allVariantLines().forEach((t) => lines.add(t)); // v0.42.4: the positioning lines' other wordings
       REACH_TIMED_LINES.forEach((t) => lines.add(t)); // v0.28.6: the quick check's hold count and "slowly down"
       // v0.44.4: its explanation, "watch me" and the ask, for each movement and arm.
@@ -2142,6 +2151,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     checkAiEngine(true);
 
     flowRef.current.reset();
+    setEndingUi(false);
     playbookRef.current.reset();
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
@@ -2359,6 +2369,80 @@ At most two short natural spoken sentences. No lists.`
 
     let lastT = performance.now();
 
+    // The voice stage, the Situation Playbook and the brain. v0.53.2 (run A-27B2B914): this ran only on frames with a
+    // person in them, so with nobody seen at all (the camera went dark) walking away never started: no pause, no
+    // countdown, no save, the timer running on. It now runs on every frame, a person or not.
+    function stageAndPlaybook(snapNow: number, placedForCoaching: boolean) {
+      // What the session is doing decides who may speak (lib/voice/director.ts):
+      // the director drops or stops any line that doesn't belong to it.
+      {
+        // The session flow works it out (lib/conductor/flow.ts voiceStage): done once ending, rest, greeting,
+        // positioning before running or while not placed, away when not present, reach while a quick check is due.
+        const stage: VoiceStage = flowRef.current.voiceStage({ rest: restScreenRef.current, reach: reachRef.current !== null || reachDue() });
+        voice.setStage(stage);
+        // ── The Situation Playbook (v0.49.0, lib/playbook): one snapshot, every situation, who is in charge ──
+        if (flowRef.current.phase !== "idle" && !flowRef.current.over) {
+          const pre = framingIntelligence.prerequisiteResultRef.current;
+          const ui = uiRef.current, c = coachRef.current;
+          const unseenMs = Date.now() - lastSeenMsRef.current;
+          const evs = playbookRef.current.update({
+            // Watched while running; once away, a phase change on the way (placing again) doesn't end it (as before).
+            watchAway: ui.started && (flowRef.current.watchesAway() || playbookRef.current.isActive("walked_away")) && !ui.isPaused && !ui.summary && !restScreenRef.current,
+            unseenMs, awayTimes: { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds },
+            gateHolding: inferenceLoop.gateHolding(),
+            // The coaching moments, read only where the brain could ask (between reps in an exercise).
+            coaching: stage === "exercise" && ghostPhaseInfRef.current === "ready"
+              ? situationsOf(ledgerRef.current.current, { now: snapNow, askedAt: ledgerRef.current.current?.startedAt ?? null,
+                  activeAt: brainActiveAtRef.current, backAt: brainBackAtRef.current }).map((x) => x.kind)
+              : [],
+            now: snapNow, stage, phase: flowRef.current.phase,
+            hidden: typeof document !== "undefined" && document.hidden,
+            seen: presenceRef.current.present, away: awayKindRef.current,
+            placed: pre.allMet, issue: pre.allMet ? null : pre.failures[0]?.id ?? null,
+            handsCut: flowRef.current.placement.handsCut,
+            repPhase: ghostPhaseInfRef.current ?? null,
+            wrongLimb: repCoachRef.current.wrongArmNow,
+            wrongMove: pathSidewaysNow() || abdFrontNow(),
+            overCeiling: ceilingRepRef.current.over,
+          });
+          for (const e of evs) writeDebugLog("info", "SITUATION", eventLine(e));
+          deriveAway(playbookRef.current.isActive("walked_away"), unseenMs / 1000);
+          for (const e of evs) {
+            if (e.type !== "step") continue;
+            if (e.id === "walked_away") awayStep(e.step);
+            // v0.51.0 (S3 step 3): the placement ladder (was the rep loop's gate voice): the problem's message, then its
+            // short repeat every 8 s; the problem's id as the line's key, so the positioning voices don't repeat it.
+            else if (e.id === "not_placed" || e.id === "question") {
+              const f = pre.allMet ? null : pre.failures[0];
+              const text = placementLine(e.step, f);
+              if (text && f) voice.say({ source: "position", text, key: f.id });
+            }
+          }
+        } else if (awayKindRef.current !== "present") deriveAway(false, 0);
+        // ── Leena's brain (v0.44.0, lib/brain) ─────────────────────────────
+        // At a calm moment in an exercise (placed, between reps, nothing being said), when something has just
+        // started (tiring, struggling, the same fault, stopping short, not trying), ask her brain for one move.
+        {
+          const ph = ghostPhaseInfRef.current;
+          const present = presenceRef.current.present && awayKindRef.current === "present";
+          if (present && !brainPresentRef.current && ghostRepCountRef.current > 0) brainBackAtRef.current = snapNow;
+          brainPresentRef.current = present;
+          const quiet = !voice.speaking() && !voice.busy();
+          if (ph !== "ready" || !quiet || stage !== "exercise") brainActiveAtRef.current = snapNow;
+          // v0.52.0 (S3 step 4): and only when no situation above the coaching moments is in charge (the Playbook): a
+          // placement problem, the wrong arm, past the ceiling, away… Its situations wait, still new, until then.
+          if (coachRef.current.brainOn && stage === "exercise" && placedForCoaching && !capture && ph === "ready" && mayCoach(playbookRef.current.inCharge)) {
+            const ex = ledgerRef.current.current;
+            const fresh = brainRef.current.look(ex, {
+              now: snapNow, quiet, midRep: false, askedAt: ex?.startedAt ?? null,
+              activeAt: brainActiveAtRef.current, backAt: brainBackAtRef.current,
+            });
+            if (fresh && ex) void askBrainRef.current(fresh, ex.index, ex.slug);
+          }
+        }
+      }
+    }
+
     function tick() {
       const canvas = ghostCanvasRef.current;
       if (!canvas) { ghostAnimRef.current = requestAnimationFrame(tick); return; }
@@ -2438,7 +2522,30 @@ At most two short natural spoken sentences. No lists.`
           frozenLoggedRef.current = why;
         }
       }
+      // v0.53.2 (run A-27B2B914): a knee exercise done standing doesn't count; Leena asks them to sit back down, then
+      // every 10 s while they stand (the reps wait meanwhile, lib/interpreter/seatedGuard.ts).
+      {
+        const standing = sessionPhaseRef.current === "running" && !flowRef.current.over && presenceRef.current.present &&
+          inferenceLoop.standingInSeated();
+        const st = standSeatedRef.current;
+        if (standing && st.since === null) {
+          st.since = Date.now();
+          writeDebugLog("warning", "SESSION", "Standing in a seated exercise: reps wait until seated");
+        } else if (!standing && st.since !== null) {
+          writeDebugLog("info", "SESSION", `Seated again after ${Math.round((Date.now() - st.since) / 1000)} s`);
+          st.since = null; st.saidAt = 0;
+        }
+        if (standing && Date.now() - st.saidAt >= 10000) {
+          st.saidAt = Date.now();
+          voice.say({ source: "correction", text: SIT_BACK_LINE, interrupt: true });
+        }
+      }
       if (!frame || !frame.personDetected) {
+        stageAndPlaybook(Date.now(), false); // walking away, the voice stage: also with nobody in view (v0.53.2)
+        if (sessionPhaseRef.current === "running" && Date.now() - lastTraceMsRef.current >= 1000) {
+          lastTraceMsRef.current = Date.now();
+          writeDebugLog("info", "TRACE", `nobody in view | voice=${voice.stage} ${flowRef.current.trace()} sit=${playbookRef.current.inCharge ?? "-"} video=${videoElementRef.current?.readyState ?? "?"}`);
+        }
         ghostAnimRef.current = requestAnimationFrame(tick);
         return;
       }
@@ -2609,74 +2716,7 @@ At most two short natural spoken sentences. No lists.`
         awayKindRef.current === "present" && presenceRef.current.present;
       const placedForCoaching = coachable && !pendingIntroRef.current &&
         framingIntelligence.prerequisiteResultRef.current.allMet;
-      // What the session is doing decides who may speak (lib/voice/director.ts):
-      // the director drops or stops any line that doesn't belong to it.
-      {
-        // The session flow works it out (lib/conductor/flow.ts voiceStage): done once ending, rest, greeting,
-        // positioning before running or while not placed, away when not present, reach while a quick check is due.
-        const stage: VoiceStage = flowRef.current.voiceStage({ rest: restScreenRef.current, reach: reachRef.current !== null || reachDue() });
-        voice.setStage(stage);
-        // ── The Situation Playbook (v0.49.0, lib/playbook): one snapshot, every situation, who is in charge ──
-        if (flowRef.current.phase !== "idle" && !flowRef.current.over) {
-          const pre = framingIntelligence.prerequisiteResultRef.current;
-          const ui = uiRef.current, c = coachRef.current;
-          const unseenMs = Date.now() - lastSeenMsRef.current;
-          const evs = playbookRef.current.update({
-            // Watched while running; once away, a phase change on the way (placing again) doesn't end it (as before).
-            watchAway: ui.started && (flowRef.current.watchesAway() || playbookRef.current.isActive("walked_away")) && !ui.isPaused && !ui.summary && !restScreenRef.current,
-            unseenMs, awayTimes: { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds },
-            gateHolding: inferenceLoop.gateHolding(),
-            // The coaching moments, read only where the brain could ask (between reps in an exercise).
-            coaching: stage === "exercise" && ghostPhaseInfRef.current === "ready"
-              ? situationsOf(ledgerRef.current.current, { now: snapNow, askedAt: ledgerRef.current.current?.startedAt ?? null,
-                  activeAt: brainActiveAtRef.current, backAt: brainBackAtRef.current }).map((x) => x.kind)
-              : [],
-            now: snapNow, stage, phase: flowRef.current.phase,
-            hidden: typeof document !== "undefined" && document.hidden,
-            seen: presenceRef.current.present, away: awayKindRef.current,
-            placed: pre.allMet, issue: pre.allMet ? null : pre.failures[0]?.id ?? null,
-            handsCut: flowRef.current.placement.handsCut,
-            repPhase: ghostPhaseInfRef.current ?? null,
-            wrongLimb: repCoachRef.current.wrongArmNow,
-            wrongMove: pathSidewaysNow() || abdFrontNow(),
-            overCeiling: ceilingRepRef.current.over,
-          });
-          for (const e of evs) writeDebugLog("info", "SITUATION", eventLine(e));
-          deriveAway(playbookRef.current.isActive("walked_away"), unseenMs / 1000);
-          for (const e of evs) {
-            if (e.type !== "step") continue;
-            if (e.id === "walked_away") awayStep(e.step);
-            // v0.51.0 (S3 step 3): the placement ladder (was the rep loop's gate voice): the problem's message, then its
-            // short repeat every 8 s; the problem's id as the line's key, so the positioning voices don't repeat it.
-            else if (e.id === "not_placed" || e.id === "question") {
-              const f = pre.allMet ? null : pre.failures[0];
-              const text = placementLine(e.step, f);
-              if (text && f) voice.say({ source: "position", text, key: f.id });
-            }
-          }
-        } else if (awayKindRef.current !== "present") deriveAway(false, 0);
-        // ── Leena's brain (v0.44.0, lib/brain) ─────────────────────────────
-        // At a calm moment in an exercise (placed, between reps, nothing being said), when something has just
-        // started (tiring, struggling, the same fault, stopping short, not trying), ask her brain for one move.
-        {
-          const ph = ghostPhaseInfRef.current;
-          const present = presenceRef.current.present && awayKindRef.current === "present";
-          if (present && !brainPresentRef.current && ghostRepCountRef.current > 0) brainBackAtRef.current = snapNow;
-          brainPresentRef.current = present;
-          const quiet = !voice.speaking() && !voice.busy();
-          if (ph !== "ready" || !quiet || stage !== "exercise") brainActiveAtRef.current = snapNow;
-          // v0.52.0 (S3 step 4): and only when no situation above the coaching moments is in charge (the Playbook): a
-          // placement problem, the wrong arm, past the ceiling, away… Its situations wait, still new, until then.
-          if (coachRef.current.brainOn && stage === "exercise" && placedForCoaching && !capture && ph === "ready" && mayCoach(playbookRef.current.inCharge)) {
-            const ex = ledgerRef.current.current;
-            const fresh = brainRef.current.look(ex, {
-              now: snapNow, quiet, midRep: false, askedAt: ex?.startedAt ?? null,
-              activeAt: brainActiveAtRef.current, backAt: brainBackAtRef.current,
-            });
-            if (fresh && ex) void askBrainRef.current(fresh, ex.index, ex.slug);
-          }
-        }
-      }
+      stageAndPlaybook(snapNow, placedForCoaching);
       {
         // The highest angle of the rep under way, for the record of a missed rep.
         const ph = ghostPhaseInfRef.current, m = ghostActiveMetricRef.current;
@@ -3384,6 +3424,23 @@ At most two short natural spoken sentences. No lists.`
     ghostAnimRef.current = requestAnimationFrame(tick);
   }
 
+  // v0.53.2 (run A-27B2B914): the camera's watchdog. The picture went black mid-session; now it reconnects, Leena says
+  // what is happening, and a camera that can't be brought back pauses the session (Save and finish later) instead of
+  // leaving it sitting with the timer running.
+  function handleCameraEvent(e: { kind: "reconnect" | "back" | "lost" | "failed"; why: string; attempt?: number }) {
+    const live = sessionQueue.sessionStarted && !flowRef.current.over;
+    writeDebugLog(e.kind === "back" ? "success" : e.kind === "reconnect" ? "warning" : "error", "CAMERA",
+      e.kind === "reconnect" ? `Picture stalled (${e.why}): reconnecting, try ${e.attempt}`
+        : e.kind === "back" ? "Picture back" : e.kind === "failed" ? `Reconnect failed (${e.why})` : `Camera lost (${e.why})`);
+    if (!live) return;
+    if (e.kind === "reconnect" && e.attempt === 1) voice.say({ source: "system", text: CAMERA_STALLED_LINE });
+    else if (e.kind === "back") voice.say({ source: "system", text: CAMERA_BACK_LINE });
+    else if (e.kind === "lost") {
+      voice.say({ source: "system", text: CAMERA_LOST_LINE });
+      void endSession(true, { status: "paused", reason: "camera_lost" });
+    }
+  }
+
   function handleCameraStop() {
     writeDebugLog("info", "CAMERA", "Camera stopped");
     inferenceLoop.stopLoop();
@@ -3433,6 +3490,7 @@ At most two short natural spoken sentences. No lists.`
     sendRecordings(); // an exercise cut off part way is recorded too
     endModeRef.current = mode;
     setEndDialog(false);
+    setEndingUi(true);
     setAway({ kind: "present" });
     if (capture) {
       // A capture keeps no session results (it isn't therapy): its recording, then the operator's check.
@@ -3520,7 +3578,10 @@ At most two short natural spoken sentences. No lists.`
     !!shownGuide &&
     shownGuide.state !== "locked" &&
     (sessionPhase === "framing" || sessionPhase === "running") &&
-    inferenceLoop.repCount === 0;
+    // v0.53.2 (run A-27B2B914): not only before the first rep. Placed again mid-exercise (stood up, walked off), Leena
+    // asked to fit inside the outline and none was drawn. And never while the session ends: pressing End reset the
+    // rep count to 0 and the "step into view" panel flashed up.
+    !endingUi;
   // The exercise layer (skeleton, ghost demo): only once running and placed.
   // v0.25.3: the feedback question hides the exercise layer (skeleton, guide marks, score ring) and the rep count.
   const exerciseOnScreen = sessionPhase === "running" && !positioningOnScreen && !feedbackAsk;
@@ -4054,7 +4115,7 @@ At most two short natural spoken sentences. No lists.`
             {/* CAMERA — shown during framing and running phases */}
             <div style={{ display: sessionPhase === "greeting" || sessionPhase === "confirmed" ? "none" : "block" }}>
               <div style={{ position: "relative" }}>
-                <CameraViewport ref={cameraRef} onVideoReady={handleCameraReady} onCameraStop={handleCameraStop} showStartButton={false} />
+                <CameraViewport ref={cameraRef} onVideoReady={handleCameraReady} onCameraStop={handleCameraStop} onCameraEvent={handleCameraEvent} showStartButton={false} />
                 {/* One thing at a time. While the patient is being positioned, only
                     the positioning guide shows; the skeleton and the ghost demo
                     appear once they are in place and the exercise is running. */}

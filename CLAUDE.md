@@ -413,6 +413,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `flowRef.current.reset()`, which put a placing session back to phase idle, so the voice stage was idle and every
   placement line ("a little close", the stand question) was dropped ("Dropped [position] (not in idle)"), and the
   Playbook (which runs only past idle) never ran. It now calls `cameraStarted()` (forgets the placement, keeps the phase).
+- v0.53.2 (run A-27B2B914 again, the owner's report):
+  - Knee extensions done standing counted (a standing leg is a straight knee). `lib/interpreter/seatedGuard.ts`
+    `SeatedGuard` (pure, tested): for `knee_extension_*` (`seatedOnly`), the thigh's drop (new feature `thighDrop`, knees
+    below hips in torso lengths: seated 0.40-0.44 bent or straightened, standing 0.62-0.76 in that run) over `STAND_DROP`
+    0.56 for 0.5 s = standing, under `SIT_DROP` 0.5 for 0.5 s = seated again. While standing, reps stand still (a rep under
+    way is dropped, in the loop and the replay) and Leena says `SIT_BACK_LINE` (then every 10 s). Its recording's rep 5
+    no longer counts (recordings.test.ts EXPECT).
+  - Walking away never started when nobody at all was in view: the ghost tick returned early on frames with no person,
+    before the voice stage and the Playbook (where walking away lives since v0.50.0). That block is now
+    `stageAndPlaybook`, run on every frame (a "TRACE nobody in view" line each second meanwhile).
+  - The camera picture went black mid-session (the webcam stopped sending frames). `lib/session/cameraWatch.ts`
+    `CameraWatch` (pure, tested) in CameraViewport: every 2 s, a picture that hasn't moved for `STALL_MS` 4 s or an
+    ended track gets a new stream on the same video element (up to `MAX_RETRIES` 3, `RETRY_GAP_MS` apart);
+    `onCameraEvent` -> SessionRunner `handleCameraEvent` (CAMERA log, Leena says so; lost = saved as paused,
+    `pause_reason` "camera_lost").
+  - No outline when placed again mid-exercise (the panel needed `repCount === 0`), and the "step into view" panel
+    flashed up on End: `positioningOnScreen` drops the rep-count condition and is off once ending (`endingUi`).
 - A new report from a run becomes a scenario in `flow.test.ts` (real poses through `placeFrame`), next to the conductor's
   simulator tests. Next: move more of the session's decisions (the stand question, the quick check, rests) onto it.
 

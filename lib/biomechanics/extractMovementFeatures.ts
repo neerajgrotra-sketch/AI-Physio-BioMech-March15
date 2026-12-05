@@ -251,6 +251,7 @@ export function emptyMovementFeatures(): MovementFeatures {
     hipVelocityY: null,
     shoulderCenterY: null,
     torsoLength: null,
+    thighDrop: null,
     isStanding: false,
     isSeated: false
   };
@@ -418,6 +419,7 @@ export function extractMovementFeatures(frame: PoseFrame): MovementFeatures {
     hipVelocityY: null,
     shoulderCenterY: shMid0 ? round3(shMid0.y) : null,
     torsoLength: torsoLen === null ? null : round3(torsoLen),
+    thighDrop,
     isStanding: posture === "standing",
     isSeated: posture === "seated"
   };
