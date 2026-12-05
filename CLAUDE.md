@@ -430,6 +430,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
     `pause_reason` "camera_lost").
   - No outline when placed again mid-exercise (the panel needed `repCount === 0`), and the "step into view" panel
     flashed up on End: `positioningOnScreen` drops the rep-count condition and is off once ending (`endingUi`).
+- v0.53.3 (run A-A07B36C4, Left Arm Out first: the quick check took a resting arm as the range, and every real side
+  lift was called "in front"):
+  - The learned upper-arm length (flexionView.ts `ArmLength`) only ever grows; sitting too close at the start it was
+    learned at 0.95 torso lengths and kept: the resting arm read 55° up and side lifts' out share read 0.55 (under
+    `OUT_SIDE` 0.62, "in front"). It is now capped at `MAX_SHARE_OF_TYPICAL` 1.25 x `TYPICAL_ARM` (every other
+    recording learned 0.54-0.73); his lifts read 0.68-0.72.
+  - Abduction (`shoulderAbductionDeg`) reads the upper arm while it is clearly down (`UPPER_ARM_DOWN_DEG` 45), else
+    the whole arm as before: elbow down with the hand resting up by the chest read 60-80° ("lifted"), so the quick
+    check and the reps took it as a lift (a false rep in A-27B2B914-0b too; recordings.test.ts EXPECT).
 - A new report from a run becomes a scenario in `flow.test.ts` (real poses through `placeFrame`), next to the conductor's
   simulator tests. Next: move more of the session's decisions (the stand question, the quick check, rests) onto it.
 

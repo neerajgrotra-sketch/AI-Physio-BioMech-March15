@@ -1,9 +1,9 @@
 // Front-view shoulder flexion: the arm raised toward the camera, worked out
 // from the elbow's height and the learned arm length (flexionView.ts).
 import { describe, expect, it } from "vitest";
-import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
+import { extractMovementFeatures, UPPER_ARM_DOWN_DEG } from "@/lib/biomechanics/extractMovementFeatures";
 import { smoothMovementFeatures } from "@/lib/biomechanics/smoothMovementFeatures";
-import { elevationFromDrop, FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
+import { elevationFromDrop, FlexionViewEstimator, MAX_SHARE_OF_TYPICAL, TYPICAL_ARM } from "@/lib/biomechanics/flexionView";
 import { flexionFront, flexionSide, frameFromPixels, place, standingFront, type PixelBody } from "@/lib/testing/poses";
 import { FeatureHistory } from "@/lib/pose/poseFrameHistory";
 
@@ -216,5 +216,38 @@ describe("form facing the camera: forward or out to the side, straight or bent",
     const out = run([...repeat(flexionFront(3), 60), ...repeat(bent(60), 30)]);
     expect(out[out.length - 1].f.rightElbowBent).toBe(true);
     expect(out[out.length - 1].f.rightArmElevationDeg!).toBeLessThan(75); // and the angle is still the upper arm's
+  });
+});
+
+// v0.53.3 (run A-A07B36C4): seen too close at the start, the left arm was learned at 0.95 torso lengths; it is
+// now never taken as longer than MAX_SHARE_OF_TYPICAL x the typical arm.
+describe("an arm length learned from bad frames", () => {
+  it("is capped, so a resting arm doesn't read as half raised", () => {
+    const body = standingFront();
+    // The elbow tracked far below where it is (as when too close): the seen upper arm looks very long.
+    const le = body.left_elbow!, lw = body.left_wrist!;
+    const bad = { ...body, left_elbow: { x: le.x, y: le.y + 160 }, left_wrist: { x: lw.x, y: lw.y + 160 } };
+    const out = run([...repeat(bad, 60), ...repeat(body, 30)]);
+    const est = new FlexionViewEstimator();
+    const hist = new FeatureHistory(5);
+    for (const [i, b] of [...repeat(bad, 60), ...repeat(body, 30)].entries()) {
+      hist.push(extractMovementFeatures(frameFromPixels(b, 1280, 720, { timestamp: i * 33 })));
+      est.apply(smoothMovementFeatures(hist.getAll()));
+    }
+    expect(est.armLength("left")).toBeLessThanOrEqual(MAX_SHARE_OF_TYPICAL * TYPICAL_ARM + 1e-9);
+    expect(out[out.length - 1].f.leftArmElevationDeg!).toBeLessThan(40);
+  });
+});
+
+// v0.53.3: abduction with the elbow down and the hand resting up by the chest is not a lift.
+describe("abduction with the hand resting by the chest", () => {
+  it("reads low, while a straight arm out to the side reads its angle", () => {
+    const body = standingFront();
+    const lSh = body.left_shoulder!;
+    const rest = { ...body, left_elbow: { x: lSh.x + 10, y: lSh.y + 140 }, left_wrist: { x: lSh.x - 30, y: lSh.y + 20 } };
+    const f = extractMovementFeatures(frameFromPixels(rest, 1280, 720, { timestamp: 0 }));
+    expect(f.leftShoulderAbductionDeg!).toBeLessThan(UPPER_ARM_DOWN_DEG);
+    const out = extractMovementFeatures(frameFromPixels(standingFront({ leftArmDeg: 95 }), 1280, 720, { timestamp: 0 }));
+    expect(out.leftShoulderAbductionDeg!).toBeGreaterThan(90);
   });
 });

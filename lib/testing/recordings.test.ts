@@ -57,6 +57,14 @@ describe("recordings replay as they were counted", () => {
 // meant to change with a fix gets its new expectation here, keyed by file name.
 type Refs = { right: number | null; left: number | null };
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }> = {
+  // v0.53.3 (run A-A07B36C4): the arm length learned while too close is capped, and a resting arm with the hand up by
+  // the chest no longer reads as lifted. Its side lifts now read out to the side (were "in front", every one); the
+  // replay keeps the short holds, because live Leena kept telling him to lower his arm.
+  "A-A07B36C4-0-shoulder_abduction_left.json.gz": { repCount: 1, fails: ["failed_hold", "failed_form", "failed_hold", "failed_hold", "failed_hold", "failed_hold"], why: "arm length capped; hand by the chest is not a lift" },
+  // v0.53.3: the "rep" about 120 s in was the hand resting up by the chest, elbow down; it no longer counts.
+  "A-27B2B914-0b-shoulder_abduction_left.json.gz": { repCount: 5, fails: ["failed_hold", "failed_isolation", "failed_isolation", "failed_isolation"], why: "hand by the chest is not a lift" },
+  // v0.53.3: same 6 reps; a half lift about 82 s in now reads as one arm only.
+  "A-27B2B914-2-shoulder_abduction_bilateral.json.gz": { repCount: 6, fails: ["failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_form"], why: "a half lift now reads as one arm only" },
   // v0.53.2: rep 5 (about 39 s in) was done standing, the thigh hanging (lib/interpreter/seatedGuard.ts); it no longer counts.
   "A-27B2B914-8-knee_extension_bilateral.json.gz": { repCount: 6, fails: [], why: "a standing rep in a seated knee exercise" },
   // v0.44.2: after rep 1 the arm was still up when tracking lost the elbow for 0.2 s (reading 78° between 130s);
