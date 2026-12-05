@@ -302,3 +302,17 @@ describe("the required posture must be seen", () => {
     expect(assessPosition(f, { ...CAPTURE_SEATED, posture: "either" }, { mirrored: true }).issue?.id).not.toBe("posture_unseen");
   });
 });
+
+describe("v0.45.1: hands out of the top of the picture (run A-F5D18BAB)", () => {
+  it("once the hands were cut off in a rep, room for the raised arms is no longer soft", () => {
+    const f = at(place(standingFront(), 1.15, 640, 400));
+    const a = assessPosition(f, ABD_R, { handsCut: true });
+    expect(["too_close", "tilt_up"]).toContain(a.issue?.id);
+    expect(a.issue?.soft).toBe(false);
+    expect(a.issue?.say).toMatch(/hands are going out of the top/);
+  });
+  it("a well-placed patient is still fine; knees ignore it", () => {
+    expect(assessPosition(at(goodFront()), ABD_R, { handsCut: true }).issue).toBeNull();
+    expect(assessPosition(at(goodSeatedSide()), KNEE_R, { handsCut: true }).issue).toBeNull();
+  });
+});

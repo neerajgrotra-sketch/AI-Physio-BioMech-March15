@@ -60,6 +60,10 @@ export const FAST_DROPS = 2;           // ...this many reps running -> "lower it
 export const WRONG_ARM_RISE_DEG = 30;  // the other arm this far above its rest = it's being lifted
 export const WRONG_ARM_PERSIST_MS = 400; // quicker than other form cues: it's an obvious mistake
 export const WRONG_ARM_MIN_GAP_MS = 2000;
+// v0.45.1 (run A-F5D18BAB: no word when the other knee was straightened, "Leena goes into chaos"). Leg extensions
+// are judged on the other knee's interior angle; side on the far knee is noisier, so the margin and the wait are larger.
+export const WRONG_LEG_RISE_DEG = 35;   // the other knee this much straighter than where it rests
+export const WRONG_LEG_PERSIST_MS = 700;
 // Where the other arm rests: lib/interpreter/restEstimate.ts (shared with the
 // isolation check; its history explains the v0.6.0 and v0.6.1 failures).
 export const WRONG_ARM_MAX_CALLS = 3;
@@ -78,11 +82,20 @@ export function wrongArmLines(side: "right" | "left"): string[] {
     `Not that one, that's your ${other} arm. Your ${side} arm, please.`,
   ];
 }
+/** The wrong-leg call in leg extensions (v0.45.1). Exported for preloading. */
+export function wrongLegLines(side: "right" | "left"): string[] {
+  const other = side === "right" ? "left" : "right";
+  return [
+    `That's your ${other} leg. Rest it down and straighten your ${side} leg.`,
+    `Oops, other leg! Lower your ${other} leg and straighten your ${side} one.`,
+    `Not that one, that's your ${other} leg. Your ${side} leg, please.`,
+  ];
+}
 function wrongArmLine(original: string, n: number): string {
-  const side = / lift your (right|left) arm\.$/.exec(original)?.[1] as "right" | "left" | undefined;
-  if (!side) return original;
-  const list = wrongArmLines(side);
-  return list[n % list.length];
+  const arm = / lift your (right|left) arm\.$/.exec(original)?.[1] as "right" | "left" | undefined;
+  const leg = / straighten your (right|left) leg\.$/.exec(original)?.[1] as "right" | "left" | undefined;
+  const list = arm ? wrongArmLines(arm) : leg ? wrongLegLines(leg) : null;
+  return list ? list[n % list.length] : original;
 }
 
 export class RepCoach {
@@ -209,8 +222,12 @@ export class RepCoach {
     const opp = i.oppositeMetric ?? null;
     const oneArm = i.side === "right" || i.side === "left";
     const exerciseArmDown = i.metric === null || i.metric < (i.startThreshold ?? 40);
+    const leg = i.movement === "knee";
+    const rise = leg ? Math.max(this.opt.wrongArmRiseDeg, WRONG_LEG_RISE_DEG) : this.opt.wrongArmRiseDeg;
+    const persist = leg ? Math.max(this.opt.wrongArmPersistMs, WRONG_LEG_PERSIST_MS) : this.opt.wrongArmPersistMs;
     if (oneArm && opp !== null) {
-      const lifted = this.oppRest !== null && opp > this.oppRest + this.opt.wrongArmRiseDeg;
+      // A leg also has to be past the exercise's start line (a knee straightened, not just shifted).
+      const lifted = this.oppRest !== null && opp > this.oppRest + rise && (!leg || opp >= (i.startThreshold ?? 0));
       // Learned slowly while waiting between reps (lib/interpreter/restEstimate.ts).
       if (this.oppRest === null) this.oppRest = opp;
       else if (i.phase === "ready") {
@@ -223,7 +240,7 @@ export class RepCoach {
     } else {
       this.wrongArmSince = null;
     }
-    this.wrongArmNow = this.wrongArmSince !== null && now - this.wrongArmSince >= this.opt.wrongArmPersistMs;
+    this.wrongArmNow = this.wrongArmSince !== null && now - this.wrongArmSince >= persist;
     if (!this.wrongArmNow) this.wrongArmEpisode = false;
     // Every new wrong lift is called out (at most every WRONG_ARM_MIN_GAP_MS),
     // and while the arm stays up the call repeats on the cooldown. (It used to
@@ -238,7 +255,9 @@ export class RepCoach {
       this.wrongArmEpisode = true;
       this.wrongArmCalls++;
       const other = i.side === "right" ? "left" : "right";
-      return this.say("wrongArm", now, `That's your ${other} arm. Rest it down and lift your ${i.side} arm.`);
+      return this.say("wrongArm", now, leg
+        ? `That's your ${other} leg. Rest it down and straighten your ${i.side} leg.`
+        : `That's your ${other} arm. Rest it down and lift your ${i.side} arm.`);
     }
 
     // Both-arms exercise lifted with one arm (lasting, not a moment's lag).

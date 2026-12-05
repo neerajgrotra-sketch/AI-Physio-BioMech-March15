@@ -241,6 +241,8 @@ export type FramingEventCallbacks = {
   cancelPendingEval: () => void;
   // Returns the most recent prerequisite result — read via ref, zero cost.
   getPrerequisiteResult: () => { allMet: boolean; failures: Array<{ id: string; patientMessage: string; clinicalNote: string; retryMessage?: string }> };
+  /** v0.45.1: the exercise id whose set-up the positioning coach has checked on a frame. */
+  setupCheckedFor?: () => string | null;
 };
 
 // ============================================================
@@ -593,6 +595,9 @@ export function useInferenceLoop() {
               repStateRef.current.phase === "ready" &&
               repStateRef.current.repCount === 0 &&
               (!framingCallbacks.getPrerequisiteResult().allMet || repHoldRef.current ||
+                // v0.45.1 (run A-F5D18BAB): nor until this exercise's set-up has been checked on a frame (facing
+                // the camera for a side-on knee exercise), not just carried over from the last exercise.
+                (!!framingCallbacks.setupCheckedFor && framingCallbacks.setupCheckedFor() !== (activePrescription.id ?? null)) ||
                 // v0.44.2 (run A-12D1914B): nor before this exercise's resting baseline is taken. Going
                 // straight on to the left arm, the default lines (start 38°) ran for 3 s against a left
                 // arm resting at 42-51°: "lifting" at once, and "That's out to the side" before the intro.

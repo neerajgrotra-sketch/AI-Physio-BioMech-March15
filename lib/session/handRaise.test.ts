@@ -3,13 +3,16 @@ import type { PoseFrame } from "@/lib/types/pose";
 import { DOWN_MS, HandRaise, RAISE_MS, TwoChoiceRaise, handsUp } from "./handRaise";
 
 // A person facing the camera, shoulders at y 0.4, nose at 0.3. `l`/`r`: where each hand is.
-type Hand = "down" | "up" | "face" | "chest" | "clasp" | "heart";
+type Hand = "down" | "up" | "face" | "chest" | "clasp" | "heart" | "chin" | "cheek";
 function frame(l: Hand = "down", r: Hand = "down", present = true): PoseFrame {
   const p = (x: number, y: number) => ({ x, y, score: 0.9 });
   const arm = (side: "left" | "right", h: Hand) => {
     const x = side === "left" ? 0.58 : 0.42;
     if (h === "up") return { e: p(x, 0.3), w: p(x, 0.18) };
     if (h === "face") return { e: p(x, 0.5), w: p(0.5, 0.31) }; // hand at the chin: elbow below the shoulder
+    // v0.45.1 (run A-F5D18BAB): a chin resting on a hand, elbow on the table; a hand against the cheek.
+    if (h === "chin") return { e: p(side === "left" ? 0.55 : 0.45, 0.56), w: p(side === "left" ? 0.52 : 0.48, 0.39) };
+    if (h === "cheek") return { e: p(x, 0.52), w: p(side === "left" ? 0.555 : 0.445, 0.33) };
     if (h === "chest") return { e: p(x, 0.55), w: p(x, 0.42) }; // a natural raise: hand up in front of the chest
     if (h === "clasp") return { e: p(x, 0.58), w: p(side === "left" ? 0.51 : 0.49, 0.47) }; // hands together
     if (h === "heart") return { e: p(x, 0.6), w: p(side === "left" ? 0.44 : 0.56, 0.45) }; // hand across the chest
@@ -26,6 +29,29 @@ function frame(l: Hand = "down", r: Hand = "down", present = true): PoseFrame {
 }
 
 describe("hand raise (v0.35.0)", () => {
+  it("a chin or cheek resting on a hand isn't a raise (v0.45.1, run A-F5D18BAB)", () => {
+    expect(handsUp(frame("chin"))).toBe(0);
+    expect(handsUp(frame("down", "chin"))).toBe(0);
+    expect(handsUp(frame("cheek"))).toBe(0);
+    expect(handsUp(frame("chest"))).toBe(1);
+  });
+
+  it("with needDown, a hand already up must come down first; nothing fills until the question is heard (v0.45.1)", () => {
+    const h = new HandRaise(true);
+    let raised = false;
+    // A hand held up from before the question: never counts.
+    for (let t = 0; t <= 3 * RAISE_MS; t += 50) raised ||= h.update(t, frame("up"), t > 500).raised;
+    expect(raised).toBe(false);
+    // Down for a moment, then up again: counts.
+    for (let t = 3 * RAISE_MS + 50; t <= 3 * RAISE_MS + 500; t += 50) h.update(t, frame(), true);
+    for (let t = 3 * RAISE_MS + 550; t <= 5 * RAISE_MS; t += 50) raised ||= h.update(t, frame("up"), true).raised;
+    expect(raised).toBe(true);
+    // Not listening yet: the ring stays empty.
+    const g = new HandRaise(true);
+    for (let t = 0; t <= 400; t += 50) g.update(t, frame(), false);
+    expect(g.update(450, frame("up"), false).progress).toBe(0);
+  });
+
   it("counts hands clearly above the head, not a hand at the face", () => {
     expect(handsUp(frame())).toBe(0);
     expect(handsUp(frame("up"))).toBe(1);
@@ -85,14 +111,16 @@ describe("two-choice question (good / hard)", () => {
   it("a hand raised in front of the chest answers good", () => {
     const q = new TwoChoiceRaise();
     let picked = null;
-    for (let t = 0; t <= RAISE_MS + 200; t += 50) picked ??= q.update(t, frame("down", "chest"), true).picked;
+    for (let t = 0; t < 500; t += 50) q.update(t, frame(), false); // hands down while the question is asked
+    for (let t = 500; t <= RAISE_MS + 700; t += 50) picked ??= q.update(t, frame("down", "chest"), true).picked;
     expect(picked).toBe("good");
   });
 
   it("a raised hand answers good", () => {
     const q = new TwoChoiceRaise();
     let picked = null;
-    for (let t = 0; t <= RAISE_MS + 200; t += 50) picked ??= q.update(t, frame("up"), true).picked;
+    for (let t = 0; t < 500; t += 50) q.update(t, frame(), false); // hands down while the question is asked
+    for (let t = 500; t <= RAISE_MS + 700; t += 50) picked ??= q.update(t, frame("up"), true).picked;
     expect(picked).toBe("good");
   });
 
