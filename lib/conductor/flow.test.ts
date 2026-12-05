@@ -168,3 +168,15 @@ describe("the session flow", () => {
     expect(s.flow.placement).toMatchObject({ locked: false, family: null, checkedFor: null, handsCut: false });
   });
 });
+
+describe("the camera starting while placing (v0.53.1, run A-27B2B914)", () => {
+  it("keeps the phase, so the voice stays in positioning and placement lines are said", () => {
+    const f = new SessionFlow();
+    f.setPhase("greeting");
+    f.setPhase("placing");
+    f.cameraStarted();
+    expect(f.phase).toBe("placing");
+    expect(f.voiceStage()).toBe("positioning");
+    expect(f.placement.locked).toBe(false);
+  });
+});

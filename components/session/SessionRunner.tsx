@@ -2303,7 +2303,7 @@ At most two short natural spoken sentences. No lists.`
     inferenceLoop.setRepHold(false);
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     scanResultsRef.current = [];
-    flowRef.current.reset();
+    flowRef.current.cameraStarted(); // not reset(): that put a placing session back to idle and muted placement (v0.53.1)
     playbookRef.current.reset();
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);

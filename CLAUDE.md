@@ -409,6 +409,10 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - SessionRunner's `flowRef` replaces `sessionDoneRef` and `endingRef` (and useFramingIntelligence's hands-cut and
   set-up refs); its phase follows `sessionPhaseRef`, pause and resume. The voice stage, the freeze, the walk-away
   watcher and "welcome back" all ask it.
+- v0.53.1 (run A-27B2B914: Leena went silent once the camera was on; only Test sound spoke): the camera's start called
+  `flowRef.current.reset()`, which put a placing session back to phase idle, so the voice stage was idle and every
+  placement line ("a little close", the stand question) was dropped ("Dropped [position] (not in idle)"), and the
+  Playbook (which runs only past idle) never ran. It now calls `cameraStarted()` (forgets the placement, keeps the phase).
 - A new report from a run becomes a scenario in `flow.test.ts` (real poses through `placeFrame`), next to the conductor's
   simulator tests. Next: move more of the session's decisions (the stand question, the quick check, rests) onto it.
 
