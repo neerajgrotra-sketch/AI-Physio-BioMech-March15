@@ -51,6 +51,11 @@ export const TYPICAL_ARM = 0.6;
 // A learned length is not trusted below this share of the typical one (an
 // arm that never hangs straight down only ever looks shortened).
 const MIN_SHARE_OF_TYPICAL = 0.9;
+// v0.53.3 (run A-A07B36C4): nor above this share. Sitting too close at the start (hips hidden, then shoulder width
+// as the scale), the left arm was learned at 0.95 torso lengths and the length only ever grows, so the whole
+// exercise ran with it: the resting arm read 55° up and real lifts out to the side looked half as far out
+// (judged "in front", every rep). Learned arms in every other recording: 0.54-0.73.
+export const MAX_SHARE_OF_TYPICAL = 1.25;
 
 class ArmLength {
   private seen: number[] = [];
@@ -75,7 +80,8 @@ class ArmLength {
 
   /** The arm length to use: the learned one, else the typical one. */
   get(): number {
-    return this.learned === null ? TYPICAL_ARM : Math.max(this.learned, MIN_SHARE_OF_TYPICAL * TYPICAL_ARM);
+    return this.learned === null ? TYPICAL_ARM
+      : Math.min(MAX_SHARE_OF_TYPICAL * TYPICAL_ARM, Math.max(this.learned, MIN_SHARE_OF_TYPICAL * TYPICAL_ARM));
   }
 
   isLearned(): boolean {

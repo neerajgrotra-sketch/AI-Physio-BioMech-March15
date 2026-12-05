@@ -137,10 +137,18 @@ function armElevationDeg(shoulder: P, elbow: P | null, wrist: P | null): number 
  * shoulder-width workaround existed only because x and y were in
  * different units.
  */
+//
+// v0.53.3 (run A-A07B36C4): while the UPPER arm (shoulder -> elbow) is clearly down, it is the reading. With the elbow
+// down and the hand resting up by the chest, the whole arm alone read 60-80°, "lifted": the quick check measured a
+// resting arm as the patient's range, and reps opened with the arm at rest. Once the upper arm is up, the whole arm
+// as before (taking the lower of the two at the top cost real reps a slightly bent elbow).
+export const UPPER_ARM_DOWN_DEG = 45;
 function shoulderAbductionDeg(shoulder: P, wrist: P | null, elbow: P | null): number | null {
-  const distal = wrist ?? elbow;
-  if (!distal) return null;
-  return angleFromDownDeg(shoulder, distal);
+  const whole = wrist ? angleFromDownDeg(shoulder, wrist) : null;
+  const upper = elbow ? angleFromDownDeg(shoulder, elbow) : null;
+  if (whole === null) return upper;
+  if (upper === null) return whole;
+  return upper < UPPER_ARM_DOWN_DEG ? Math.min(whole, upper) : whole;
 }
 
 /**
