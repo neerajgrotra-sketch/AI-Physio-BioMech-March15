@@ -50,9 +50,15 @@ export type PlaybookSnapshot = {
   watchAway?: boolean;
   unseenMs?: number;
   awayTimes?: { pause: number; countdown: number; end: number };
+  /** v0.51.0: the rep loop's prerequisite gate is holding the reps (placement isn't met); the placement ladder speaks
+   *  only then, as the gate's own voice did. */
+  gateHolding?: boolean;
 };
 
-export type LadderStep = { id: string; due: (s: PlaybookSnapshot, inMs: number) => boolean };
+/** A step: due on the snapshot and the time in the situation; run once, or again every `every` ms while still due. */
+export type LadderStep = { id: string; due: (s: PlaybookSnapshot, inMs: number) => boolean; every?: number;
+  /** Only once another step has run, at least `ms` ago. */
+  after?: { step: string; ms: number } };
 
 export type SituationDef = {
   id: string;
@@ -68,7 +74,16 @@ export type SituationDef = {
   /** Its response, step by step (each run once per time it happens), and the step when it ends by itself. */
   ladder?: LadderStep[];
   onEnd?: string;
+  /** What the situation is about now (the placement problem's id): when it changes, the ladder starts again. */
+  key?: (s: PlaybookSnapshot) => string | null;
 };
+
+/** The placement ladder (v0.51.0, was the rep loop's prerequisite gate voice): the problem's message, then its short
+ *  repeat every 8 s while it lasts; again from the start when the problem changes; only while the gate holds. */
+const PLACEMENT_LADDER: LadderStep[] = [
+  { id: "say", due: (s) => !!s.gateHolding },
+  { id: "retry", due: (s) => !!s.gateHolding, after: { step: "say", ms: 8000 }, every: 8000 },
+];
 
 /** The away times in force (the Coach Lab's, else the defaults: 10 s, 60 s, 90 s). */
 export const awayTimesOf = (s: PlaybookSnapshot) => s.awayTimes ?? { pause: 10, countdown: 60, end: 90 };
@@ -98,11 +113,15 @@ export const SITUATIONS: SituationDef[] = [
     detect: (s) => s.phase === "placing" && !s.seen, words: "not in view yet" },
   { id: "hands_cut", group: "framing", priority: 70, stages: [], startMs: 0, endMs: 0,
     detect: (s) => s.handsCut, words: "raised hands out of the top of the picture" },
-  { id: "question", group: "body", priority: 66, stages: [], startMs: 0, endMs: 300,
-    detect: (s) => !!s.issue && QUESTION_ISSUES.has(s.issue), words: "looking at them, or asking to sit or stand" },
-  { id: "not_placed", group: "framing", priority: 64, stages: ["positioning", "exercise", "reach"], startMs: 500, endMs: 300,
-    detect: (s) => s.seen && !s.placed && !!s.issue && !QUESTION_ISSUES.has(s.issue) && (s.phase === "placing" || s.phase === "running"),
-    words: "not placed where the camera can measure" },
+  // The first look and the stand question: the ask and its short repeat go through the placement ladder (the first
+  // look's empty messages say nothing; its own lines are still FirstLook's).
+  { id: "question", group: "body", priority: 66, stages: [], startMs: 0, endMs: 0,
+    detect: (s) => !!s.issue && QUESTION_ISSUES.has(s.issue), words: "looking at them, or asking to sit or stand",
+    ladder: PLACEMENT_LADDER, key: (s) => s.issue },
+  // Not placed (v0.51.0: it carries the placement ladder, so it starts at once and in any stage, as the gate's voice did).
+  { id: "not_placed", group: "framing", priority: 64, stages: [], startMs: 0, endMs: 0,
+    detect: (s) => !s.placed && !!s.issue && !QUESTION_ISSUES.has(s.issue) && (s.phase === "placing" || s.phase === "running"),
+    words: "not placed where the camera can measure", ladder: PLACEMENT_LADDER, key: (s) => s.issue },
   { id: "past_ceiling", group: "movement", priority: 50, stages: ["exercise"], startMs: 0, endMs: 0,
     detect: (s) => s.overCeiling && !!s.repPhase && REP_MOVING.has(s.repPhase), words: "past the physio's precaution ceiling" },
   { id: "wrong_limb", group: "movement", priority: 48, stages: ["exercise", "reach"], startMs: 0, endMs: 300,
@@ -114,11 +133,14 @@ export const SITUATIONS: SituationDef[] = [
 export type SituationEvent =
   | { type: "start"; id: string; at: number }
   | { type: "step"; id: string; step: string; at: number }
+  | { type: "change"; id: string; key: string | null; from: string | null; at: number }
   | { type: "end"; id: string; at: number; ms: number }
   | { type: "charge"; id: string | null; from: string | null; at: number };
 
-type State = { active: boolean; since: number; pendingSince: number | null; count: number; totalMs: number; done: Set<string> };
-const fresh = (): State => ({ active: false, since: 0, pendingSince: null, count: 0, totalMs: 0, done: new Set() });
+type State = { active: boolean; since: number; pendingSince: number | null; count: number; totalMs: number;
+  /** When each step last ran in this occurrence (or since the key changed), and the key. */
+  done: Map<string, number>; key: string | null; keySince: number };
+const fresh = (): State => ({ active: false, since: 0, pendingSince: null, count: 0, totalMs: 0, done: new Map(), key: null, keySince: 0 });
 
 export class Playbook {
   private s = new Map<string, State>();
@@ -143,12 +165,21 @@ export class Playbook {
         if (!may) { st.pendingSince = null; continue; }
         if (st.pendingSince === null) st.pendingSince = now;
         if (now - st.pendingSince >= d.startMs) {
-          st.active = true; st.since = st.pendingSince; st.pendingSince = null; st.count += 1; st.done = new Set();
+          st.active = true; st.since = st.pendingSince; st.pendingSince = null; st.count += 1; st.done = new Map();
+          st.key = d.key ? d.key(snap) : null; st.keySince = st.since;
           ev.push({ type: "start", id: d.id, at: now });
           this.steps(d, st, snap, ev);
         }
       } else {
-        if (on) { st.pendingSince = null; this.steps(d, st, snap, ev); continue; }
+        if (on) {
+          st.pendingSince = null;
+          if (d.key) {
+            const k = d.key(snap);
+            if (k !== st.key) { ev.push({ type: "change", id: d.id, key: k, from: st.key, at: now }); st.key = k; st.keySince = now; st.done = new Map(); }
+          }
+          this.steps(d, st, snap, ev);
+          continue;
+        }
         if (st.pendingSince === null) st.pendingSince = now;
         if (now - st.pendingSince >= d.endMs) {
           const ms = st.pendingSince - st.since;
@@ -165,8 +196,11 @@ export class Playbook {
 
   private steps(d: SituationDef, st: State, snap: PlaybookSnapshot, ev: SituationEvent[]) {
     for (const step of d.ladder ?? []) {
-      if (st.done.has(step.id) || !step.due(snap, snap.now - st.since)) continue;
-      st.done.add(step.id);
+      const last = st.done.get(step.id);
+      if (last !== undefined && (step.every === undefined || snap.now - last < step.every)) continue;
+      if (step.after) { const a = st.done.get(step.after.step); if (a === undefined || snap.now - a < step.after.ms) continue; }
+      if (!step.due(snap, snap.now - st.keySince)) continue;
+      st.done.set(step.id, snap.now);
       ev.push({ type: "step", id: d.id, step: step.id, at: snap.now });
     }
   }
@@ -201,6 +235,7 @@ export function eventLine(e: SituationEvent): string {
   if (e.type === "start") return `start ${e.id} (${DEF.get(e.id)?.words ?? e.id})`;
   if (e.type === "end") return `end ${e.id} after ${(e.ms / 1000).toFixed(1)} s`;
   if (e.type === "step") return `step ${e.id}: ${e.step}`;
+  if (e.type === "change") return `${e.id} now ${e.key ?? "?"} (was ${e.from ?? "?"})`;
   return `in charge: ${e.id ?? "nothing"}${e.from ? ` (was ${e.from})` : ""}`;
 }
 

@@ -73,7 +73,6 @@ import type { ExercisePrescription } from "@/lib/types/exercise";
 
 const INITIAL_CHECK_DELAY_MS      = 2000;
 const PRE_EXERCISE_RETRY_DELAY_MS = 8000;
-const PRE_EXERCISE_MAX_ATTEMPTS   = 2;
 
 // ============================================================
 // DEBUG LOGGER
@@ -226,22 +225,6 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     voice.say({ source: "position", text, interrupt: true });
   }, []);
 
-  // `key`: the positioning problem (its id), so the rep loop's positioning
-  // voice and this one don't say the same thing twice in other words.
-  const speakAfterCurrentSpeech = useCallback((text: string, key?: string) => {
-    debugLog("speakAfterCurrentSpeech queued", `busy=${voice.busy()}`);
-    voice.say({
-      source: "position",
-      text,
-      key,
-      stillWanted: () => preExerciseActiveRef.current,
-      onDone: (said) => {
-        if (said && debugLoggerRef.current) {
-          debugLoggerRef.current("FRAMING_VOICE", "FRAMING_VOICE", `[FRAMING VOICE] "${text}"`, "pre-exercise framing guidance");
-        }
-      },
-    });
-  }, []);
 
   // ----------------------------------------------------------
   // RUN FRAMING CHECK WITH LIVE DATA
@@ -263,11 +246,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       const msg = "Please step into the camera view.";
       debugLog("runFramingCheck — no person", msg);
       setFramingPanelState(buildPanelState(msg, "warning", false));
-      if (voiceAttemptCountRef.current < PRE_EXERCISE_MAX_ATTEMPTS) {
-        voiceAttemptCountRef.current += 1;
-        debugLog(`voice attempt ${voiceAttemptCountRef.current}/${PRE_EXERCISE_MAX_ATTEMPTS}`, msg);
-        speakAfterCurrentSpeech(msg);
-      }
+      // v0.51.0 (S3 step 3): no voice here: the first look says it ("I can't see you yet…").
       return;
     }
 
@@ -289,15 +268,11 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       ? prereqNow.failures[0].patientMessage
       : (status.fallbackInstruction ?? "Adjust your position so I can see you clearly.");
 
-    if (voiceAttemptCountRef.current < PRE_EXERCISE_MAX_ATTEMPTS) {
-      voiceAttemptCountRef.current += 1;
-      debugLog(`voice attempt ${voiceAttemptCountRef.current}/${PRE_EXERCISE_MAX_ATTEMPTS}`, message);
-      speakAfterCurrentSpeech(message, prereqNow.failures[0]?.id);
-    } else {
-      debugLog("runFramingCheck — max attempts reached, no voice");
-    }
+    // v0.51.0 (S3 step 3): the placement ladder in the Situation Playbook says it (the problem's message, then its short
+    // repeat every 8 s while it lasts); this check no longer speaks, so one situation speaks at a time.
+    debugLog("runFramingCheck — placement problem (spoken by the Playbook)", message);
     // No AI evaluator call — evaluateFraming handles framing quality assessment
-  }, [patientProfile, speakAfterCurrentSpeech]);
+  }, [patientProfile]);
 
   // ----------------------------------------------------------
   // RESET

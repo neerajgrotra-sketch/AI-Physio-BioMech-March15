@@ -337,7 +337,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   away, not paused, no rest screen, no summary) with steps pause / countdown / end and `back` on its end, at the Coach
   Lab's away times. SessionRunner's `awayStep` carries them out with the same words and actions as before (the old
   500 ms interval and the effect on `away.kind` are gone), and `deriveAway` sets the overlay's `away` from the
-  situation. Next: placement and the stand question, then the brain only when nothing is in charge.
+  situation.
+- The placement ladder (v0.51.0, S3 step 3): `not_placed` and `question` (the first look and the stand question) carry
+  `PLACEMENT_LADDER`: "say" (the problem's message) once the rep loop's prerequisite gate holds (`gateHolding`,
+  `useInferenceLoop.gateHolding()`: the gate held within 250 ms), then "retry" (`after` say 8 s, `every` 8 s); a situation's
+  `key` (the problem's id) starting the ladder again when it changes ("change" events). SessionRunner says them
+  (`placementLine`, lib/playbook/placementLines.ts with `buildPrereqRetryMessage`, source position, the id as key). The
+  gate's own voice in useInferenceLoop and the pre-exercise timed voice checks in useFramingIntelligence
+  (`speakAfterCurrentSpeech`) are gone: one voice for placement. The first look's lines, the hands-cut line and the stand
+  replies are still their modules'. Next: the brain only when nothing is in charge.
 
 ## The Session Brief, S2 (v0.48.0, migration `20261210000000_patient_precautions.sql`, applied; the owner's decision 2)
 
