@@ -30,7 +30,7 @@ import { compileBrief, knows, MAX_NOTE } from "@/lib/brief/brief";
 import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
 import { AID_OPTIONS, armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Aid, type Mobility } from "@/lib/patient/mobility";
 import { ceilingFor, cleanPrecautions, isActive, MAX_PRECAUTION_NOTE, MAX_PRECAUTIONS, MIN_CEILING, precautionLine, PRECAUTION_MOVEMENTS, PRECAUTION_SIDES, type Precaution, type PrecautionMovement, type PrecautionSide } from "@/lib/brief/precautions";
-import { cleanWatch, MAX_WATCH, tallyLine, watchFor, watchTally } from "@/lib/brief/watchFor";
+import { alsoSeen, cleanWatch, defaultWatch, SAY_MAX, tallyLine, watchFor, watchItems, watchTally } from "@/lib/brief/watchFor";
 import { cleanCommunication, communicationSummary, COMMUNICATION_OPTIONS, type Communication } from "@/lib/brief/communication";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -595,14 +595,23 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
                           </div>
 
                           {/* v0.48.0 (S2): what the physio asked Leena to watch for, counted from the reps where measured. */}
-                          {(exPlan?.watch ?? []).length > 0 && (
-                            <div style={{ background: C.surface, borderRadius: 6, padding: "8px 10px", marginBottom: 10, fontSize: 12, color: C.text }}>
-                              <div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 2 }}>Watched for</div>
-                              {watchTally(exPlan!.watch!, repTimeline.map(r => ({ reason: r.failureReason }))).map(c => (
-                                <div key={c.id} style={{ color: c.detected && c.reps > 0 ? C.orange : c.detected ? C.green : C.textMuted }}>{tallyLine(c)}</div>
-                              ))}
-                            </div>
-                          )}
+                          {/* v0.53.0: measured faults not ticked are counted too ("Also seen"). */}
+                          {(() => {
+                            const reps = repTimeline.map(r => ({ reason: r.failureReason }));
+                            const ticked = exPlan?.watch ?? [];
+                            const also = alsoSeen(exPlan?.slug ?? "", ticked, reps);
+                            if (!ticked.length && !also.length) return null;
+                            return (
+                              <div style={{ background: C.surface, borderRadius: 6, padding: "8px 10px", marginBottom: 10, fontSize: 12, color: C.text }}>
+                                {ticked.length > 0 && <div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 2 }}>Watched for</div>}
+                                {watchTally(ticked, reps).map(c => (
+                                  <div key={c.id} style={{ color: c.detected && c.reps > 0 ? C.orange : c.detected ? C.green : C.textMuted }}>{tallyLine(c)}</div>
+                                ))}
+                                {also.length > 0 && <div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", margin: ticked.length ? "6px 0 2px" : "0 0 2px" }}>Also seen</div>}
+                                {also.map(c => <div key={c.id} style={{ color: C.orange }}>{tallyLine(c)}</div>)}
+                              </div>
+                            );
+                          })()}
                           {/* ROM + Hold metrics row */}
                           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginBottom: 10 }}>
                             <div style={{ background: C.surface, borderRadius: 6, padding: "8px", textAlign: "center" }}>
@@ -845,6 +854,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
       note: "",
       rom_target: ex.exercise_template?.rom_acceptable_min ?? null,
       rom_encourage: null,
+      watch: defaultWatch(ex.exercise_template?.slug ?? ""),
     })));
     setTols(t.exercises.map(() => ({})));
     setStep("override");
@@ -1010,7 +1020,8 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
                   </div>
                 </div>
               )}
-              {/* v0.48.0 (S2): what Leena watches for in this exercise (a shared list per movement; at most MAX_WATCH). */}
+              {/* v0.48.0 (S2): what Leena watches for in this exercise (a shared list per movement). v0.53.0: the usual ones are
+                  pre-selected, no limit; she says the first SAY_MAX, her AI gets them all. */}
               {(() => {
                 const slug = ex.exercise_template?.slug ?? "";
                 const opts = watchFor(slug);
@@ -1019,15 +1030,17 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
                 const toggle = (id: string) => setOverrides(prev => prev.map((o, j) => j !== i ? o : { ...o, watch: (o.watch ?? []).includes(id) ? (o.watch ?? []).filter(x => x !== id) : cleanWatch([...(o.watch ?? []), id], slug) }));
                 return (
                   <div style={{ marginTop: 8 }}>
-                    <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 600, marginBottom: 4 }}>Leena watches for (up to {MAX_WATCH})</div>
+                    <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 600, marginBottom: 4 }}>Leena watches for</div>
                     <div style={{ display: "flex", flexWrap: "wrap" as const, gap: 6 }}>
                       {opts.map(w => {
                         const on = chosen.includes(w.id);
-                        const full = !on && chosen.length >= MAX_WATCH;
-                        return <button key={w.id} disabled={full} onClick={() => toggle(w.id)} title={w.detect.length ? "Counted for you in the session result" : "Watched by Leena's AI only (not measured)"} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 999, border: `1px solid ${on ? C.blue : C.border}`, background: on ? C.blueDim : "transparent", color: full ? C.textDim : on ? C.blue : C.text, cursor: full ? "default" : "pointer", fontFamily: "inherit" }}>{on ? "✓ " : ""}{w.label}{w.detect.length ? "" : " *"}</button>;
+                        const full = false;
+                        return <button key={w.id} onClick={() => toggle(w.id)} title={w.detect.length ? "Counted for you in the session result" : "Watched by Leena's AI only (not measured)"} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 999, border: `1px solid ${on ? C.blue : C.border}`, background: on ? C.blueDim : "transparent", color: full ? C.textDim : on ? C.blue : C.text, cursor: full ? "default" : "pointer", fontFamily: "inherit" }}>{on ? "✓ " : ""}{w.label}{w.detect.length ? "" : " *"}</button>;
                       })}
                     </div>
-                    <div style={{ fontSize: 10, color: C.textDim, marginTop: 3 }}>* watched by her AI only, not measured. The rest are counted in the session result.</div>
+                    <div style={{ fontSize: 10, color: C.textDim, marginTop: 3 }}>
+                      {(() => { const said = watchItems(cleanWatch(chosen, slug)).slice(0, SAY_MAX); return said.length ? <>She tells the patient about {said.map(w => w.label.toLowerCase()).join(" and ")}; her AI watches for all the ticked ones. </> : null; })()}
+                      * watched by her AI only, not measured. Measured faults are counted in the session result whether ticked or not.</div>
                   </div>
                 );
               })()}
