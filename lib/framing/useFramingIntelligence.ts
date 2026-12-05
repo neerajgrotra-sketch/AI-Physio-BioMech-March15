@@ -56,7 +56,7 @@ export type PositionGuide = {
   videoHeight: number;
 };
 import type { PrerequisiteResult } from "@/lib/framing/framingMonitor";
-import { PostureWatch, StandInvite, type StandMode, type Posture } from "@/lib/session/standInvite";
+import { PostureWatch, StandInvite, LINES as STAND_LINES, CLOSE_RETRY, type StandMode, type Posture } from "@/lib/session/standInvite";
 import { FirstLook, LOOK_LINES, seenLine, tooCloseIn } from "@/lib/session/firstLook";
 import { DWELL_MS, type TapButton } from "@/lib/session/handTap";
 import { HandRaise } from "@/lib/session/handRaise";
@@ -444,7 +444,10 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
         { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength },
         // v0.25.1 (the owner: placed, then asked to stand and placed again): asked as soon as the patient is
         // seen, before positioning, so they are placed once, in the posture they chose.
-        !!frame?.personDetected && tracked.issue?.id !== "no_person", tap.pressed);
+        !!frame?.personDetected && tracked.issue?.id !== "no_person", tap.pressed,
+        // v0.53.4 (run A-D68334D1): too close to see how they sit or stand: she asks them to step back, and the
+        // time to accept sitting doesn't run meanwhile.
+        seenNow && tooCloseIn(frame as unknown as Parameters<typeof tooCloseIn>[0]));
       if (step.event) {
         debugLog("STAND", `${step.event}${invite.choice ? ` (choice: ${invite.choice})` : ""}, posture ${invite.watch.get() ?? "?"}`);
         if (tap.pressed) debugLog("STAND", hand.pressed ? "hand raised: staying seated" : "stay seated clicked");
@@ -458,6 +461,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
         tracked = { ...tracked, state: "adjusting", progress: 0,
           issue: settling
             ? { id: "stand_wait", say: "One moment…", retry: "", arrow: null }
+            : invite.close
+            ? { id: "stand_close", say: STAND_LINES.close, retry: CLOSE_RETRY, arrow: "back" }
             : { id: "stand_choice", say: invite.mode === "firm" ? "Please stand up, or raise a hand to stay seated." : "Stand up if you can, or raise a hand to stay seated.", retry: invite.retry, arrow: "stand" } };
       }
       // Seated / standing time per exercise, once chosen and placed (for the physio's result).

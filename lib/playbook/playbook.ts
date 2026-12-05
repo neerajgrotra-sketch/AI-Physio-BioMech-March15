@@ -92,7 +92,7 @@ const PLACEMENT_LADDER: LadderStep[] = [
 export const awayTimesOf = (s: PlaybookSnapshot) => s.awayTimes ?? { pause: 10, countdown: 60, end: 90 };
 
 /** The placement's question moments: the stand question and the first look are their own situation. */
-const QUESTION_ISSUES = new Set(["stand_choice", "stand_wait", "looking", "look_close", "look_nobody"]);
+const QUESTION_ISSUES = new Set(["stand_choice", "stand_wait", "looking", "look_close", "stand_close", "look_nobody"]);
 const REP_MOVING = new Set(["lifting", "top", "holding", "lowering"]);
 
 /** Today's situations (docs/LEENA.md Part 3), highest priority first. */

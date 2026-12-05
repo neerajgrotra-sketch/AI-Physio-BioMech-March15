@@ -31,21 +31,38 @@ export const LOOK_LINES = {
   findingYou: "Looking for you…",
 };
 
-/** What she says once she has seen the patient, when she isn't about to ask them to stand. */
+/** v0.53.4 (run A-D68334D1): the shoulders this wide (in picture heights) is too close, whatever the room above. */
+export const WIDE_SHOULDERS = 0.4;
+/** The hips sit about this many shoulder widths below the shoulders; estimated below the picture = can't judge posture. */
+export const HIP_DROP_SW = 1.4;
+/** The shoulders this near the top (picture heights): the head is out of the top (standing up close to a laptop). */
+export const SHOULDERS_AT_TOP = 0.18;
+
+type Lm = { x: number; y: number; score?: number } | undefined;
+
 /**
- * Too close to the camera to see the patient properly: the nose in the top 16% of the picture, or no room above the
- * head for a raised hand (the shoulders less than 1.3 shoulder widths below the top).
+ * Too close to the camera to see the patient properly: the nose in the top 16% of the picture, no room above the
+ * head for a raised hand (the shoulders less than 1.3 shoulder widths below the top), the shoulders at the very top
+ * (the head is out of the picture), very wide shoulders, or (hips not seen) the hips would be well below the picture,
+ * so she can't tell sitting from standing (v0.53.4, run A-D68334D1: seated close to the laptop, only the head and
+ * upper chest in view, she asked the stand question; standing up, the head went out of the top).
  */
-export function tooCloseIn(frame: { landmarks: Record<string, { x: number; y: number; score?: number } | undefined>; sourceWidth?: number; sourceHeight?: number } | null): boolean {
+export function tooCloseIn(frame: { landmarks: Record<string, Lm>; sourceWidth?: number; sourceHeight?: number } | null): boolean {
   if (!frame) return false;
   const ok = (p?: { score?: number }) => !!p && (p.score ?? 1) >= 0.4;
-  const n = frame.landmarks.nose, l = frame.landmarks.left_shoulder, r = frame.landmarks.right_shoulder;
+  const L = frame.landmarks;
+  const n = L.nose, l = L.left_shoulder, r = L.right_shoulder;
   if (ok(n) && n!.y < 0.16) return true;
-  // No room above the head for a raised hand: a raised arm reaches about 1.3 shoulder widths above the shoulders.
   if (ok(l) && ok(r)) {
     const aspect = (frame.sourceWidth ?? 16) / (frame.sourceHeight ?? 9);
     const swH = Math.hypot((l!.x - r!.x) * aspect, l!.y - r!.y); // shoulder width, in picture heights
-    if ((l!.y + r!.y) / 2 - 1.3 * swH < 0.02) return true;
+    const shY = (l!.y + r!.y) / 2;
+    // No room above the head for a raised hand: a raised arm reaches about 1.3 shoulder widths above the shoulders.
+    if (shY - 1.3 * swH < 0.02) return true;
+    if (shY < SHOULDERS_AT_TOP) return true;
+    if (swH > WIDE_SHOULDERS) return true;
+    const hipSeen = [L.left_hip, L.right_hip].some((h) => ok(h) && h!.y <= 0.98);
+    if (!hipSeen && shY + HIP_DROP_SW * swH > 1.1) return true;
   }
   return false;
 }

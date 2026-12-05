@@ -95,3 +95,43 @@ describe("PostureWatch", () => {
     expect(w.get()).toBe("seated");
   });
 });
+
+// v0.53.4 (run A-D68334D1): asked to stand while sitting close to the laptop, the patient stood with the head out of
+// the top of the picture and the hips never in view; after 35 s she said "That's fine, we'll do them seated".
+describe("StandInvite: too close to see the posture", () => {
+  const unseenLegs: PostureFrame = { legs: "unknown", hipY: null, torso: null };
+  function runClose(inv: StandInvite, from: number, to: number, f: PostureFrame, close: boolean) {
+    const out = [];
+    for (let t = from; t <= to; t += 33) out.push({ t, ...inv.update(t, f, true, false, close) });
+    return out;
+  }
+  it("never takes sitting from the clock while too close, and asks them to step back", () => {
+    const inv = new StandInvite("soft");
+    runClose(inv, 0, S, seated, false);
+    expect(inv.state).toBe("asking");
+    const a = runClose(inv, S + 33, S + SIT_ACCEPT_MS.soft + 20000, unseenLegs, true);
+    expect(a.some((s) => s.say)).toBe(false);
+    expect(inv.state).toBe("asking");
+    expect(inv.close).toBe(true);
+    expect(a.filter((s) => s.event === "too close to see the posture")).toHaveLength(1);
+  });
+  it("standing seen once they step back counts as standing up", () => {
+    const inv = new StandInvite("soft");
+    runClose(inv, 0, S, seated, false);
+    runClose(inv, S + 33, S + 30000, unseenLegs, true);
+    const b = runClose(inv, S + 30033, S + 33000, standing, false);
+    expect(inv.close).toBe(false);
+    expect(b.find((s) => s.say)?.say?.text).toBe(LINES.stood);
+    expect(inv.choice).toBe("standing");
+  });
+  it("the time to accept sitting counts only while she can see them", () => {
+    const inv = new StandInvite("soft");
+    runClose(inv, 0, S, seated, false);
+    runClose(inv, S + 33, S + 20000, seated, false);      // ~20 s seen
+    runClose(inv, S + 20033, S + 40000, unseenLegs, true); // 20 s too close: not counted
+    expect(inv.state).toBe("asking");
+    const c = runClose(inv, S + 40033, S + 60000, seated, false);
+    expect(c.find((s) => s.say)?.say?.text).toBe(LINES.sit);
+    expect(c.find((s) => s.say)!.t).toBeGreaterThan(S + 40033 + 14000);
+  });
+});
