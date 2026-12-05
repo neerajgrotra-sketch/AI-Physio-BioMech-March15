@@ -25,6 +25,8 @@ export type RepRecord = {
   peak: number | null;     // highest measured angle this rep (degrees)
   heldMs: number | null;   // time held at the target
   at: number;              // ms
+  /** v0.48.0: went past the physio's precaution ceiling (still counted; flagged for the physio). */
+  overCeiling?: boolean;
 };
 
 export type ExerciseRecord = {
@@ -173,7 +175,8 @@ export class SessionLedger {
       lines.push("Repetitions so far (most recent last):");
       for (const r of ex.reps.slice(-6)) {
         lines.push(`  ${r.n}. ${r.ok ? "counted" : `missed: ${explainFailure(r.reason, ex.slug)}`}; highest ${deg(r.peak)}` +
-          `${r.heldMs !== null && ex.holdMs ? `, held ${secs(r.heldMs)}` : ""}`);
+          `${r.heldMs !== null && ex.holdMs ? `, held ${secs(r.heldMs)}` : ""}` +
+          `${r.overCeiling ? "; WENT PAST the physio's precaution ceiling (already told it was high enough; do not encourage higher)" : ""}`);
       }
       const gaps = ex.reps.slice(1).map((r, i) => r.at - ex.reps[i].at);
       if (gaps.length) lines.push(`Pace: about ${secs(gaps.reduce((a, b) => a + b, 0) / gaps.length)} a repetition.`);

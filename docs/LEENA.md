@@ -391,6 +391,7 @@ The five questions were answered one at a time in chat.
 | 1b | The jump guard (reps freeze on a sudden jump between people), a small PR alongside |
 | 2 | S1, then S2: the Brief (S2 brings the ceiling and the precautions, as in decision 2) |
 | | Progress: S1 done in v0.47.0 (`lib/brief/brief.ts`: goal, notes said aloud, stretch, objectives, clinical objective, rest after; "What Leena knows" on Assign Protocol). The session flow (v0.46.0) also landed: one picture of the session (`lib/conductor/flow.ts`). Next: S2 |
+| | Progress: S2 in v0.48.0: precautions with a ceiling (`lib/brief/precautions.ts`, `patients.precautions`; the target and stretch capped, "that's high enough" past it, the rep counted and flagged for the physio, the brain never encourages near it), communication (`lib/brief/communication.ts` in `patients.coaching_preferences`: voice pace, the AI's wording, a volume tip) and aids (the mobility profile), and what to watch for (`lib/brief/watchFor.ts`: a shared list per movement, up to three per exercise on Assign Protocol, said after the intro, corrected first by the AI, counted on the result where measured). S2 done. Next: S3, the Playbook manager |
 | 3 | S4: safety and system (fall: pause and ask, as in decision 4) |
 | 4 | S5: people (several poses, the patient locked) |
 | 5 | S6, S7 |

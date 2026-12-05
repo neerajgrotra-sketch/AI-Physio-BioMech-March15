@@ -18,7 +18,7 @@ const base = () => compileBrief({
 describe("the Session Brief", () => {
   it("cleans what the physio typed: one line, trimmed, capped at a word", () => {
     const b = base();
-    expect(b.patient).toEqual({ firstName: "Mary", goal: "Lift my granddaughter again" });
+    expect(b.patient).toEqual({ firstName: "Mary", goal: "Lift my granddaughter again", communication: {}, caregiver: false });
     expect(b.session.minutes).toBe(12);
     expect(clean("   ", 10)).toBeNull();
     expect(clean(42, 10)).toBeNull();
@@ -64,8 +64,32 @@ describe("the Session Brief", () => {
     expect(k.lines[0]).toMatch(/greet Mary and remind them of their goal/);
     expect(k.lines[1]).toBe("3 exercises, about 12 minutes, seated only.");
     expect(k.lines.join(" ")).toMatch(/Right Arm Raise: encourages .* once the target is easy; says your note: "Keep your elbow soft."; then rests 20 s/);
-    expect(k.gaps).toEqual([]);
+    expect(k.gaps.map((g) => g.what)).toEqual(["No communication needs set"]);
     const bare = knows(compileBrief({ patientName: "Sam", exercises: [{ slug: "sit_to_stand", name: "Sit to Stand" }] }));
-    expect(bare.gaps.map((g) => g.what)).toEqual(["No goal on the patient", "No affected side set", "No notes on the exercises"]);
+    expect(bare.gaps.map((g) => g.what)).toEqual(["No goal on the patient", "No affected side set", "No communication needs set", "No notes on the exercises"]);
+  });
+});
+
+describe("the Brief, S2 (precautions, communication)", () => {
+  it("caps the stretch at the ceiling and tells the AI never to go past it", async () => {
+    const { compileBrief, exerciseFacts, sessionFacts, knows } = await import("./brief");
+    const b = compileBrief({
+      patientName: "Ann Lee", communication: { hearing: "hard_of_hearing" }, caregiver: true,
+      exercises: [
+        { slug: "shoulder_flexion_right", name: "Right Arm Raise", target: 100, encourage: 150, ceiling: 120, precautionNote: "post repair" },
+        { slug: "shoulder_flexion_left", name: "Left Arm Raise", target: 118, encourage: 150, ceiling: 120 },
+      ],
+    });
+    expect(b.exercises[0].stretch).toBe(120);
+    expect(b.exercises[1].stretch).toBeNull(); // nothing left to stretch to
+    const f = exerciseFacts(b.exercises[0]).join(" ");
+    expect(f).toMatch(/PRECAUTION from the physio \(post repair\)/);
+    expect(f).toMatch(/Never encourage them higher/);
+    const s = sessionFacts(b).join(" ");
+    expect(s).toMatch(/hard of hearing/);
+    expect(s).toMatch(/caregiver/);
+    const k = knows(b, { affectedSide: "right" });
+    expect(k.lines.join(" ")).toMatch(/never coaches above 120°/);
+    expect(k.gaps.map((g) => g.what)).not.toContain("No communication needs set");
   });
 });

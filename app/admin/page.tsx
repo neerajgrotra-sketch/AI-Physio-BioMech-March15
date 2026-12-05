@@ -27,7 +27,10 @@ import { sumUsage, money, tokenCount, ROUTE_NAMES, type UsageRow } from "@/lib/a
 import { clinicalName } from "@/lib/library/clinicalNames";
 import { compileBrief, knows, MAX_NOTE } from "@/lib/brief/brief";
 import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
-import { armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Mobility } from "@/lib/patient/mobility";
+import { AID_OPTIONS, armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Aid, type Mobility } from "@/lib/patient/mobility";
+import { ceilingFor, cleanPrecautions, isActive, MAX_PRECAUTION_NOTE, MAX_PRECAUTIONS, MIN_CEILING, precautionLine, PRECAUTION_MOVEMENTS, PRECAUTION_SIDES, type Precaution, type PrecautionMovement, type PrecautionSide } from "@/lib/brief/precautions";
+import { cleanWatch, MAX_WATCH, tallyLine, watchFor, watchTally } from "@/lib/brief/watchFor";
+import { cleanCommunication, communicationSummary, COMMUNICATION_OPTIONS, type Communication } from "@/lib/brief/communication";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -37,6 +40,9 @@ interface Patient {
   date_of_birth: string | null; height_cm: number | null; weight_kg: number | null;
   photo_url: string | null; created_at: string;
   mobility: Mobility;
+  /** v0.48.0 (the Session Brief, S2). */
+  precautions: Precaution[];
+  communication: Communication;
 }
 
 interface PatientForm {
@@ -45,6 +51,8 @@ interface PatientForm {
   height_unit: "cm" | "ft"; weight_unit: "kg" | "lbs";
   height_ft: string; height_in: string; weight_lbs: string;
   mobility: Mobility;
+  precautions: Precaution[];
+  communication: Communication;
 }
 
 interface SessionTemplate {
@@ -195,7 +203,7 @@ function formatDuration(ms: number) { const s = Math.floor(ms / 1000); return `$
 function emptyForm(): PatientForm {
   return { first_name: "", last_name: "", date_of_birth: "", patient_type: "general_fitness",
     condition_notes: "", goals: "", height_cm: "", weight_kg: "", height_ft: "", height_in: "",
-    weight_lbs: "", height_unit: "cm", weight_unit: "kg", mobility: {} };
+    weight_lbs: "", height_unit: "cm", weight_unit: "kg", mobility: {}, precautions: [], communication: {} };
 }
 
 // ─── Patient Photo ────────────────────────────────────────────────────────────
@@ -276,6 +284,8 @@ function PatientFormPanel({ initial, onSave, onCancel, saving, title }: { initia
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const setF = (key: keyof PatientForm, value: string) => setForm(f => ({ ...f, [key]: value }));
   const setMobility = (m: Mobility) => setForm(f => ({ ...f, mobility: m }));
+  const setPrecautions = (p: Precaution[]) => setForm(f => ({ ...f, precautions: p }));
+  const setCommunication = (c: Communication) => setForm(f => ({ ...f, communication: c }));
 
   const onHeightFtChange = (v: string) => { setF("height_ft", v); setF("height_cm", String(ftInToCm(parseInt(v) || 0, parseInt(form.height_in) || 0) || "")); };
   const onHeightInChange = (v: string) => { setF("height_in", v); setF("height_cm", String(ftInToCm(parseInt(form.height_ft) || 0, parseInt(v) || 0) || "")); };
@@ -338,6 +348,43 @@ function PatientFormPanel({ initial, onSave, onCancel, saving, title }: { initia
         </Field>
       ))}
       <Field label="Limits" hint="Anything to avoid, e.g. no overhead, no weight on left leg"><Textarea value={form.mobility.limits ?? ""} onChange={v => setMobility({ ...cleanMobility({ ...form.mobility, limits: undefined }), ...(v.trim() ? { limits: v.slice(0, 300) } : {}) })} rows={2} placeholder="e.g. No overhead reaching" /></Field>
+      <Field label="Aids" hint="What the patient has with them during sessions">
+        <div style={{ display: "flex", flexWrap: "wrap" as const, gap: 12 }}>
+          {(Object.entries(AID_OPTIONS) as [Aid, string][]).map(([a, l]) => (
+            <label key={a} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: C.text, cursor: "pointer" }}>
+              <input type="checkbox" checked={!!form.mobility.aids?.includes(a)} onChange={e => setMobility(cleanMobility({ ...form.mobility, aids: e.target.checked ? [...(form.mobility.aids ?? []), a] : (form.mobility.aids ?? []).filter(x => x !== a) }))} />{l}
+            </label>
+          ))}
+        </div>
+      </Field>
+      {/* v0.48.0 (the Session Brief, S2): how Leena talks with the patient. */}
+      <SectionHeader title="Communication" />
+      <div style={{ fontSize: 12, color: C.textDim, marginTop: -6 }}>How Leena should talk with the patient: her pace, how she words things, and a volume tip for the hard of hearing.</div>
+      {([["hearing", "Hearing"], ["vision", "Vision"], ["understanding", "Understanding"], ["pace", "Pace"]] as const).map(([key, label]) => (
+        <Field key={key} label={label}>
+          <Select value={(form.communication as Record<string, string | undefined>)[key] ?? ""} onChange={v => setCommunication(cleanCommunication({ ...form.communication, [key]: v || undefined }))}>
+            <option value="">Not set</option>
+            {Object.entries(COMMUNICATION_OPTIONS[key]).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </Select>
+        </Field>
+      ))}
+      {/* v0.48.0 (the owner's decision 2): precautions with a ceiling. Leena never coaches past it; a rep past it still counts and is flagged. */}
+      <SectionHeader title="Precautions" />
+      <div style={{ fontSize: 12, color: C.textDim, marginTop: -6 }}>A ceiling for a movement. The exercise&apos;s target is capped at it, Leena never encourages past it, and if the patient goes past it she says that&apos;s high enough: the rep still counts, and you see it in the session result.</div>
+      {form.precautions.map((p, i) => {
+        const set = (q: Partial<Precaution>) => setPrecautions(form.precautions.map((x, j) => j === i ? { ...x, ...q } : x));
+        return (
+          <div key={i} style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 0.7fr 1fr auto", gap: 8, alignItems: "end", padding: 10, border: `1px solid ${C.border}`, borderRadius: 8 }}>
+            <Field label="Movement"><Select value={p.movement} onChange={v => set({ movement: v as PrecautionMovement })}>{Object.entries(PRECAUTION_MOVEMENTS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
+            <Field label="Side"><Select value={p.side} onChange={v => set({ side: v as PrecautionSide })}>{Object.entries(PRECAUTION_SIDES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
+            <Field label="No higher than (°)"><Input type="number" value={String(p.maxDeg)} onChange={v => set({ maxDeg: parseFloat(v) || 0 })} min={MIN_CEILING} max={180} /></Field>
+            <Field label="Until (optional)"><Input type="date" value={p.until ?? ""} onChange={v => set({ until: v || undefined })} /></Field>
+            <Btn onClick={() => setPrecautions(form.precautions.filter((_, j) => j !== i))} variant="ghost">Remove</Btn>
+            <div style={{ gridColumn: "1 / -1" }}><Input value={p.note ?? ""} onChange={v => set({ note: v.slice(0, MAX_PRECAUTION_NOTE) || undefined })} placeholder="Why (for you and Leena's AI; never read out), e.g. 6 weeks after rotator cuff repair" /></div>
+          </div>
+        );
+      })}
+      {form.precautions.length < MAX_PRECAUTIONS && <div><Btn onClick={() => setPrecautions([...form.precautions, { movement: "shoulder_flexion", side: form.mobility.affectedSide ?? "right", maxDeg: 90 }])} variant="ghost">+ Add a precaution</Btn></div>}
       <div style={{ display: "flex", gap: 10, paddingTop: 8, borderTop: `1px solid ${C.border}` }}>
         <Btn onClick={onCancel} variant="ghost">Cancel</Btn>
         <Btn onClick={() => onSave(form, photoUrl)} variant="primary" disabled={saving} fullWidth>{saving ? "Saving…" : "Save Patient"}</Btn>
@@ -352,7 +399,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
   const supabase = getSupabaseClient();
   const [result, setResult] = useState<SessionResult | null>(null);
   const [loading, setLoading] = useState(true);
-  const [prescriptionExercises, setPrescriptionExercises] = useState<{ sequence_order: number; display_name: string; slug: string | null; }[]>([]);
+  const [prescriptionExercises, setPrescriptionExercises] = useState<{ sequence_order: number; display_name: string; slug: string | null; watch?: string[]; }[]>([]);
   const [expandedExIdx, setExpandedExIdx] = useState<number | null>(null);
   const [usage, setUsage] = useState<UsageRow[]>([]);
 
@@ -363,7 +410,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
         .then(({ data }) => setUsage((data ?? []) as UsageRow[]));
       const [{ data: res }, { data: blocks }, { data: peOld }] = await Promise.all([
         supabase.from("session_results").select("*, exercise_results(id, sequence_order, reps_prescribed, reps_attempted, reps_successful, reps_failed, hold_compliance_rate, failed_hold_count, failed_height_count, failed_balance_count, failed_isolation_count, avg_metric_degrees, target_metric_degrees, avg_hold_ms, landmark_confidence_pct, movement_timeline, comfortable_range_deg, posture)").eq("prescription_id", prescriptionId).order("created_at", { ascending: false }).limit(1).single(),
-        supabase.from("session_blocks").select("sequence_order, session_block_exercises(sequence_order, exercise_templates(display_name, slug))").eq("session_id", prescriptionId).order("sequence_order"),
+        supabase.from("session_blocks").select("sequence_order, session_block_exercises(sequence_order, watch_for, exercise_templates(display_name, slug))").eq("session_id", prescriptionId).order("sequence_order"),
         supabase.from("prescription_exercises").select("sequence_order, exercise_templates(display_name, slug)").eq("prescription_id", prescriptionId).order("sequence_order"),
       ]);
       if (res) setResult(res as SessionResult);
@@ -372,6 +419,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
           sequence_order: e.sequence_order as number,
           display_name: (e.exercise_templates as { display_name: string } | null)?.display_name ?? "Exercise",
           slug: (e.exercise_templates as { slug?: string | null } | null)?.slug ?? null,
+          watch: Array.isArray(e.watch_for) ? (e.watch_for as string[]) : [],
         }))
       );
       const exercises = blockExercises.length > 0
@@ -545,6 +593,15 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
                             ))}
                           </div>
 
+                          {/* v0.48.0 (S2): what the physio asked Leena to watch for, counted from the reps where measured. */}
+                          {(exPlan?.watch ?? []).length > 0 && (
+                            <div style={{ background: C.surface, borderRadius: 6, padding: "8px 10px", marginBottom: 10, fontSize: 12, color: C.text }}>
+                              <div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 2 }}>Watched for</div>
+                              {watchTally(exPlan!.watch!, repTimeline.map(r => ({ reason: r.failureReason }))).map(c => (
+                                <div key={c.id} style={{ color: c.detected && c.reps > 0 ? C.orange : c.detected ? C.green : C.textMuted }}>{tallyLine(c)}</div>
+                              ))}
+                            </div>
+                          )}
                           {/* ROM + Hold metrics row */}
                           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, marginBottom: 10 }}>
                             <div style={{ background: C.surface, borderRadius: 6, padding: "8px", textAlign: "center" }}>
@@ -701,7 +758,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
   const [selectedTemplate, setSelectedTemplate] = useState<SessionTemplate | null>(null);
   const [tagFilter, setTagFilter] = useState<string>("");
   const [search, setSearch] = useState("");
-  const [overrides, setOverrides] = useState<{ reps: number; hold_ms: number; note: string; rom_target: number | null; rom_encourage: number | null; }[]>([]);
+  const [overrides, setOverrides] = useState<{ reps: number; hold_ms: number; note: string; rom_target: number | null; rom_encourage: number | null; watch?: string[]; }[]>([]);
   const [saving, setSaving] = useState(false);
   // Per-patient tolerances for each exercise (lib/coach/patientTolerances.ts):
   // only what the physio changes is saved; the rest comes from the clinic.
@@ -746,7 +803,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
       const { data: block, error: bErr } = await supabase.from("session_blocks").insert({ session_id: session.id, protocol_id: selectedTemplate.id, sequence_order: 0, rest_before_ms: 0 }).select().single();
       if (bErr) throw bErr;
       const { error: eErr } = await supabase.from("session_block_exercises").insert(
-        selectedTemplate.exercises.map((ex, i) => ({ session_block_id: block.id, exercise_template_id: ex.exercise_template_id, sequence_order: i, reps_override: overrides[i]?.reps ?? null, hold_ms_override: overrides[i]?.hold_ms ?? null, coaching_notes: overrides[i]?.note || null, rom_target_degrees: overrides[i]?.rom_target ?? null, rom_encourage_degrees: overrides[i]?.rom_encourage ?? null, tolerances: Object.keys(cleanTolerances(tols[i])).length ? cleanTolerances(tols[i]) : null }))
+        selectedTemplate.exercises.map((ex, i) => ({ session_block_id: block.id, exercise_template_id: ex.exercise_template_id, sequence_order: i, reps_override: overrides[i]?.reps ?? null, hold_ms_override: overrides[i]?.hold_ms ?? null, coaching_notes: overrides[i]?.note || null, watch_for: cleanWatch(overrides[i]?.watch, ex.exercise_template?.slug ?? ""), rom_target_degrees: overrides[i]?.rom_target ?? null, rom_encourage_degrees: overrides[i]?.rom_encourage ?? null, tolerances: Object.keys(cleanTolerances(tols[i])).length ? cleanTolerances(tols[i]) : null }))
       );
       if (eErr) throw eErr;
       onAssign();
@@ -848,15 +905,40 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
                   </div>
                 </div>
               )}
+              {/* v0.48.0 (S2): what Leena watches for in this exercise (a shared list per movement; at most MAX_WATCH). */}
+              {(() => {
+                const slug = ex.exercise_template?.slug ?? "";
+                const opts = watchFor(slug);
+                if (!opts.length) return null;
+                const chosen = overrides[i]?.watch ?? [];
+                const toggle = (id: string) => setOverrides(prev => prev.map((o, j) => j !== i ? o : { ...o, watch: (o.watch ?? []).includes(id) ? (o.watch ?? []).filter(x => x !== id) : cleanWatch([...(o.watch ?? []), id], slug) }));
+                return (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 600, marginBottom: 4 }}>Leena watches for (up to {MAX_WATCH})</div>
+                    <div style={{ display: "flex", flexWrap: "wrap" as const, gap: 6 }}>
+                      {opts.map(w => {
+                        const on = chosen.includes(w.id);
+                        const full = !on && chosen.length >= MAX_WATCH;
+                        return <button key={w.id} disabled={full} onClick={() => toggle(w.id)} title={w.detect.length ? "Counted for you in the session result" : "Watched by Leena's AI only (not measured)"} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 999, border: `1px solid ${on ? C.blue : C.border}`, background: on ? C.blueDim : "transparent", color: full ? C.textDim : on ? C.blue : C.text, cursor: full ? "default" : "pointer", fontFamily: "inherit" }}>{on ? "✓ " : ""}{w.label}{w.detect.length ? "" : " *"}</button>;
+                      })}
+                    </div>
+                    <div style={{ fontSize: 10, color: C.textDim, marginTop: 3 }}>* watched by her AI only, not measured. The rest are counted in the session result.</div>
+                  </div>
+                );
+              })()}
               {/* v0.21.0: what the patient's mobility profile means for this exercise. */}
               {(() => {
                 const slug = ex.exercise_template?.slug ?? "";
                 const check = exerciseCheck(slug, patient.mobility ?? {});
                 const posture = slug.startsWith("shoulder_") && !isEmpty(patient.mobility ?? {}) ? armPosture(patient.mobility, null) : null;
-                if (!check.warning && !posture) return null;
+                // v0.48.0: a precaution's ceiling for this exercise, and whether the target is capped by it.
+                const ceil = ceilingFor(patient.precautions ?? [], slug, new Date().toISOString().slice(0, 10));
+                const tgt = overrides[i]?.rom_target ?? ex.exercise_template?.rom_acceptable_min ?? null;
+                if (!check.warning && !posture && !ceil) return null;
                 return (
                   <div style={{ fontSize: 12, marginTop: 6, color: check.allowed ? C.textMuted : C.red }}>
                     {check.warning && <div style={{ color: check.allowed ? "#B7791F" : C.red, fontWeight: 600 }}>{check.warning}</div>}
+                    {ceil && <div style={{ color: "#B7791F", fontWeight: 600 }}>Precaution: no higher than {ceil.maxDeg}°{ceil.note ? ` (${ceil.note})` : ""}.{tgt !== null && tgt > ceil.maxDeg ? ` The target ${tgt}° will be capped at ${ceil.maxDeg}°.` : ""}</div>}
                     {posture && <div>Runs {posture === "either" ? "seated or standing (standing when able)" : posture} for this patient.</div>}
                   </div>
                 );
@@ -920,8 +1002,10 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
             const slug = ex.exercise_template?.slug ?? "";
             const knee = slug.startsWith("knee_extension");
             return { slug, name: ex.exercise_template?.display_name ?? "", clinicalObjective: ex.exercise_template?.clinical_objective,
-              note: overrides[i]?.note, encourage: knee ? null : overrides[i]?.rom_encourage, target: knee ? null : (overrides[i]?.rom_target ?? null) };
+              note: overrides[i]?.note, watch: overrides[i]?.watch, encourage: knee ? null : overrides[i]?.rom_encourage, target: knee ? null : (overrides[i]?.rom_target ?? null),
+              ceiling: ceilingFor(patient.precautions ?? [], slug, new Date().toISOString().slice(0, 10))?.maxDeg ?? null };
           }),
+          communication: patient.communication, caregiver: !!patient.mobility?.aids?.includes("caregiver"),
         });
         const k = knows(b, { affectedSide: patient.mobility?.affectedSide ?? null, seatedOrStanding: patient.mobility?.exercisePosture ? MOBILITY_OPTIONS.exercisePosture[patient.mobility.exercisePosture].toLowerCase() : null });
         return (
@@ -1029,6 +1113,22 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                 <div style={{ marginBottom: 12, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "12px 16px" }}>
                   <div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4 }}>Mobility</div>
                   <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{mobilitySummary(patient.mobility)!.replace(/^Mobility: /, "")}</div>
+                </div>
+              )}
+              {/* v0.48.0 (the Session Brief, S2): precautions and how to talk with the patient. */}
+              {(patient.precautions ?? []).length > 0 && (
+                <div style={{ marginBottom: 12, background: C.bg, border: `1px solid ${C.orange}50`, borderRadius: 8, padding: "12px 16px" }}>
+                  <div style={{ fontSize: 11, color: C.orange, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4, fontWeight: 700 }}>Precautions</div>
+                  {patient.precautions.map((p, j) => {
+                    const on = isActive(p, new Date().toISOString().slice(0, 10));
+                    return <div key={j} style={{ fontSize: 13, color: on ? C.text : C.textDim, lineHeight: 1.6 }}>{precautionLine(p)}{on ? "" : " (ended)"}</div>;
+                  })}
+                </div>
+              )}
+              {communicationSummary(patient.communication ?? {}) && (
+                <div style={{ marginBottom: 12, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "12px 16px" }}>
+                  <div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4 }}>Communication</div>
+                  <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{communicationSummary(patient.communication)}</div>
                 </div>
               )}
               {(patient.condition_notes || patient.goals) && (
@@ -1141,7 +1241,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
   const loadPatients = useCallback(async () => {
     setLoading(true);
     const { data } = await supabase.from("patients").select("*").order("created_at", { ascending: false });
-    if (data) setPatients(data.map((p: Record<string, unknown>) => ({ id: p.id as string, first_name: (p.first_name as string) ?? "", last_name: (p.last_name as string) ?? "", full_name: (`${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || (p.full_name as string)) ?? "Unknown", patient_type: p.patient_type as string, condition_notes: p.condition_notes as string | null, goals: p.goals as string | null, date_of_birth: p.date_of_birth as string | null, height_cm: p.height_cm as number | null, weight_kg: p.weight_kg as number | null, photo_url: p.photo_url as string | null, created_at: p.created_at as string, mobility: cleanMobility(p.mobility) })));
+    if (data) setPatients(data.map((p: Record<string, unknown>) => ({ id: p.id as string, first_name: (p.first_name as string) ?? "", last_name: (p.last_name as string) ?? "", full_name: (`${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || (p.full_name as string)) ?? "Unknown", patient_type: p.patient_type as string, condition_notes: p.condition_notes as string | null, goals: p.goals as string | null, date_of_birth: p.date_of_birth as string | null, height_cm: p.height_cm as number | null, weight_kg: p.weight_kg as number | null, photo_url: p.photo_url as string | null, created_at: p.created_at as string, mobility: cleanMobility(p.mobility), precautions: cleanPrecautions(p.precautions), communication: cleanCommunication(p.coaching_preferences) })));
     setLoading(false);
   }, [supabase]);
 
@@ -1151,7 +1251,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
     if (!form.first_name.trim()) { showToast("First name is required.", false); return; }
     setSaving(true);
     try {
-      const payload = { first_name: form.first_name.trim(), last_name: form.last_name.trim(), full_name: `${form.first_name.trim()} ${form.last_name.trim()}`.trim(), patient_type: form.patient_type, date_of_birth: form.date_of_birth || null, condition_notes: form.condition_notes || null, goals: form.goals || null, height_cm: parseFloat(form.height_cm) || null, weight_kg: parseFloat(form.weight_kg) || null, photo_url: photoUrl ?? (mode === "edit" ? selectedPatient?.photo_url : null), consent_given_at: new Date().toISOString(), mobility: cleanMobility(form.mobility) };
+      const payload = { first_name: form.first_name.trim(), last_name: form.last_name.trim(), full_name: `${form.first_name.trim()} ${form.last_name.trim()}`.trim(), patient_type: form.patient_type, date_of_birth: form.date_of_birth || null, condition_notes: form.condition_notes || null, goals: form.goals || null, height_cm: parseFloat(form.height_cm) || null, weight_kg: parseFloat(form.weight_kg) || null, photo_url: photoUrl ?? (mode === "edit" ? selectedPatient?.photo_url : null), consent_given_at: new Date().toISOString(), mobility: cleanMobility(form.mobility), precautions: cleanPrecautions(form.precautions), coaching_preferences: cleanCommunication(form.communication) };
       if (mode === "edit" && selectedPatient) {
         const { error } = await supabase.from("patients").update(payload).eq("id", selectedPatient.id);
         if (error) throw error; showToast("Patient updated.");
@@ -1166,7 +1266,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
 
   const startEdit = (p: Patient) => {
     const ftIn = p.height_cm ? cmToFtIn(p.height_cm) : { ft: 0, inches: 0 };
-    setEditForm({ first_name: p.first_name, last_name: p.last_name, date_of_birth: p.date_of_birth ?? "", patient_type: p.patient_type, condition_notes: p.condition_notes ?? "", goals: p.goals ?? "", height_cm: p.height_cm ? String(p.height_cm) : "", weight_kg: p.weight_kg ? String(p.weight_kg) : "", height_ft: String(ftIn.ft), height_in: String(ftIn.inches), weight_lbs: p.weight_kg ? String(kgToLbs(p.weight_kg)) : "", height_unit: "cm", weight_unit: "kg", mobility: p.mobility ?? {} });
+    setEditForm({ first_name: p.first_name, last_name: p.last_name, date_of_birth: p.date_of_birth ?? "", patient_type: p.patient_type, condition_notes: p.condition_notes ?? "", goals: p.goals ?? "", height_cm: p.height_cm ? String(p.height_cm) : "", weight_kg: p.weight_kg ? String(p.weight_kg) : "", height_ft: String(ftIn.ft), height_in: String(ftIn.inches), weight_lbs: p.weight_kg ? String(kgToLbs(p.weight_kg)) : "", height_unit: "cm", weight_unit: "kg", mobility: p.mobility ?? {}, precautions: p.precautions ?? [], communication: p.communication ?? {} });
     setSelectedPatient(p); setViewingPatient(null); setMode("edit");
   };
 

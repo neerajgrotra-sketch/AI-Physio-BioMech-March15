@@ -6,6 +6,7 @@
 // No Supabase calls ever reach the browser.
 
 import { armPosture, cleanMobility, mobilitySummary, type Mobility } from '@/lib/patient/mobility';
+import { cappedTarget, ceilingFor, cleanPrecautions, isActive, precautionLine, type Precaution } from '@/lib/brief/precautions';
 import type { PastSession } from '@/lib/patient/history';
 import { isScript, type CaptureInfo } from '@/lib/library/captureScripts';
 import { resolveCoachSettings } from '@/lib/coach/coachSettings';
@@ -20,6 +21,7 @@ import { buildPrescription } from '@/lib/sessions/buildSessionPrescription';
 import type { ExercisePrescription } from '@/lib/types/exercise';
 import type { PatientProfile, PatientType } from '@/lib/patient/patientTypes';
 import type { SessionProgress } from '@/lib/session/resume';
+const todayIso = () => new Date().toISOString().slice(0, 10);
 
 // ─── Next.js 14 server page props ────────────────────────────────────────────
 
@@ -42,6 +44,7 @@ interface SupabaseSessionBlock {
     rom_encourage_degrees: number | null;
     tolerances?: Record<string, number> | null;
     coaching_notes?: string | null;
+    watch_for?: string[] | null;
     rest_after_ms?: number | null;
     exercise_templates: {
       slug: string;
@@ -125,6 +128,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
           rom_encourage_degrees,
           tolerances,
           coaching_notes,
+          watch_for,
           rest_after_ms,
           exercise_templates (
             slug,
@@ -204,18 +208,23 @@ export default async function SessionPage({ searchParams }: PageProps) {
   let patientId: string | undefined;
   let mobility: Mobility = {};
   let patientGoals: string | null = null;
+  // v0.48.0 (the Session Brief, S2): the physio's precautions and how to talk with the patient.
+  let precautions: Precaution[] = [];
+  let communication: unknown = null;
 
   if (data.patient_id) {
     patientId = data.patient_id;
     const { data: pt } = await supabase
       .from('patients')
-      .select('full_name, patient_type, condition_notes, mobility, goals')
+      .select('full_name, patient_type, condition_notes, mobility, goals, precautions, coaching_preferences')
       .eq('id', data.patient_id)
       .single();
 
     if (pt) {
       patientName = pt.full_name as string;
       patientGoals = (pt as { goals?: string | null }).goals ?? null;
+      precautions = cleanPrecautions((pt as { precautions?: unknown }).precautions);
+      communication = (pt as { coaching_preferences?: unknown }).coaching_preferences ?? null;
       const typeMap: Record<string, PatientType> = {
         general_fitness: 'general_fitness',
         post_surgery: 'post_surgery',
@@ -233,7 +242,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
         type: typeMap[pt.patient_type as string] ?? 'general_fitness',
         sessionNumber: 1,
         isReturningPatient: false,
-        clinicalNotes: [notes, mob].filter(Boolean).join('\n') || null,
+        clinicalNotes: [notes, mob, precautions.some((x) => isActive(x, todayIso())) ? `Precautions (never coach past these): ${precautions.filter((x) => isActive(x, todayIso())).map(precautionLine).join('; ')}.` : null].filter(Boolean).join('\n') || null,
         mobility,
       };
     }
@@ -329,6 +338,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
   const postureFor = (slug: string, templatePosture: string | null | undefined) =>
     capture && cap.capture_posture && slug.startsWith('shoulder_') ? cap.capture_posture
       : slug.startsWith('shoulder_') ? armPosture(mobility, templatePosture) : templatePosture;
+  const today = todayIso();
   const mapped: ExercisePrescription[] = [];
   const boundaries: { afterIndex: number; restMs: number }[] = [];
   const briefIn: BriefInput['exercises'] = [];
@@ -353,12 +363,17 @@ export default async function SessionPage({ searchParams }: PageProps) {
         if (!tmpl) continue;
         const reps = ex.reps_override ?? tmpl.default_reps;
         const holdMs = ex.hold_ms_override ?? tmpl.default_hold_ms;
-        const prescription = buildPrescription(tmpl.slug, tmpl.display_name, reps, holdMs, tmpl.coaching_strings, tmpl.rom_start_degrees ?? null, tmpl.rom_norm_degrees ?? null, tmpl.rom_acceptable_min ?? null, ex.rom_target_degrees ?? null, ex.rom_encourage_degrees ?? null, { cameraPosition: tmpl.camera_position, patientPosition: postureFor(tmpl.slug, tmpl.patient_position), clinicalName: tmpl.clinical_name });
+        // A precaution's ceiling caps the counting target (v0.48.0): the physio's target, else the template's, never above it.
+        const ceil = capture ? null : ceilingFor(precautions, tmpl.slug, today);
+        const wanted = ex.rom_target_degrees ?? tmpl.rom_acceptable_min ?? null;
+        const romTarget = ceil && wanted !== null && cappedTarget(wanted, tmpl.rom_start_degrees ?? null, ceil.maxDeg) !== wanted ? ceil.maxDeg : ex.rom_target_degrees ?? null;
+        const prescription = buildPrescription(tmpl.slug, tmpl.display_name, reps, holdMs, tmpl.coaching_strings, tmpl.rom_start_degrees ?? null, tmpl.rom_norm_degrees ?? null, tmpl.rom_acceptable_min ?? null, romTarget, ex.rom_encourage_degrees ?? null, { cameraPosition: tmpl.camera_position, patientPosition: postureFor(tmpl.slug, tmpl.patient_position), clinicalName: tmpl.clinical_name });
         // This patient's tolerances for the exercise (set when assigned).
         if (prescription) {
           mapped.push(ex.tolerances ? { ...prescription, tolerances: ex.tolerances } : prescription);
           briefIn.push({ slug: tmpl.slug, name: prescription.name, clinicalObjective: tmpl.clinical_objective, note: ex.coaching_notes,
-            encourage: ex.rom_encourage_degrees, target: prescription.targetThreshold ?? null, restAfterMs: ex.rest_after_ms ?? null });
+            encourage: ex.rom_encourage_degrees, target: prescription.targetThreshold ?? null, restAfterMs: ex.rest_after_ms ?? null,
+            ceiling: ceil?.maxDeg ?? null, precautionNote: ceil?.note ?? null, watch: ex.watch_for ?? [] });
         }
       }
     }
@@ -391,6 +406,8 @@ export default async function SessionPage({ searchParams }: PageProps) {
     context: protocol?.session_coaching_context,
     minutes: (data as { estimated_duration_mins?: number | null }).estimated_duration_mins ?? protocol?.estimated_duration_mins ?? null,
     exercises: briefIn,
+    communication: capture ? null : communication,
+    caregiver: !capture && !!mobility.aids?.includes('caregiver'),
   });
   brief.exercises.forEach((b, i) => { if (mapped[i]) mapped[i].brief = b; });
   // Rest after an exercise (the assignment's rest_after_ms) joins the rests between blocks; the longer one wins.

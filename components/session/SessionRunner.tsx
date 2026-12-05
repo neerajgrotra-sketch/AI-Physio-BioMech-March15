@@ -94,6 +94,8 @@ import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
 import { BrainGate } from "@/lib/brain/gate";
 import { viewText, type BrainView } from "@/lib/brain/view";
 import type { BrainDecision, ExerciseLimits } from "@/lib/brain/guardrails";
+import { ceilingReading, HIGH_ENOUGH_LINES, overCeiling } from "@/lib/brief/precautions";
+import { hearingTip, rateFactor } from "@/lib/brief/communication";
 import type { Situation } from "@/lib/brain/situations";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
 import { uploadRecording } from "@/lib/session/recordingUpload";
@@ -821,7 +823,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // The session's one voice (lib/voice): muted with the button, at the
   // clinic's speaking rate, and every line it says, cuts or drops is logged.
   useEffect(() => { voice.setMuted(!voiceOn); }, [voiceOn]);
-  useEffect(() => { setVoiceRate(coach.voiceRate); }, [coach.voiceRate]);
+  // v0.48.0: slower for a patient who needs a slower pace or is hard of hearing (the Brief's communication needs).
+  useEffect(() => { setVoiceRate(coach.voiceRate * (brief?.patient.communication ? rateFactor(brief.patient.communication) : 1)); }, [coach.voiceRate, brief]);
   // v0.20.0: the natural voice (Marin); /api/tts answers only for this session's id.
   useEffect(() => { setNaturalVoice(coach.naturalVoice); }, [coach.naturalVoice]);
   useEffect(() => { setVoiceSession(prescriptionId ?? null); aiSessionId = prescriptionId ?? null; }, [prescriptionId]);
@@ -909,6 +912,19 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const patientHistory = useMemo(() => buildHistory(pastSessions ?? []), [pastSessions]);
   const pbSaidRef = useRef<Set<string>>(new Set()); // "that's your best yet" once per exercise
   const repPeakRef = useRef<number | null>(null); // highest angle in the rep under way (for misses)
+  // v0.48.0: whether the rep under way went past the precaution's ceiling, and how high (reset when it is recorded).
+  const ceilingRepRef = useRef<{ over: boolean; peak: number | null }>({ over: false, peak: null });
+  const ceilingSaidRef = useRef(0);
+  const takeCeiling = (slug: string, ceiling: number | null | undefined, rep: number, at: number, index: number) => {
+    const cr = ceilingRepRef.current;
+    const over = cr.over;
+    if (over && ceiling != null) {
+      brainRef.current.adaptations.push({ at: new Date(at).toISOString(), exercise: slug, index, situations: ["over_ceiling"], action: "flag_for_physio",
+        detail: { note: `went past your precaution ceiling (${Math.round(ceiling)}°) on rep ${rep}, up to ${Math.round(cr.peak ?? ceiling)}°; told it was high enough` } });
+    }
+    ceilingRepRef.current = { over: false, peak: null };
+    return over;
+  };
   useEffect(() => {
     setCoachContext(() => ledgerRef.current.summary(Date.now()));
     return () => setCoachContext(null);
@@ -1069,9 +1085,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const full = combinedQueue.some((q) => positionSetupFor(q.prescription).coverage === "full_body");
     // v0.32.0 (the owner's run A-5EB18B58): no outline instructions before the camera is on and she has seen the
     // patient; she only says she is turning it on to see them (the outline comes once she knows how they sit or stand).
-    return full
+    // v0.48.0: a volume tip first for a patient who is hard of hearing (the Brief's communication needs).
+    const tip = brief?.patient.communication ? hearingTip(brief.patient.communication) : null;
+    return (tip ? tip + " " : "") + (full
       ? "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise. Make sure there's room for all of you, head to feet."
-      : "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise.";
+      : "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise.");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [combinedQueue]);
   useEffect(() => {
@@ -1216,7 +1234,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       writeDebugLog("info", "COACHING", "Calling coachingBrain.onRepCompleted");
       coachingBrain.onRepCompleted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
       patientContext.recordRepOutcome("success", null, holdDurationMs);
-      ledgerRef.current.addRep({ ok: true, reason: null, peak: peakMetric ?? repPeakRef.current, heldMs: holdDurationMs, at: nowMs });
+      ledgerRef.current.addRep({ ok: true, reason: null, peak: peakMetric ?? repPeakRef.current, heldMs: holdDurationMs, at: nowMs,
+        overCeiling: takeCeiling(prescription.id, prescription.brief?.ceiling, (ledgerRef.current.current?.reps.length ?? 0) + 1, nowMs, ledgerRef.current.current?.index ?? 0) });
       captureBumpRef.current();
       {
         // v0.23.0: a counted rep higher than any in earlier sessions is celebrated, once per exercise.
@@ -1245,7 +1264,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       if (!prescription || !exerciseCtx) return;
       recordRepFailed(failureReason, exerciseCtx.repCount, nowMs);
       patientContext.recordRepOutcome("failed", failureReason, null);
-      ledgerRef.current.addRep({ ok: false, reason: failureReason, peak: repPeakRef.current ?? inferenceLoop.activeMetricValue, heldMs: null, at: nowMs });
+      ledgerRef.current.addRep({ ok: false, reason: failureReason, peak: repPeakRef.current ?? inferenceLoop.activeMetricValue, heldMs: null, at: nowMs,
+        overCeiling: takeCeiling(prescription.id, prescription.brief?.ceiling, (ledgerRef.current.current?.reps.length ?? 0) + 1, nowMs, ledgerRef.current.current?.index ?? 0) });
       captureBumpRef.current();
       coachingBrain.onRepFailed({ prescription, patientProfile, exerciseContext: exerciseCtx, failureReason, nowMs });
       // Accumulate per-rep timeline entry for failed rep
@@ -1642,6 +1662,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       target: noTarget ? null : p.targetThreshold ?? null, start: noTarget ? null : p.startThreshold ?? null,
       repTarget: p.repTarget, holdMs: p.hold?.required ? p.hold.durationMs : 0,
       counted: ex.reps.filter((r) => r.ok).length, tried: ex.reps.length,
+      ceiling: p.brief?.ceiling ?? null,
     };
   };
   const askBrain = async (fresh: Situation[], index: number, slug: string) => {
@@ -2091,6 +2112,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
       [...wrongArmLines("right"), ...wrongArmLines("left"), ...wrongLegLines("right"), ...wrongLegLines("left")].forEach((t) => lines.add(t));
+      if (combinedQueue.some((q) => q.prescription.brief?.ceiling != null)) HIGH_ENOUGH_LINES.forEach((t) => lines.add(t));
       {
         // v0.25.2: the stand question is made ahead too (made on the spot, it played garbled as the camera started).
         const m = initialPatientProfile?.mobility ?? {};
@@ -2614,6 +2636,21 @@ At most two short natural spoken sentences. No lists.`
         const ph = ghostPhaseInfRef.current, m = ghostActiveMetricRef.current;
         if (ph === "ready" || ph === "complete") repPeakRef.current = null;
         else if (m !== null) repPeakRef.current = Math.max(repPeakRef.current ?? m, m);
+        // v0.48.0 (the Session Brief, S2; the owner's decision 2): a precaution's ceiling. Past it in a rep, Leena
+        // says that's high enough (once a rep); the rep still counts, and it is flagged for the physio.
+        const pc = ghostPrescriptionRef.current, ceil = pc?.brief?.ceiling ?? null;
+        const cr = ceilingRepRef.current;
+        if (ph === "ready" || ph === "complete" || ceil === null) { if (!cr.over) cr.peak = null; }
+        else if (placedForCoaching && overCeiling(inferenceLoop.getFeatures(), pc!.id, ceil)) {
+          const v = ceilingReading(inferenceLoop.getFeatures(), pc!.id);
+          cr.peak = Math.max(cr.peak ?? 0, v ?? 0);
+          if (!cr.over) {
+            cr.over = true;
+            const line = HIGH_ENOUGH_LINES[ceilingSaidRef.current++ % HIGH_ENOUGH_LINES.length];
+            voice.say({ source: "correction", text: line, interrupt: true });
+            writeDebugLog("warning", "PRECAUTION", `Past the ceiling ${ceil}° (${v?.toFixed(0)}°): "${line}"`);
+          }
+        }
       }
       if (!placedForCoaching) {
         narratorRef.current.update(null, false);
