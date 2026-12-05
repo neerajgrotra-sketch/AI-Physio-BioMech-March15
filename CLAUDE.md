@@ -300,6 +300,26 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The finale is written by the AI from `sessionSummary()` (two short sentences, no degrees); if it isn't back in 4 s
   the fixed line is said ("Finale (AI | fixed: …)" in the log).
 
+## The session flow (v0.46.0, after run A-F5D18BAB: "is Leena getting any smarter or still if/else?")
+
+- Every bug in that run was a part keeping its own stale copy of a fact (the last exercise's placement, "seated" for a
+  standing patient, a session still "running" after End). `lib/conductor/flow.ts` `SessionFlow` (pure, `flow.test.ts`)
+  is now the ONE picture of the session that the parts read: phase (idle, greeting, placing, running, paused, ending,
+  done; `setPhase` never moves out of ending / done), the exercise, presence, and the placement (`locked`, the set-up
+  `family` it was found for, `checkedFor` the exercise whose set-up was checked on a frame, `handsCut`).
+- Transitions happen there once: `startExercise` (keeps the placement only for the same set-up family with the hands in
+  the picture), `checkSetup`, `placed`, `handsCut` (running only), `seen`, `end`, `finish`, `unplace`, `reset`. Derived
+  from it: `repsOpen`, `freeze` (away / reposition), `voiceStage`, `watchesAway`, `mayWelcomeBack`; `trace()` goes on TRACE
+  (`flow=… placed=…`) and every transition is a FLOW log entry.
+- `lib/conductor/placement.ts` `placeFrame`: one frame of placement (assess, check the set-up, steady with the tracker,
+  tell the flow), used by `useFramingIntelligence.evaluateFraming` and by the flow tests, so they play the real rules.
+  `setupFamily` and `FACING_ISSUES` moved to positionCoach.ts.
+- SessionRunner's `flowRef` replaces `sessionDoneRef` and `endingRef` (and useFramingIntelligence's hands-cut and
+  set-up refs); its phase follows `sessionPhaseRef`, pause and resume. The voice stage, the freeze, the walk-away
+  watcher and "welcome back" all ask it.
+- A new report from a run becomes a scenario in `flow.test.ts` (real poses through `placeFrame`), next to the conductor's
+  simulator tests. Next: move more of the session's decisions (the stand question, the quick check, rests) onto it.
+
 ## Fixes from run A-F5D18BAB (v0.45.1, the owner's report)
 
 - Hands out of the picture: the owner stood up mid-set and the raised hands went off the top of the picture; Leena

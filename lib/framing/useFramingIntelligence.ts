@@ -11,10 +11,12 @@
 
 import { useRef, useState, useCallback } from "react";
 import { voice } from "@/lib/voice/voice";
+import { SessionFlow } from "@/lib/conductor/flow";
+import { placeFrame } from "@/lib/conductor/placement";
 
 import { FramingMonitor } from "@/lib/framing/framingMonitor";
 import {
-  assessPosition, positionSetupFor, planSetup, PositionTracker, silhouetteFor, setupInstruction, HANDS_CUT_LINE,
+  positionSetupFor, planSetup, PositionTracker, silhouetteFor, setupInstruction, HANDS_CUT_LINE, setupFamily,
   type PositionSetup,
   type PositionIssue, type PositionState, type Silhouette,
 } from "@/lib/positioning/positionCoach";
@@ -24,15 +26,7 @@ const ASK_HEARD_MIN_MS = 1000;
 const ASK_HEARD_QUIET_MS = 600;
 const ASK_HEARD_MAX_MS = 15000;
 
-// Set-ups that need the patient in the same place. Facing the camera,
-// which arm moves doesn't change where to sit; side on, the side does.
-// v0.44.2 (run A-12D1914B): "either" leaves the side out too; whether this patient's facing suits
-// the new exercise is checked on the frame itself (FACING_ISSUES). Right then left arm raises facing
-// the camera dropped the placement and said "Hold still for a moment" between them.
-function setupFamily(s: ReturnType<typeof positionSetupFor>): string {
-  return [s.view, s.view === "side" ? s.side : "", s.posture, s.coverage, s.reach].join("|");
-}
-const FACING_ISSUES = new Set(["face_front", "turn_side", "wrong_side"]);
+// setupFamily / FACING_ISSUES live in positionCoach.ts; the per-frame placement step in lib/conductor/placement.ts.
 
 /** v0.32.0: the outline to draw: a set-up that allows either posture is drawn in the posture seen or chosen. */
 function outlineSetup(setup: PositionSetup, posture: Posture | null): PositionSetup {
@@ -151,7 +145,13 @@ function estimateCoverageFromFrame(
 
 type DebugLogger = (level: string, category: string, message: string, detail?: string) => void;
 
-export function useFramingIntelligence(patientProfile: PatientProfile, debugLogger?: DebugLogger) {
+export function useFramingIntelligence(patientProfile: PatientProfile, debugLogger?: DebugLogger, flowIn?: SessionFlow) {
+  // The session's one picture of where it is (lib/conductor/flow.ts): placement, for which set-up, checked for which
+  // exercise, the hands out of the picture. The screen passes its own; a stand-alone use gets one of its own.
+  const ownFlowRef = useRef<SessionFlow | null>(null);
+  const flow = flowIn ?? (ownFlowRef.current ??= new SessionFlow());
+  const flowRef = useRef(flow);
+  flowRef.current = flow;
   const monitorRef   = useRef(new FramingMonitor(2000));
   const evaluatorRef = useRef(new FramingEvaluator());
 
@@ -180,15 +180,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // Positioning coach (lib/positioning/positionCoach.ts): one tracker per
   // exercise, so a new exercise (say, the other side) asks again.
   const positionTrackerRef = useRef(new PositionTracker());
-  // v0.45.1 (run A-F5D18BAB): set when the hands went out of the top of the picture during a rep (noteHandsCut);
-  // until placed again, room for the raised arms is enforced.
-  const handsCutRef = useRef(false);
-  const positionForIdRef = useRef<string | null>(null);
-  // The camera set-up the tracker was placed for (view, posture, framing,
-  // movement; and which side faces the camera when side on). Moving to an
-  // exercise with the same set-up keeps the placement (the owner's run:
-  // positioning started over between right and left arm raises).
-  const positionFamilyRef = useRef<string | null>(null);
+  // Which set-up the placement was found for, whether this exercise's set-up has been checked, and whether the hands
+  // left the picture: the session flow (flowRef) keeps these, so the rep gate and the screen read the same facts.
   const [positionGuide, setPositionGuide] = useState<PositionGuide | null>(null);
   // v0.22.0: asking to stand for the arm exercises, once a session (lib/session/standInvite.ts),
   // the hand-pressed "I'll sit" button, and how long each exercise was done seated / standing.
@@ -322,15 +315,12 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     return { setup, invite };
   }, []);
 
-  const reset = useCallback((message = "Position yourself in view.", keepPlacement = false, next?: ExercisePrescription) => {
+  const reset = useCallback((message = "Position yourself in view.", keepPlacement = false) => {
     debugLog("reset", message + (keepPlacement ? " (keeping placement if the set-up matches)" : ""));
-    // v0.45.1 (run A-F5D18BAB: arm raises, then Right Leg Straighten counted reps facing the camera): the placement is
-    // kept only when the next exercise needs the same set-up. The check used to wait for the next ready-phase frame,
-    // which never came: facing the camera a knee reads nearly straight, so the reps began at once on the old placement.
-    if (keepPlacement && next && positionFamilyRef.current !== null && setupFamily(setupOf(next).setup) !== positionFamilyRef.current) {
-      debugLog("position set-up", `${setupFamily(setupOf(next).setup)} (new set-up: placing again)`);
-      keepPlacement = false;
-    }
+    // v0.45.1 (run A-F5D18BAB: arm raises, then Right Leg Straighten counted reps facing the camera): whether the
+    // placement carries over to the next exercise is the session flow's call (`flow.startExercise`, made by the screen
+    // before this reset); a placement it dropped is not kept here either.
+    if (keepPlacement && !flowRef.current.placement.locked) keepPlacement = false;
     monitorRef.current.reset();
     evaluatorRef.current.cancel();
     preExerciseActiveRef.current = false;
@@ -350,8 +340,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     prerequisiteResultRef.current = initial;
     setPrerequisiteResult(initial);
     positionTrackerRef.current.reset();
-    positionForIdRef.current = null;
-    positionFamilyRef.current = null;
+    flowRef.current.unplace("reset");
     positionGuideKeyRef.current = "";
     setPositionGuide(null);
     setFramingPanelState(buildPanelState(message, "warning", false));
@@ -426,22 +415,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     // Positioning coach, every frame: the first thing to fix, steadied
     // over time; "met" only once the patient is placed and has held still.
     const { setup, invite } = setupOf(prescription);
-    // The preview is mirrored (front camera): see CameraViewport.
-    const assessment = assessPosition(frame, setup, { mirrored: true, handsCut: handsCutRef.current });
-    if (positionForIdRef.current !== prescription.id) {
-      positionForIdRef.current = prescription.id;
-      const family = setupFamily(setup);
-      const facingWrong = !!assessment.issue && FACING_ISSUES.has(assessment.issue.id);
-      const same = family === positionFamilyRef.current && positionTrackerRef.current.isLocked() && !facingWrong;
-      if (!same) positionTrackerRef.current.reset();
-      debugLog("position set-up", `${family}${same ? " (same as before: still placed)" : facingWrong ? ` (facing: ${assessment.issue!.id})` : ""}`);
-      positionFamilyRef.current = family;
-    }
-    let tracked = positionTrackerRef.current.update(assessment, nowMs);
-    if (handsCutRef.current && tracked.state === "locked") {
-      handsCutRef.current = false; // placed again with room above the head
-      debugLog("hands cut", "placed again with room for the raised arms");
-    }
+    // The preview is mirrored (front camera): see CameraViewport. One frame of placement, the same step the flow
+    // tests play (lib/conductor/placement.ts): the set-up checked once per exercise, the tracker, the flow told.
+    let { tracked } = placeFrame(flowRef.current, positionTrackerRef.current, frame, setup, prescription.id, nowMs);
 
     const sitButton: PositionGuide["sitButton"] = undefined; // v0.35.0: no on-screen button (a raised hand instead)
     let raise: PositionGuide["raise"];
@@ -673,13 +649,14 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // A click starts the ring on the loop's clock (useInferenceLoop nowMs is Date.now()).
   const tapSit = useCallback(() => { sitTappedRef.current ??= Date.now(); }, []);
   /** How an exercise was done: standing, seated or mixed (null: not watched). */
-  const setupCheckedFor = useCallback(() => positionForIdRef.current ?? null, []);
+  const setupCheckedFor = useCallback(() => flowRef.current.placement.checkedFor, []);
+  /** The set-up family an exercise needs here (the stand question's choice included), for `flow.startExercise`. */
+  const familyOf = useCallback((prescription: ExercisePrescription) => setupFamily(setupOf(prescription).setup), [setupOf]);
 
   /** v0.45.1: the hands went out of the top of the picture during a rep: drop placement at once (reps stop) and
    *  ask for room above the head before carrying on. */
   const noteHandsCut = useCallback(() => {
-    if (handsCutRef.current) return;
-    handsCutRef.current = true;
+    if (!flowRef.current.handsCut()) return;
     positionTrackerRef.current.reset();
     const failed: PrerequisiteResult = { allMet: false, failures: [{ id: "tilt_up", patientMessage: HANDS_CUT_LINE, retryMessage: "Move back a little, or tilt the camera up.", clinicalNote: "position: hands out of the top of the picture during a rep" }] };
     prerequisiteResultRef.current = failed;
@@ -711,6 +688,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     sampleLandmarkConfidence,
     // v0.45.1: the exercise whose set-up the positioning coach has checked (the loop's gate waits for it).
     setupCheckedFor,
+    familyOf,
     noteHandsCut,
     // New: prerequisite gate — read by useInferenceLoop via ref,
     // by SessionRunner via state

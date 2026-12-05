@@ -507,3 +507,13 @@ export class PositionTracker {
     return { state: "hold_still", issue: HOLD_STILL, progress };
   }
 }
+
+// Set-ups that need the patient in the same place. Facing the camera,
+// which arm moves doesn't change where to sit; side on, the side does.
+// v0.44.2 (run A-12D1914B): "either" leaves the side out too; whether this patient's facing suits
+// the new exercise is checked on the frame itself (FACING_ISSUES). Right then left arm raises facing
+// the camera dropped the placement and said "Hold still for a moment" between them.
+export function setupFamily(s: PositionSetup): string {
+  return [s.view, s.view === "side" ? s.side : "", s.posture, s.coverage, s.reach].join("|");
+}
+export const FACING_ISSUES = new Set(["face_front", "turn_side", "wrong_side"]);
