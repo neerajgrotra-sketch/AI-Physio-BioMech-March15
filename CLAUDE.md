@@ -702,7 +702,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   evidence (so the scoreboard must be run first); back any time.
 - Clinical names (v0.40.1, the owner's request): the Library shows each template by its clinical name, with the simple
   name under it (`lib/library/clinicalNames.ts`: `clinicalName(slug)`, e.g. "Shoulder Abduction (Left)", "Bilateral Seated
-  Knee Extension", "Lateral Trunk Flexion (Right)"; `templateNames`, `templateLine`). A new movement gets an entry in `MOVEMENTS`.
+  Knee Extension", "Lateral Trunk Flexion (Right)"; `templateNames`, `templateLine`). A new movement gets an entry in `MOVEMENTS`. Since v0.52.1 the rest of the admin does the same: Assign Protocol (each exercise's heading, "Patient: …" under it, and "What Leena knows"), the session result's exercise breakdown and its copied text, and the exercise chips on the session cards.
 
 ## Posture in the Library: enforced for captures, seen for every recording (v0.41.0, the owner's decision)
 

@@ -24,7 +24,7 @@ import { C, Badge, Field, Input, Textarea, Select, UnitToggle, Btn, SectionHeade
 import { LibraryTab } from "@/components/admin/library/LibraryTab";
 import { adaptationLine, type Adaptation } from "@/lib/brain/gate";
 import { sumUsage, money, tokenCount, ROUTE_NAMES, type UsageRow } from "@/lib/ai/pricing";
-import { clinicalName } from "@/lib/library/clinicalNames";
+import { clinicalName, templateLine, templateNames } from "@/lib/library/clinicalNames";
 import { compileBrief, knows, MAX_NOTE } from "@/lib/brief/brief";
 import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
 import { AID_OPTIONS, armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Aid, type Mobility } from "@/lib/patient/mobility";
@@ -78,7 +78,7 @@ interface PrescribedSession {
   id: string; title: string; objective: string | null; patient_id: string | null;
   status: string; estimated_duration_mins: number; created_at: string;
   source_protocol_id: string | null;
-  exercises: { display_name: string; reps: number; hold_ms: number; sequence_order: number; }[];
+  exercises: { display_name: string; slug?: string | null; reps: number; hold_ms: number; sequence_order: number; }[];
   progress?: { done: number[]; total: number; updated_at: string } | null;
   paused_at?: string | null;
   pause_reason?: string | null;
@@ -553,7 +553,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   {result.exercise_results.sort((a, b) => a.sequence_order - b.sequence_order).map((ex, i) => {
                     const exPlan = prescriptionExercises.find(p => p.sequence_order === ex.sequence_order);
-                    const exName = exPlan?.display_name ?? `Exercise ${i + 1}`;
+                    const exNames = exPlan ? templateNames({ slug: exPlan.slug ?? "", display_name: exPlan.display_name }) : { title: `Exercise ${i + 1}`, simple: null };
                     const norm = ex.comfortable_range_deg != null ? typicalRange(exPlan?.slug, patient, result.started_at) : null;
                     const completionPct = ex.reps_prescribed > 0 ? Math.round(ex.reps_successful / ex.reps_prescribed * 100) : 0;
                     const holdPct = ex.hold_compliance_rate !== null ? Math.round(ex.hold_compliance_rate * 100) : null;
@@ -570,7 +570,7 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
                             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                               <span style={{ width: 24, height: 24, borderRadius: "50%", background: exColor + "20", color: exColor, fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{i + 1}</span>
-                              <span style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{exName}</span>
+                              <span><span style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{exNames.title}</span>{exNames.simple && <span style={{ display: "block", fontSize: 11, color: C.textMuted }}>Patient: {exNames.simple}</span>}</span>
                             </div>
                             <span style={{ fontSize: 18, fontWeight: 700, color: exColor }}>{completionPct}%</span>
                           </div>
@@ -731,7 +731,8 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
                   `Duration: ${result.duration_ms ? formatDuration(result.duration_ms) : "—"}`,
                   "", "Exercise Results:",
                   ...result.exercise_results.sort((a, b) => a.sequence_order - b.sequence_order).map((ex, i) => {
-                    const name = prescriptionExercises.find(p => p.sequence_order === ex.sequence_order)?.display_name ?? `Exercise ${i + 1}`;
+                    const plan = prescriptionExercises.find(p => p.sequence_order === ex.sequence_order);
+                    const name = plan ? templateLine({ slug: plan.slug ?? "", display_name: plan.display_name }) : `Exercise ${i + 1}`;
                     const repLines = (ex.movement_timeline ?? []).map(r =>
                       `    Rep ${r.rep}: ${r.outcome} peak=${r.peakRomDeg?.toFixed(1) ?? "n/a"}° hold=${r.holdMs !== null ? (r.holdMs/1000).toFixed(1) + "s" : "n/a"}${r.failureReason ? " (" + r.failureReason + ")" : ""}`
                     ).join("\n");
@@ -865,7 +866,11 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
           const currentEncourage = overrides[i]?.rom_encourage ?? null;
           return (
             <div key={ex.id} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "12px 14px" }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 8 }}>{i + 1}. {ex.exercise_template?.display_name}</div>
+              {(() => { const n = templateNames({ slug: ex.exercise_template?.slug ?? "", display_name: ex.exercise_template?.display_name ?? "" }); return (
+                <div style={{ marginBottom: 8 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{i + 1}. {n.title}</div>
+                  {n.simple && <div style={{ fontSize: 11, color: C.textMuted, marginTop: 1 }}>Patient: {n.simple}</div>}
+                </div>); })()}
               <div style={{ display: "flex", gap: 12, marginBottom: hasRom ? 12 : 0 }}>
                 <div style={{ flex: 1 }}>
                   <label style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Reps</label>
@@ -1001,7 +1006,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel }: { patien
           exercises: exs.map((ex, i) => {
             const slug = ex.exercise_template?.slug ?? "";
             const knee = slug.startsWith("knee_extension");
-            return { slug, name: ex.exercise_template?.display_name ?? "", clinicalObjective: ex.exercise_template?.clinical_objective,
+            return { slug, name: templateNames({ slug, display_name: ex.exercise_template?.display_name ?? "" }).title, clinicalObjective: ex.exercise_template?.clinical_objective,
               note: overrides[i]?.note, watch: overrides[i]?.watch, encourage: knee ? null : overrides[i]?.rom_encourage, target: knee ? null : (overrides[i]?.rom_target ?? null),
               ceiling: ceilingFor(patient.precautions ?? [], slug, new Date().toISOString().slice(0, 10))?.maxDeg ?? null };
           }),
@@ -1194,7 +1199,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                         )}
                         {s.exercises.length > 0 && (
                           <div style={{ display: "flex", flexWrap: "wrap" as const, gap: 4, marginBottom: 10 }}>
-                            {s.exercises.slice(0, 4).map((ex, i) => <span key={i} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 12, background: C.surface, border: `1px solid ${C.border}`, color: C.textMuted }}>{ex.display_name}</span>)}
+                            {s.exercises.slice(0, 4).map((ex, i) => <span key={i} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 12, background: C.surface, border: `1px solid ${C.border}`, color: C.textMuted }} title={ex.display_name}>{templateNames({ slug: ex.slug ?? "", display_name: ex.display_name }).title}</span>)}
                             {s.exercises.length > 4 && <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 12, background: C.surface, border: `1px solid ${C.border}`, color: C.textMuted }}>+{s.exercises.length - 4} more</span>}
                           </div>
                         )}
@@ -2116,14 +2121,14 @@ export default function AdminPage() {
 
   const loadShared = useCallback(async () => {
     const [{ data: sess }, { data: tmpl }] = await Promise.all([
-      supabase.from("sessions").select(`*, session_blocks(sequence_order, session_block_exercises(sequence_order, reps_override, hold_ms_override, exercise_templates(display_name, default_reps, default_hold_ms))), prescription_exercises(sequence_order, reps_override, hold_ms_override, exercise_templates(display_name, default_reps, default_hold_ms))`).order("created_at", { ascending: false }),
+      supabase.from("sessions").select(`*, session_blocks(sequence_order, session_block_exercises(sequence_order, reps_override, hold_ms_override, exercise_templates(display_name, slug, default_reps, default_hold_ms))), prescription_exercises(sequence_order, reps_override, hold_ms_override, exercise_templates(display_name, slug, default_reps, default_hold_ms))`).order("created_at", { ascending: false }),
       supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective))").order("title"),
     ]);
     if (sess) setAllPrescriptions(sess.map((s: Record<string, unknown>) => {
       const blocks = (s.session_blocks as Record<string, unknown>[]) ?? [];
       const blockExercises = blocks.flatMap((b: Record<string, unknown>) => ((b.session_block_exercises as Record<string, unknown>[]) ?? [])).sort((a, b) => (a.sequence_order as number) - (b.sequence_order as number));
       const pe = blockExercises.length > 0 ? blockExercises : ((s.prescription_exercises as Record<string, unknown>[]) ?? []).sort((a, b) => (a.sequence_order as number) - (b.sequence_order as number));
-      return { id: s.id as string, title: s.title as string, objective: s.objective as string | null, patient_id: s.patient_id as string | null, status: s.status as string, estimated_duration_mins: s.estimated_duration_mins as number, created_at: s.created_at as string, source_protocol_id: s.source_protocol_id as string | null, progress: (s.progress as PrescribedSession["progress"]) ?? null, paused_at: (s.paused_at as string | null) ?? null, pause_reason: (s.pause_reason as string | null) ?? null, exercises: pe.map(e => ({ display_name: (e.exercise_templates as { display_name: string } | null)?.display_name ?? "Unknown", reps: (e.reps_override as number) ?? 6, hold_ms: (e.hold_ms_override as number) ?? 2000, sequence_order: e.sequence_order as number })) };
+      return { id: s.id as string, title: s.title as string, objective: s.objective as string | null, patient_id: s.patient_id as string | null, status: s.status as string, estimated_duration_mins: s.estimated_duration_mins as number, created_at: s.created_at as string, source_protocol_id: s.source_protocol_id as string | null, progress: (s.progress as PrescribedSession["progress"]) ?? null, paused_at: (s.paused_at as string | null) ?? null, pause_reason: (s.pause_reason as string | null) ?? null, exercises: pe.map(e => ({ display_name: (e.exercise_templates as { display_name: string } | null)?.display_name ?? "Unknown", slug: (e.exercise_templates as { slug?: string | null } | null)?.slug ?? null, reps: (e.reps_override as number) ?? 6, hold_ms: (e.hold_ms_override as number) ?? 2000, sequence_order: e.sequence_order as number })) };
     }));
     if (tmpl) setAllTemplates(tmpl.map((t: Record<string, unknown>) => ({
       id: t.id as string, title: t.title as string, objective: t.objective as string | null, estimated_duration_mins: t.estimated_duration_mins as number, tags: (t.tags as string[]) ?? [], created_at: t.created_at as string,
