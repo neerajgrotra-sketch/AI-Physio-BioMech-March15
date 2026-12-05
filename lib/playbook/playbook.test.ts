@@ -111,6 +111,28 @@ describe("the Situation Playbook", () => {
     });
   });
 
+  describe("the brain only when nothing is in charge (v0.52.0)", () => {
+    it("coaching moments are the bottom rung, and only they leave the brain free", async () => {
+      const { mayCoach } = await import("./playbook");
+      expect(Math.min(...SITUATIONS.map((d) => d.priority))).toBe(SITUATIONS.find((d) => d.id === "coaching")!.priority);
+      expect(mayCoach(null)).toBe(true);
+      expect(mayCoach("coaching")).toBe(true);
+      for (const id of ["not_placed", "wrong_limb", "past_ceiling", "left_frame", "walked_away", "question", "hands_cut"]) expect(mayCoach(id)).toBe(false);
+    });
+    it("a coaching moment is in charge until something above it starts, then waits", () => {
+      const { pb, log } = play([[0, { coaching: ["tiring"] }], [1000, { wrongLimb: true }], [2000, { wrongLimb: false }], [3000, { coaching: ["tiring", "struggling"] }], [4000, { coaching: [] }]], 5000);
+      expect(log).toContain("0 in charge: coaching");
+      expect(log).toContain("1000 in charge: wrong_limb (was coaching)");
+      expect(log).toContain("2300 in charge: coaching (was wrong_limb)");
+      expect(log).toContain("3000 coaching now struggling+tiring (was tiring)");
+      expect(log).toContain("4000 end coaching after 4.0 s");
+      expect(pb.inCharge).toBeNull();
+    });
+    it("is only read in an exercise", () => {
+      expect(play([[0, { coaching: ["hesitating"], stage: "positioning" }]], 1000).log).toEqual([]);
+    });
+  });
+
   describe("walking away (the first ladder, v0.50.0)", () => {
     /** Unseen from 1 s (the presence tracker's lastSeen stops), seen again at `back` ms. */
     const walk = (back: number | null, until: number, times?: PlaybookSnapshot["awayTimes"], watch = (t: number) => true) => {

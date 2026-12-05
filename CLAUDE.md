@@ -345,7 +345,12 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`placementLine`, lib/playbook/placementLines.ts with `buildPrereqRetryMessage`, source position, the id as key). The
   gate's own voice in useInferenceLoop and the pre-exercise timed voice checks in useFramingIntelligence
   (`speakAfterCurrentSpeech`) are gone: one voice for placement. The first look's lines, the hands-cut line and the stand
-  replies are still their modules'. Next: the brain only when nothing is in charge.
+  replies are still their modules'.
+- The brain only when nothing is in charge (v0.52.0, S3 step 4, S3 done): the brain's coaching moments
+  (`situationsOf` kinds, read in the tick between reps in an exercise, `PlaybookSnapshot.coaching`) are the bottom rung,
+  situation `coaching` (group coaching, priority 10, keyed by the kinds). `mayCoach(inCharge)`: true when nothing or only
+  `coaching` is in charge; SessionRunner asks the brain only then (its situations stay new until then), and the BRAIN
+  "Asked" entry says what was in charge. Next: S4 (safety and system) and the jump guard.
 
 ## The Session Brief, S2 (v0.48.0, migration `20261210000000_patient_precautions.sql`, applied; the owner's decision 2)
 

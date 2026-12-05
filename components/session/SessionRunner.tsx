@@ -96,9 +96,9 @@ import { viewText, type BrainView } from "@/lib/brain/view";
 import type { BrainDecision, ExerciseLimits } from "@/lib/brain/guardrails";
 import { ceilingReading, HIGH_ENOUGH_LINES, overCeiling } from "@/lib/brief/precautions";
 import { hearingTip, rateFactor } from "@/lib/brief/communication";
-import { eventLine, Playbook, summaryLine } from "@/lib/playbook/playbook";
+import { eventLine, mayCoach, Playbook, summaryLine } from "@/lib/playbook/playbook";
 import { placementLine } from "@/lib/playbook/placementLines";
-import type { Situation } from "@/lib/brain/situations";
+import { situationsOf, type Situation } from "@/lib/brain/situations";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
 import { uploadRecording } from "@/lib/session/recordingUpload";
 import {
@@ -1687,7 +1687,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       next: nextItem?.displayName ?? nextItem?.prescription.name ?? null, profile: patientProfile.clinicalNotes ?? null,
     };
     const kinds = fresh.map((s) => s.kind);
-    writeDebugLog("info", "BRAIN", `Asked: ${kinds.join(", ")}`, fresh.map((s) => `${s.kind}: ${s.detail}`).join("; "));
+    writeDebugLog("info", "BRAIN", `Asked: ${kinds.join(", ")} (in charge: ${playbookRef.current.inCharge ?? "nothing"})`, fresh.map((s) => `${s.kind}: ${s.detail}`).join("; "));
     let d: BrainDecision | null = null, ms = 0, err: string | null = null;
     try {
       const r = await fetch("/api/coach/decide", {
@@ -2626,6 +2626,11 @@ At most two short natural spoken sentences. No lists.`
             watchAway: ui.started && (flowRef.current.watchesAway() || playbookRef.current.isActive("walked_away")) && !ui.isPaused && !ui.summary && !restScreenRef.current,
             unseenMs, awayTimes: { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds },
             gateHolding: inferenceLoop.gateHolding(),
+            // The coaching moments, read only where the brain could ask (between reps in an exercise).
+            coaching: stage === "exercise" && ghostPhaseInfRef.current === "ready"
+              ? situationsOf(ledgerRef.current.current, { now: snapNow, askedAt: ledgerRef.current.current?.startedAt ?? null,
+                  activeAt: brainActiveAtRef.current, backAt: brainBackAtRef.current }).map((x) => x.kind)
+              : [],
             now: snapNow, stage, phase: flowRef.current.phase,
             hidden: typeof document !== "undefined" && document.hidden,
             seen: presenceRef.current.present, away: awayKindRef.current,
@@ -2660,7 +2665,9 @@ At most two short natural spoken sentences. No lists.`
           brainPresentRef.current = present;
           const quiet = !voice.speaking() && !voice.busy();
           if (ph !== "ready" || !quiet || stage !== "exercise") brainActiveAtRef.current = snapNow;
-          if (coachRef.current.brainOn && stage === "exercise" && placedForCoaching && !capture && ph === "ready") {
+          // v0.52.0 (S3 step 4): and only when no situation above the coaching moments is in charge (the Playbook): a
+          // placement problem, the wrong arm, past the ceiling, away… Its situations wait, still new, until then.
+          if (coachRef.current.brainOn && stage === "exercise" && placedForCoaching && !capture && ph === "ready" && mayCoach(playbookRef.current.inCharge)) {
             const ex = ledgerRef.current.current;
             const fresh = brainRef.current.look(ex, {
               now: snapNow, quiet, midRep: false, askedAt: ex?.startedAt ?? null,

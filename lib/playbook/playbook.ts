@@ -19,7 +19,7 @@
 // Pure: playbook.test.ts.
 // ============================================================
 
-export type SituationGroup = "safety" | "system" | "people" | "presence" | "framing" | "body" | "tracking" | "movement";
+export type SituationGroup = "safety" | "system" | "people" | "presence" | "framing" | "body" | "tracking" | "movement" | "coaching";
 
 /** One frame of the session, as the parts already see it. */
 export type PlaybookSnapshot = {
@@ -53,6 +53,9 @@ export type PlaybookSnapshot = {
   /** v0.51.0: the rep loop's prerequisite gate is holding the reps (placement isn't met); the placement ladder speaks
    *  only then, as the gate's own voice did. */
   gateHolding?: boolean;
+  /** v0.52.0: the coaching moments the brain watches for (lib/brain/situations.ts kinds: tiring, struggling,
+   *  recurring_fault, stopped_short, hesitating, doing_well, back_after_away), read between reps. */
+  coaching?: string[];
 };
 
 /** A step: due on the snapshot and the time in the situation; run once, or again every `every` ms while still due. */
@@ -128,7 +131,17 @@ export const SITUATIONS: SituationDef[] = [
     detect: (s) => s.wrongLimb, words: "moving the wrong arm or leg" },
   { id: "wrong_move", group: "movement", priority: 46, stages: ["exercise"], startMs: 300, endMs: 300,
     detect: (s) => s.wrongMove && !!s.repPhase && REP_MOVING.has(s.repPhase), words: "the wrong movement (forward instead of out to the side, or the reverse)" },
+  // The bottom of the stack (v0.52.0, S3 step 4): the coaching moments Leena's brain answers. They never stop the brain;
+  // anything above them does (`mayCoach`).
+  { id: "coaching", group: "coaching", priority: 10, stages: ["exercise"], startMs: 0, endMs: 0,
+    detect: (s) => !!s.coaching?.length, words: "a coaching moment (tiring, struggling, a repeated fault, hesitating, doing well…)",
+    key: (s) => (s.coaching?.length ? [...s.coaching].sort().join("+") : null) },
 ];
+
+const GROUP = new Map(SITUATIONS.map((d) => [d.id, d.group]));
+
+/** May Leena's brain act now? Only when nothing is in charge, or only a coaching moment (the brain's own business). */
+export const mayCoach = (inCharge: string | null) => inCharge === null || GROUP.get(inCharge) === "coaching";
 
 export type SituationEvent =
   | { type: "start"; id: string; at: number }
