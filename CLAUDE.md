@@ -12,7 +12,7 @@ The other Supabase projects named ai-physio are old; nothing uses them.
 
 Next.js 14 (App Router) + React 18 + TypeScript, Supabase (auth + Postgres), Claude (the AI coach: `app/api/coach`,
 official `@anthropic-ai/sdk`, model `claude-opus-5-5` at low effort, `COACH_MODEL` overrides; until v0.13.0 it named a
-retired model and every call returned 404, so only fallback lines were heard), OpenAI (speech: `app/api/tts`, the natural voice "marin", v0.20.0), MediaPipe's Pose Landmarker (`@mediapipe/tasks-vision`, several people, v0.57.0) in the browser, with `@tensorflow-models/pose-detection`'s single-person BlazePose `mediapipe` runtime as the fallback.
+retired model and every call returned 404, so only fallback lines were heard), OpenAI (speech: `app/api/tts`, the natural voice "marin", v0.20.0), MediaPipe's Pose Landmarker (`@mediapipe/tasks-vision`, several people, v0.59.0) in the browser, with `@tensorflow-models/pose-detection`'s single-person BlazePose `mediapipe` runtime as the fallback.
 
 ## Commands
 
@@ -244,7 +244,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   ladder and end, run by one manager; the brain acts only when no situation is in charge). It inventories every input
   and situation today. Found: the patient's goals, the per-exercise note (`coaching_notes`), the stretch target
   (`rom_encourage_degrees`, only logged), the objectives and the template's `clinical_objective` are entered but never
-  reach Leena; `exercise_phases` / `phase_coaching_scripts` are unused; the pose model tracked one person (`poses[0]`; v0.57.0 the person lock, below).
+  reach Leena; `exercise_phases` / `phase_coaching_scripts` are unused; the pose model tracked one person (`poses[0]`; v0.59.0 the person lock, below).
   Its plan S1-S7 awaits the owner's order. The crossed-arms stop signal is assessed in BACKLOG.md.
 
 ## Known gaps (not yet fixed)
@@ -519,7 +519,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (migration `20261213000000_session_calibration.sql`, applied; `cleanLearned`), shown on the admin result.
 - The replay has no SetupWatch (it isn't driven by frames alone); the gate rule it relies on (`!calibrated`) is unchanged.
 
-## The person lock (v0.57.0, docs/LEENA.md S5, the owner's decision 3: "keep following the patient, and pause only when unsure")
+## The person lock (v0.59.0, docs/LEENA.md S5, the owner's decision 3: "keep following the patient, and pause only when unsure")
 
 - Tracking (`lib/pose/multiPoseDetector.ts`): MediaPipe's Pose Landmarker (`@mediapipe/tasks-vision` `TASKS_VERSION`
   1.2.3, the wasm from jsdelivr, the `pose_landmarker_full` model from Google's storage; VIDEO mode, `NUM_POSES` 2:
@@ -563,6 +563,28 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `noteLine`, saved as `session_results.calibration`). ai_usage route "look" (migration
   `20261214000000_ai_usage_look.sql`, applied). Patients are told on the welcome screen and in the camera line; Coach Lab
   `visionOn` (Coaching cues, default on). Legal-review notes in docs/consent/README.md.
+
+## Side bends: standing, alternating, forgiving (v0.58.0, the owner's request; migration `20261215000000_side_bend_alternating.sql`)
+
+- Standing: side bends follow the patient's profile and the stand question like the arm exercises (`choosesPosture` in
+  lib/patient/mobility.ts: `shoulder_*` and `standing_side_bend*`; app/session/page.tsx `postureFor` uses `armPosture`;
+  useFramingIntelligence `setupOf` runs the stand invite for the SideBend metrics; Record new offers the posture).
+  Standing asks for the whole body (positionCoach), seated the torso and hips; can't stand = seated, as before.
+- `standing_side_bend_alternating` (template "Side Bend Left and Right", 6 reps, laterality `alternating`):
+  `buildPrescription` makes a left side bend with that id. `lib/exercises/sideBendFlow.ts` `SideBendFlow` (pure,
+  `sideBendFlow.test.ts`), run every frame after the rep state machine in useInferenceLoop (`sideBendRef`, one per
+  prescription object, `onSideBend` callback) and in the replay (`bends`): after each judged attempt (counted or missed),
+  once back in the middle (phase ready), `pointTo` switches `side`, the metric and that side's own target in place; Leena
+  says `switchLine` ("Now lean to your right.", source coach). The wrong-way call (RepCoach, `movement` "bend") and the
+  guide read `side` every frame, so leaning to the same side twice is called the wrong way and never counts. Brief,
+  precautions (`_alternating` = both sides), the clinical name ("Lateral Trunk Flexion (Alternating Left and Right)") and
+  the session record know it.
+- Forgiving (every side bend): a lean that stops short (`failed_height`, peak at least `REAL_TRY` half way from the start
+  line to the target) eases THAT side's target `EASE_SHARE` half way toward the peak (`easedTarget`), never below `FLOOR`
+  75% of the physio's target nor within 2° of the start line, at most `MAX_EASES` 2 per side. Leena encourages
+  (`easeLine`: "Good effort, that was close. Lean a little bit more to your left if you can…", source rep), and it is
+  kept as an `ease` adaptation ("What Leena decided" on the admin result; BEND log entries). A half-hearted lean is only
+  encouraged (the rep coach's "Lean a little further, if it's comfortable.").
 
 ## Fixes from run A-80B599BE (v0.55.1, the owner's report after the v0.55.0 test run)
 

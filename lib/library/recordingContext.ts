@@ -12,7 +12,7 @@ import type { Recording } from "@/lib/testing/recording";
 import { postureSeen, type PostureSeen, type SeenPosture } from "@/lib/library/seenPosture";
 
 /** The pose model the browser runs (lib/pose/createPoseDetector.ts): the single-person BlazePose, the default for
- *  recordings that don't say. v0.57.0: the recording says which (`Recording.model`), one of `POSE_MODELS`. */
+ *  recordings that don't say. v0.59.0: the recording says which (`Recording.model`), one of `POSE_MODELS`. */
 export const POSE_MODEL = "blazepose-mediapipe-full";
 export const POSE_MODELS = { single: POSE_MODEL, multi: "pose-landmarker-full" } as const;
 

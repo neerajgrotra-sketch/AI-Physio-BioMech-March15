@@ -4,6 +4,7 @@
 // components/session/SessionRunner.tsx
 // ============================================================
 
+import { easeLine, switchLine, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
 import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
 import { CaptureVideo, uploadCaptureVideo, videoSupported } from "@/lib/session/videoCapture";
@@ -294,6 +295,7 @@ function getExerciseRequirement(id: string | undefined): string {
     case "knee_extension_bilateral":   return "Seated: straighten both knees together, hold at full extension, then lower slowly.";
     case "standing_side_bend_left":    return "Reach your right arm up and lean over to your left. Hold, then come back up slowly.";
     case "standing_side_bend_right":   return "Reach your left arm up and lean over to your right. Hold, then come back up slowly.";
+    case "standing_side_bend_alternating": return "Lean over to your left, hold, and come back up. Then to your right. Left and right in turn.";
     default: return "Perform the exercise with slow, controlled movement.";
   }
 }
@@ -309,7 +311,8 @@ function getPositionRequirement(id: string | undefined): string {
     case "shoulder_abduction_left":
     case "shoulder_abduction_bilateral": return "Face the camera directly. Seated or standing is fine.";
     case "standing_side_bend_left":
-    case "standing_side_bend_right": return "Face the camera. Stand, or sit up tall. Keep your hips still.";
+    case "standing_side_bend_right":
+    case "standing_side_bend_alternating": return "Face the camera. Stand, or sit up tall. Keep your hips still.";
     default: return "Remain upright and centered in view.";
   }
 }
@@ -1452,6 +1455,26 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // Keep a stable ref to coachingCallbacks so the inference loop
   // always calls the latest version — avoids stale closure bug
   const coachingCallbacksRef = useRef(coachingCallbacks);
+  // v0.58.0: side bends. A switch is said once the patient is back in the middle; an eased target is encouraged
+  // ("lean a little bit more…") and kept for the physio as an adaptation.
+  const sideBendRef = useRef<(ev: SideBendEvent, nowMs: number) => void>(() => {});
+  sideBendRef.current = (ev, nowMs) => {
+    const p = sessionQueue.getActivePrescription();
+    const slug = p?.id ?? "";
+    if (ev.kind === "switch") {
+      writeDebugLog("info", "BEND", `Switched to the ${ev.to} (target ${ev.target}°)`);
+      voice.say({ source: "coach", text: switchLine(ev.to), maxWaitMs: 6000 });
+      return;
+    }
+    writeDebugLog("info", "BEND", `Eased the ${ev.side} target ${ev.from}° -> ${ev.to}° (reached ${ev.peak}°, physio's ${ev.base}°, ease ${ev.n})`);
+    const cur = ledgerRef.current.current;
+    if (cur && cur.slug === slug) cur.target = ev.to;
+    brainRef.current.adaptations.push({ at: new Date(Date.now()).toISOString(), exercise: slug, index: cur?.index ?? 0, situations: ["stopped_short"], action: "ease",
+      detail: { target: ev.to, side: ev.side, note: `the ${ev.side} lean stopped short (${ev.peak}° of ${ev.from}°), so its target was eased to ${ev.to}° (the physio's ${ev.base}°, never below ${Math.round(ev.base * 75) / 100}°)` },
+      say: easeLine(ev.side, ev.n), why: "near miss on a side bend" });
+    voice.say({ source: "rep", text: easeLine(ev.side, ev.n), maxWaitMs: 4000 });
+    void nowMs;
+  };
   useEffect(() => {
     coachingCallbacksRef.current = coachingCallbacks;
   }, [coachingCallbacks]);
@@ -1459,6 +1482,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const stableCoachingCallbacks = useRef({
     onRepCompleted: (nowMs: number, peakMetric: number | null, holdDurationMs: number | null) => coachingCallbacksRef.current.onRepCompleted(nowMs, peakMetric, holdDurationMs),
     onRepFailed: (reason: string, nowMs: number) => coachingCallbacksRef.current.onRepFailed(reason, nowMs),
+    // v0.58.0 (lib/exercises/sideBendFlow.ts): the alternating side bend switched side, or a side's target eased.
+    onSideBend: (ev: SideBendEvent, nowMs: number) => sideBendRef.current(ev, nowMs),
     onHoldStarted: (ms: number, nowMs: number) => coachingCallbacksRef.current.onHoldStarted(ms, nowMs),
     onExerciseStarted: (nowMs: number) => {
       // Suppress coaching intro during framing phase — greeting already covered
@@ -2260,6 +2285,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
       [...wrongArmLines("right"), ...wrongArmLines("left"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left")].forEach((t) => lines.add(t));
+      if (combinedQueue.some((q) => (q.prescription.id ?? "").startsWith("standing_side_bend"))) SIDE_BEND_LINES.forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => q.prescription.brief?.ceiling != null)) HIGH_ENOUGH_LINES.forEach((t) => lines.add(t));
       {
         // v0.25.2: the stand question is made ahead too (made on the spot, it played garbled as the camera started).
@@ -2556,7 +2582,7 @@ At most two short natural spoken sentences. No lists.`
           for (const e of evs) {
             if (e.type !== "step") continue;
             if (e.id === "walked_away") awayStep(e.step);
-            // v0.57.0: the person lock isn't sure who the patient is; the reps are frozen meanwhile (the loop).
+            // v0.59.0: the person lock isn't sure who the patient is; the reps are frozen meanwhile (the loop).
             else if (e.id === "not_just_you") voice.say({ source: "system", key: "people", text: e.step === "say" ? NOT_JUST_YOU_LINE : NOT_JUST_YOU_RETRY });
             // v0.51.0 (S3 step 3): the placement ladder (was the rep loop's gate voice): the problem's message, then its
             // short repeat every 8 s; the problem's id as the line's key, so the positioning voices don't repeat it.

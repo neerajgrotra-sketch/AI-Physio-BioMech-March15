@@ -55,7 +55,7 @@ export type Recording = {
   };
   frames: number[][];
   live: { events: RecEvent[]; repCount: number };
-  /** v0.57.0: the pose model that made it (lib/library/recordingContext.ts POSE_MODELS; absent before: the single one). */
+  /** v0.59.0: the pose model that made it (lib/library/recordingContext.ts POSE_MODELS; absent before: the single one). */
   model?: string;
 };
 

@@ -29,7 +29,7 @@ import { kneeTargetToInterior } from "@/lib/exercises/kneeThresholds";
 import { compileBrief, knows, MAX_NOTE } from "@/lib/brief/brief";
 import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
 import { planItemFor, planLines, planSession, stationLabel } from "@/lib/plan/sessionPlan";
-import { AID_OPTIONS, armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Aid, type Mobility } from "@/lib/patient/mobility";
+import { AID_OPTIONS, armPosture, choosesPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Aid, type Mobility } from "@/lib/patient/mobility";
 import { ceilingFor, cleanPrecautions, isActive, MAX_PRECAUTION_NOTE, MAX_PRECAUTIONS, MIN_CEILING, precautionLine, PRECAUTION_MOVEMENTS, PRECAUTION_SIDES, type Precaution, type PrecautionMovement, type PrecautionSide } from "@/lib/brief/precautions";
 import { alsoSeen, cleanWatch, defaultWatch, SAY_MAX, tallyLine, watchFor, watchItems, watchTally } from "@/lib/brief/watchFor";
 import { cleanCommunication, communicationSummary, COMMUNICATION_OPTIONS, type Communication } from "@/lib/brief/communication";
@@ -1071,7 +1071,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
               {(() => {
                 const slug = ex.exercise_template?.slug ?? "";
                 const check = exerciseCheck(slug, patient.mobility ?? {});
-                const posture = slug.startsWith("shoulder_") && !isEmpty(patient.mobility ?? {}) ? armPosture(patient.mobility, null) : null;
+                const posture = choosesPosture(slug) && !isEmpty(patient.mobility ?? {}) ? armPosture(patient.mobility, null) : null;
                 // v0.48.0: a precaution's ceiling for this exercise, and whether the target is capped by it.
                 const ceil = ceilingFor(patient.precautions ?? [], slug, new Date().toISOString().slice(0, 10));
                 const tgt = overrides[i]?.rom_target ?? ex.exercise_template?.rom_acceptable_min ?? null;

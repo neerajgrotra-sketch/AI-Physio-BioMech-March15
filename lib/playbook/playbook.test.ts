@@ -196,7 +196,7 @@ describe("the placement ladder's words", () => {
   });
 });
 
-describe("not_just_you (v0.57.0, the person lock)", () => {
+describe("not_just_you (v0.59.0, the person lock)", () => {
   it("after a second unsure, she says she'll wait, then again every 15 s; ends when sure again", () => {
     const { pb, log } = play([[0, { peopleUnsure: true }], [40000, { peopleUnsure: false }]], 42000);
     const steps = log.filter((l) => l.includes("step not_just_you"));

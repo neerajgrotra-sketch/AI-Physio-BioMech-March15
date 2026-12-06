@@ -23,6 +23,7 @@
 // - liveObservation (what the camera sees panel)
 // ============================================================
 
+import { SideBendFlow, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
 import { useRef, useState, useCallback } from "react";
 import { voice } from "@/lib/voice/voice";
@@ -219,6 +220,8 @@ export type CoachingEventCallbacks = {
   onRepFailed: (failureReason: string, nowMs: number) => void;
   onHoldStarted: (holdRequiredMs: number, nowMs: number) => void;
   onExerciseStarted: (nowMs: number) => void;
+  /** v0.58.0: a side bend switched side (alternating) or eased a side's target (lib/exercises/sideBendFlow.ts). */
+  onSideBend?: (event: SideBendEvent, nowMs: number) => void;
   feedFrame: (params: {
     phase: string;
     repCount: number;
@@ -254,7 +257,7 @@ export type FramingEventCallbacks = {
 
 export function useInferenceLoop() {
   const detectorRef = useRef<PoseSource | null>(null);
-  // v0.57.0, the person lock (lib/people/personLock.ts): which of the people seen is the patient. While it isn't sure
+  // v0.59.0, the person lock (lib/people/personLock.ts): which of the people seen is the patient. While it isn't sure
   // (two people where the patient is, or a sudden jump to someone else) reps freeze like `frozenRef`.
   const multiPersonRef = useRef(true);
   const personLockRef = useRef(new PersonLock());
@@ -321,6 +324,7 @@ export function useInferenceLoop() {
   const frozenRef = useRef<null | "away" | "reposition">(null);
   // v0.53.2 (run A-27B2B914): a knee exercise done standing doesn't count (lib/interpreter/seatedGuard.ts).
   const seatedGuardRef = useRef<{ slug: string; guard: SeatedGuard } | null>(null);
+  const sideBendRef = useRef<SideBendFlow | null>(null);
   /** v0.51.0: when the prerequisite gate last held the rep counter (Date.now ms); the Playbook's placement ladder reads it. */
   const gateHeldAtRef = useRef(0);
   // Recordings for replay tests (lib/testing/recording.ts): one per exercise,
@@ -482,7 +486,7 @@ export function useInferenceLoop() {
             const poses = await detector.estimatePoses(liveVideo);
             if (!trackingActiveRef.current) return;
 
-            // v0.57.0: the patient among the people seen (lib/people/personLock.ts).
+            // v0.59.0: the patient among the people seen (lib/people/personLock.ts).
             const vw = liveVideo.videoWidth || 1, vh = liveVideo.videoHeight || 1;
             const lock = personLockRef.current.update(
               nowMs, poses.map((p) => normalizePoseFrame(p, vw, vh).landmarks), vw / vh,
@@ -625,6 +629,15 @@ export function useInferenceLoop() {
             }
 
             repStateRef.current = output.repState;
+
+            // v0.58.0: side bends (lib/exercises/sideBendFlow.ts): the alternating one switches side once back in
+            // the middle after each attempt, and a side's target eases a little after near misses. Changes the
+            // active prescription in place; the replay does the same.
+            if (isSideBend(slugNow)) {
+              if (!sideBendRef.current || !sideBendRef.current.isFor(activePrescription)) sideBendRef.current = new SideBendFlow(activePrescription);
+              for (const ev of sideBendRef.current.update(output.repState, activePrescription, output.activeMetricValue))
+                coachingCallbacks.onSideBend?.(ev, nowMs);
+            } else sideBendRef.current = null;
 
             // ── Recording for replay tests (lib/testing/recording.ts) ──
             // Not after the exercise is complete (its recording was sent then): the frames until the next exercise
@@ -980,7 +993,7 @@ export function useInferenceLoop() {
     },
     /** Stop reps (any phase) while the patient is away or being repositioned. */
     setFrozen: (why: null | "away" | "reposition") => { frozenRef.current = why; },
-    /** v0.57.0: track several people (MediaPipe's Pose Landmarker) and follow only the patient; read when tracking
+    /** v0.59.0: track several people (MediaPipe's Pose Landmarker) and follow only the patient; read when tracking
      *  starts (Coach Lab `multiPerson`). Off: the single-person detector, with the person lock as a jump guard. */
     setMultiPerson: (on: boolean) => { multiPersonRef.current = on; },
     /** The person lock now: free (before placement), patient, unsure (reps frozen), none; others in view; since when. */

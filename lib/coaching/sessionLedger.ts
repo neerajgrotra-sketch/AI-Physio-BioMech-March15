@@ -165,6 +165,7 @@ export class SessionLedger {
       ...(ex.target !== null && ex.slug.startsWith("knee_extension")
         ? [`Say the target as "${targetPhrase("kneeAngleRight", ex.target)}" (never in degrees).`]
         : ex.slug === "sit_to_stand" ? ["The target is standing up fully, tall, then sitting down with control (never in degrees)."]
+        : ex.slug === "standing_side_bend_alternating" ? [`Side bends to the left and right in turn: the other arm reaches up and over, the trunk leans sideways, held, then back up slowly, then the other side. It starts on the left and switches after each attempt; Leena says "Now lean to your right/left". Say it as "lean over to your left" or "a little further, if it's comfortable" (never in degrees, never push past comfort).`]
         : ex.slug.startsWith("standing_side_bend") ? [`A side bend to the ${ex.slug.endsWith("left") ? "left" : "right"}: the other arm reaches up and over, the trunk leans sideways, held, then back up slowly. Say it as "lean over to your ${ex.slug.endsWith("left") ? "left" : "right"}" or "a little further, if it's comfortable" (never in degrees, never push past comfort).`] : []),
       `Done: ${passed} of ${ex.repTarget} counted, ${ex.reps.length - passed} missed.`,
       ...exerciseFacts(ex.brief),

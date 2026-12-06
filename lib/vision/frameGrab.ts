@@ -4,7 +4,7 @@
 // One still picture for Leena's look (v0.56.0): the current camera frame, IMAGE_WIDTH wide, with the face
 // pixelated (lib/vision/look.ts faceBox) before it leaves the browser, as a JPEG data URL. Pixelated by drawing the
 // face box down to a few pixels and back up without smoothing (works where canvas filters don't, e.g. Safari).
-// Null when there is no frame or no face can be found to pixelate: then nothing is sent. v0.57.0: the faces of
+// Null when there is no frame or no face can be found to pixelate: then nothing is sent. v0.59.0: the faces of
 // everyone else the pose model sees are pixelated too.
 // ============================================================
 
@@ -41,7 +41,7 @@ function pixelate(canvas: HTMLCanvasElement, c: CanvasRenderingContext2D, box: {
 }
 
 /**
- * The frame with the patient's face pixelated (needed: no face found, nothing is sent) and, since v0.57.0, every
+ * The frame with the patient's face pixelated (needed: no face found, nothing is sent) and, since v0.59.0, every
  * other person's face the pose model found too (`others`).
  */
 export function grabFrame(video: HTMLVideoElement | null, landmarks: PoseLandmarksMap, others: PoseLandmarksMap[] = []): string | null {

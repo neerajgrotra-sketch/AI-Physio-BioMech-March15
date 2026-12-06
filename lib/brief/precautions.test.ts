@@ -20,6 +20,7 @@ describe("precautions", () => {
   it("knows the movement and side of an exercise", () => {
     expect(movementOfSlug("shoulder_flexion_right")).toEqual({ movement: "shoulder_flexion", side: "right" });
     expect(movementOfSlug("shoulder_abduction_bilateral")).toEqual({ movement: "shoulder_abduction", side: "both" });
+    expect(movementOfSlug("standing_side_bend_alternating")).toEqual({ movement: "side_bend", side: "both" });
     expect(movementOfSlug("standing_side_bend_left")).toEqual({ movement: "side_bend", side: "left" });
     expect(movementOfSlug("knee_extension_right")).toBeNull();
   });
