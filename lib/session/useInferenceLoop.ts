@@ -298,6 +298,10 @@ export function useInferenceLoop() {
   const calibrationBaselineRef = useRef<number>(0);
   const calibrationStartMsRef = useRef<number | null>(null);
   const calibrationWindowMs = 3000; // sample for 3 seconds — more resting frames
+  // v0.55.0: the resting position is being taken again (SetupWatch); the target in force is kept (an eased target
+  // stays eased; the target never depended on the rest anyway).
+  const rebasingRef = useRef<boolean>(false);
+  const getPrescriptionRef = useRef<() => ExercisePrescription | null>(() => null);
   // Held by the screen during the range check (lib/session/reachCheck.ts):
   // before the first rep, nothing counts while it is on.
   const repHoldRef = useRef(false);
@@ -369,6 +373,7 @@ export function useInferenceLoop() {
     calibrationCompleteRef.current = false;
     calibrationBaselineRef.current = 0;
     calibrationStartMsRef.current = null;
+    rebasingRef.current = false;
     setCalibrationBaseline(0);
 
     setPhase("ready");
@@ -419,6 +424,7 @@ export function useInferenceLoop() {
         prescription: ExercisePrescription
       ) => { ready: boolean; message: string }
     ) => {
+      getPrescriptionRef.current = getPrescription;
       try {
         setEngineStatus("loading");
         setEngineError("");
@@ -529,7 +535,10 @@ export function useInferenceLoop() {
                     romTargetDegrees: (activePrescription as any).romTargetDegrees ?? null,
                   });
                   if (t) {
+                    const keepTarget = rebasingRef.current ? activePrescription.targetThreshold : undefined;
                     applyThresholds(activePrescription, t);
+                    if (keepTarget !== undefined && keepTarget !== null) activePrescription.targetThreshold = Math.max(keepTarget, t.start + 10);
+                    rebasingRef.current = false;
                     calibrationBaselineRef.current = t.baseline;
                     setCalibrationBaseline(t.baseline);
                     console.log(
@@ -919,6 +928,18 @@ export function useInferenceLoop() {
     getFeatures: () => featuresRef.current,
     /** The resting baseline has been taken for this exercise (thresholds are set). */
     isCalibrated: () => calibrationCompleteRef.current,
+    /** v0.55.0: take the resting position again (the patient moved, sat or stood, or came back). Between reps only;
+     *  the reps wait until it is taken (the gate's `!calibrated`). False when there is nothing to take again (fixed
+     *  thresholds, or not yet calibrated). */
+    recalibrate: (): boolean => {
+      const p = getPrescriptionRef.current();
+      if (!calibrationCompleteRef.current || !p || calibrationKindFor(p.target.metric) === "none") return false;
+      calibrationSamplesRef.current = [];
+      calibrationStartMsRef.current = null;
+      calibrationCompleteRef.current = false;
+      rebasingRef.current = true;
+      return true;
+    },
     /** Hold the rep counter before the first rep (the range check). */
     setRepHold: (on: boolean) => { repHoldRef.current = on; },
     /** Record each exercise for replay tests; `index` gives the exercise's place in the run. */

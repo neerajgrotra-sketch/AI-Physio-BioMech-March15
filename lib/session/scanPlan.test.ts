@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { RESCAN_AWAY_MS, ScanPlan, reachPlanFor, scanGroupOf } from "@/lib/session/scanPlan";
+import { ScanPlan, reachChecksFor, scanGroupOf, scanKeyOf } from "@/lib/session/scanPlan";
 import { ScanQuality, lightingOf, scanLine } from "@/lib/session/scanQuality";
 
-describe("scan once per body group (v0.31.0)", () => {
+describe("scan once per station (v0.31.0, v0.55.0)", () => {
   it("groups: arms and side bends are upper; knees and sit to stand are lower", () => {
     expect(scanGroupOf("shoulder_flexion_right")).toBe("upper");
     expect(scanGroupOf("shoulder_abduction_bilateral")).toBe("upper");
@@ -12,33 +12,48 @@ describe("scan once per body group (v0.31.0)", () => {
     expect(scanGroupOf("something_else")).toBeNull();
   });
 
-  it("one quick check for all the arm exercises: both arms when the session uses both", () => {
-    expect(reachPlanFor([{ slug: "shoulder_flexion_right", side: "right" }, { slug: "shoulder_flexion_left", side: "left" }]))
-      .toEqual({ kind: "forward", side: "both" });
-    expect(reachPlanFor([{ slug: "shoulder_flexion_right", side: "right" }])).toEqual({ kind: "forward", side: "right" });
-    expect(reachPlanFor([{ slug: "knee_extension_right", side: "right" }, { slug: "shoulder_abduction_bilateral", side: "both" }]))
-      .toEqual({ kind: "side", side: "both" });
-    expect(reachPlanFor([{ slug: "sit_to_stand", side: "center" }])).toBeNull();
+  it("v0.55.0: the arm checks one arm at a time, in the order the arms first come up", () => {
+    expect(reachChecksFor([{ slug: "shoulder_flexion_right", side: "right" }, { slug: "shoulder_flexion_left", side: "left" }]))
+      .toEqual([{ kind: "forward", side: "right" }, { kind: "forward", side: "left" }]);
+    expect(reachChecksFor([{ slug: "shoulder_abduction_left", side: "left" }, { slug: "shoulder_abduction_right", side: "right" },
+      { slug: "shoulder_abduction_bilateral", side: "both" }, { slug: "shoulder_flexion_right", side: "right" }]))
+      .toEqual([{ kind: "side", side: "left" }, { kind: "side", side: "right" }]);
+    expect(reachChecksFor([{ slug: "shoulder_flexion_right", side: "right" }])).toEqual([{ kind: "forward", side: "right" }]);
+    expect(reachChecksFor([{ slug: "knee_extension_right", side: "right" }, { slug: "shoulder_abduction_bilateral", side: "both" }]))
+      .toEqual([{ kind: "side", side: "both" }]);
+    expect(reachChecksFor([{ slug: "sit_to_stand", side: "center" }])).toEqual([]);
   });
 
-  it("each group scans once; away for a while scans again; a poor scan is retried only once", () => {
+  it("scans are kept per station (a second visit shares it), else per body group", () => {
+    expect(scanKeyOf("shoulder_flexion_right", "front")).toBe("front");
+    expect(scanKeyOf("shoulder_flexion_right", "front#2")).toBe("front");
+    expect(scanKeyOf("knee_extension_left", "side:left")).toBe("side:left");
+    expect(scanKeyOf("knee_extension_left", null)).toBe("lower");
+  });
+
+  it("each station scans once; a re-check scans again; a poor scan is retried only once; arm checks in turn", () => {
     const p = new ScanPlan();
-    expect(p.needsScan("upper")).toBe(true);
-    p.markScanned("upper");
-    expect(p.needsScan("upper")).toBe(false);          // the next arm exercise: no scan
-    expect(p.needsScan("lower")).toBe(true);           // switching to legs: one scan
-    p.markScanned("lower");
-    expect(p.noteAway(3000)).toBe(false);              // a short step away: nothing
-    expect(p.noteAway(RESCAN_AWAY_MS + 1)).toBe(true); // away a while: scan again
-    expect(p.needsScan("upper")).toBe(true);
-    p.markScanned("upper");
-    expect(p.retryPoor("upper")).toBe(true);
-    expect(p.needsScan("upper")).toBe(true);
-    p.markScanned("upper");
-    expect(p.retryPoor("upper")).toBe(false);          // never loops in a dim room
-    expect(p.needsReach()).toBe(true);
-    p.markReached();
-    expect(p.needsReach()).toBe(false);
+    expect(p.needsScan("front")).toBe(true);
+    p.markScanned("front");
+    expect(p.needsScan("front")).toBe(false);          // the next arm exercise: no scan
+    expect(p.needsScan("side:right")).toBe(true);      // a new position: one scan
+    p.unscan("front");
+    expect(p.needsScan("front")).toBe(true);           // re-checked
+    p.markScanned("front");
+    expect(p.retryPoor("front")).toBe(true);
+    expect(p.needsScan("front")).toBe(true);
+    p.markScanned("front");
+    expect(p.retryPoor("front")).toBe(false);          // never loops in a dim room
+    expect(p.nextReach(2)).toBe(0);
+    p.markReached(0);
+    expect(p.nextReach(2)).toBe(1);
+    p.markReached(1);
+    expect(p.needsReach(2)).toBe(false);
+    expect(p.again).toBe(false);
+    p.recheckArms();
+    expect([p.nextReach(2), p.again]).toEqual([0, true]);
+    p.reset();
+    expect(p.again).toBe(false);
   });
 });
 

@@ -125,3 +125,16 @@ describe("placement within a station", () => {
     expect(room).toEqual(["arm_up_forward"]);
   });
 });
+
+describe("changing position (v0.55.0)", () => {
+  it("says where to turn, once, when the station changes", async () => {
+    const { changeLine, changesPosition, CHANGE_LINES } = await import("./sessionPlan");
+    expect(changeLine("side:right")).toBe("That's everything in this position. For the next exercises, please turn so your right side faces the camera. I'll guide you.");
+    expect(changeLine("front#2")).toMatch(/turn to face the camera/);
+    expect(CHANGE_LINES).toHaveLength(4);
+    expect(changesPosition("front", "front")).toBe(false);
+    expect(changesPosition("front", "side:right")).toBe(true);
+    expect(changesPosition("front", "front#2")).toBe(true);
+    expect(changesPosition(undefined, "front")).toBe(false); // captures and older sessions have no stations
+  });
+});

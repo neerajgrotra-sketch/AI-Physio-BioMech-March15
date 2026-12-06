@@ -11,6 +11,8 @@
 // whatever a browser sends. Pure. Tested by resultsPayload.test.ts.
 // ============================================================
 
+import { cleanLearned, type Learned } from "@/lib/session/learned";
+
 export type CleanSession = {
   started_at: string;
   completed_at: string;
@@ -22,6 +24,8 @@ export type CleanSession = {
   scan_quality?: CleanScan[];
   /** v0.44.0: what Leena's brain did (lib/brain/gate.ts Adaptation), at most 60. */
   adaptations?: CleanAdaptation[];
+  /** v0.55.0: what Leena learned about the set-up (lib/session/learned.ts), at most 60. */
+  calibration?: Learned[];
 };
 
 export type CleanAdaptation = {
@@ -122,6 +126,7 @@ export function cleanSession(raw: any): CleanSession | null {
     ...(raw?.patient_feedback === "great" || raw?.patient_feedback === "okay" || raw?.patient_feedback === "hard" ? { patient_feedback: raw.patient_feedback } : {}),
     ...(cleanScans(raw?.scan_quality) ? { scan_quality: cleanScans(raw?.scan_quality) } : {}),
     ...(cleanAdaptations(raw?.adaptations) ? { adaptations: cleanAdaptations(raw?.adaptations) } : {}),
+    ...(cleanLearned(raw?.calibration) ? { calibration: cleanLearned(raw?.calibration)! } : {}),
   };
 }
 

@@ -193,3 +193,56 @@ describe("v0.24.1: when the body scan plays", () => {
     expect(c.atTop).toBe(true);                          // up and steady / holding
   });
 });
+
+describe("v0.55.0: each arm on its own (station set-up)", () => {
+  /** Feeds the check like the session screen: each line takes `sayMs` to be said. */
+  function talk(c: ReachCheck, path: number[], sayMs = 2500) {
+    const said: string[] = [];
+    let busy = 0;
+    path.forEach((m, k) => {
+      const t = k * 33;
+      const l = c.update(t, m, S, t >= busy);
+      if (l) { said.push(l); busy = t + sayMs; }
+    });
+    return said;
+  }
+
+  it("the second arm is asked for at once, briefly, without the explanation or the demonstration", () => {
+    const c = new ReachCheck({ side: "left", kind: "side", start: 46, target: 100, nowMs: 0, brief: true });
+    const said = talk(c, seg(25, 25, 2000));
+    expect(said).toEqual(["Now your left arm. Lift it out to the side, as high as is comfortable, and hold it there."]);
+    expect(c.introStep).toBe("invite");
+  });
+
+  it("the lift line comes from where this arm rests, not the exercise arm's start line (run A-E3B09505)", () => {
+    // The exercise's start line (46°) came from the other arm. Resting at 20° it still serves (within 35° of the rest);
+    // a hand resting on the desk at 55° needs its own line, or it reads as lifted.
+    const c = new ReachCheck({ side: "left", start: 46, target: 110, nowMs: 0, brief: true });
+    talk(c, seg(20, 20, 1500));
+    expect(c.rest).toBeCloseTo(20, 0);
+    expect(c.start).toBe(46);
+    const hi = new ReachCheck({ side: "left", start: 46, target: 110, nowMs: 0, brief: true });
+    talk(hi, seg(55, 55, 1500)); // a hand resting on the desk
+    expect(hi.start).toBe(75);   // 55 + 20: the start line from the other arm is too low for this one
+  });
+
+  it("a small lift is asked for once more, then taken as today's range, said out loud", () => {
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0, brief: true });
+    const small = [...seg(25, 25, 1500), ...seg(25, 58, 600), ...seg(58, 58, 600), ...seg(58, 25, 600), ...seg(25, 25, 3000)];
+    const said = talk(c, [...small, ...small]);
+    expect(said[1]).toMatch(/^That was only a small lift\. Once more, if you can: lift your right arm forward/);
+    expect(said[said.length - 1]).toMatch(/comfortable range today/);
+    expect(c.stage).toBe("done");
+    const r = c.result();
+    expect(r.small).toBe(true);
+    expect(r.skipped).toBeNull();
+    expect(r.peak).toBeCloseTo(58, 0);
+  });
+
+  it("no lift at all says so, and that the usual settings are used", () => {
+    const c = new ReachCheck({ side: "left", start: 50, target: 110, nowMs: 0, brief: true });
+    const said = talk(c, seg(25, 25, GIVE_UP_MS + 3000));
+    expect(said[said.length - 1]).toBe("I didn't see your left arm lift, so I'll use the usual settings for now.");
+    expect(c.result().skipped).toBe("no_lift");
+  });
+});
