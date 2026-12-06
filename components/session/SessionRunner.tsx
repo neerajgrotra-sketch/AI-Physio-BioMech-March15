@@ -548,6 +548,8 @@ function SessionSummaryOverlay({ summary, patientName, sessionTitle, onDone, onV
 interface SessionRunnerProps {
   /** v0.47.0: the Session Brief (lib/brief/brief.ts): the goal, the objective, the physio's notes. */
   brief?: import("@/lib/brief/brief").SessionBrief;
+  /** v0.54.0: the session plan in words (lib/plan/sessionPlan.ts), logged as PLAN at Begin. */
+  planLines?: string[];
   prescriptionQueue?: import("@/lib/types/exercise").ExercisePrescription[];
   /** Rest periods between protocol blocks. afterIndex = last exercise index before rest. */
   restBoundaries?: { afterIndex: number; restMs: number }[];
@@ -615,7 +617,7 @@ const CAMERA_STALLED_LINE = "I've lost the camera picture for a moment. Hold on 
 const CAMERA_BACK_LINE = "That's better, I can see again.";
 const CAMERA_LOST_LINE = "I can't get the camera picture back, so I'll save your session for now. You can carry on later today.";
 
-export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, pastSessions, savedStatus, savedProgress, coachSettings: savedCoach, capture, brief }: SessionRunnerProps = {}) {
+export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, pastSessions, savedStatus, savedProgress, coachSettings: savedCoach, capture, brief, planLines }: SessionRunnerProps = {}) {
   const { sessions } = useSessionLibrary();
   const exercises = ACTIVE_EXERCISE_LIBRARY;
   const cameraRef = useRef<CameraViewportHandle | null>(null);
@@ -2110,6 +2112,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     sessionStartedAtMsRef.current = Date.now();
     globalDebugLog = []; // clear buffer from any previous session
     writeDebugLog("info", "SESSION", `Beginning — ${combinedQueue.length} exercise(s), patient: ${patientProfile.type}`, `app ${versionLabel()}`);
+    if (planLines?.length) writeDebugLog("info", "PLAN", planLines[0], planLines.slice(1).join(" | "));
     // Fetch the lines every session says, and each exercise's own coaching lines, ahead of time,
     // so the natural voice plays them without a wait (v0.20.0).
     {

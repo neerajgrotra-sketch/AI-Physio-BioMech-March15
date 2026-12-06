@@ -5,7 +5,9 @@
 // All data is fetched here and passed as plain props to SessionPageClient.
 // No Supabase calls ever reach the browser.
 
-import { armPosture, cleanMobility, mobilitySummary, type Mobility } from '@/lib/patient/mobility';
+import { armPosture, canStand, cleanMobility, mobilitySummary, type Mobility } from '@/lib/patient/mobility';
+import { planSession, planLines, remapRests, type PlanItem } from '@/lib/plan/sessionPlan';
+import { positionSetupFor } from '@/lib/positioning/positionCoach';
 import { cappedTarget, ceilingFor, cleanPrecautions, isActive, precautionLine, type Precaution } from '@/lib/brief/precautions';
 import type { PastSession } from '@/lib/patient/history';
 import { isScript, type CaptureInfo } from '@/lib/library/captureScripts';
@@ -115,6 +117,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       capture_script,
       capture_posture,
       progress,
+      keep_order,
       session_blocks (
         id,
         sequence_order,
@@ -337,7 +340,9 @@ export default async function SessionPage({ searchParams }: PageProps) {
   // A capture uses the posture chosen when it was set up.
   const postureFor = (slug: string, templatePosture: string | null | undefined) =>
     capture && cap.capture_posture && slug.startsWith('shoulder_') ? cap.capture_posture
-      : slug.startsWith('shoulder_') ? armPosture(mobility, templatePosture) : templatePosture;
+      : slug.startsWith('shoulder_') ? armPosture(mobility, templatePosture)
+      // v0.54.0: side bends sitting tall when the patient can't stand (the session plan says so).
+      : slug.startsWith('standing_side_bend') && !canStand(mobility) ? 'seated' : templatePosture;
   const today = todayIso();
   const mapped: ExercisePrescription[] = [];
   const boundaries: { afterIndex: number; restMs: number }[] = [];
@@ -421,11 +426,26 @@ export default async function SessionPage({ searchParams }: PageProps) {
   // A capture (v0.41.0): the whole body in the picture, seated or standing, so the posture can be seen and checked.
   if (capture) for (const p of mapped) p.wholeBody = true;
 
+  // ── The session plan (v0.54.0, lib/plan/sessionPlan.ts): the exercises grouped by position, so the patient moves as
+  // little as possible and placement asks only for what the current position needs. A capture is one exercise.
+  let runList = mapped;
+  let runRests = boundaries;
+  let planWords: string[] = [];
+  if (!capture && mapped.length > 0) {
+    const items: PlanItem[] = mapped.map((p) => { const s = positionSetupFor(p); return { slug: p.id, name: p.name, view: s.view, side: s.side }; });
+    const plan = planSession(items, { keepOrder: !!(data as { keep_order?: boolean | null }).keep_order, mobility });
+    plan.order.forEach((i) => { mapped[i].station = plan.stationOf[i] ?? undefined; });
+    runList = plan.order.map((i) => mapped[i]);
+    runRests = remapRests(boundaries, plan.order);
+    planWords = planLines(plan, items);
+  }
+
   return (
     <SessionPageClient
       prescriptionId={prescriptionId}
-      prescriptions={mapped}
-      restBoundaries={boundaries}
+      prescriptions={runList}
+      restBoundaries={runRests}
+      planLines={planWords}
       sessionTitle={data.title}
       patientProfile={patientProfile}
       patientName={patientName}

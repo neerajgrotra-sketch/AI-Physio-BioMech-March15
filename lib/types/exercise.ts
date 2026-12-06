@@ -190,6 +190,9 @@ export type ExercisePrescription = {
   wholeBody?: boolean;
   /** v0.47.0: the Session Brief's part for this exercise (lib/brief/brief.ts): why, the physio's note, the stretch. */
   brief?: import("@/lib/brief/brief").BriefExercise | null;
+  /** v0.54.0: the session plan's station (lib/plan/sessionPlan.ts): exercises done in the same position. Placement
+   *  asks only for what this station's exercises need. Absent: the whole session counts as one. */
+  station?: string;
   /** From the template's camera_position; absent means the exercise's default. */
   camera?: CameraPreference;
   description: string;

@@ -465,6 +465,33 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - A new report from a run becomes a scenario in `flow.test.ts` (real poses through `placeFrame`), next to the conductor's
   simulator tests. Next: move more of the session's decisions (the stand question, the quick check, rests) onto it.
 
+## The session plan (v0.54.0, the owner: "understand the entire protocol and the profile, and position the person so the exercises can be done without much interruption, like a real physio")
+
+- `lib/plan/sessionPlan.ts` (pure, `sessionPlan.test.ts`), made in app/session/page.tsx before the session: `planSession(items,
+  { keepOrder, mobility })` groups the exercises into stations by where the patient must be for the camera: facing it
+  (arm raises facing the camera, abduction, side bends: "front"), side on with the right or the left side to it
+  ("side:right" / "side:left"; forward raises with no camera choice are side on). Exercises that work with either side
+  to the camera (both knees, sit to stand) join the side-on station nearest them in the physio's order, so they cost no
+  turn. The order is by station, in the order the stations first come up, the physio's order kept within each
+  (`order`, `reordered`, `turns`); with `sessions.keep_order` (migration `20261212000000_session_keep_order.sql`, applied;
+  Assign Protocol "Keep my order") the physio's order runs and the stations are its runs ("front#2" for a second visit).
+- The profile: an exercise that needs standing (`STANDING_EXERCISES`) is left out for a patient who can't stand
+  (`conflicts`), and Assign Protocol won't assign or save such a protocol (the button is disabled with the reason);
+  side bends run seated for them (`postureFor` in page.tsx, `notes`).
+- page.tsx reorders the prescriptions by `order`, sets `ExercisePrescription.station`, moves the rests with the exercise
+  they follow (`remapRests`; one that would come last is dropped) and passes `planLines` (logged as PLAN at Begin).
+  Not for captures. A session paused before v0.54.0 and continued the same day keeps its old indexes (a known edge).
+- Placement asks only for the station's needs: `useFramingIntelligence.setPlan` groups the set-ups by station, and
+  `planSetup` takes only the station's peers (it took the whole session's from the first exercise: standing, room for
+  the arms, the feet for later knee exercises, during Left Arm Out in run A-E3B09505). `PositionSetup.station` makes
+  `setupFamily` the station (without the movement), so arms out then arms forward keep one placement; a new station
+  places again.
+- Assign Protocol shows "What Leena will do" (`planItemFor` from the slug and the template's camera position, which
+  agrees with `positionSetupFor`, tested; `planLines`): the positions, the exercises in each, whether they were grouped,
+  what is left out.
+- Next (the owner's go, 2026-12-06): station set-up (one placement and one calibration per station, each arm on its own,
+  a spoken change of position), then Claude's look at each station (needs the consent decision), then a person lock.
+
 ## Fixes from run A-F5D18BAB (v0.45.1, the owner's report)
 
 - Hands out of the picture: the owner stood up mid-set and the raised hands went off the top of the picture; Leena
