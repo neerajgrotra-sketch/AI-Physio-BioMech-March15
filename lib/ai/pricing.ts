@@ -89,6 +89,7 @@ export const ROUTE_NAMES: Record<string, string> = {
   coach: "Coaching lines (Claude)",
   decide: "Leena's decisions (Claude)",
   tts: "Voice (speech, estimated)",
+  look: "Leena's look at the set-up (Claude, photo)",
 };
 
 export function money(usd: number): string {

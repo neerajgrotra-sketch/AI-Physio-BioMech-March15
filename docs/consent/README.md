@@ -18,3 +18,14 @@ agreed one. Once reviewed, set the version's status to `approved`.
 What withdrawal does (the owner's decision): capture recordings are deleted, rows and files; therapy recordings leave
 the Movement Library and every future dataset, and stay with the session record unless the person asks for them to be
 deleted too.
+
+## For the legal review: Leena's look (v0.56.0, the owner's decision 2026-12-06)
+
+Not yet in any consent text. During a session Leena sends a few still pictures of the patient's set-up (at most 8 a
+session, 512 px wide, the face pixelated in the browser before sending) to Anthropic's Claude API, a service in the
+United States, which describes the set-up (chair, space, light, camera angle, clothing). The pictures are not stored by
+Rehably; only the text answer is kept (session log, "What Leena learned"). Patients are told on the welcome screen
+before they begin ("To check your set-up, Leena sends a few still pictures to an AI service (in the United States),
+with your face blurred. They aren't stored."), and Leena says so as the camera comes on. The clinic can turn it off
+(Coach Lab, "Leena looks at the set-up"). To review: whether `coached-v2` should name it, the cross-border transfer
+notice under PIPEDA / provincial health privacy law, and Anthropic's retention terms (or a zero-retention agreement).

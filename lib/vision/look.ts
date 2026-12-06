@@ -1,0 +1,211 @@
+// ============================================================
+// lib/vision/look.ts
+// ============================================================
+// Leena's look (v0.56.0, the owner's decision 2026-12-06: still pictures may go to the AI). The body points can't
+// see the room: the chair, the light, the camera's angle, clothes hiding the elbows, a walker out of reach, someone
+// else in view. At a few moments Leena sends one small still picture, the face pixelated, to Claude, which answers
+// with what it sees and, if something needs fixing, one short line she says. The picture is never stored: only the
+// text answer (VISION in the log, a "look" line in What Leena learned). The body points still count every rep.
+//
+// When she looks (`VisionWatch`): once each station is first placed ("station"); when a scan is poor ("poor_scan");
+// when placing has been stuck for `STUCK_MS` with the patient in view ("cant_place", once per station); after
+// `MISSES` failed reps in a row in an exercise ("misses", once per exercise). At most `MAX_LOOKS` a session,
+// `GAP_MS` apart, one at a time.
+//
+// Pure (no DOM): `faceBox` finds the face to pixelate from the body points, `cleanVerdict` checks Claude's answer,
+// `sayFor` picks what Leena says, `lookText` / `noteLine` put it in words. Tested by look.test.ts.
+// ============================================================
+
+import type { PoseLandmarksMap } from "@/lib/types/pose";
+
+export type LookWhy = "station" | "poor_scan" | "cant_place" | "misses";
+
+export const MAX_LOOKS = 8;
+export const GAP_MS = 20_000;
+export const STUCK_MS = 30_000;
+export const MISSES = 3;
+export const MAX_SAY = 180;
+export const MAX_SCENE = 200;
+export const IMAGE_WIDTH = 512;
+
+/** Issues Claude may report. Safety ones are said first. */
+export const ISSUES = [
+  "unsafe_chair",      // a chair on wheels or a swivel chair where they will stand up or lean
+  "no_space",          // not enough clear space round them for the movement
+  "trip_hazard",       // things on the floor where they will step or stand
+  "aid_out_of_reach",  // a walker or cane out of reach when they will stand
+  "camera_angle",      // the camera too low, too high or tilted
+  "lighting",          // too dark, or bright light behind them
+  "clothing",          // loose or baggy clothes hiding the elbows, knees or hips
+  "armrests",          // armrests in the way of the movement
+  "body_hidden",       // part of the body the exercise needs is hidden (behind a chair, a table, off the picture)
+  "other_person",      // someone else in view
+  "pet",               // a pet in view
+  "other",
+] as const;
+export type IssueKind = (typeof ISSUES)[number];
+export const SAFETY: IssueKind[] = ["unsafe_chair", "no_space", "trip_hazard", "aid_out_of_reach"];
+
+export type Issue = { kind: IssueKind; detail: string };
+export type Verdict = { ok: boolean; issues: Issue[]; scene: string; say: string | null };
+
+/** What the page sends with the picture: why it looked and what this position needs, in words. */
+export type LookAsk = {
+  why: LookWhy;
+  view: "front" | "side" | "either";
+  side?: "left" | "right" | null; // side on: which side faces the camera
+  posture: "seated" | "standing" | "either";
+  exercises: string[];  // the station's exercises, by name
+  standing: boolean;    // any exercise here stands up (sit to stand, standing exercises)
+  aids?: string[];      // walker, cane, chair with arms, caregiver
+  detail?: string;      // what the numbers show: the placement problem, the scan's advice, the misses
+};
+
+// ---------------------------------------------------------------- when to look
+
+export type LookTrigger = { why: LookWhy; key: string; detail?: string };
+
+export class VisionWatch {
+  private n = 0;
+  private lastAt = -Infinity;
+  private busy = false;
+  private seen = new Set<string>();   // `${why}:${key}` looked at already
+  private stuckSince: number | null = null;
+  private missRun = new Map<string, number>(); // exercise -> failed reps in a row
+
+  constructor(private readonly max = MAX_LOOKS, private readonly gap = GAP_MS) {}
+
+  get count() { return this.n; }
+  get inFlight() { return this.busy; }
+
+  private may(t: number, why: LookWhy, key: string): boolean {
+    return !this.busy && this.n < this.max && t - this.lastAt >= this.gap && !this.seen.has(`${why}:${key}`);
+  }
+  private take(t: number, why: LookWhy, key: string, detail?: string): LookTrigger {
+    this.seen.add(`${why}:${key}`);
+    this.n += 1; this.lastAt = t; this.busy = true;
+    return { why, key, detail };
+  }
+  /** The answer (or its failure) is back. */
+  done() { this.busy = false; }
+
+  /** A station has just been placed for the first time. */
+  placed(t: number, station: string): LookTrigger | null {
+    this.stuckSince = null;
+    return this.may(t, "station", station) ? this.take(t, "station", station) : null;
+  }
+  /** A scan came out poor. */
+  poorScan(t: number, station: string, advice?: string): LookTrigger | null {
+    return this.may(t, "poor_scan", station) ? this.take(t, "poor_scan", station, advice) : null;
+  }
+  /** Every frame while placing: stuck `STUCK_MS` with the patient in view, unplaced. */
+  placing(t: number, station: string, present: boolean, placed: boolean, problem?: string): LookTrigger | null {
+    if (!present || placed) { this.stuckSince = null; return null; }
+    this.stuckSince ??= t;
+    if (t - this.stuckSince < STUCK_MS || !this.may(t, "cant_place", station)) return null;
+    this.stuckSince = null;
+    return this.take(t, "cant_place", station, problem);
+  }
+  /** A rep was judged: `MISSES` failures in a row in one exercise. */
+  rep(t: number, exercise: string, counted: boolean, reasons: string[]): LookTrigger | null {
+    const run = counted ? 0 : (this.missRun.get(exercise) ?? 0) + 1;
+    this.missRun.set(exercise, run);
+    if (run < MISSES || !this.may(t, "misses", exercise)) return null;
+    return this.take(t, "misses", exercise, reasons.slice(-MISSES).join(", "));
+  }
+}
+
+// ---------------------------------------------------------------- the face, pixelated
+
+type Box = { x: number; y: number; w: number; h: number };
+const ok = (p?: { x: number; y: number; score?: number }) => !!p && (p.score ?? 1) >= 0.3;
+
+/**
+ * The face to pixelate, in picture fractions (0..1), from the body points (the raw camera frame, not mirrored):
+ * a square round the head, generous so the hair and chin go too. Without face points, the space above the
+ * shoulders. Null when neither can be found: then no picture is sent.
+ */
+export function faceBox(lm: PoseLandmarksMap, aspect: number): Box | null {
+  const ls = lm.left_shoulder, rs = lm.right_shoulder;
+  const shoulders = ok(ls) && ok(rs);
+  const sw = shoulders ? Math.hypot((ls!.x - rs!.x) * aspect, ls!.y - rs!.y) : 0; // in picture heights
+  const face = (["nose", "left_eye", "right_eye", "left_ear", "right_ear"] as const).map((k) => lm[k]).filter(ok) as Array<{ x: number; y: number }>;
+  let cx: number, cy: number, r: number;
+  if (face.length) {
+    cx = face.reduce((s, p) => s + p.x, 0) / face.length;
+    cy = face.reduce((s, p) => s + p.y, 0) / face.length;
+    const spread = Math.max(...face.map((p) => Math.hypot((p.x - cx) * aspect, p.y - cy)));
+    r = Math.max(spread * 2.2, sw * 0.35, 0.06);
+  } else if (shoulders) {
+    cx = (ls!.x + rs!.x) / 2;
+    r = Math.max(sw * 0.45, 0.06);
+    cy = (ls!.y + rs!.y) / 2 - r * 1.2;
+  } else return null;
+  // r is in picture heights: the box is 2r wide, from 1.3r above the face's middle (hair) to 1.1r below (chin).
+  const w = (2 * r) / aspect, h = 2.4 * r;
+  const x = Math.max(0, cx - w / 2), y = Math.max(0, cy - 1.3 * r);
+  return { x, y, w: Math.min(1 - x, w), h: Math.min(1 - y, h) };
+}
+
+// ---------------------------------------------------------------- the answer
+
+const clip = (s: unknown, n: number) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, n) : "");
+const DEGREES = /\d+\s*(°|degrees?)/i;
+
+/** Claude's tool input, checked: known issue kinds only, short text, no degrees in what she says. */
+export function cleanVerdict(v: unknown): Verdict | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const issues: Issue[] = [];
+  if (Array.isArray(o.issues)) for (const i of o.issues.slice(0, 6)) {
+    const kind = (i as any)?.kind;
+    if (!(ISSUES as readonly string[]).includes(kind)) continue;
+    if (issues.some((x) => x.kind === kind)) continue;
+    issues.push({ kind, detail: clip((i as any).detail, 140) });
+  }
+  let say: string | null = clip(o.say, MAX_SAY) || null;
+  if (say && DEGREES.test(say)) say = null;
+  const isOk = typeof o.ok === "boolean" ? o.ok && issues.length === 0 : issues.length === 0;
+  return { ok: isOk, issues, scene: clip(o.scene, MAX_SCENE), say };
+}
+
+/**
+ * What Leena says about it, or null: nothing when all is well; otherwise Claude's line, with a safety issue
+ * always said (and first). An issue already said this session isn't said again (`said` holds the kinds).
+ */
+export function sayFor(v: Verdict, said: Set<IssueKind>): string | null {
+  if (v.ok || !v.say) return null;
+  const fresh = v.issues.filter((i) => !said.has(i.kind));
+  if (!fresh.length) return null;
+  for (const i of fresh) said.add(i.kind);
+  return v.say;
+}
+
+const WHY_WORDS: Record<LookWhy, string> = {
+  station: "set-up at a new position",
+  poor_scan: "the scan was poor",
+  cant_place: "placing was taking a long time",
+  misses: "several reps in a row did not count",
+};
+
+/** One line for What Leena learned / the log. */
+export function noteLine(why: LookWhy, v: Verdict): string {
+  const issues = v.issues.length ? ` Issues: ${v.issues.map((i) => i.detail || i.kind.replace(/_/g, " ")).join("; ")}.` : "";
+  return `Look (${WHY_WORDS[why]}): ${v.scene || (v.ok ? "set-up fine" : "see issues")}.${issues}`.replace(/\.\./g, ".").slice(0, 200);
+}
+
+/** The text that goes with the picture. */
+export function lookText(a: LookAsk): string {
+  const view = a.view === "side" ? `side on, ${a.side ? `${a.side} side to the camera` : "either side to the camera"}`
+    : a.view === "front" ? "facing the camera" : "facing the camera or side on";
+  const lines = [
+    `Why I'm looking: ${WHY_WORDS[a.why]}.`,
+    `This position: ${view}, ${a.posture === "either" ? "seated or standing" : a.posture}.`,
+    `Exercises here: ${a.exercises.slice(0, 8).join(", ") || "unknown"}.`,
+    a.standing ? "They will stand up during these exercises." : "They stay seated for these exercises.",
+    a.aids?.length ? `Aids from their profile: ${a.aids.join(", ")}.` : "",
+    a.detail ? `What the measurements show: ${clip(a.detail, 300)}.` : "",
+    "The picture is the raw camera frame, not mirrored: the patient's left side appears on the right of the picture. Their face is pixelated on purpose.",
+  ];
+  return lines.filter(Boolean).join("\n");
+}

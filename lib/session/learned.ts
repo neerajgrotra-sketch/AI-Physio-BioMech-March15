@@ -11,7 +11,7 @@
 import type { ReachResult } from "@/lib/session/reachCheck";
 import type { Change } from "@/lib/session/setupWatch";
 
-export type LearnedKind = "arm" | "rest" | "change";
+export type LearnedKind = "arm" | "rest" | "change" | "look";
 export type Learned = { at: string; station: string | null; kind: LearnedKind; text: string };
 export const MAX_LEARNED = 60;
 export const MAX_TEXT = 200;
@@ -52,7 +52,7 @@ export function cleanLearned(v: unknown): Learned[] | null {
     if (!e || typeof e !== "object") continue;
     const o = e as Record<string, unknown>;
     if (typeof o.text !== "string" || !o.text.trim()) continue;
-    const kind = o.kind === "arm" || o.kind === "rest" || o.kind === "change" ? o.kind : null;
+    const kind = o.kind === "arm" || o.kind === "rest" || o.kind === "change" || o.kind === "look" ? o.kind : null;
     if (!kind) continue;
     out.push({
       at: typeof o.at === "string" ? o.at.slice(0, 40) : "",
