@@ -6,7 +6,7 @@
 // Patient profile → Assign Session flow (picks template, applies overrides)
 // Patient profile → View Results (completed session drill-down)
 
-import PortalPanel, { notifyPatient } from "@/components/admin/PortalPanel";
+import PortalPanel, { PortalLink, notifyPatient } from "@/components/admin/PortalPanel";
 import { looksLikeEmail } from "@/lib/portal/portal";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { VARIANTS as LEENA_VARIANTS } from "@/lib/coach/leena";
@@ -289,7 +289,7 @@ function PatientPhoto({ photoUrl, name, size = 64, editable = false, onUpload }:
 
 // ─── Patient Form ─────────────────────────────────────────────────────────────
 
-function PatientFormPanel({ initial, onSave, onCancel, saving, title }: { initial: PatientForm; onSave: (form: PatientForm, photoUrl: string | null) => Promise<void>; onCancel: () => void; saving: boolean; title: string; }) {
+function PatientFormPanel({ initial, onSave, onCancel, saving, title, patientId, patientName }: { initial: PatientForm; onSave: (form: PatientForm, photoUrl: string | null) => Promise<void>; onCancel: () => void; saving: boolean; title: string; patientId?: string; patientName?: string; }) {
   const [form, setForm] = useState<PatientForm>(initial);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const setF = (key: keyof PatientForm, value: string) => setForm(f => ({ ...f, [key]: value }));
@@ -342,7 +342,14 @@ function PatientFormPanel({ initial, onSave, onCancel, saving, title }: { initia
       </div>
       {bmi && bmiInfo && <div style={{ display: "flex", alignItems: "center", gap: 16, background: bmiInfo.color + "15", border: `1px solid ${bmiInfo.color}30`, borderRadius: 8, padding: "12px 16px" }}><div><div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>BMI</div><div style={{ fontSize: 28, fontWeight: 700, color: bmiInfo.color }}>{bmi}</div></div><Badge label={bmiInfo.label} color={bmiInfo.color} /></div>}
       <SectionHeader title="Contact" />
-      <Field label="Email" hint="Needed for the patient portal: their sign-in, and the link to set it up (Send portal link on the patient's page)."><Input type="email" value={form.email} onChange={v => setF("email", v)} placeholder="name@example.com" /></Field>
+      <Field label="Email" hint="Needed for the patient portal: their sign-in. Saving makes their own portal link, shown here and on their profile, ready to copy and send."><Input type="email" value={form.email} onChange={v => setF("email", v)} placeholder="name@example.com" /></Field>
+      {/* v0.62.0: the patient's portal link, right under their email (the owner looked for it here). */}
+      {patientId && initial.email.trim() && form.email.trim().toLowerCase() === initial.email.trim().toLowerCase() && (
+        <Field label="Patient portal link"><PortalLink patientId={patientId} patientName={patientName ?? ""} compact /></Field>
+      )}
+      {patientId && form.email.trim() && form.email.trim().toLowerCase() !== initial.email.trim().toLowerCase() && (
+        <div style={{ fontSize: 12, color: C.textMuted, marginTop: -6, marginBottom: 12 }}>Save to make the portal link for this email.</div>
+      )}
       <Field label="Phone" hint="Optional."><Input type="tel" value={form.phone} onChange={v => setF("phone", v)} placeholder="+1 555 123 4567" /></Field>
       <SectionHeader title="Clinical" />
       <Field label="Patient Type"><Select value={form.patient_type} onChange={v => setF("patient_type", v)}><option value="general_fitness">General Fitness</option><option value="post_surgery">Post Surgery</option><option value="senior">Senior / Elderly</option><option value="chronic_pain">Chronic Pain</option></Select></Field>
@@ -1420,8 +1427,10 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
   const loadPatients = useCallback(async () => {
     setLoading(true);
     const { data } = await supabase.from("patients").select("*").order("created_at", { ascending: false });
-    if (data) setPatients(data.map((p: Record<string, unknown>) => ({ id: p.id as string, first_name: (p.first_name as string) ?? "", last_name: (p.last_name as string) ?? "", full_name: (`${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || (p.full_name as string)) ?? "Unknown", patient_type: p.patient_type as string, condition_notes: p.condition_notes as string | null, goals: p.goals as string | null, date_of_birth: p.date_of_birth as string | null, height_cm: p.height_cm as number | null, weight_kg: p.weight_kg as number | null, photo_url: p.photo_url as string | null, created_at: p.created_at as string, email: (p.email as string | null) ?? null, phone: (p.phone as string | null) ?? null, mobility: cleanMobility(p.mobility), precautions: cleanPrecautions(p.precautions), communication: cleanCommunication(p.coaching_preferences) })));
+    const list: Patient[] = (data ?? []).map((p: Record<string, unknown>) => ({ id: p.id as string, first_name: (p.first_name as string) ?? "", last_name: (p.last_name as string) ?? "", full_name: (`${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || (p.full_name as string)) ?? "Unknown", patient_type: p.patient_type as string, condition_notes: p.condition_notes as string | null, goals: p.goals as string | null, date_of_birth: p.date_of_birth as string | null, height_cm: p.height_cm as number | null, weight_kg: p.weight_kg as number | null, photo_url: p.photo_url as string | null, created_at: p.created_at as string, email: (p.email as string | null) ?? null, phone: (p.phone as string | null) ?? null, mobility: cleanMobility(p.mobility), precautions: cleanPrecautions(p.precautions), communication: cleanCommunication(p.coaching_preferences) }));
+    if (data) setPatients(list);
     setLoading(false);
+    return list;
   }, [supabase]);
 
   useEffect(() => { loadPatients(); }, [loadPatients]);
@@ -1430,16 +1439,23 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
     if (!form.first_name.trim()) { showToast("First name is required.", false); return; }
     if (form.email.trim() && !looksLikeEmail(form.email)) { showToast("That email address doesn't look right.", false); return; }
     setSaving(true);
+    let savedId: string | null = null;
     try {
       const payload = { first_name: form.first_name.trim(), last_name: form.last_name.trim(), full_name: `${form.first_name.trim()} ${form.last_name.trim()}`.trim(), patient_type: form.patient_type, date_of_birth: form.date_of_birth || null, condition_notes: form.condition_notes || null, goals: form.goals || null, height_cm: parseFloat(form.height_cm) || null, weight_kg: parseFloat(form.weight_kg) || null, photo_url: photoUrl ?? (mode === "edit" ? selectedPatient?.photo_url : null), consent_given_at: new Date().toISOString(), email: form.email.trim().toLowerCase() || null, phone: form.phone.trim() || null, mobility: cleanMobility(form.mobility), precautions: cleanPrecautions(form.precautions), coaching_preferences: cleanCommunication(form.communication) };
       if (mode === "edit" && selectedPatient) {
         const { error } = await supabase.from("patients").update(payload).eq("id", selectedPatient.id);
         if (error) throw error; showToast("Patient updated.");
+        savedId = selectedPatient.id;
       } else {
-        const { error } = await supabase.from("patients").insert(payload);
+        const { data: made, error } = await supabase.from("patients").insert(payload).select("id").single();
         if (error) throw error; showToast(`Patient "${payload.full_name}" registered.`);
+        savedId = (made as { id: string } | null)?.id ?? null;
       }
-      setMode("list"); setSelectedPatient(null); loadPatients();
+      setMode("list"); setSelectedPatient(null);
+      const list = await loadPatients();
+      // v0.62.0: with an email, open the profile, where their portal link is waiting to be copied or sent.
+      const saved = payload.email && savedId ? list.find((x) => x.id === savedId) : null;
+      if (saved) setViewingPatient(saved);
     } catch (err: unknown) { showToast(err instanceof Error ? err.message : "Failed.", false); }
     finally { setSaving(false); }
   };
@@ -1497,7 +1513,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
       )}
       {(mode === "create" || mode === "edit") && (
         <div style={{ maxWidth: 560 }}>
-          <PatientFormPanel initial={editForm} onSave={handleSave} onCancel={() => { setMode("list"); setSelectedPatient(null); }} saving={saving} title={mode === "create" ? "Register New Patient" : `Edit — ${selectedPatient?.full_name}`} />
+          <PatientFormPanel initial={editForm} onSave={handleSave} onCancel={() => { setMode("list"); setSelectedPatient(null); }} saving={saving} title={mode === "create" ? "Register New Patient" : `Edit — ${selectedPatient?.full_name}`} patientId={mode === "edit" ? selectedPatient?.id : undefined} patientName={selectedPatient?.full_name} />
         </div>
       )}
       {viewingPatient && (

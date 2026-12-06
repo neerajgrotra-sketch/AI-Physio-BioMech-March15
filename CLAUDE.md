@@ -283,6 +283,17 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   security_hardening migration fixes that, and the invite route re-sets the role so it won't break patient accounts.
 - v0.60.1 (the owner's first try: there was nowhere to enter it): the patient form has a Contact section, Email (checked
   with `looksLikeEmail`, saved lower-case) and Phone, in `patients.email` / `patients.phone` (columns that already existed).
+- v0.62.0 (the owner: "the link should be generated when the profile is created and stay in the patient profile, to copy
+  and send"; migration `20261217000000_portal_link.sql`, applied): every patient has their own link,
+  `/portal/join/<token>` (`patients.portal_token`, 64 hex, and `portal_token_expires_at`, 30 days), made by the trigger
+  `patients_portal_token` when an email is saved (a new email before the portal is set up gets a new one). It is shown in
+  the Patient portal box and in Edit under the email (`PortalLink` in PortalPanel.tsx: Copy, Open in email, Text it,
+  Email it for me, Make a new link / a password reset link), and saving a patient with an email opens their profile.
+  The join page (app/portal/join/[token], `JoinForm`) asks for a password; `app/api/portal/join` (service role) makes the
+  account (email confirmed, role patient) or sets the password on the linked one, refuses clinic accounts and other
+  patients' emails, links and activates the patient and clears the token (the link works once), then the page signs in.
+  `app/api/portal/invite` now only renews (`renew`) or emails (`send`) the link. `linkState`, `joinUrl`, `isPortalToken`,
+  `newPortalToken` in lib/portal/portal.ts. The v0.60.0 Supabase links (/portal/activate) still work until they expire.
 - Next (BACKLOG.md): a protocol made every day automatically.
 
 ## Known gaps (not yet fixed)
