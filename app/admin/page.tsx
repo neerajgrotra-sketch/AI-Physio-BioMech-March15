@@ -7,6 +7,7 @@
 // Patient profile → View Results (completed session drill-down)
 
 import PortalPanel, { notifyPatient } from "@/components/admin/PortalPanel";
+import { looksLikeEmail } from "@/lib/portal/portal";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { VARIANTS as LEENA_VARIANTS } from "@/lib/coach/leena";
 import { allVariantLines } from "@/lib/voice/lineVariants";
@@ -42,6 +43,8 @@ interface Patient {
   patient_type: string; condition_notes: string | null; goals: string | null;
   date_of_birth: string | null; height_cm: number | null; weight_kg: number | null;
   photo_url: string | null; created_at: string;
+  /** v0.60.1: for the patient portal's link and emails. */
+  email: string | null; phone: string | null;
   mobility: Mobility;
   /** v0.48.0 (the Session Brief, S2). */
   precautions: Precaution[];
@@ -53,6 +56,7 @@ interface PatientForm {
   condition_notes: string; goals: string; height_cm: string; weight_kg: string;
   height_unit: "cm" | "ft"; weight_unit: "kg" | "lbs";
   height_ft: string; height_in: string; weight_lbs: string;
+  email: string; phone: string;
   mobility: Mobility;
   precautions: Precaution[];
   communication: Communication;
@@ -209,7 +213,7 @@ function formatDuration(ms: number) { const s = Math.floor(ms / 1000); return `$
 function emptyForm(): PatientForm {
   return { first_name: "", last_name: "", date_of_birth: "", patient_type: "general_fitness",
     condition_notes: "", goals: "", height_cm: "", weight_kg: "", height_ft: "", height_in: "",
-    weight_lbs: "", height_unit: "cm", weight_unit: "kg", mobility: {}, precautions: [], communication: {} };
+    weight_lbs: "", height_unit: "cm", weight_unit: "kg", email: "", phone: "", mobility: {}, precautions: [], communication: {} };
 }
 
 // ─── Patient Photo ────────────────────────────────────────────────────────────
@@ -337,6 +341,9 @@ function PatientFormPanel({ initial, onSave, onCancel, saving, title }: { initia
         {weightKg > 0 && <div style={{ fontSize: 11, color: C.textDim, marginTop: 4 }}>{form.weight_unit === "kg" ? `${kgToLbs(weightKg)} lbs` : `${weightKg} kg`}</div>}
       </div>
       {bmi && bmiInfo && <div style={{ display: "flex", alignItems: "center", gap: 16, background: bmiInfo.color + "15", border: `1px solid ${bmiInfo.color}30`, borderRadius: 8, padding: "12px 16px" }}><div><div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>BMI</div><div style={{ fontSize: 28, fontWeight: 700, color: bmiInfo.color }}>{bmi}</div></div><Badge label={bmiInfo.label} color={bmiInfo.color} /></div>}
+      <SectionHeader title="Contact" />
+      <Field label="Email" hint="Needed for the patient portal: their sign-in, and the link to set it up (Send portal link on the patient's page)."><Input type="email" value={form.email} onChange={v => setF("email", v)} placeholder="name@example.com" /></Field>
+      <Field label="Phone" hint="Optional."><Input type="tel" value={form.phone} onChange={v => setF("phone", v)} placeholder="+1 555 123 4567" /></Field>
       <SectionHeader title="Clinical" />
       <Field label="Patient Type"><Select value={form.patient_type} onChange={v => setF("patient_type", v)}><option value="general_fitness">General Fitness</option><option value="post_surgery">Post Surgery</option><option value="senior">Senior / Elderly</option><option value="chronic_pain">Chronic Pain</option></Select></Field>
       <Field label="Condition Notes" hint="Diagnosis, relevant history"><Textarea value={form.condition_notes} onChange={v => setF("condition_notes", v)} rows={3} placeholder="e.g. Rotator cuff repair, 6 weeks post-op" /></Field>
@@ -1413,7 +1420,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
   const loadPatients = useCallback(async () => {
     setLoading(true);
     const { data } = await supabase.from("patients").select("*").order("created_at", { ascending: false });
-    if (data) setPatients(data.map((p: Record<string, unknown>) => ({ id: p.id as string, first_name: (p.first_name as string) ?? "", last_name: (p.last_name as string) ?? "", full_name: (`${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || (p.full_name as string)) ?? "Unknown", patient_type: p.patient_type as string, condition_notes: p.condition_notes as string | null, goals: p.goals as string | null, date_of_birth: p.date_of_birth as string | null, height_cm: p.height_cm as number | null, weight_kg: p.weight_kg as number | null, photo_url: p.photo_url as string | null, created_at: p.created_at as string, mobility: cleanMobility(p.mobility), precautions: cleanPrecautions(p.precautions), communication: cleanCommunication(p.coaching_preferences) })));
+    if (data) setPatients(data.map((p: Record<string, unknown>) => ({ id: p.id as string, first_name: (p.first_name as string) ?? "", last_name: (p.last_name as string) ?? "", full_name: (`${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || (p.full_name as string)) ?? "Unknown", patient_type: p.patient_type as string, condition_notes: p.condition_notes as string | null, goals: p.goals as string | null, date_of_birth: p.date_of_birth as string | null, height_cm: p.height_cm as number | null, weight_kg: p.weight_kg as number | null, photo_url: p.photo_url as string | null, created_at: p.created_at as string, email: (p.email as string | null) ?? null, phone: (p.phone as string | null) ?? null, mobility: cleanMobility(p.mobility), precautions: cleanPrecautions(p.precautions), communication: cleanCommunication(p.coaching_preferences) })));
     setLoading(false);
   }, [supabase]);
 
@@ -1421,9 +1428,10 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
 
   const handleSave = async (form: PatientForm, photoUrl: string | null) => {
     if (!form.first_name.trim()) { showToast("First name is required.", false); return; }
+    if (form.email.trim() && !looksLikeEmail(form.email)) { showToast("That email address doesn't look right.", false); return; }
     setSaving(true);
     try {
-      const payload = { first_name: form.first_name.trim(), last_name: form.last_name.trim(), full_name: `${form.first_name.trim()} ${form.last_name.trim()}`.trim(), patient_type: form.patient_type, date_of_birth: form.date_of_birth || null, condition_notes: form.condition_notes || null, goals: form.goals || null, height_cm: parseFloat(form.height_cm) || null, weight_kg: parseFloat(form.weight_kg) || null, photo_url: photoUrl ?? (mode === "edit" ? selectedPatient?.photo_url : null), consent_given_at: new Date().toISOString(), mobility: cleanMobility(form.mobility), precautions: cleanPrecautions(form.precautions), coaching_preferences: cleanCommunication(form.communication) };
+      const payload = { first_name: form.first_name.trim(), last_name: form.last_name.trim(), full_name: `${form.first_name.trim()} ${form.last_name.trim()}`.trim(), patient_type: form.patient_type, date_of_birth: form.date_of_birth || null, condition_notes: form.condition_notes || null, goals: form.goals || null, height_cm: parseFloat(form.height_cm) || null, weight_kg: parseFloat(form.weight_kg) || null, photo_url: photoUrl ?? (mode === "edit" ? selectedPatient?.photo_url : null), consent_given_at: new Date().toISOString(), email: form.email.trim().toLowerCase() || null, phone: form.phone.trim() || null, mobility: cleanMobility(form.mobility), precautions: cleanPrecautions(form.precautions), coaching_preferences: cleanCommunication(form.communication) };
       if (mode === "edit" && selectedPatient) {
         const { error } = await supabase.from("patients").update(payload).eq("id", selectedPatient.id);
         if (error) throw error; showToast("Patient updated.");
@@ -1438,7 +1446,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
 
   const startEdit = (p: Patient) => {
     const ftIn = p.height_cm ? cmToFtIn(p.height_cm) : { ft: 0, inches: 0 };
-    setEditForm({ first_name: p.first_name, last_name: p.last_name, date_of_birth: p.date_of_birth ?? "", patient_type: p.patient_type, condition_notes: p.condition_notes ?? "", goals: p.goals ?? "", height_cm: p.height_cm ? String(p.height_cm) : "", weight_kg: p.weight_kg ? String(p.weight_kg) : "", height_ft: String(ftIn.ft), height_in: String(ftIn.inches), weight_lbs: p.weight_kg ? String(kgToLbs(p.weight_kg)) : "", height_unit: "cm", weight_unit: "kg", mobility: p.mobility ?? {}, precautions: p.precautions ?? [], communication: p.communication ?? {} });
+    setEditForm({ first_name: p.first_name, last_name: p.last_name, date_of_birth: p.date_of_birth ?? "", patient_type: p.patient_type, condition_notes: p.condition_notes ?? "", goals: p.goals ?? "", height_cm: p.height_cm ? String(p.height_cm) : "", weight_kg: p.weight_kg ? String(p.weight_kg) : "", height_ft: String(ftIn.ft), height_in: String(ftIn.inches), weight_lbs: p.weight_kg ? String(kgToLbs(p.weight_kg)) : "", height_unit: "cm", weight_unit: "kg", email: p.email ?? "", phone: p.phone ?? "", mobility: p.mobility ?? {}, precautions: p.precautions ?? [], communication: p.communication ?? {} });
     setSelectedPatient(p); setViewingPatient(null); setMode("edit");
   };
 

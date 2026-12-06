@@ -281,6 +281,8 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   and the exercise-media bucket's writes need `is_staff()`. Still open: public registration at /login (anyone can make a
   physio account in the default clinic, and a crafted sign-up can name a role and clinic); the unapplied
   security_hardening migration fixes that, and the invite route re-sets the role so it won't break patient accounts.
+- v0.60.1 (the owner's first try: there was nowhere to enter it): the patient form has a Contact section, Email (checked
+  with `looksLikeEmail`, saved lower-case) and Phone, in `patients.email` / `patients.phone` (columns that already existed).
 - Next (BACKLOG.md): a protocol made every day automatically.
 
 ## Known gaps (not yet fixed)
