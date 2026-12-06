@@ -20,7 +20,7 @@ export async function createPoseDetector(): Promise<poseDetection.PoseDetector> 
 }
 
 /**
- * v0.59.0 (the person lock): where the inference loop gets its poses. `multi` tries MediaPipe's Pose Landmarker,
+ * v0.61.0 (the person lock): where the inference loop gets its poses. `multi` tries MediaPipe's Pose Landmarker,
  * which sees several people (lib/pose/multiPoseDetector.ts); if it can't load, or `multi` is off (Coach Lab), the
  * single-person detector above. Either way the loop gets a list of poses.
  */

@@ -257,7 +257,7 @@ export type FramingEventCallbacks = {
 
 export function useInferenceLoop() {
   const detectorRef = useRef<PoseSource | null>(null);
-  // v0.59.0, the person lock (lib/people/personLock.ts): which of the people seen is the patient. While it isn't sure
+  // v0.61.0, the person lock (lib/people/personLock.ts): which of the people seen is the patient. While it isn't sure
   // (two people where the patient is, or a sudden jump to someone else) reps freeze like `frozenRef`.
   const multiPersonRef = useRef(true);
   const personLockRef = useRef(new PersonLock());
@@ -486,7 +486,7 @@ export function useInferenceLoop() {
             const poses = await detector.estimatePoses(liveVideo);
             if (!trackingActiveRef.current) return;
 
-            // v0.59.0: the patient among the people seen (lib/people/personLock.ts).
+            // v0.61.0: the patient among the people seen (lib/people/personLock.ts).
             const vw = liveVideo.videoWidth || 1, vh = liveVideo.videoHeight || 1;
             const lock = personLockRef.current.update(
               nowMs, poses.map((p) => normalizePoseFrame(p, vw, vh).landmarks), vw / vh,
@@ -993,7 +993,7 @@ export function useInferenceLoop() {
     },
     /** Stop reps (any phase) while the patient is away or being repositioned. */
     setFrozen: (why: null | "away" | "reposition") => { frozenRef.current = why; },
-    /** v0.59.0: track several people (MediaPipe's Pose Landmarker) and follow only the patient; read when tracking
+    /** v0.61.0: track several people (MediaPipe's Pose Landmarker) and follow only the patient; read when tracking
      *  starts (Coach Lab `multiPerson`). Off: the single-person detector, with the person lock as a jump guard. */
     setMultiPerson: (on: boolean) => { multiPersonRef.current = on; },
     /** The person lock now: free (before placement), patient, unsure (reps frozen), none; others in view; since when. */

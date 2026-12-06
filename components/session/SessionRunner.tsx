@@ -2582,7 +2582,7 @@ At most two short natural spoken sentences. No lists.`
           for (const e of evs) {
             if (e.type !== "step") continue;
             if (e.id === "walked_away") awayStep(e.step);
-            // v0.59.0: the person lock isn't sure who the patient is; the reps are frozen meanwhile (the loop).
+            // v0.61.0: the person lock isn't sure who the patient is; the reps are frozen meanwhile (the loop).
             else if (e.id === "not_just_you") voice.say({ source: "system", key: "people", text: e.step === "say" ? NOT_JUST_YOU_LINE : NOT_JUST_YOU_RETRY });
             // v0.51.0 (S3 step 3): the placement ladder (was the rep loop's gate voice): the problem's message, then its
             // short repeat every 8 s; the problem's id as the line's key, so the positioning voices don't repeat it.

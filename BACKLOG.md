@@ -26,6 +26,63 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Three portals: platform (Rehably), clinic, patient (the owner, 2026-12-06; parked, think it through first)
+
+The owner: the clinic app holds too much (Coach Lab, exercise templates, AI settings) that is really Rehably's own.
+The global level is where Rehably's intellectual property is made, and it is pushed down to the clinics. Not now: the
+focus is Leena's intelligence, patients reaching their portal, Leena guiding them through the whole assigned protocol,
+and the clinic getting the results and seeing progress. Later, decide what moves where and build the focused portals.
+
+**Who owns what (the owner's split)**
+
+- **Platform** (new, e.g. `/platform`, Rehably's team, `super_admin`): the exercise catalog (measurement rules, coaching
+  words, guide, versions), coach behaviour defaults (today's Coach Lab), AI settings (models, prompts, guardrails, cost
+  limits), consent texts, the Movement Library and each exercise's readiness, feature flags. New exercises are made and
+  checked here, then published to clinics.
+- **Clinic** (today's `/admin`, slimmed down): sees the exercises from the global catalog and changes their basic
+  settings (reps, hold, target, wording, within what the platform allows); builds its own protocols from them; registers
+  patients and invites them to the portal; keeps clinical notes; sees each patient's progress and session results.
+- **Patient** (`/portal`, v0.60.0): sessions waiting and done, progress, notes from the physio, notifications.
+
+**What exists already**
+
+- Templates have `is_vanilla` (global) vs `clinic_id` rows, a `version` raised on rule changes and
+  `exercise_template_versions`; every session records the template version it ran.
+- The Movement Library's readiness (draft -> measured -> physio agreed -> ready for patients) is the natural gate before
+  an exercise is published.
+- Settings already resolve with clamping (`resolveCoachSettings`), and per-patient tolerances sit under the clinic's
+  values (`effectiveTolerances`): platform -> clinic -> patient is mostly a matter of adding locks and ranges.
+- `profiles.role` already allows `super_admin` and `clinic_admin` (unused today).
+
+**The catch**
+
+- An exercise is partly code today (a case in `buildSessionPrescription`, coach words, the guide's drawing), so "a new
+  exercise is available" means shipping code and then publishing it. The architecture plan's declarative exercise specs
+  (docs/ARCHITECTURE.md) are what make the catalog truly data; do them before promising clinics a stream of exercises.
+
+**Decisions to take**
+
+1. Clinics only adjust catalog exercises, or may they create their own? (Suggested: adjust only; measurement rules stay
+   with Rehably, which is where the clinical accuracy is.)
+2. New exercises: clinics switch them on (opt-in) or get them automatically? New versions: followed automatically, or
+   pinned until the clinic moves?
+3. Which settings each level may change, and which are locked (e.g. AI model and cost limits locked; voice speed, guide
+   character, tolerances open within ranges).
+4. One catalog for everyone, or packs / tiers (shoulder, knee…) tied to plans?
+5. Data: may recordings from clinic patients feed the global Movement Library? Needs consent and a data-sharing
+   agreement with each clinic.
+6. Roles and sign-up: platform admins, clinic admins, physios invited by their clinic (closes the open registration at
+   `/login`; the unapplied security_hardening migration is part of this).
+7. Which of today's admin tabs move to the platform (Coach Lab, Exercise Library, Movement Library) and what the clinic
+   keeps of each.
+
+## A protocol every day, made automatically (the owner, 2026-12-06, with the patient portal)
+
+- Once the patient portal (v0.60.0) is in use: each day a new session for the patient from the physio's plan (a
+  repeating protocol, or one that steps up with progress), shown as waiting in the portal with a notification. Needs a
+  scheduled job (Vercel cron or a Supabase scheduled function), the physio's rules (which days, how long, when to step
+  up or back), and a way for the physio to review what was made. Decide with the owner before building.
+
 ## Product roadmap: after Leena (the owner's decision, 2026-12-06)
 
 Order: first show Leena as an intelligent agent (the Leena track and the measurement steps in docs/ARCHITECTURE.md),

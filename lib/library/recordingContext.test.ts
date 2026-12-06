@@ -80,7 +80,7 @@ describe("storagePathFor", () => {
   });
 });
 
-describe("the pose model (v0.59.0)", () => {
+describe("the pose model (v0.61.0)", () => {
   it("a recording made by the multi-person Landmarker says so; older ones are the single-person model", async () => {
     const { contextOf, POSE_MODELS } = await import("./recordingContext");
     expect(contextOf({ model: POSE_MODELS.multi }).poseModel).toBe("pose-landmarker-full");

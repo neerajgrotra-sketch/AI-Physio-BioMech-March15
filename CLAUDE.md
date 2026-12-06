@@ -12,7 +12,7 @@ The other Supabase projects named ai-physio are old; nothing uses them.
 
 Next.js 14 (App Router) + React 18 + TypeScript, Supabase (auth + Postgres), Claude (the AI coach: `app/api/coach`,
 official `@anthropic-ai/sdk`, model `claude-opus-5-5` at low effort, `COACH_MODEL` overrides; until v0.13.0 it named a
-retired model and every call returned 404, so only fallback lines were heard), OpenAI (speech: `app/api/tts`, the natural voice "marin", v0.20.0), MediaPipe's Pose Landmarker (`@mediapipe/tasks-vision`, several people, v0.59.0) in the browser, with `@tensorflow-models/pose-detection`'s single-person BlazePose `mediapipe` runtime as the fallback.
+retired model and every call returned 404, so only fallback lines were heard), OpenAI (speech: `app/api/tts`, the natural voice "marin", v0.20.0), MediaPipe's Pose Landmarker (`@mediapipe/tasks-vision`, several people, v0.61.0) in the browser, with `@tensorflow-models/pose-detection`'s single-person BlazePose `mediapipe` runtime as the fallback.
 
 ## Commands
 
@@ -244,8 +244,46 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   ladder and end, run by one manager; the brain acts only when no situation is in charge). It inventories every input
   and situation today. Found: the patient's goals, the per-exercise note (`coaching_notes`), the stretch target
   (`rom_encourage_degrees`, only logged), the objectives and the template's `clinical_objective` are entered but never
-  reach Leena; `exercise_phases` / `phase_coaching_scripts` are unused; the pose model tracked one person (`poses[0]`; v0.59.0 the person lock, below).
+  reach Leena; `exercise_phases` / `phase_coaching_scripts` are unused; the pose model tracked one person (`poses[0]`; v0.61.0 the person lock, below).
   Its plan S1-S7 awaits the owner's order. The crossed-arms stop signal is assessed in BACKLOG.md.
+
+## The patient portal (v0.60.0, the owner's request; migration `20261216000000_patient_portal.sql`, applied)
+
+- Patients sign in at `/portal/login` (email and password, no registration). Accounts come only from the physio: the
+  patient's page has a "Patient portal" box (`components/admin/PortalPanel.tsx`) with "Send portal link" ->
+  `app/api/portal/invite` (a signed-in staff member of the patient's clinic, `staffCaller` in lib/server/portalAuth.ts;
+  service role): `auth.admin.generateLink` (invite for a new account, recovery for one that exists), links
+  `patients.user_id`, sets `portal_invited_at`, makes the account a patient's (`profiles.role` patient, no
+  `physio_profiles` row) and returns our own `/portal/activate?token_hash=…&type=…` (`activationUrl`) to copy, email or
+  text. An email that belongs to a clinic account or to another patient is refused. Supabase links work once and expire
+  (about an hour), so the physio can make a new one any time; the same button resets a forgotten password.
+- `/portal/activate` verifies the token (`verifyOtp`, which signs them in), asks for a password, then
+  `app/api/portal/activated` sets `portal_activated_at`. middleware.ts sends signed-out visitors of `/portal` to the
+  login and patient accounts away from `/admin` to `/portal`.
+- `/portal` (app/portal/page.tsx, server, force-dynamic): `portalPatient()` finds the patient by `user_id` = the signed-in
+  user, and every read filters by that patient's id with the service role; no table gained a policy that lets a patient
+  read clinic data. Never sent to the browser: the clinical summary, `physio_notes`, degrees. `lib/portal/portal.ts`
+  (pure, `portal.test.ts`) `buildPortal`: sessions waiting (pending / paused / in progress, Start or Continue ->
+  `/session?prescription=<id>`), completed sessions with `summary_patient` and the patient's own feeling, check-ins,
+  streak and this week (`buildHistory`), reps and minutes, and per exercise the reach as a share of the physio's target
+  (`reachPct`: arms from 0, knees from a bent knee at 90, sit to stand none; capped at 120%) over time.
+  `components/portal/PortalDashboard.tsx`: tabs Home, Progress (stat tiles, a 5-week check-in calendar, one chart per
+  exercise with the goal line), History, Notes; a bell with notifications (`app/api/portal/read` marks them read).
+- Notifications (`patient_notifications`): database triggers add one for every new assignment (not Library captures)
+  and every note; the invite adds a welcome. Email is optional: with `RESEND_API_KEY` and `RESEND_FROM` set in Vercel,
+  `lib/server/email.ts` emails the invite link, and the admin calls `app/api/portal/notify` after assigning or writing a
+  note (`notifyPatient`), emailing each notification once (`emailed_at`) to patients whose portal is active. Without
+  them nothing is emailed and the portal and the copied link still work.
+- Notes (`patient_notes`): written on the patient's page with the physio's own client (RLS: the clinic's staff),
+  deletable there; the patient sees them in the portal.
+- Security tightened in the same migration (patient accounts made these real): own `profiles` / `physio_profiles` rows
+  are read-only (any account could write itself a staff row in any clinic or change its role); vanilla template updates
+  and the exercise-media bucket's writes need `is_staff()`. Still open: public registration at /login (anyone can make a
+  physio account in the default clinic, and a crafted sign-up can name a role and clinic); the unapplied
+  security_hardening migration fixes that, and the invite route re-sets the role so it won't break patient accounts.
+- v0.60.1 (the owner's first try: there was nowhere to enter it): the patient form has a Contact section, Email (checked
+  with `looksLikeEmail`, saved lower-case) and Phone, in `patients.email` / `patients.phone` (columns that already existed).
+- Next (BACKLOG.md): a protocol made every day automatically.
 
 ## Known gaps (not yet fixed)
 
@@ -519,7 +557,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (migration `20261213000000_session_calibration.sql`, applied; `cleanLearned`), shown on the admin result.
 - The replay has no SetupWatch (it isn't driven by frames alone); the gate rule it relies on (`!calibrated`) is unchanged.
 
-## The person lock (v0.59.0, docs/LEENA.md S5, the owner's decision 3: "keep following the patient, and pause only when unsure")
+## The person lock (v0.61.0, docs/LEENA.md S5, the owner's decision 3: "keep following the patient, and pause only when unsure")
 
 - Tracking (`lib/pose/multiPoseDetector.ts`): MediaPipe's Pose Landmarker (`@mediapipe/tasks-vision` `TASKS_VERSION`
   1.2.3, the wasm from jsdelivr, the `pose_landmarker_full` model from Google's storage; VIDEO mode, `NUM_POSES` 2:

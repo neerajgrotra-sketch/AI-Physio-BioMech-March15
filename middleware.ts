@@ -24,7 +24,15 @@ export async function middleware(request: NextRequest) {
 
   const { data: { user } } = await supabase.auth.getUser()
 
-  if (request.nextUrl.pathname.startsWith('/admin')) {
+  const path = request.nextUrl.pathname
+
+  // The patient portal (v0.60.0): everything but the sign-in and activation pages needs a signed-in user;
+  // app/portal/page.tsx checks that the user is a patient.
+  if (path.startsWith('/portal') && !path.startsWith('/portal/login') && !path.startsWith('/portal/activate') && !user) {
+    return NextResponse.redirect(new URL('/portal/login', request.url))
+  }
+
+  if (path.startsWith('/admin')) {
     if (!user) {
       const loginUrl = new URL('/login', request.url)
       loginUrl.searchParams.set('redirectTo', request.nextUrl.pathname)
@@ -37,6 +45,7 @@ export async function middleware(request: NextRequest) {
       .eq('id', user.id)
       .single()
 
+    if (profile?.role === 'patient') return NextResponse.redirect(new URL('/portal', request.url))
     if (!profile || !['physio', 'clinic_admin', 'super_admin'].includes(profile.role)) {
       return NextResponse.redirect(new URL('/unauthorized', request.url))
     }
@@ -46,5 +55,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/auth/callback'],
+  matcher: ['/admin/:path*', '/auth/callback', '/portal/:path*', '/portal'],
 }

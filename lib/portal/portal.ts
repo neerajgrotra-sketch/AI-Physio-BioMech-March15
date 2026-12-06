@@ -1,0 +1,178 @@
+// ============================================================
+// lib/portal/portal.ts — the patient portal's picture of a patient (v0.60.0)
+// ============================================================
+// Pure. app/portal/page.tsx reads the rows (service role, after checking the
+// signed-in user is this patient) and this turns them into what the portal
+// shows: sessions waiting, sessions done, check-ins and streak, and progress
+// per exercise. Patients never see degrees (CLAUDE.md): reach is a share of
+// the physio's target, reps are counts.
+// ============================================================
+
+import { buildHistory, type PastSession } from "@/lib/patient/history";
+
+export type SessionRow = {
+  id: string;
+  title: string | null;
+  objective: string | null;
+  status: string;                 // pending | in_progress | paused | completed
+  created_at: string;
+  scheduled_date: string | null;
+  estimated_duration_mins: number | null;
+  progress: { done?: number; total?: number } | null;
+  pause_reason: string | null;
+  exercises: string[];            // display names, in order
+};
+
+export type ExerciseRow = {
+  slug: string;
+  name: string;
+  reps_prescribed: number | null;
+  reps_successful: number | null;
+  avg_metric_degrees: number | null;
+  target_metric_degrees: number | null;
+};
+
+export type ResultRow = {
+  id: string;
+  prescription_id: string | null;
+  started_at: string;
+  completed_at: string | null;
+  duration_ms: number | null;
+  mobility_score: number | null;
+  summary_patient: string | null;
+  patient_feedback: string | null;
+  exercises: ExerciseRow[];
+};
+
+export type Waiting = SessionRow & { label: string; started: boolean };
+export type Done = {
+  id: string; title: string; at: string; minutes: number | null; score: number | null;
+  reps: number; repsPlanned: number; summary: string | null; feedback: string | null;
+  exercises: { name: string; reps: number; planned: number; reach: number | null }[];
+};
+export type ExerciseProgress = {
+  slug: string; name: string; times: number;
+  points: { at: string; reach: number | null; reps: number; planned: number }[];
+  lastReach: number | null; bestReach: number | null; change: number | null;
+};
+export type PortalView = {
+  waiting: Waiting[];
+  done: Done[];
+  checkIns: number;
+  thisWeek: number;
+  streak: number;
+  daysSince: number | null;
+  repsTotal: number;
+  minutesTotal: number;
+  progress: ExerciseProgress[];
+  scores: { at: string; score: number }[];
+};
+
+const KNEE_REST = 90; // a seated knee's interior angle: where a knee extension starts
+
+/** How much of the physio's target was reached, in % (0-100+, capped at 120), or null. */
+export function reachPct(slug: string, avg: number | null, target: number | null): number | null {
+  if (avg === null || target === null || !Number.isFinite(avg) || !Number.isFinite(target)) return null;
+  if (slug.startsWith("sit_to_stand")) return null;             // posture, not an angle
+  const knee = slug.startsWith("knee_extension");
+  const from = knee ? KNEE_REST : 0;
+  if (target - from <= 0) return null;
+  const pct = ((avg - from) / (target - from)) * 100;
+  return Math.max(0, Math.min(120, Math.round(pct)));
+}
+
+/** The words on a waiting session's card. */
+export function waitingLabel(s: SessionRow): string {
+  const done = s.progress?.done ?? 0;
+  const total = s.progress?.total ?? s.exercises.length;
+  if ((s.status === "paused" || s.status === "in_progress") && done > 0) return `${done} of ${total} done · continue where you left off`;
+  if (s.status === "paused" || s.status === "in_progress") return "Started · pick it up again";
+  return "Ready when you are";
+}
+
+export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: Date = new Date()): PortalView {
+  const titleOf = new Map(sessions.map((s) => [s.id, s.title ?? "Session"]));
+  const waiting: Waiting[] = sessions
+    .filter((s) => s.status !== "completed")
+    .sort((a, b) => Date.parse(a.scheduled_date ?? a.created_at) - Date.parse(b.scheduled_date ?? b.created_at))
+    .map((s) => ({ ...s, label: waitingLabel(s), started: s.status !== "pending" }));
+
+  const sorted = [...results].filter((r) => !Number.isNaN(Date.parse(r.started_at)))
+    .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+
+  const done: Done[] = sorted.map((r) => {
+    const ex = r.exercises.map((e) => ({
+      name: e.name, reps: e.reps_successful ?? 0, planned: e.reps_prescribed ?? 0,
+      reach: reachPct(e.slug, e.avg_metric_degrees, e.target_metric_degrees),
+    }));
+    return {
+      id: r.id,
+      title: (r.prescription_id && titleOf.get(r.prescription_id)) || "Session",
+      at: r.started_at,
+      minutes: r.duration_ms ? Math.max(1, Math.round(r.duration_ms / 60000)) : null,
+      score: r.mobility_score ?? null,
+      reps: ex.reduce((a, e) => a + e.reps, 0),
+      repsPlanned: ex.reduce((a, e) => a + e.planned, 0),
+      summary: r.summary_patient,
+      feedback: r.patient_feedback,
+      exercises: ex,
+    };
+  });
+
+  const past: PastSession[] = sorted.map((r) => ({ at: r.started_at, score: r.mobility_score, exercises: [] }));
+  const h = buildHistory(past, now);
+
+  const bySlug = new Map<string, ExerciseProgress>();
+  for (const r of [...sorted].reverse()) for (const e of r.exercises) {
+    if (!e.slug) continue;
+    const p = bySlug.get(e.slug) ?? { slug: e.slug, name: e.name, times: 0, points: [], lastReach: null, bestReach: null, change: null };
+    p.times += 1;
+    p.points.push({ at: r.started_at, reach: reachPct(e.slug, e.avg_metric_degrees, e.target_metric_degrees), reps: e.reps_successful ?? 0, planned: e.reps_prescribed ?? 0 });
+    bySlug.set(e.slug, p);
+  }
+  const progress = Array.from(bySlug.values()).map((p) => {
+    const reaches = p.points.map((x) => x.reach).filter((v): v is number => v !== null);
+    const last = reaches.length ? reaches[reaches.length - 1] : null;
+    return {
+      ...p,
+      lastReach: last,
+      bestReach: reaches.length ? Math.max(...reaches) : null,
+      change: reaches.length >= 2 ? last! - reaches[0] : null,
+    };
+  }).sort((a, b) => b.times - a.times || a.name.localeCompare(b.name));
+
+  return {
+    waiting,
+    done,
+    checkIns: h.sessions,
+    thisWeek: h.thisWeek,
+    streak: h.streak,
+    daysSince: h.daysSince,
+    repsTotal: done.reduce((a, d) => a + d.reps, 0),
+    minutesTotal: done.reduce((a, d) => a + (d.minutes ?? 0), 0),
+    progress,
+    scores: [...sorted].reverse().filter((r) => typeof r.mobility_score === "number").map((r) => ({ at: r.started_at, score: r.mobility_score as number })),
+  };
+}
+
+/** One line for the top of the portal. */
+export function greetingLine(v: PortalView, firstName: string): string {
+  const name = firstName ? `, ${firstName}` : "";
+  if (!v.checkIns) return `Welcome${name}. Your first session is waiting below.`;
+  if (v.streak >= 2) return `Great work${name}: ${v.streak} days in a row.`;
+  if (v.daysSince === 0) return `Nice work today${name}.`;
+  if (v.daysSince === 1) return `Welcome back${name}. Your last session was yesterday.`;
+  if (v.daysSince !== null && v.daysSince <= 6) return `Welcome back${name}. Your last session was ${v.daysSince} days ago.`;
+  return `Welcome back${name}. Let's pick it up again, gently.`;
+}
+
+/** The activation link the physio shares (our page, which then verifies the token). */
+export function activationUrl(origin: string, tokenHash: string, type: "invite" | "recovery" | "magiclink"): string {
+  const u = new URL("/portal/activate", origin);
+  u.searchParams.set("token_hash", tokenHash);
+  u.searchParams.set("type", type);
+  return u.toString();
+}
+
+/** A plain email check for the invite (Supabase does the real one). */
+export const looksLikeEmail = (s: string | null | undefined) => !!s && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());

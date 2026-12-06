@@ -39,7 +39,7 @@ export type CoachSettings = {
   brainOn: boolean;
   /** v0.56.0: Leena's look: a few still pictures of the set-up (face pixelated, never stored) go to the AI (lib/vision). */
   visionOn: boolean;
-  /** v0.59.0: track several people and follow only the patient (lib/people/personLock.ts). */
+  /** v0.61.0: track several people and follow only the patient (lib/people/personLock.ts). */
   multiPerson: boolean;
   // Watching the other arm
   wrongArmRiseDeg: number;

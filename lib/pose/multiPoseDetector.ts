@@ -1,7 +1,7 @@
 // ============================================================
 // lib/pose/multiPoseDetector.ts
 // ============================================================
-// The person lock (v0.59.0, docs/LEENA.md S5, the owner's decision 3): MediaPipe's Pose Landmarker, which finds up to
+// The person lock (v0.61.0, docs/LEENA.md S5, the owner's decision 3): MediaPipe's Pose Landmarker, which finds up to
 // `NUM_POSES` people in a frame, so the patient can be told apart from a caregiver or someone walking past
 // (lib/people/personLock.ts chooses). It is the same BlazePose body model as the single-person detector it replaces
 // (lib/pose/createPoseDetector.ts), and its results are turned into the same shape (`Pose`: keypoints in pixels with

@@ -1,7 +1,7 @@
 // ============================================================
 // lib/people/personLock.ts
 // ============================================================
-// The person lock (v0.59.0, docs/LEENA.md S5 and the owner's decision 3: "a second person in view: keep following the
+// The person lock (v0.61.0, docs/LEENA.md S5 and the owner's decision 3: "a second person in view: keep following the
 // patient, and pause only when unsure"; the tracker used to jump from one person to another). Each frame the pose
 // model gives everyone it sees (lib/pose/multiPoseDetector.ts); this chooses which one is the patient.
 //
