@@ -89,6 +89,10 @@ export const canStand = (m: Mobility) => m.standing !== "cannot" && m.sitting !=
  * patient chooses; "standing when able" invites standing but accepts seated).
  * Without a profile, the exercise template's posture stands.
  */
+/** v0.58.0: exercises whose posture follows the profile and the stand question: arm raises and side bends. */
+export const choosesPosture = (slug: string | null | undefined) =>
+  !!slug && (slug.startsWith("shoulder_") || slug.startsWith("standing_side_bend"));
+
 export function armPosture(m: Mobility, templatePosture: string | null | undefined): "seated" | "standing" | "either" {
   if (!canStand(m) || m.exercisePosture === "seated") return "seated";
   if (m.exercisePosture === "standing") return "standing";

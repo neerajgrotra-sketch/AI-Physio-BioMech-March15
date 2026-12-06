@@ -287,7 +287,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     // v0.54.0: only the set-ups of the exercises done in this position (the session plan's station).
     let setup = planSetup(positionSetupFor(prescription), planRef.current.get(prescription.station ?? "") ?? []);
     if (prescription.station) setup = { ...setup, station: prescription.station };
-    const isArm = /ArmElevationDeg|ShoulderAbductionDeg/.test(prescription.target?.metric ?? "");
+    const isArm = /ArmElevationDeg|ShoulderAbductionDeg|sideBend(Left|Right)Deg/.test(prescription.target?.metric ?? "");
     const invite = isArm ? standRef.current : null;
     if (invite) setup = { ...setup, posture: "either" as const, coverage: invite.choice === "standing" ? "full_body" as const : setup.coverage };
     return { setup, invite };

@@ -5,7 +5,7 @@
 // All data is fetched here and passed as plain props to SessionPageClient.
 // No Supabase calls ever reach the browser.
 
-import { armPosture, canStand, cleanMobility, mobilitySummary, type Mobility } from '@/lib/patient/mobility';
+import { armPosture, canStand, choosesPosture, cleanMobility, mobilitySummary, type Mobility } from '@/lib/patient/mobility';
 import { planSession, planLines, remapRests, type PlanItem } from '@/lib/plan/sessionPlan';
 import { positionSetupFor } from '@/lib/positioning/positionCoach';
 import { cappedTarget, ceilingFor, cleanPrecautions, isActive, precautionLine, type Precaution } from '@/lib/brief/precautions';
@@ -339,10 +339,10 @@ export default async function SessionPage({ searchParams }: PageProps) {
   // template's posture stands when there is no profile. Knees and sit to stand keep their own set-up.
   // A capture uses the posture chosen when it was set up.
   const postureFor = (slug: string, templatePosture: string | null | undefined) =>
-    capture && cap.capture_posture && slug.startsWith('shoulder_') ? cap.capture_posture
-      : slug.startsWith('shoulder_') ? armPosture(mobility, templatePosture)
-      // v0.54.0: side bends sitting tall when the patient can't stand (the session plan says so).
-      : slug.startsWith('standing_side_bend') && !canStand(mobility) ? 'seated' : templatePosture;
+    capture && cap.capture_posture && choosesPosture(slug) ? cap.capture_posture
+      // v0.58.0 (the owner): side bends follow the profile like the arm exercises (standing, standing when able with
+      // the stand question, or seated; seated when the patient can't stand, as v0.54.0 had it).
+      : choosesPosture(slug) ? armPosture(mobility, templatePosture) : templatePosture;
   const today = todayIso();
   const mapped: ExercisePrescription[] = [];
   const boundaries: { afterIndex: number; restMs: number }[] = [];

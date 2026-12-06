@@ -12,6 +12,7 @@ import { C, Btn, Field, Input, Select } from "@/components/admin/ui";
 import { canRecord, consentState } from "@/lib/library/library";
 import { attemptTag, scriptAttempts, scriptsFor, suggestedTarget, type ScriptChoice } from "@/lib/library/captureScripts";
 import { templateLine } from "@/lib/library/clinicalNames";
+import { choosesPosture } from "@/lib/patient/mobility";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
 import type { TemplateRow } from "@/components/admin/library/TemplatesView";
 
@@ -41,7 +42,7 @@ export function RecordNew({ data, template, onClose, onPeople, showToast }: {
 
   const chosen = people.find((p) => p.s.id === subjectId);
   const attempts = scriptAttempts(script, template.slug, Number(reps) || 1);
-  const isArm = template.slug.startsWith("shoulder_");
+  const isArm = choosesPosture(template.slug); // v0.58.0: side bends too
   const pickScript = (id: ScriptChoice) => {
     setScript(id);
     setTarget(String(suggestedTarget(id, template.rom_acceptable_min) ?? ""));

@@ -8,6 +8,7 @@ describe("clinical names", () => {
     expect(clinicalName("shoulder_abduction_left")).toBe("Shoulder Abduction (Left)");
     expect(clinicalName("knee_extension_bilateral")).toBe("Bilateral Seated Knee Extension");
     expect(clinicalName("standing_side_bend_right")).toBe("Lateral Trunk Flexion (Right)");
+    expect(clinicalName("standing_side_bend_alternating")).toBe("Lateral Trunk Flexion (Alternating Left and Right)");
     expect(clinicalName("sit_to_stand")).toBe("Sit-to-Stand");
     expect(clinicalName("neck_rotation_left")).toBeNull();
   });

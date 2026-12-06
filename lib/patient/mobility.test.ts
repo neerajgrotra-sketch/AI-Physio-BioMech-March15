@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { armPosture, cleanMobility, exerciseCheck, mobilitySummary, supportLine } from "./mobility";
+import { armPosture, choosesPosture, cleanMobility, exerciseCheck, mobilitySummary, supportLine } from "./mobility";
 
 describe("patient mobility profile (v0.21.0)", () => {
   it("keeps only known values", () => {
@@ -56,5 +56,16 @@ describe("aids (v0.48.0)", () => {
     expect(cleanMobility({ aids: [] }).aids).toBeUndefined();
     expect(mobilitySummary(m)).toMatch(/aids: uses a walker, a caregiver is with them/);
     expect(supportLine(m)).toMatch(/your walker.*stand close by/);
+  });
+});
+
+describe("choosesPosture (v0.58.0)", () => {
+  it("arm raises and side bends follow the profile; knees and sit to stand don't", () => {
+    expect(choosesPosture("shoulder_flexion_right")).toBe(true);
+    expect(choosesPosture("standing_side_bend_left")).toBe(true);
+    expect(choosesPosture("standing_side_bend_right")).toBe(true);
+    expect(choosesPosture("standing_side_bend_alternating")).toBe(true);
+    expect(choosesPosture("knee_extension_left")).toBe(false);
+    expect(choosesPosture("sit_to_stand")).toBe(false);
   });
 });
