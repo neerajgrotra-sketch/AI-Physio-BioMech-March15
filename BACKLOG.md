@@ -26,6 +26,13 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## A protocol every day, made automatically (the owner, 2026-12-06, with the patient portal)
+
+- Once the patient portal (v0.60.0) is in use: each day a new session for the patient from the physio's plan (a
+  repeating protocol, or one that steps up with progress), shown as waiting in the portal with a notification. Needs a
+  scheduled job (Vercel cron or a Supabase scheduled function), the physio's rules (which days, how long, when to step
+  up or back), and a way for the physio to review what was made. Decide with the owner before building.
+
 ## Product roadmap: after Leena (the owner's decision, 2026-12-06)
 
 Order: first show Leena as an intelligent agent (the Leena track and the measurement steps in docs/ARCHITECTURE.md),

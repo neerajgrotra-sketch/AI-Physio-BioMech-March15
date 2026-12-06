@@ -6,6 +6,7 @@
 // Patient profile → Assign Session flow (picks template, applies overrides)
 // Patient profile → View Results (completed session drill-down)
 
+import PortalPanel, { notifyPatient } from "@/components/admin/PortalPanel";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { VARIANTS as LEENA_VARIANTS } from "@/lib/coach/leena";
 import { allVariantLines } from "@/lib/voice/lineVariants";
@@ -1274,7 +1275,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
           {editingSession ? (
             <AssignSessionPanel key={editingSession.id} patient={patient} templates={templates} editing={editingSession} onAssign={() => { setEditingSession(null); onRefresh(); }} onCancel={() => setEditingSession(null)} />
           ) : assigning ? (
-            <AssignSessionPanel patient={patient} templates={templates} onAssign={() => { setAssigning(false); onRefresh(); }} onCancel={() => setAssigning(false)} />
+            <AssignSessionPanel patient={patient} templates={templates} onAssign={() => { setAssigning(false); notifyPatient(patient.id); onRefresh(); }} onCancel={() => setAssigning(false)} />
           ) : (
             <>
               {mobilitySummary(patient.mobility) && (
@@ -1305,6 +1306,8 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                   {patient.goals && <div><div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4 }}>Goals</div><div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{patient.goals}</div></div>}
                 </div>
               )}
+              {/* v0.60.0: the patient portal (link, status, notes to the patient). */}
+              <PortalPanel patientId={patient.id} patientName={patient.full_name} />
               <div>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>Sessions</div>
