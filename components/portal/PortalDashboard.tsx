@@ -1,0 +1,389 @@
+'use client'
+// ============================================================
+// components/portal/PortalDashboard.tsx — the patient portal (v0.60.0)
+// ============================================================
+// Tabs: Home (sessions waiting, this week, the latest), Progress (check-ins,
+// streak, reach of the physio's target per exercise over time), History (every
+// finished session with Leena's words for the patient) and Notes (from the
+// physio). A bell lists notifications (a new protocol, a new note). Everything
+// comes from app/portal/page.tsx, already filtered to this patient. No degrees.
+// ============================================================
+
+import { useState } from 'react'
+import { BrandLogo } from '@/components/brand/brand'
+import { getSupabaseClient } from '@/lib/supabase/client'
+import { greetingLine, type ExerciseProgress, type PortalView } from '@/lib/portal/portal'
+import { Card, P } from '@/components/portal/ui'
+
+export type PortalNote = { id: string; body: string; author_name: string | null; created_at: string }
+export type PortalNotification = { id: string; kind: string; title: string; body: string | null; session_id: string | null; created_at: string; read_at: string | null }
+
+type Tab = 'home' | 'progress' | 'history' | 'notes'
+
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+const dayShort = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+const ago = (iso: string) => {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000)
+  if (m < 60) return m <= 1 ? 'just now' : `${m} min ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return `${h} h ago`
+  const d = Math.round(h / 24)
+  return d === 1 ? 'yesterday' : `${d} days ago`
+}
+const startUrl = (id: string) => `/session?prescription=${encodeURIComponent(id)}`
+const feelWord = (f: string | null) => (f === 'great' ? '🙌 Felt good' : f === 'hard' ? '😮‍💨 Felt hard' : f === 'okay' ? '😐 Okay' : null)
+
+export default function PortalDashboard({ view, firstName, clinicName, notes, notifications }: {
+  view: PortalView; firstName: string; clinicName: string | null; notes: PortalNote[]; notifications: PortalNotification[]
+}) {
+  const [tab, setTab] = useState<Tab>('home')
+  const [bell, setBell] = useState(false)
+  const [notifs, setNotifs] = useState(notifications)
+  const unread = notifs.filter((n) => !n.read_at).length
+  const unreadNotes = notifs.filter((n) => n.kind === 'note' && !n.read_at).length
+
+  const markAll = async () => {
+    setNotifs((ns) => ns.map((n) => (n.read_at ? n : { ...n, read_at: new Date().toISOString() })))
+    await fetch('/api/portal/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ all: true }) }).catch(() => {})
+  }
+  const openNotif = async (n: PortalNotification) => {
+    if (!n.read_at) {
+      setNotifs((ns) => ns.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)))
+      fetch('/api/portal/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [n.id] }) }).catch(() => {})
+    }
+    setBell(false)
+    go(n.kind === 'note' ? 'notes' : 'home')
+  }
+  const go = (t: Tab) => {
+    setTab(t)
+    if (t !== 'notes') return
+    const ids = notifs.filter((n) => n.kind === 'note' && !n.read_at).map((n) => n.id)
+    if (!ids.length) return
+    setNotifs((ns) => ns.map((n) => (ids.includes(n.id) ? { ...n, read_at: new Date().toISOString() } : n)))
+    fetch('/api/portal/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) }).catch(() => {})
+  }
+  const signOut = async () => { await getSupabaseClient().auth.signOut(); window.location.href = '/portal/login' }
+
+  const tabs: { id: Tab; label: string; badge?: number }[] = [
+    { id: 'home', label: 'Home', badge: view.waiting.length || undefined },
+    { id: 'progress', label: 'Progress' },
+    { id: 'history', label: 'History' },
+    { id: 'notes', label: 'Notes', badge: unreadNotes || undefined },
+  ]
+
+  return (
+    <div style={{ minHeight: '100dvh', background: P.off, fontFamily: P.fontBody, color: P.ink }}>
+      <header style={{ background: P.white, borderBottom: `1px solid ${P.border}`, position: 'sticky', top: 0, zIndex: 20 }}>
+        <div style={{ maxWidth: 960, margin: '0 auto', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <BrandLogo size={30} href="/portal" />
+          {clinicName && <span style={{ color: P.ink3, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>· {clinicName}</span>}
+          <div style={{ flex: 1 }} />
+          <div style={{ position: 'relative' }}>
+            <button aria-label={`Notifications${unread ? `, ${unread} new` : ''}`} onClick={() => setBell((b) => !b)}
+              style={{ position: 'relative', width: 42, height: 42, borderRadius: 12, border: `1px solid ${P.border}`, background: P.white, cursor: 'pointer', fontSize: 19, padding: 0 }}>
+              🔔
+              {unread > 0 && <span style={{ position: 'absolute', top: -5, right: -5, minWidth: 20, height: 20, borderRadius: 10, background: P.red, color: P.white, fontSize: 12, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 5px' }}>{unread}</span>}
+            </button>
+            {bell && (
+              <div style={{ position: 'absolute', right: 0, top: 50, width: 'min(360px, calc(100vw - 32px))', background: P.white, border: `1px solid ${P.border}`, borderRadius: 14, boxShadow: '0 12px 40px rgba(15,17,23,.14)', overflow: 'hidden' }}>
+                <div style={{ display: 'flex', alignItems: 'center', padding: '12px 14px', borderBottom: `1px solid ${P.border}` }}>
+                  <strong style={{ flex: 1 }}>Notifications</strong>
+                  {unread > 0 && <button onClick={markAll} style={{ border: 'none', background: 'none', color: P.violet, fontWeight: 600, cursor: 'pointer', fontSize: 14 }}>Mark all read</button>}
+                </div>
+                <div style={{ maxHeight: 380, overflowY: 'auto' }}>
+                  {notifs.length === 0 && <div style={{ padding: 18, color: P.ink3, fontSize: 14 }}>Nothing yet. When your physio sends new exercises or a note, it shows here.</div>}
+                  {notifs.map((n) => (
+                    <button key={n.id} onClick={() => openNotif(n)} style={{ display: 'flex', gap: 10, width: '100%', textAlign: 'left', padding: '12px 14px', border: 'none', borderBottom: `1px solid ${P.border}`, background: n.read_at ? P.white : P.violetDim, cursor: 'pointer' }}>
+                      <span style={{ fontSize: 20 }}>{n.kind === 'note' ? '📝' : n.kind === 'portal_welcome' ? '👋' : '🏋️'}</span>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: 'block', fontWeight: n.read_at ? 500 : 700, fontSize: 14, color: P.ink }}>{n.title}</span>
+                        {n.body && <span style={{ display: 'block', fontSize: 13, color: P.ink3, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.body}</span>}
+                        <span style={{ display: 'block', fontSize: 12, color: P.ink4, marginTop: 3 }}>{ago(n.created_at)}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <button onClick={signOut} style={{ height: 42, padding: '0 12px', borderRadius: 12, border: `1px solid ${P.border}`, background: P.white, color: P.ink2, cursor: 'pointer', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>Sign out</button>
+        </div>
+        <nav style={{ maxWidth: 960, margin: '0 auto', padding: '0 8px', display: 'flex', gap: 2, overflowX: 'auto' }}>
+          {tabs.map((t) => (
+            <button key={t.id} onClick={() => go(t.id)} style={{
+              padding: '10px 14px 12px', border: 'none', background: 'none', cursor: 'pointer', fontSize: 15, whiteSpace: 'nowrap',
+              fontWeight: tab === t.id ? 700 : 500, color: tab === t.id ? P.violet : P.ink3,
+              borderBottom: `3px solid ${tab === t.id ? P.violet : 'transparent'}`,
+            }}>
+              {t.label}{t.badge ? <span style={{ marginLeft: 6, background: tab === t.id ? P.violet : P.ink4, color: P.white, borderRadius: 10, padding: '1px 7px', fontSize: 12 }}>{t.badge}</span> : null}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      <div style={{ maxWidth: 960, margin: '0 auto', padding: '20px 16px 48px' }}>
+        {tab === 'home' && <Home view={view} firstName={firstName} notes={notes} goNotes={() => go('notes')} goHistory={() => setTab('history')} />}
+        {tab === 'progress' && <Progress view={view} />}
+        {tab === 'history' && <History view={view} />}
+        {tab === 'notes' && <Notes notes={notes} />}
+      </div>
+    </div>
+  )
+}
+
+// ─── Home ────────────────────────────────────────────────────────────────────
+
+function Home({ view, firstName, notes, goNotes, goHistory }: { view: PortalView; firstName: string; notes: PortalNote[]; goNotes: () => void; goHistory: () => void }) {
+  const last = view.done[0]
+  return (
+    <div style={{ display: 'grid', gap: 18 }}>
+      <div>
+        <h1 style={{ fontFamily: P.fontHead, fontSize: 'clamp(24px, 4vw, 32px)', margin: '4px 0 6px' }}>{greetingLine(view, firstName)}</h1>
+        <p style={{ color: P.ink3, margin: 0, fontSize: 16 }}>
+          {view.waiting.length ? `You have ${view.waiting.length} session${view.waiting.length === 1 ? '' : 's'} waiting.` : 'No sessions waiting right now. Your physio will send the next one.'}
+        </p>
+      </div>
+
+      <Stats view={view} />
+
+      <section>
+        <SectionTitle>Waiting for you</SectionTitle>
+        {view.waiting.length === 0 && <Card><span style={{ color: P.ink3 }}>All caught up. 🎉</span></Card>}
+        <div style={{ display: 'grid', gap: 12 }}>
+          {view.waiting.map((w, i) => (
+            <Card key={w.id} style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', borderColor: i === 0 ? 'rgba(108,99,255,.35)' : P.border }}>
+              <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: w.started ? P.amber : P.violet, textTransform: 'uppercase', letterSpacing: '.04em' }}>{w.label}</div>
+                <div style={{ fontFamily: P.fontHead, fontSize: 20, fontWeight: 700, margin: '4px 0' }}>{w.title ?? 'Your session'}</div>
+                <div style={{ color: P.ink3, fontSize: 14 }}>
+                  {w.exercises.length ? `${w.exercises.length} exercise${w.exercises.length === 1 ? '' : 's'}` : ''}
+                  {w.estimated_duration_mins ? ` · about ${w.estimated_duration_mins} min` : ''}
+                  {` · sent ${dayShort(w.created_at)}`}
+                </div>
+                {w.exercises.length > 0 && <div style={{ color: P.ink2, fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>{w.exercises.join(' · ')}</div>}
+              </div>
+              <a href={startUrl(w.id)} style={{ flex: '0 0 auto', textDecoration: 'none', background: P.grad, color: P.white, fontWeight: 700, fontSize: 16, padding: '13px 22px', borderRadius: 12, boxShadow: P.glow }}>
+                {w.started ? 'Continue ▶' : 'Start ▶'}
+              </a>
+            </Card>
+          ))}
+        </div>
+        {view.waiting.length > 0 && <p style={{ color: P.ink3, fontSize: 13, margin: '10px 2px 0' }}>Use a laptop or tablet with a camera, with room to move. Leena, your coach, will guide you.</p>}
+      </section>
+
+      <div style={{ display: 'grid', gap: 18, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
+        <section>
+          <SectionTitle>Last session</SectionTitle>
+          {last ? (
+            <Card>
+              <div style={{ fontWeight: 700, fontSize: 17 }}>{last.title}</div>
+              <div style={{ color: P.ink3, fontSize: 14, margin: '4px 0 10px' }}>{day(last.at)}{last.minutes ? ` · ${last.minutes} min` : ''} · {last.reps} reps{feelWord(last.feedback) ? ` · ${feelWord(last.feedback)}` : ''}</div>
+              {last.summary && <p style={{ margin: 0, color: P.ink2, fontSize: 15, lineHeight: 1.55 }}>{last.summary}</p>}
+              <button onClick={goHistory} style={{ marginTop: 12, border: 'none', background: 'none', color: P.violet, fontWeight: 600, cursor: 'pointer', padding: 0, fontSize: 14 }}>All sessions →</button>
+            </Card>
+          ) : <Card><span style={{ color: P.ink3 }}>Your finished sessions will show here.</span></Card>}
+        </section>
+        <section>
+          <SectionTitle>From your physio</SectionTitle>
+          {notes[0] ? (
+            <Card>
+              <NoteBody note={notes[0]} clamp />
+              <button onClick={goNotes} style={{ marginTop: 12, border: 'none', background: 'none', color: P.violet, fontWeight: 600, cursor: 'pointer', padding: 0, fontSize: 14 }}>All notes →</button>
+            </Card>
+          ) : <Card><span style={{ color: P.ink3 }}>No notes yet.</span></Card>}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function Stats({ view }: { view: PortalView }) {
+  const items = [
+    { label: 'Check-ins', value: String(view.checkIns), sub: 'sessions done' },
+    { label: 'Streak', value: view.streak ? `${view.streak} 🔥` : '0', sub: view.streak === 1 ? 'day' : 'days in a row' },
+    { label: 'This week', value: String(view.thisWeek), sub: 'in the last 7 days' },
+    { label: 'Reps', value: String(view.repsTotal), sub: view.minutesTotal ? `${view.minutesTotal} min moving` : 'counted' },
+  ]
+  return (
+    <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
+      {items.map((s) => (
+        <Card key={s.label} style={{ padding: 16 }}>
+          <div style={{ fontSize: 13, color: P.ink3, fontWeight: 600 }}>{s.label}</div>
+          <div style={{ fontFamily: P.fontHead, fontSize: 30, fontWeight: 800, margin: '2px 0', color: P.ink }}>{s.value}</div>
+          <div style={{ fontSize: 13, color: P.ink3 }}>{s.sub}</div>
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+// ─── Progress ────────────────────────────────────────────────────────────────
+
+function Progress({ view }: { view: PortalView }) {
+  return (
+    <div style={{ display: 'grid', gap: 18 }}>
+      <div>
+        <h1 style={{ fontFamily: P.fontHead, fontSize: 28, margin: '4px 0 6px' }}>Your progress</h1>
+        <p style={{ color: P.ink3, margin: 0, fontSize: 15, lineHeight: 1.5 }}>How far you reached in each exercise, as a share of the goal your physio set (100% = right on target), session by session.</p>
+      </div>
+      <Stats view={view} />
+      <CheckInCalendar view={view} />
+      {view.progress.length === 0 && <Card><span style={{ color: P.ink3 }}>Finish a session and your progress starts here.</span></Card>}
+      <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+        {view.progress.map((p) => <ExerciseCard key={p.slug} p={p} />)}
+      </div>
+    </div>
+  )
+}
+
+/** The last 5 weeks, a square per day, filled on days with a session. */
+function CheckInCalendar({ view }: { view: PortalView }) {
+  const days = new Map<string, number>()
+  for (const d of view.done) { const k = new Date(d.at).toDateString(); days.set(k, (days.get(k) ?? 0) + 1) }
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const start = new Date(today); start.setDate(start.getDate() - 34 - ((today.getDay() + 6) % 7) + 6)
+  while ((start.getDay() + 6) % 7 !== 0) start.setDate(start.getDate() - 1)
+  const cells: { d: Date; n: number }[] = []
+  for (const d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) cells.push({ d: new Date(d), n: days.get(d.toDateString()) ?? 0 })
+  return (
+    <Card>
+      <div style={{ fontWeight: 700, marginBottom: 12 }}>Check-ins, last 5 weeks</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 36px))', gap: 6 }}>
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((l, i) => <div key={i} style={{ fontSize: 12, color: P.ink4, textAlign: 'center' }}>{l}</div>)}
+        {cells.map(({ d, n }) => (
+          <div key={d.toISOString()} title={`${day(d.toISOString())}: ${n ? `${n} session${n === 1 ? '' : 's'}` : 'no session'}`}
+            style={{ aspectRatio: '1', borderRadius: 8, background: n ? P.violet : P.off, border: `1px solid ${n ? P.violet : P.border}`, color: n ? P.white : P.ink4, fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', outline: d.getTime() === today.getTime() ? `2px solid ${P.teal}` : 'none', outlineOffset: 1 }}>
+            {d.getDate()}
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+function ExerciseCard({ p }: { p: ExerciseProgress }) {
+  const last = p.points[p.points.length - 1]
+  return (
+    <Card>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+        <div style={{ fontWeight: 700, fontSize: 17, flex: 1 }}>{p.name}</div>
+        <div style={{ fontSize: 13, color: P.ink3 }}>{p.times}×</div>
+      </div>
+      <div style={{ display: 'flex', gap: 18, margin: '8px 0 6px', flexWrap: 'wrap' }}>
+        <Mini label="Latest" value={p.lastReach !== null ? `${p.lastReach}%` : '–'} />
+        <Mini label="Best" value={p.bestReach !== null ? `${p.bestReach}%` : '–'} />
+        <Mini label="Reps last time" value={last ? `${last.reps}/${last.planned}` : '–'} />
+        {p.change !== null && <Mini label="Since first" value={`${p.change > 0 ? '+' : ''}${p.change}%`} tone={p.change > 0 ? P.green : P.ink2} />}
+      </div>
+      <ReachChart p={p} />
+    </Card>
+  )
+}
+
+function Mini({ label, value, tone }: { label: string; value: string; tone?: string }) {
+  return <div><div style={{ fontSize: 12, color: P.ink3 }}>{label}</div><div style={{ fontSize: 18, fontWeight: 700, color: tone ?? P.ink }}>{value}</div></div>
+}
+
+/** One series: reach % per session, with the 100% target as a dashed line. Hover a point for its value. */
+function ReachChart({ p }: { p: ExerciseProgress }) {
+  const pts = p.points.filter((x) => x.reach !== null) as { at: string; reach: number; reps: number; planned: number }[]
+  const [hover, setHover] = useState<number | null>(null)
+  if (pts.length === 0) return <div style={{ color: P.ink3, fontSize: 13, marginTop: 8 }}>Counted by reps for this exercise.</div>
+  const W = 300, H = 120, L = 34, R = 10, T = 10, B = 22
+  const max = Math.max(120, ...pts.map((x) => x.reach))
+  const x = (i: number) => (pts.length === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (pts.length - 1))
+  const y = (v: number) => T + (1 - v / max) * (H - T - B)
+  const path = pts.map((q, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(q.reach).toFixed(1)}`).join(' ')
+  const h = hover !== null ? pts[hover] : null
+  return (
+    <div style={{ position: 'relative' }}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`${p.name}: reach of target per session, latest ${pts[pts.length - 1].reach}%`} style={{ display: 'block', overflow: 'visible' }}
+        onMouseLeave={() => setHover(null)}>
+        {[0, 50, 100].map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke={P.border} strokeWidth={1} strokeDasharray={v === 100 ? '4 4' : undefined} />
+            <text x={L - 6} y={y(v) + 4} fontSize={10} textAnchor="end" fill={P.ink3}>{v === 100 ? 'goal' : `${v}%`}</text>
+          </g>
+        ))}
+        <text x={L} y={H - 6} fontSize={10} fill={P.ink3}>{dayShort(pts[0].at)}</text>
+        {pts.length > 1 && <text x={W - R} y={H - 6} fontSize={10} textAnchor="end" fill={P.ink3}>{dayShort(pts[pts.length - 1].at)}</text>}
+        <path d={path} fill="none" stroke={P.violet} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {pts.map((q, i) => (
+          <g key={i} onMouseEnter={() => setHover(i)} onTouchStart={() => setHover(i)}>
+            <circle cx={x(i)} cy={y(q.reach)} r={12} fill="transparent" />
+            <circle cx={x(i)} cy={y(q.reach)} r={hover === i ? 5.5 : 4} fill={P.violet} stroke={P.white} strokeWidth={2} />
+          </g>
+        ))}
+        {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} stroke={P.ink4} strokeWidth={1} />}
+      </svg>
+      {h && hover !== null && (
+        <div style={{ position: 'absolute', left: `${(x(hover) / W) * 100}%`, top: 0, transform: `translateX(${hover > pts.length / 2 ? '-105%' : '5%'})`, background: P.ink, color: P.white, borderRadius: 8, padding: '6px 9px', fontSize: 12, pointerEvents: 'none', whiteSpace: 'nowrap' }}>
+          {day(h.at)}<br /><strong>{h.reach}%</strong> of goal · {h.reps}/{h.planned} reps
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─── History ─────────────────────────────────────────────────────────────────
+
+function History({ view }: { view: PortalView }) {
+  const [open, setOpen] = useState<string | null>(view.done[0]?.id ?? null)
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <h1 style={{ fontFamily: P.fontHead, fontSize: 28, margin: '4px 0 0' }}>Completed sessions</h1>
+      {view.done.length === 0 && <Card><span style={{ color: P.ink3 }}>Nothing finished yet. Your first session is on the Home tab.</span></Card>}
+      {view.done.map((d) => (
+        <Card key={d.id} style={{ padding: 0, overflow: 'hidden' }}>
+          <button onClick={() => setOpen(open === d.id ? null : d.id)} style={{ display: 'flex', width: '100%', gap: 12, alignItems: 'center', padding: 18, border: 'none', background: 'none', cursor: 'pointer', textAlign: 'left' }}>
+            <span style={{ width: 40, height: 40, borderRadius: 12, background: P.greenDim, color: P.green, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, flexShrink: 0 }}>✓</span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: 'block', fontWeight: 700, fontSize: 16, color: P.ink }}>{d.title}</span>
+              <span style={{ display: 'block', color: P.ink3, fontSize: 14, marginTop: 2 }}>{day(d.at)}{d.minutes ? ` · ${d.minutes} min` : ''} · {d.reps}{d.repsPlanned ? `/${d.repsPlanned}` : ''} reps{feelWord(d.feedback) ? ` · ${feelWord(d.feedback)}` : ''}</span>
+            </span>
+            <span style={{ color: P.ink4, fontSize: 18 }}>{open === d.id ? '▴' : '▾'}</span>
+          </button>
+          {open === d.id && (
+            <div style={{ padding: '0 18px 18px', borderTop: `1px solid ${P.border}` }}>
+              {d.summary && <p style={{ color: P.ink2, fontSize: 15, lineHeight: 1.55, margin: '14px 0' }}>{d.summary}</p>}
+              <div style={{ display: 'grid', gap: 8, marginTop: d.summary ? 0 : 14 }}>
+                {d.exercises.map((e, i) => (
+                  <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14 }}>
+                    <span style={{ flex: 1, color: P.ink }}>{e.name}</span>
+                    <span style={{ color: P.ink3 }}>{e.reps}/{e.planned} reps</span>
+                    {e.reach !== null && <span style={{ minWidth: 84, textAlign: 'right', fontWeight: 600, color: e.reach >= 100 ? P.green : P.ink2 }}>{e.reach}% of goal</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+// ─── Notes ───────────────────────────────────────────────────────────────────
+
+function Notes({ notes }: { notes: PortalNote[] }) {
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <h1 style={{ fontFamily: P.fontHead, fontSize: 28, margin: '4px 0 0' }}>Notes from your physio</h1>
+      {notes.length === 0 && <Card><span style={{ color: P.ink3 }}>No notes yet. When your physio writes to you, it shows here.</span></Card>}
+      {notes.map((n) => <Card key={n.id}><NoteBody note={n} /></Card>)}
+    </div>
+  )
+}
+
+function NoteBody({ note, clamp }: { note: PortalNote; clamp?: boolean }) {
+  return (
+    <div>
+      <div style={{ fontSize: 13, color: P.ink3, marginBottom: 8 }}>📝 {note.author_name || 'Your physio'} · {day(note.created_at)}</div>
+      <div style={{ whiteSpace: 'pre-wrap', fontSize: 15, lineHeight: 1.6, color: P.ink2, ...(clamp ? { display: '-webkit-box', WebkitLineClamp: 5, WebkitBoxOrient: 'vertical' as const, overflow: 'hidden' } : {}) }}>{note.body}</div>
+    </div>
+  )
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <h2 style={{ fontSize: 14, fontWeight: 700, color: P.ink3, textTransform: 'uppercase', letterSpacing: '.05em', margin: '0 0 10px' }}>{children}</h2>
+}
