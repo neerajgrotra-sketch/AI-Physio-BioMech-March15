@@ -35,6 +35,10 @@ export type ReachResult = {
   peak3d: number | null;      // BlazePose's 3D estimate at the top, when it had one
   reached: boolean;           // the peak made the exercise's target
   skipped: null | "no_lift" | "in_front";  // never lifted; or lifted in front twice on an out-to-the-side check
+  /** v0.55.0: only small lifts, twice (under `REAL_LIFT_DEG` above where the arm rested); the peak is still the range. */
+  small: boolean;
+  /** v0.55.0: where the arm rested before the lift (measured), or null. */
+  rest: number | null;
   offsets: HandOffset[];      // hand positions when the measured angle was at the target, straight arm
   bias: number | null;        // median (3D - measured) near the top
   forwardRef: number | null;  // this arm's 3D plane reading lifted forward, today (median near the top)
@@ -57,12 +61,21 @@ function words(kind: ReachKind, side: Arm | "both") {
     watch: "Watch me first.",
     invite: `Now you. Lift ${arm} ${how}, as high as is comfortable, and hold it there.`,
     remind: `Whenever you're ready: lift ${arm} ${how}, as high as is comfortable.`,
+    // v0.55.0 (station set-up): the second arm, and a re-check, are asked for briefly (no explanation, no demonstration).
+    brief: side === "both"
+      ? `Now both arms. Lift them ${how}, as high as is comfortable, and hold them there.`
+      : `Now ${arm}. Lift it ${how}, as high as is comfortable, and hold it there.`,
+    // v0.55.0: said what was seen, honestly, never a silent skip.
+    small: side === "both"
+      ? `That was only a small lift. Once more, if you can: lift both arms ${how}, as high as is comfortable.`
+      : `That was only a small lift. Once more, if you can: lift ${arm} ${how}, as high as is comfortable.`,
+    noLift: `I didn't see ${side === "both" ? "your arms" : arm} lift, so I'll use the usual settings for now.`,
   };
 }
 /** Every line the check can say for a movement, to make them ahead on Begin. */
 export function reachLines(kind: ReachKind, side: Arm | "both"): string[] {
   const w = words(kind, side);
-  return [w.explain, w.watch, w.invite, w.remind];
+  return [w.explain, w.watch, w.invite, w.remind, w.brief, w.small, w.noLift];
 }
 
 const side2 = (side: Arm | "both") => side === "both"
@@ -120,6 +133,13 @@ export const GIVE_UP_MS = 25000; // still no lift: carry on without it
 export const DOWN_MS = 7000;     // lowering takes at most this long
 export const NEAR_TARGET = 5;    // hand positions are noted within this of the target
 export const MIN_REF_SAMPLES = 8; // frames near the top needed for the form references
+/** v0.55.0: a lift starts this far above where the arm rested (or at the exercise's start line, when that is more,
+ *  up to `LIFT_ABOVE_REST_MAX` above the rest), and counts as a real lift `REAL_LIFT_DEG` above the rest... */
+export const LIFT_ABOVE_REST = 20;
+export const LIFT_ABOVE_REST_MAX = 35;
+/** ...the start + 15 (the steady-at-the-top rule). A lift that falls back below the start before that, lasting at
+ *  least `SMALL_LIFT_MS`, is a small lift: asked once more, then taken as the range. */
+export const SMALL_LIFT_MS = 400;
 
 const median = (xs: number[]) => {
   if (!xs.length) return null;
@@ -146,6 +166,7 @@ export class ReachCheck {
   private stepAt: number;
   private stageAt: number;
   private began: number;
+  private created: number;
   private reminded = false;
   private peak: number | null = null;
   private peak3d: number | null = null;
@@ -162,16 +183,28 @@ export class ReachCheck {
   // v0.19.1 (run A-121F5771): an out-to-the-side check accepted a forward lift.
   private abd: Record<Arm, AbdSample[]> = { right: [], left: [] };
   private retried = false;
+  private restSamples: number[] = [];
+  private smallTries = 0;
+  private small = false;
 
   constructor(
-    private o: { side: Arm | "both"; start: number; target: number; nowMs: number; kind?: ReachKind }
+    /** `brief`: the second arm, or a re-check: asked for at once, without the explanation and demonstration. */
+    private o: { side: Arm | "both"; start: number; target: number; nowMs: number; kind?: ReachKind; brief?: boolean }
   ) {
     this.began = o.nowMs;
+    this.created = o.nowMs;
     this.stepAt = o.nowMs;
     this.stageAt = o.nowMs;
   }
 
-  get start(): number { return this.o.start; }
+  /** Where this arm rested before the lift (the median of the frames before it), once seen. */
+  get rest(): number | null { return this.restSamples.length >= 5 ? median(this.restSamples) : null; }
+  /** The lift line: `LIFT_ABOVE_REST` above the rest, or the exercise's start line when that is higher (but no more than
+   *  `LIFT_ABOVE_REST_MAX` above the rest: the start line came from the exercise's arm, which may be the other one). */
+  get start(): number {
+    const r = this.rest;
+    return r === null ? this.o.start : Math.max(r + LIFT_ABOVE_REST, Math.min(this.o.start, r + LIFT_ABOVE_REST_MAX));
+  }
   get target(): number { return this.o.target; }
 
   /** Leena's arm now (0 rest .. 1 at the target), on the same clock as `update`. */
@@ -206,10 +239,22 @@ export class ReachCheck {
     if (this.stage === "done") return null;
     if (this.stage === "intro") {
       const inStep = nowMs - this.stepAt;
+      // Where the arm rests, from the frames before any lift (an arm already well up is left out).
+      if (metric !== null && metric < this.o.start + 10 && (this.rest === null || metric < this.rest + LIFT_ABOVE_REST)) {
+        this.restSamples = [...this.restSamples, metric].slice(-40);
+      }
       // Lifting once she has started to explain (an eager patient, or copying her demonstration): go with it.
-      if (this.introStep !== "wait" && metric !== null && metric >= this.o.start) { this.go("up", nowMs); }
+      // (Not before where it rests is known, or a second has passed: a brief check asks at once, and a hand resting on
+      // the desk above the other arm's start line read as a lift.)
+      const restKnown = this.rest !== null || nowMs - this.created >= 1000;
+      if (this.introStep !== "wait" && restKnown && metric !== null && metric >= this.start) { this.go("up", nowMs); }
       else if (this.introStep === "wait") {
         if (!canSpeak) return null;        // the line before (placement, "let's begin") is still being said
+        if (this.o.brief) {
+          this.step("invite", nowMs);
+          this.began = nowMs;
+          return this.said("invite", w.brief);
+        }
         this.step("explain", nowMs);
         return this.said("explain", w.explain);
       } else if (this.introStep === "explain") {
@@ -229,7 +274,7 @@ export class ReachCheck {
         if (nowMs - this.began >= GIVE_UP_MS) {
           this.skipped = "no_lift";
           this.go("done", nowMs);
-          return this.said("giveup", "That's all right. Let's start the exercise.");
+          return this.said("giveup", w.noLift);
         }
         return null;
       }
@@ -239,7 +284,7 @@ export class ReachCheck {
     // Up and at the top: track the peak, note the hand near the target.
     if (this.stage === "up" || this.stage === "hold") {
       if (Math.abs(metric - this.o.target) <= NEAR_TARGET && s.straight && s.off) this.offsets = [...this.offsets, s.off].slice(-15);
-      if (s.elev3d !== null && metric >= this.o.start && s.straight) this.diffs = [...this.diffs, s.elev3d - metric].slice(-60);
+      if (s.elev3d !== null && metric >= this.start && s.straight) this.diffs = [...this.diffs, s.elev3d - metric].slice(-60);
       // Form references from near the top (v0.16.2): how "forward" and
       // "straight" read for this arm on this camera today.
       if (metric >= this.o.target - 10) {
@@ -265,17 +310,34 @@ export class ReachCheck {
 
     if (this.stage === "up") {
       const p = this.peak!;
-      if (metric >= p - STEADY_BAND && p >= this.o.start + 15) {
+      if (metric >= p - STEADY_BAND && p >= this.start + 15) {
         this.steadySince ??= nowMs;
         if (nowMs - this.steadySince >= STEADY_MS) { this.go("hold", nowMs); this.holdSince = nowMs; }
       } else this.steadySince = null;
       // Came down without holding: the peak still counts. They are already lowering, so nothing is said until the arm
       // is down (v0.44.4: "and slowly down" over an arm already coming down didn't match what they did).
-      if (metric < p - 15 && p >= this.o.start + 15) {
+      if (metric < p - 15 && p >= this.start + 15) {
         this.go("down", nowMs); this.downSince = nowMs;
         return null;
       }
-      if (metric < this.o.start - 5) { this.go("intro", nowMs); this.steadySince = null; } // a false start
+      if (metric < this.start - 5) {
+        // Back down without a real lift. A blip is a false start; a small lift (v0.55.0) is asked for once more, and
+        // the second time it is taken as today's range (said, never a silent skip).
+        const lasted = nowMs - this.stageAt >= SMALL_LIFT_MS;
+        if (lasted && this.introStep === "invite") {
+          this.smallTries += 1;
+          if (this.smallTries >= 2) {
+            this.small = true;
+            this.go("done", nowMs);
+            return this.said("done", REACH_DONE_LOWER_LINE);
+          }
+          const keep = this.retried;
+          this.restart(nowMs);
+          this.retried = keep;
+          return this.said("retry", w.small);
+        }
+        this.go("intro", nowMs); this.steadySince = null; this.peak = null; this.peak3d = null;
+      }
       // Up and steady (the scan starts now): ask them to hold.
       if (this.atTop && !this.holdSaid) { this.holdSaid = true; this.urgent = true; return this.said("hold", REACH_HOLD_LINE); }
       return null;
@@ -287,14 +349,14 @@ export class ReachCheck {
         this.go("down", nowMs);
         this.downSince = nowMs;
         // Still up: now they may lower, slowly. Already on the way down by themselves: nothing to say yet.
-        if (lowering || metric < this.o.start + 10) return null;
+        if (lowering || metric < this.start + 10) return null;
         this.urgent = true;
         return this.said("down", REACH_DOWN_LINE);
       }
       return null;
     }
     // down: the thanks once the arm is really down (or after DOWN_MS, an arm left resting high).
-    if (metric < this.o.start || nowMs - this.downSince! >= DOWN_MS) {
+    if (metric < this.start || nowMs - this.downSince! >= DOWN_MS) {
       // Out to the side, but it went up in front: once more; a second time, it isn't recorded.
       if (this.o.kind === "side" && this.wentInFront()) {
         if (!this.retried) {
@@ -331,6 +393,8 @@ export class ReachCheck {
       peak3d: this.peak3d,
       reached: this.peak !== null && this.peak >= this.o.target,
       skipped: this.skipped,
+      small: this.small,
+      rest: this.rest,
       offsets: this.offsets.slice(-7),
       bias: median(this.diffs.slice(-30)),
       forwardRef: this.planes.length >= MIN_REF_SAMPLES ? median(this.planes) : null,

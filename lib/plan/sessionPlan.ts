@@ -148,3 +148,20 @@ export function remapRests(rests: { afterIndex: number; restMs: number }[], orde
   }
   return outRests.sort((a, b) => a.afterIndex - b.afterIndex);
 }
+
+/** v0.55.0 (station set-up): what Leena says when the next exercise is done in another position. Said once, as the
+ *  exercise begins, before the placement coach's first instruction (`stationKey` without a second visit's "#2"). */
+export function changeLine(next: string): string {
+  const k = next.split("#")[0];
+  const how = k === "front" ? "please turn to face the camera"
+    : k === "side:right" ? "please turn so your right side faces the camera"
+    : k === "side:left" ? "please turn so your left side faces the camera"
+    : "please turn side on to the camera";
+  return `That's everything in this position. For the next exercises, ${how}. I'll guide you.`;
+}
+export const CHANGE_LINES = ["front", "side:right", "side:left", "side"].map(changeLine);
+
+/** The next exercise is done in another position than the last (a second visit to a position counts as another). */
+export function changesPosition(prev: string | null | undefined, next: string | null | undefined): boolean {
+  return !!prev && !!next && prev !== next;
+}

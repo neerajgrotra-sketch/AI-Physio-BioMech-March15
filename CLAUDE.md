@@ -492,6 +492,33 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Next (the owner's go, 2026-12-06): station set-up (one placement and one calibration per station, each arm on its own,
   a spoken change of position), then Claude's look at each station (needs the consent decision), then a person lock.
 
+## Station set-up and staying calibrated (v0.55.0, the owner: "how does Leena recalibrate when the person leaves the camera, moves closer or turns around? She needs to be situationally aware")
+
+- Arm checks one arm at a time (`reachChecksFor` in scanPlan.ts: each arm a one-arm exercise uses, in order; both arms
+  only for a session of both-arms raises; run A-E3B09505's one both-arms check read the higher arm and threw the lift
+  away). The second arm, and a re-check, are asked for briefly (`ReachCheck` `brief`: no explanation or demonstration).
+  A check reads its own arm (not the exercise's), its lift line comes from where that arm rests (`rest`, `start`:
+  rest + `LIFT_ABOVE_REST`, or the exercise's start line within `LIFT_ABOVE_REST_MAX` of the rest), a small lift is asked
+  for once more and then taken as the range (`small`), and no lift is said ("I didn't see your left arm lift, so I'll
+  use the usual settings for now."). Each arm's range goes to that arm's exercises.
+- Scans are kept per station (`scanKeyOf`: the station without "#2", else the body group); `ScanPlan` holds the arm
+  checks done (`nextReach`, `markReached`, `recheckArms` / `again`).
+- A change of position is said once as the next exercise begins (`changeLine` / `changesPosition` in sessionPlan.ts,
+  "That's everything in this position. For the next exercises, please turn so your right side faces the camera…").
+- Staying calibrated (`lib/session/setupWatch.ts` `SetupWatch`, pure, tested; SessionRunner `setupWatchRef`, fed every
+  frame while running): the body (`readBody`: torso and shoulder width in picture heights, facing = shoulders / torso,
+  posture, upper arm / torso with the arms down) is remembered after each calibration (`remember`; forgotten on a
+  change of position) and compared, on a steady 1.5 s while placed and at rest: back after `AWAY_MS` 8 s the same ->
+  "rebase" (the resting position again, silent; `useInferenceLoop.recalibrate`, which keeps the target in force); back
+  changed (closer / further by `SIZE_TOL`, turned by `FACING_TOL`, sat / stood, other proportions) or after
+  `LONG_AWAY_MS` 2 min -> "recheck" (said why, `recheckLines`; the arm checks again, briefly, or the station's scan);
+  in view, turned for `CHANGE_MS` -> recheck, moved or sat / stood -> rebase; at most `MAX_RECHECKS` 2 a session. It
+  replaces v0.31.0's "away 8 s: scan everything again". SETUP log entries.
+- What Leena learned (`lib/session/learned.ts`): each arm check (`armLine`), each arm exercise's resting position
+  (`restLine`, "taken again: …"), every change (`changeLine`); LEARNED log entries, saved as `session_results.calibration`
+  (migration `20261213000000_session_calibration.sql`, applied; `cleanLearned`), shown on the admin result.
+- The replay has no SetupWatch (it isn't driven by frames alone); the gate rule it relies on (`!calibrated`) is unchanged.
+
 ## Fixes from run A-F5D18BAB (v0.45.1, the owner's report)
 
 - Hands out of the picture: the owner stood up mid-set and the raised hands went off the top of the picture; Leena

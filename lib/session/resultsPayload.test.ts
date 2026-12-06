@@ -47,3 +47,13 @@ describe("adaptations (v0.44.0, Leena's brain)", () => {
     expect(cleanSession({ started_at: "2026-12-04T10:00:00Z", completed_at: "2026-12-04T10:10:00Z", adaptations: [] })).not.toHaveProperty("adaptations");
   });
 });
+
+describe("calibration (v0.55.0, what Leena learned)", () => {
+  it("keeps well-formed lines, drops the rest", async () => {
+    const { cleanSession } = await import("@/lib/session/resultsPayload");
+    const base = { started_at: "2026-12-06T10:00:00Z", completed_at: "2026-12-06T10:20:00Z" };
+    expect(cleanSession({ ...base, calibration: [{ kind: "rest", text: "Right Arm Raise: resting position 25°.", station: "front" }, { kind: "x", text: "y" }] })?.calibration)
+      .toEqual([{ at: "", station: "front", kind: "rest", text: "Right Arm Raise: resting position 25°." }]);
+    expect(cleanSession({ ...base, calibration: "nope" })).not.toHaveProperty("calibration");
+  });
+});

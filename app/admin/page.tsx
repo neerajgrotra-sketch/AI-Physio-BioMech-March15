@@ -28,7 +28,7 @@ import { clinicalName, templateLine, templateNames } from "@/lib/library/clinica
 import { kneeTargetToInterior } from "@/lib/exercises/kneeThresholds";
 import { compileBrief, knows, MAX_NOTE } from "@/lib/brief/brief";
 import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
-import { planItemFor, planLines, planSession } from "@/lib/plan/sessionPlan";
+import { planItemFor, planLines, planSession, stationLabel } from "@/lib/plan/sessionPlan";
 import { AID_OPTIONS, armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Aid, type Mobility } from "@/lib/patient/mobility";
 import { ceilingFor, cleanPrecautions, isActive, MAX_PRECAUTION_NOTE, MAX_PRECAUTIONS, MIN_CEILING, precautionLine, PRECAUTION_MOVEMENTS, PRECAUTION_SIDES, type Precaution, type PrecautionMovement, type PrecautionSide } from "@/lib/brief/precautions";
 import { alsoSeen, cleanWatch, defaultWatch, SAY_MAX, tallyLine, watchFor, watchItems, watchTally } from "@/lib/brief/watchFor";
@@ -95,6 +95,7 @@ interface SessionResult {
   patient_feedback?: "great" | "okay" | "hard" | null; // the patient's own answer at the end (v0.24.2)
   scan_quality?: Array<{ group: string; rating: string; seenPct: number | null; lighting: string; brightness: number | null; why: string }> | null; // v0.31.0
   adaptations?: Adaptation[] | null; // v0.44.0: what Leena's brain did
+  calibration?: Array<{ at: string; station: string | null; kind: "arm" | "rest" | "change"; text: string }> | null; // v0.55.0
   exercise_results: ExerciseResult[];
 }
 
@@ -522,6 +523,21 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
                   </div>
                 );
               })()}
+
+              {Array.isArray(result.calibration) && result.calibration.length > 0 && (
+                // v0.55.0 (station set-up): what Leena measured about the set-up, and every time she took it again.
+                <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "16px 20px", marginTop: 14 }}>
+                  <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 8 }}>
+                    What Leena learned · {result.calibration.filter((x) => x.kind === "change").length} change{result.calibration.filter((x) => x.kind === "change").length === 1 ? "" : "s"} noticed
+                  </div>
+                  {result.calibration.map((x, i) => (
+                    <div key={i} style={{ fontSize: 13, color: x.kind === "change" ? C.orange : C.text, padding: "5px 0", borderTop: i ? `1px solid ${C.border}` : "none" }}>
+                      <span style={{ color: C.textMuted }}>{x.station ? `${stationLabel({ view: x.station.startsWith("front") ? "front" : "side", side: x.station.includes("right") ? "right" : x.station.includes("left") ? "left" : null })}` : ""}{x.at ? ` · ${new Date(x.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}: </span>
+                      {x.text}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {usage.length > 0 && (() => {
                 // v0.44.3 (the owner): tokens and cost of the AI behind this assignment, by kind of call (lib/ai/pricing.ts).

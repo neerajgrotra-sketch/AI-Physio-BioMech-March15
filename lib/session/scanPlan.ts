@@ -6,10 +6,11 @@
 //   - "upper": arm raises (forward, out to the side) and side bends, facing the camera;
 //   - "lower": knee extensions and sit to stand, side on.
 // Each group is scanned (and, for arm raises, range-checked) once, at its first exercise. When the session switches
-// group (arms, then legs) the new group is scanned once. A patient who was away from the camera for a while, or a scan
-// that came out poor (dark, parts not seen), is scanned again.
-// The one quick check of the upper group is done with both arms when the session uses both (one-arm exercises for each
-// side, or a both-arms exercise): its per-arm readings serve every arm exercise. Pure. Tested by scanPlan.test.ts.
+// group (arms, then legs) the new group is scanned once.
+// v0.55.0 (station set-up): scans are kept per station (the position for the camera, lib/plan/sessionPlan.ts), the arm
+// checks are one arm at a time (`reachChecksFor`), and whether a patient who moved, turned or was away must be
+// re-checked is decided by lib/session/setupWatch.ts (no longer "away 8 s, scan everything again"). A scan that came out
+// poor (dark, parts not seen) is done once more. Pure. Tested by scanPlan.test.ts.
 // ============================================================
 
 export type ScanGroup = "upper" | "lower";
@@ -26,50 +27,60 @@ const armKind = (slug: string): "forward" | "side" | null =>
   slug.startsWith("shoulder_flexion") ? "forward" : slug.startsWith("shoulder_abduction") ? "side" : null;
 
 /**
- * The upper group's one quick check: the movement of its first arm exercise, with both arms when the group uses both.
- * Null when the session has no arm raises.
+ * v0.55.0 (station set-up; run A-E3B09505: one check of both arms, reading the higher arm, took the right arm's lift
+ * while the left was asked for, and the check was thrown away): the arm checks, one arm at a time. The movement is
+ * the first arm exercise's; each arm a one-arm exercise uses is checked on its own, in the order they first come up.
+ * A session with only both-arms raises has one check of both arms. Empty when the session has no arm raises.
  */
-export function reachPlanFor(queue: Array<{ slug: string; side?: string | null }>): ReachPlan | null {
+export function reachChecksFor(queue: Array<{ slug: string; side?: string | null }>): ReachPlan[] {
   const arms = queue.filter((q) => armKind(q.slug) !== null);
-  if (!arms.length) return null;
-  const sides = new Set(arms.map((q) => (q.side === "left" || q.side === "right" ? q.side : "both")));
-  const both = sides.has("both") || (sides.has("left") && sides.has("right"));
-  const first = arms[0];
-  return { kind: armKind(first.slug)!, side: both ? "both" : (first.side as "right" | "left") };
+  if (!arms.length) return [];
+  const kind = armKind(arms[0].slug)!;
+  const sides: Array<"right" | "left"> = [];
+  for (const q of arms) if ((q.side === "right" || q.side === "left") && !sides.includes(q.side)) sides.push(q.side);
+  return sides.length ? sides.map((side) => ({ kind, side })) : [{ kind, side: "both" }];
 }
 
-/** Away from the camera this long, the patient is scanned again on returning (the setting may have changed). */
-export const RESCAN_AWAY_MS = 8000;
+/** Where a scan is kept: the exercise's station (its position for the camera; a second visit shares it), else its body
+ *  group (captures and sessions planned before v0.54.0). */
+export function scanKeyOf(slug: string, station?: string | null): string | null {
+  if (station) return station.split("#")[0];
+  return scanGroupOf(slug);
+}
 
-/** Keeps which groups have been scanned (and range-checked), and why a group must be scanned again. */
+/** Keeps which stations have been scanned and which arm checks done, and why one must be done again. */
 export class ScanPlan {
-  private scanned = new Set<ScanGroup>();
-  private checked = false;
-  private retried = new Set<ScanGroup>();
+  private scanned = new Set<string>();
+  private reached = new Set<number>();
+  private retried = new Set<string>();
+  /** The arm checks are being done again (a re-check): every one of them is said briefly. */
+  again = false;
 
-  /** This group still needs its scan. */
-  needsScan(g: ScanGroup | null): boolean { return g !== null && !this.scanned.has(g); }
-  markScanned(g: ScanGroup) { this.scanned.add(g); }
+  /** This station (or group) still needs its scan. */
+  needsScan(k: string | null): boolean { return k !== null && !this.scanned.has(k); }
+  markScanned(k: string) { this.scanned.add(k); }
+  /** Scan this station again (a re-check). */
+  unscan(k: string) { this.scanned.delete(k); }
 
-  /** The upper group's one quick check is still to come. */
-  needsReach(): boolean { return !this.checked; }
-  markReached() { this.checked = true; }
-
-  /** The patient was away for `awayMs`: scan every group again next time (the quick check is kept). */
-  noteAway(awayMs: number): boolean {
-    if (awayMs < RESCAN_AWAY_MS || this.scanned.size === 0) return false;
-    this.scanned.clear();
-    return true;
+  /** The next arm check still to come (an index into the checks), or null. */
+  nextReach(count: number): number | null {
+    for (let i = 0; i < count; i++) if (!this.reached.has(i)) return i;
+    return null;
   }
+  /** Some arm check is still to come. */
+  needsReach(count: number): boolean { return this.nextReach(count) !== null; }
+  markReached(i: number) { this.reached.add(i); }
+  /** Do the arm checks again (a re-check: the patient moved, turned, or came back after a while). */
+  recheckArms() { this.reached.clear(); this.again = true; }
 
-  /** A poor scan: scan this group once more (only once, so a dim room never loops). Returns whether it will. */
-  retryPoor(g: ScanGroup): boolean {
-    if (this.retried.has(g)) return false;
-    this.retried.add(g);
-    this.scanned.delete(g);
+  /** A poor scan: scan this station once more (only once, so a dim room never loops). Returns whether it will. */
+  retryPoor(k: string): boolean {
+    if (this.retried.has(k)) return false;
+    this.retried.add(k);
+    this.scanned.delete(k);
     return true;
   }
 
   /** Start over (a fresh session). */
-  reset() { this.scanned.clear(); this.checked = false; this.retried.clear(); }
+  reset() { this.scanned.clear(); this.reached.clear(); this.retried.clear(); this.again = false; }
 }
