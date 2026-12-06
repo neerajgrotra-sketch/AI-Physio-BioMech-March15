@@ -79,3 +79,11 @@ describe("storagePathFor", () => {
     expect(() => storagePathFor(clinic, "jane-doe")).toThrow();
   });
 });
+
+describe("the pose model (v0.61.0)", () => {
+  it("a recording made by the multi-person Landmarker says so; older ones are the single-person model", async () => {
+    const { contextOf, POSE_MODELS } = await import("./recordingContext");
+    expect(contextOf({ model: POSE_MODELS.multi }).poseModel).toBe("pose-landmarker-full");
+    expect(contextOf({}).poseModel).toBe(POSE_MODELS.single);
+  });
+});
