@@ -85,6 +85,39 @@ export class PostureWatch {
   }
 }
 
+/** v0.53.5: the knees this far below the hips (vertically, in torso lengths) is a standing thigh. */
+export const STANDING_KNEE_DROP = 0.6;
+/** Knees below this (picture heights) are guesses past the edge, not seen. */
+export const KNEE_IN_FRAME = 0.985;
+
+type Lm = { x: number; y: number; score?: number } | undefined;
+
+/**
+ * Standing, read from knees just inside the bottom of the picture (v0.53.5, run A-D6252B9C: standing 1.5 m from a
+ * laptop, the hips at 0.73 of the picture and the knees at 0.94-0.98, the features' thigh drop read 0.57-0.62 (between
+ * seated and standing, "unknown"), so Leena kept asking him to stand up). Measured straight down against the
+ * shoulders-to-hips height, a standing thigh hangs 0.64-0.69 torsos below the hips; a seated one comes forward (knees
+ * level with the hips or above, under 0.45). Knees guessed past the edge don't count: BlazePose places them there for
+ * seated people too (hips at 0.85-0.9, knees "at 1.1" with a high score in three seated runs).
+ */
+export function standingFromKnees(frame: { landmarks: Record<string, Lm> } | null | undefined): boolean {
+  if (!frame) return false;
+  const L = frame.landmarks;
+  const ok = (p: Lm, s: number) => !!p && (p.score ?? 1) >= s;
+  const sh = [L.left_shoulder, L.right_shoulder], hp = [L.left_hip, L.right_hip], kn = [L.left_knee, L.right_knee];
+  if (!sh.every((p) => ok(p, 0.5)) || !hp.every((p) => ok(p, 0.7)) || !kn.every((p) => ok(p, 0.7) && p!.y <= KNEE_IN_FRAME)) return false;
+  const y = (ps: Lm[]) => (ps[0]!.y + ps[1]!.y) / 2;
+  const shY = y(sh), hipY = y(hp), kneeY = y(kn);
+  const torso = hipY - shY;
+  if (torso < 0.08) return false;
+  return (kneeY - hipY) / torso > STANDING_KNEE_DROP;
+}
+
+/** The legs' reading for the first look and the stand question: the features' posture, else standing from the knees. */
+export function legsOf(posture: "seated" | "standing" | "unknown", frame: Parameters<typeof standingFromKnees>[0]): "seated" | "standing" | "unknown" {
+  return posture === "unknown" && standingFromKnees(frame) ? "standing" : posture;
+}
+
 export type InviteLine = { text: string; key: string };
 export type InviteStep = {
   /** Still waiting for the patient to stand or choose to sit: the exercise holds. */

@@ -135,3 +135,51 @@ describe("StandInvite: too close to see the posture", () => {
     expect(c.find((s) => s.say)!.t).toBeGreaterThan(S + 40033 + 14000);
   });
 });
+
+// v0.53.5 (run A-D6252B9C): standing 1.5 m from a laptop, the knees at or just past the bottom edge.
+import { existsSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { decodeFrames } from "@/lib/testing/recording";
+import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
+import { tooCloseIn } from "./firstLook";
+import { standingFromKnees, legsOf } from "./standInvite";
+
+describe("standing from knees at the bottom edge", () => {
+  const lm = (y: number, s = 0.95) => ({ x: 0.5, y, score: s });
+  const body = (hip: number, knee: number, kneeScore = 0.6) => ({ landmarks: {
+    left_shoulder: lm(0.36), right_shoulder: lm(0.36), left_hip: lm(hip), right_hip: lm(hip),
+    left_knee: lm(knee, kneeScore), right_knee: lm(knee, kneeScore) } });
+  it("reads a standing thigh, even with the knees just past the edge; never a seated one", () => {
+    expect(standingFromKnees(body(0.73, 0.96, 0.9))).toBe(true); // standing, knees just inside the bottom
+    expect(standingFromKnees(body(0.88, 1.12, 0.9))).toBe(false); // knees guessed past the edge (seated runs did this)
+    expect(standingFromKnees(body(0.7, 0.75))).toBe(false);   // seated, thighs toward the camera
+    expect(standingFromKnees(body(0.65, 0.43))).toBe(false);  // seated close, knees above the hips
+    expect(standingFromKnees(body(0.73, 0.96, 0.3))).toBe(false); // knees barely seen
+    expect(legsOf("seated", body(0.73, 0.96, 0.9))).toBe("seated"); // the features' own reading wins
+  });
+
+  const REC = "lib/testing/recordings/A-D6252B9C-0-shoulder_abduction_left.json.gz";
+  it.skipIf(!existsSync(REC))("the run's frames: asked to step back while too close, then standing is seen", () => {
+    const rec = JSON.parse(gunzipSync(readFileSync(REC)).toString());
+    const frames = decodeFrames(rec);
+    const t0 = frames[0].frame.timestamp;
+    const inv = new StandInvite("soft");
+    inv.settled();
+    const events: { t: number; e: string }[] = [];
+    let closeSeen = false;
+    for (const { frame } of frames) {
+      const t = frame.timestamp - t0;
+      const f = extractMovementFeatures(frame as never);
+      const legs = legsOf(f.posture, frame as never);
+      const s = inv.update(t, { legs, hipY: f.hipCenterY, torso: f.torsoLength }, !!frame.personDetected, false, tooCloseIn(frame as never));
+      if (inv.close) closeSeen = true;
+      if (s.event) events.push({ t, e: s.event });
+      if (inv.state === "done") break;
+    }
+    expect(closeSeen).toBe(true);
+    const done = events.find((x) => x.e === "stood up");
+    expect(done).toBeDefined();
+    expect(done!.t).toBeLessThan(112000); // knees in the picture from about 92 s (he stood back from ~80 s)
+    expect(events.some((x) => x.e === "stayed seated")).toBe(false);
+  });
+});

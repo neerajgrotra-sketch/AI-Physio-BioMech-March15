@@ -449,6 +449,14 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   properly) and sets `close`: the issue `stand_close` (a question situation) says `LINES.close` ("…step back from the
   camera, so I can see you from head to toe") through the placement ladder, then `CLOSE_RETRY`. Standing seen once they
   step back counts as standing up.
+- v0.53.5 (run A-D6252B9C, the owner's photos: standing back in full view, Leena still said "Stand up if you can";
+  while too close the panel said "step back" but the voice kept asking to stand): the stand question's prerequisite is
+  `stand_close` (with `LINES.close` / `CLOSE_RETRY`) while `invite.close`, so the placement ladder says the step-back line;
+  and the first look and the stand question read standing from knees just inside the bottom of the picture too
+  (`standingFromKnees` / `legsOf` in standInvite.ts: knees seen (score 0.7, y <= `KNEE_IN_FRAME` 0.985) more than
+  `STANDING_KNEE_DROP` 0.6 shoulders-to-hips heights below the hips; his standing frames 0.64-0.69, while the features'
+  thigh drop read 0.57-0.62, "unknown"). Knees guessed past the edge never count: BlazePose puts them there for seated
+  people too. Replayed, his run is asked to step back from 37 s and stands at 94.9 s (standInvite.test.ts).
 - A new report from a run becomes a scenario in `flow.test.ts` (real poses through `placeFrame`), next to the conductor's
   simulator tests. Next: move more of the session's decisions (the stand question, the quick check, rests) onto it.
 
