@@ -69,7 +69,7 @@ export function cleanPrecautions(raw: unknown): Precaution[] {
 
 /** The movement and side an exercise works, when a precaution can apply to it. */
 export function movementOfSlug(slug: string): { movement: PrecautionMovement; side: PrecautionSide } | null {
-  const side: PrecautionSide | null = /_(right)$/.test(slug) ? "right" : /_(left)$/.test(slug) ? "left" : /_(bilateral|both)$/.test(slug) ? "both" : null;
+  const side: PrecautionSide | null = /_(right)$/.test(slug) ? "right" : /_(left)$/.test(slug) ? "left" : /_(bilateral|both|alternating)$/.test(slug) ? "both" : null;
   if (!side) return null;
   if (slug.startsWith("shoulder_flexion")) return { movement: "shoulder_flexion", side };
   if (slug.startsWith("shoulder_abduction")) return { movement: "shoulder_abduction", side };

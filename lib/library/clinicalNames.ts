@@ -26,6 +26,8 @@ function sideOf(slug: string): Side {
 export function clinicalName(slug: string): string | null {
   const m = MOVEMENTS.find((x) => slug === x.prefix || slug.startsWith(`${x.prefix}_`));
   if (!m) return null;
+  // v0.58.0: left and right in turn.
+  if (slug.endsWith("_alternating")) return `${m.name} (Alternating Left and Right)`;
   const side = sideOf(slug);
   if (side === "bilateral") return `Bilateral ${m.name}`;
   if (side) return `${m.name} (${side === "right" ? "Right" : "Left"})`;

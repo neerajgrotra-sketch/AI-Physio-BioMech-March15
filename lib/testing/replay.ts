@@ -8,6 +8,7 @@
 // ============================================================
 
 import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
+import { SideBendFlow, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 import { smoothMovementFeatures } from "@/lib/biomechanics/smoothMovementFeatures";
 import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
@@ -50,6 +51,9 @@ export function replay(
   const spikes = new FeatureSpikeFilter();
   const view = new FlexionViewEstimator();
   const seatedGuard = new SeatedGuard(seatedOnly(p.id));
+  // v0.58.0: side bends switch side (alternating) and ease a side's target after near misses, as in the loop.
+  const bendFlow = new SideBendFlow(p);
+  const bends: Array<SideBendEvent & { t: number }> = [];
   const samples: number[] = [];
   let calibStart: number | null = null;
   let calibrated = false;
@@ -105,6 +109,7 @@ export function replay(
     const standing = seatedGuard.update(now, f.thighDrop ?? null);
     rep = (frozen(i) || standing) && rep.phase !== "complete" ? dropRepInProgress(rep)
       : gateClosed ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false } : out.repState;
+    for (const e of bendFlow.update(rep, p, out.activeMetricValue)) bends.push({ ...e, t: now });
     metric.push(out.activeMetricValue);
     sides.push({ right: sideOf(f, "right"), left: sideOf(f, "left") });
     if (rep.justCompletedRep) events.push({ t: now, kind: "rep" });
@@ -113,7 +118,7 @@ export function replay(
     if (rep.phase === "complete" && completeAt === null) completeAt = now;
   }
 
-  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, metric, sides, prescription: p, view: view.currentView() };
+  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, bends, metric, sides, prescription: p, view: view.currentView() };
 }
 
 /** A timeline of [durationMs, value-or-function-of-progress] segments, sampled at `fps`. */

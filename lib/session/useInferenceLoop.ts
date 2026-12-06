@@ -23,6 +23,7 @@
 // - liveObservation (what the camera sees panel)
 // ============================================================
 
+import { SideBendFlow, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
 import { useRef, useState, useCallback } from "react";
 import { voice } from "@/lib/voice/voice";
@@ -217,6 +218,8 @@ export type CoachingEventCallbacks = {
   onRepFailed: (failureReason: string, nowMs: number) => void;
   onHoldStarted: (holdRequiredMs: number, nowMs: number) => void;
   onExerciseStarted: (nowMs: number) => void;
+  /** v0.58.0: a side bend switched side (alternating) or eased a side's target (lib/exercises/sideBendFlow.ts). */
+  onSideBend?: (event: SideBendEvent, nowMs: number) => void;
   feedFrame: (params: {
     phase: string;
     repCount: number;
@@ -312,6 +315,7 @@ export function useInferenceLoop() {
   const frozenRef = useRef<null | "away" | "reposition">(null);
   // v0.53.2 (run A-27B2B914): a knee exercise done standing doesn't count (lib/interpreter/seatedGuard.ts).
   const seatedGuardRef = useRef<{ slug: string; guard: SeatedGuard } | null>(null);
+  const sideBendRef = useRef<SideBendFlow | null>(null);
   /** v0.51.0: when the prerequisite gate last held the rep counter (Date.now ms); the Playbook's placement ladder reads it. */
   const gateHeldAtRef = useRef(0);
   // Recordings for replay tests (lib/testing/recording.ts): one per exercise,
@@ -602,6 +606,15 @@ export function useInferenceLoop() {
             }
 
             repStateRef.current = output.repState;
+
+            // v0.58.0: side bends (lib/exercises/sideBendFlow.ts): the alternating one switches side once back in
+            // the middle after each attempt, and a side's target eases a little after near misses. Changes the
+            // active prescription in place; the replay does the same.
+            if (isSideBend(slugNow)) {
+              if (!sideBendRef.current || !sideBendRef.current.isFor(activePrescription)) sideBendRef.current = new SideBendFlow(activePrescription);
+              for (const ev of sideBendRef.current.update(output.repState, activePrescription, output.activeMetricValue))
+                coachingCallbacks.onSideBend?.(ev, nowMs);
+            } else sideBendRef.current = null;
 
             // ── Recording for replay tests (lib/testing/recording.ts) ──
             // Not after the exercise is complete (its recording was sent then): the frames until the next exercise

@@ -169,20 +169,23 @@ function buildBase(
   // camera, standing or seated. Absolute thresholds (no resting calibration: upright reads ~0): a rep starts
   // past ~45% of the target and finishes back within ~30% of it. No balance or other-arm checks: leaning
   // is the exercise. Gentle target by default (rehab, older adults): rom_acceptable_min, else 15°.
-  const sideBend = (s: 'left' | 'right'): ExercisePrescription => {
+  // v0.58.0: `alternating` starts on the left and switches side after each attempt (lib/exercises/sideBendFlow.ts).
+  const sideBend = (s: 'left' | 'right', alternating = false): ExercisePrescription => {
     const tgt = romTargetDegrees ?? romAcceptableMin ?? 15;
     const finish = Math.round(Math.max(3, 0.3 * tgt) * 10) / 10;
     const start = Math.round(Math.max(finish + 3, 0.45 * tgt) * 10) / 10;
     const other = s === 'left' ? 'right' : 'left';
     return {
-      id: `standing_side_bend_${s}`,
+      id: alternating ? 'standing_side_bend_alternating' : `standing_side_bend_${s}`,
       name: displayName,
       category: 'upper_body',
       template: 'raise_hold_lower',
       runtimeStatus: 'active',
       side: s,
       posture: 'either',
-      description: `Reach your ${other} arm up and lean over to your ${s}, hold, then come back up slowly.`,
+      description: alternating
+        ? `Lean to your left, hold, come back up; then to your right. Left and right in turn.`
+        : `Reach your ${other} arm up and lean over to your ${s}, hold, then come back up slowly.`,
       repTarget: repOverride,
       startThreshold: start,
       targetThreshold: tgt,
@@ -411,6 +414,8 @@ function buildBase(
       return sideBend('left');
     case 'standing_side_bend_right':
       return sideBend('right');
+    case 'standing_side_bend_alternating':
+      return sideBend('left', true);
 
     // ── Sit to Stand (sagittal plane — transfer) ──────────────────────────────
     case 'sit_to_stand':
