@@ -26,6 +26,37 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Product roadmap: after Leena (the owner's decision, 2026-12-06)
+
+Order: first show Leena as an intelligent agent (the Leena track and the measurement steps in docs/ARCHITECTURE.md),
+then build these. They are the important roadmap items; the design is worked out as we go. Keep the market in mind
+(2026-12-06 review): Hinge Health and Sword Health (which bought Kaia in January 2026) sell to employers and health
+plans with their own physios, hundreds of exercises and their own trackers; our strengths are live in-rep coaching and
+the physio in charge; our gaps are measurement shown to be accurate, the number of exercises, and trust (consent
+reviewed, the security migration, `/api/coach` open, no Health Canada or FDA position). Each item below should build
+on those strengths and close those gaps, so the product is worth paying for.
+
+1. **A patient portal, apart from the physio's admin.** Today the physio's back end and the patient's side are mixed:
+   a patient only has a session link. Patients need their own place (sign in, or a magic link) to: see the protocols
+   assigned to them and start one; see what is pending, and what they have signed (consents); be notified when a new
+   protocol is assigned (email, text, push); see their history and track their results over time (range, reps, streaks,
+   in plain words, never degrees). To decide: how patients sign in, what they see of the physio's notes and results,
+   reminders, and the move off `/session?prescription=` links as the only way in.
+2. **Clinics sign up.** There is no concept of a clinic signing itself up: one default clinic, every account a
+   `physio`. Needed: a clinic signs up (and later pays), invites its physios (roles: clinic admin, physio), adds and
+   invites patients, who then get AI exercise sessions at home and live physio sessions (item 4). Ties in with the
+   unapplied `20261125000100_security_hardening.sql` (sign-up must stop trusting the role and clinic sent from the
+   browser), per-clinic Coach Lab settings (already per clinic), and billing.
+3. **Direct to consumer.** Anyone can sign up without a clinic, answer a guided series of questions (what hurts, goals,
+   mobility, precautions and red flags that send them to a clinician instead), and the AI designs an exercise program
+   from the answers, from our own templates and within guardrails (no exercise their answers rule out, conservative
+   targets, the profile and precautions filled in as for a clinic patient), and they start. To decide: the questions,
+   red-flag screening and safety wording, whether a physio reviews AI-made programs, pricing, and the regulatory line
+   (wellness vs medical device) for an AI-designed program.
+4. **Live physio sessions** (see "Live physio connect" below): a physio joins a session when help is needed (the patient
+   raises a hand, or Leena flags something), or a live guided session is booked ahead. Needs scheduling, video, and the
+   hand-over between Leena and the physio.
+
 ## A stop signal: cross both arms and hold (the owner's idea, 2026-12-04)
 
 With no talk-back (the owner's decision), the patient has no hands-free way to say "stop" or "pause". A raised hand
@@ -103,6 +134,8 @@ happens only with a live physio: a physio joins a session (video and voice), see
 her session state and what she has adapted), and can take over or hand back. To design: when it is offered (booked, on
 request by a raised hand, when Leena flags something), consent and recording rules, and how Leena steps back and hands
 over a summary.
+2026-12-06 (the owner): two ways in, both on the roadmap above: on demand, when help is needed during a session, and
+scheduled, a live guided session booked ahead (the physio's calendar, reminders, the patient's portal showing it).
 
 ## Making the Movement Library data count (the owner's question, 2026-12-04, after v0.43.0 video)
 
