@@ -195,3 +195,18 @@ describe("the placement ladder's words", () => {
     expect(placementLine("say", null)).toBeNull();
   });
 });
+
+describe("not_just_you (v0.57.0, the person lock)", () => {
+  it("after a second unsure, she says she'll wait, then again every 15 s; ends when sure again", () => {
+    const { pb, log } = play([[0, { peopleUnsure: true }], [40000, { peopleUnsure: false }]], 42000);
+    const steps = log.filter((l) => l.includes("step not_just_you"));
+    expect(steps[0]).toMatch(/^1000 .*say/);
+    expect(steps.filter((l) => l.includes("retry")).length).toBe(2); // at 16 s and 31 s
+    expect(log.some((l) => /^40500 end not_just_you/.test(l))).toBe(true);
+    expect(pb.inCharge).toBeNull();
+  });
+  it("a moment's doubt says nothing", () => {
+    const { log } = play([[0, { peopleUnsure: true }], [600, { peopleUnsure: false }]], 3000);
+    expect(log.filter((l) => l.includes("not_just_you"))).toEqual([]);
+  });
+});

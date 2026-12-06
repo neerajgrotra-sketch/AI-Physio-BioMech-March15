@@ -1,7 +1,7 @@
 {
   "name": "ai-physio-biomech-march15",
   "private": true,
-  "version": "0.56.0",
+  "version": "0.57.0",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -12,6 +12,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@mediapipe/pose": "0.5.1675469404",
+    "@mediapipe/tasks-vision": "1.2.3",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.4",
     "@tensorflow-models/pose-detection": "2.1.3",

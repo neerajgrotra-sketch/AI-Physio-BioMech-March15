@@ -108,6 +108,7 @@ import { ceilingReading, HIGH_ENOUGH_LINES, overCeiling } from "@/lib/brief/prec
 import { hearingTip, rateFactor } from "@/lib/brief/communication";
 import { eventLine, mayCoach, Playbook, summaryLine } from "@/lib/playbook/playbook";
 import { placementLine } from "@/lib/playbook/placementLines";
+import { NOT_JUST_YOU_LINE, NOT_JUST_YOU_RETRY } from "@/lib/people/personLock";
 import { situationsOf, type Situation } from "@/lib/brain/situations";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
 import { uploadRecording } from "@/lib/session/recordingUpload";
@@ -1844,7 +1845,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const lookFor = async (trig: LookTrigger, landmarks: any, fallback?: string | null) => {
     const vw = visionRef.current;
     const p = sessionQueue.getActivePrescription();
-    const image = p ? grabFrame(videoElementRef.current, landmarks ?? {}) : null;
+    const image = p ? grabFrame(videoElementRef.current, landmarks ?? {}, inferenceLoop.otherPeople()) : null;
     if (!p || !image) {
       vw.done();
       writeDebugLog("info", "VISION", `No look (${trig.why}): ${p ? "no face found to blur, nothing sent" : "no exercise"}`);
@@ -2288,6 +2289,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     flowRef.current.reset();
     setEndingUi(false);
     playbookRef.current.reset();
+    inferenceLoop.resetPeople();
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
     ledgerRef.current.setBrief(brief ?? null);
@@ -2425,6 +2427,7 @@ At most two short natural spoken sentences. No lists.`
     framingIntelligence.forcePreExerciseCheck(null, createEmptyFeatures(), prescription, Date.now());
     inferenceLoop.setRecording(!!prescriptionId && coachRef.current.recordSessions,
       { sessionId: prescriptionId ?? null, index: () => sessionQueue.getActiveQueueIndex?.() ?? 0 });
+    inferenceLoop.setMultiPerson(coachRef.current.multiPerson);
     inferenceLoop.startLoop(video, sessionQueue.getActivePrescription, handleExerciseComplete, stableCoachingCallbacks, framingCallbacks, readinessEvaluator);
     // Start ghost render loop
     // Reset frame smoothing so first exercise anchors cleanly to fresh pose
@@ -2455,6 +2458,7 @@ At most two short natural spoken sentences. No lists.`
     scanResultsRef.current = [];
     flowRef.current.cameraStarted(); // not reset(): that put a placing session back to idle and muted placement (v0.53.1)
     playbookRef.current.reset();
+    inferenceLoop.resetPeople();
     ledgerRef.current = new SessionLedger();
     ledgerRef.current.setHistory(patientHistory);
     ledgerRef.current.setBrief(brief ?? null);
@@ -2544,12 +2548,16 @@ At most two short natural spoken sentences. No lists.`
             wrongLimb: repCoachRef.current.wrongArmNow,
             wrongMove: pathSidewaysNow() || abdFrontNow() || repCoachRef.current.wrongWayNow,
             overCeiling: ceilingRepRef.current.over,
+            peopleUnsure: inferenceLoop.people().state === "unsure",
           });
           for (const e of evs) writeDebugLog("info", "SITUATION", eventLine(e));
+          for (const line of inferenceLoop.takePeopleLog()) writeDebugLog("info", "PEOPLE", line);
           deriveAway(playbookRef.current.isActive("walked_away"), unseenMs / 1000);
           for (const e of evs) {
             if (e.type !== "step") continue;
             if (e.id === "walked_away") awayStep(e.step);
+            // v0.57.0: the person lock isn't sure who the patient is; the reps are frozen meanwhile (the loop).
+            else if (e.id === "not_just_you") voice.say({ source: "system", key: "people", text: e.step === "say" ? NOT_JUST_YOU_LINE : NOT_JUST_YOU_RETRY });
             // v0.51.0 (S3 step 3): the placement ladder (was the rep loop's gate voice): the problem's message, then its
             // short repeat every 8 s; the problem's id as the line's key, so the positioning voices don't repeat it.
             else if (e.id === "not_placed" || e.id === "question") {
@@ -3679,6 +3687,7 @@ At most two short natural spoken sentences. No lists.`
     coachingBrain.setVoiceEnabled(voiceOn);
     inferenceLoop.setRecording(!!prescriptionId && coachRef.current.recordSessions,
       { sessionId: prescriptionId ?? null, index: () => sessionQueue.getActiveQueueIndex?.() ?? 0 });
+    inferenceLoop.setMultiPerson(coachRef.current.multiPerson);
     inferenceLoop.startLoop(video, sessionQueue.getActivePrescription, handleExerciseComplete, stableCoachingCallbacks, framingCallbacks, readinessEvaluator);
     startGhostLoop();
     writeDebugLog("info", "SESSION", "Resumed");

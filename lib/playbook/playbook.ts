@@ -56,6 +56,8 @@ export type PlaybookSnapshot = {
   /** v0.52.0: the coaching moments the brain watches for (lib/brain/situations.ts kinds: tiring, struggling,
    *  recurring_fault, stopped_short, hesitating, doing_well, back_after_away), read between reps. */
   coaching?: string[];
+  /** v0.57.0: the person lock isn't sure which person is the patient (lib/people/personLock.ts); reps are frozen. */
+  peopleUnsure?: boolean;
 };
 
 /** A step: due on the snapshot and the time in the situation; run once, or again every `every` ms while still due. */
@@ -114,6 +116,15 @@ export const SITUATIONS: SituationDef[] = [
     detect: (s) => s.phase === "running" && !s.seen, words: "left the picture" },
   { id: "not_seen_yet", group: "presence", priority: 78, stages: ["positioning"], startMs: 1000, endMs: 0,
     detect: (s) => s.phase === "placing" && !s.seen, words: "not in view yet" },
+  // v0.57.0 (S5, the owner's decision 3): someone else where the patient is, or a sudden jump to another person.
+  // The reps are already frozen by the loop; after a second she says she'll wait, again every 15 s.
+  { id: "not_just_you", group: "people", priority: 74, stages: ["exercise", "reach", "positioning"], startMs: 1000, endMs: 500,
+    detect: (s) => !!s.peopleUnsure && (s.phase === "running" || s.phase === "placing") && s.seen,
+    words: "not sure which person is the patient (someone else close by, or the tracking jumped)",
+    ladder: [
+      { id: "say", due: () => true },
+      { id: "retry", due: () => true, after: { step: "say", ms: 15000 }, every: 15000 },
+    ] },
   { id: "hands_cut", group: "framing", priority: 70, stages: [], startMs: 0, endMs: 0,
     detect: (s) => s.handsCut, words: "raised hands out of the top of the picture" },
   // The first look and the stand question: the ask and its short repeat go through the placement ladder (the first

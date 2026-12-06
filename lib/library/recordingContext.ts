@@ -11,8 +11,10 @@
 import type { Recording } from "@/lib/testing/recording";
 import { postureSeen, type PostureSeen, type SeenPosture } from "@/lib/library/seenPosture";
 
-/** The pose model the browser runs (lib/pose/createPoseDetector.ts). Change it with the detector. */
+/** The pose model the browser runs (lib/pose/createPoseDetector.ts): the single-person BlazePose, the default for
+ *  recordings that don't say. v0.57.0: the recording says which (`Recording.model`), one of `POSE_MODELS`. */
 export const POSE_MODEL = "blazepose-mediapipe-full";
+export const POSE_MODELS = { single: POSE_MODEL, multi: "pose-landmarker-full" } as const;
 
 export const RECORDINGS_BUCKET = "recordings";
 
@@ -79,7 +81,7 @@ export function contextOf(rec: Partial<Recording>, userAgent?: string | null): R
   const ctx: RecordingContext = {
     app: str(rec.app) ?? "",
     format: num(rec.v) ?? 0,
-    poseModel: POSE_MODEL,
+    poseModel: rec.model === POSE_MODELS.multi ? POSE_MODELS.multi : POSE_MODEL,
     device: deviceClass(userAgent),
     posture: str(p.posture),
     seenPosture: seen ? seen.posture : undefined,

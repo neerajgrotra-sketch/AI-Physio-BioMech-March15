@@ -55,6 +55,8 @@ export type Recording = {
   };
   frames: number[][];
   live: { events: RecEvent[]; repCount: number };
+  /** v0.57.0: the pose model that made it (lib/library/recordingContext.ts POSE_MODELS; absent before: the single one). */
+  model?: string;
 };
 
 const NONE = -999;
@@ -64,12 +66,13 @@ export class Recorder {
   private rec: Recording;
   private t0: number;
   constructor(o: { app: string; sessionId: string | null; index: number; prescription: ExercisePrescription;
-    settings: Recording["settings"]; nowMs: number }) {
+    settings: Recording["settings"]; nowMs: number; model?: string }) {
     this.t0 = o.nowMs;
     this.rec = {
       v: RECORDING_VERSION, app: o.app, sessionId: o.sessionId, index: o.index, slug: o.prescription.id ?? "",
       startedAt: o.nowMs, prescription: structuredClone(o.prescription), settings: o.settings, frames: [],
       live: { events: [], repCount: 0 },
+      ...(o.model ? { model: o.model } : {}),
     };
   }
 
