@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RepCoach, type RepCoachInput } from "@/lib/coaching/repCoach";
+import { RepCoach, WRONG_WAY_PERSIST_MS, wrongWayLines, type RepCoachInput } from "@/lib/coaching/repCoach";
 
 const base: Omit<RepCoachInput, "nowMs" | "phase" | "metric"> = {
   target: 110, repCount: 0, repTarget: 6, elbowBent: false, wrongPlane: false,
@@ -18,6 +18,28 @@ function run(c: RepCoach, frames: Array<Partial<RepCoachInput> & { phase: string
 const repeat = <T,>(x: T, n: number) => Array.from({ length: n }, () => x);
 
 describe("RepCoach", () => {
+  it("side bend leaning the other way: called out like the wrong arm, and again on a new try (v0.55.1, run A-80B599BE)", () => {
+    const bend = { side: "right" as const, movement: "bend" as const, startThreshold: 7.5, target: 15 };
+    const c = new RepCoach();
+    // run A-80B599BE: -14° for 9 s in Side Bend Right, nothing said
+    const said = run(c, [...repeat({ ...bend, phase: "ready", metric: 0 }, 5), ...repeat({ ...bend, phase: "ready", metric: -14 }, 20)]);
+    expect(said).toHaveLength(1);
+    expect(said[0][1]).toBe("That's leaning to your left. Come back to the middle, then lean to your right.");
+    expect(said[0][0]).toBeGreaterThanOrEqual(500 + WRONG_WAY_PERSIST_MS);
+    expect(c.wrongWayNow).toBe(true);
+    // back to the middle, then the wrong way again: said again, in another wording
+    const again = run(c, [...repeat({ ...bend, phase: "ready", metric: 0 }, 30), ...repeat({ ...bend, phase: "ready", metric: -12 }, 12)], 2500);
+    expect(again.map((s) => s[1])).toEqual([wrongWayLines("right")[1]]);
+    // a small sway the other way, or leaning the right way, says nothing
+    expect(run(new RepCoach(), repeat({ ...bend, phase: "ready", metric: -5 }, 30))).toEqual([]);
+    expect(run(new RepCoach(), repeat({ ...bend, side: "left" as const, phase: "lifting", metric: 14 }, 10)).map((s) => s[1])).not.toContain(wrongWayLines("left")[0]);
+  });
+
+  it("both legs: one knee straight and the other down says 'Straighten both legs together.' (v0.55.1)", () => {
+    const said = run(new RepCoach(), repeat({ phase: "lifting", metric: 160, movement: "knee" as const, side: "both" as const, target: 150, oneArmOnly: true }, 12));
+    expect(said.map((s) => s[1])).toContain("Straighten both legs together.");
+  });
+
   it("leg extension: 'Straighten it a little more'; sit to stand: no push while seated (v0.19.0)", () => {
     const knee = run(new RepCoach(), [{ phase: "lifting", metric: 120, movement: "knee", target: 165 }, ...repeat({ phase: "lifting", metric: 135, movement: "knee" as const, target: 165 }, 30)]);
     expect(knee.map((s) => s[1])).toContain("Straighten it a little more.");

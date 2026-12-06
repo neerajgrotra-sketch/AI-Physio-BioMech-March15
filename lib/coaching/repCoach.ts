@@ -43,7 +43,8 @@ export type RepCoachInput = {
   movement?: "forward" | "side" | "knee" | "stand" | "bend";
   oppositeMetric?: number | null;
   startThreshold?: number;     // the exercise arm counts as down below this
-  /** v0.18.0, both-arms exercises: one arm is up and the other still down (the owner's run: no word was said). */
+  /** v0.18.0, both-arms exercises: one arm is up and the other still down (the owner's run: no word was said).
+   *  v0.55.1: both-legs extensions too, one knee straight and the other down ("Straighten both legs together."). */
   oneArmOnly?: boolean;
 };
 
@@ -64,11 +65,15 @@ export const WRONG_ARM_MIN_GAP_MS = 2000;
 // are judged on the other knee's interior angle; side on the far knee is noisier, so the margin and the wait are larger.
 export const WRONG_LEG_RISE_DEG = 35;   // the other knee this much straighter than where it rests
 export const WRONG_LEG_PERSIST_MS = 700;
+// v0.55.1 (run A-80B599BE: the owner leaned the wrong way in Side Bend Right for 9 s and nothing was said): a side bend
+// leaning the other way, past this (or the exercise's start line, if larger), for this long, is called out.
+export const WRONG_WAY_DEG = 6;
+export const WRONG_WAY_PERSIST_MS = 700;
 // Where the other arm rests: lib/interpreter/restEstimate.ts (shared with the
 // isolation check; its history explains the v0.6.0 and v0.6.1 failures).
 export const WRONG_ARM_MAX_CALLS = 3;
 export const WRONG_ARM_BACKOFF_MS = 20000;
-const COOLDOWN_MS: Record<string, number> = { higher: 3500, straight: 5000, plane: 5000, better: 4000, wrongArm: 4000, slower: 20000, both: 4000 };
+const COOLDOWN_MS: Record<string, number> = { wrongWay: 4000, higher: 3500, straight: 5000, plane: 5000, better: 4000, wrongArm: 4000, slower: 20000, both: 4000 };
 
 /** Adjustable from the Coach Lab (lib/coach/coachSettings.ts); defaults = the constants above. */
 export type RepCoachOptions = { stallMs?: number; wrongArmRiseDeg?: number; wrongArmPersistMs?: number; restTauMs?: number };
@@ -91,10 +96,20 @@ export function wrongLegLines(side: "right" | "left"): string[] {
     `Not that one, that's your ${other} leg. Your ${side} leg, please.`,
   ];
 }
+/** The wrong-way call in side bends (v0.55.1). Exported for preloading. */
+export function wrongWayLines(side: "right" | "left"): string[] {
+  const other = side === "right" ? "left" : "right";
+  return [
+    `That's leaning to your ${other}. Come back to the middle, then lean to your ${side}.`,
+    `Other way! Come back up, and lean over to your ${side}.`,
+    `That's your ${other} side. Straighten up, then lean to your ${side}, please.`,
+  ];
+}
 function wrongArmLine(original: string, n: number): string {
   const arm = / lift your (right|left) arm\.$/.exec(original)?.[1] as "right" | "left" | undefined;
   const leg = / straighten your (right|left) leg\.$/.exec(original)?.[1] as "right" | "left" | undefined;
-  const list = arm ? wrongArmLines(arm) : leg ? wrongLegLines(leg) : null;
+  const way = /, then lean to your (right|left)\.$/.exec(original)?.[1] as "right" | "left" | undefined;
+  const list = arm ? wrongArmLines(arm) : leg ? wrongLegLines(leg) : way ? wrongWayLines(way) : null;
   return list ? list[n % list.length] : original;
 }
 
@@ -129,6 +144,10 @@ export class RepCoach {
   private wrongArmSince: number | null = null;
   /** True while the patient is lifting the wrong arm (for the on-screen highlight). */
   wrongArmNow = false;
+  /** True while a side bend leans the other way (v0.55.1). */
+  wrongWayNow = false;
+  private wrongWaySince: number | null = null;
+  private wrongWayEpisode = false;
   /** When the patient last moved either arm noticeably (to hold back re-demonstrations). */
   lastActivityMs = -Infinity;
   /** The kind of the line just returned ("wrongArm" is a correction: say it over anything else). */
@@ -160,6 +179,9 @@ export class RepCoach {
     this.oppResettle = null;
     this.wrongArmSince = null;
     this.wrongArmNow = false;
+    this.wrongWayNow = false;
+    this.wrongWaySince = null;
+    this.wrongWayEpisode = false;
     this.lastActivityMs = -Infinity;
     this.lastKind = null;
     this.wrongArmEpisode = false;
@@ -190,7 +212,7 @@ export class RepCoach {
       this.said[kind] = n + 1;
       return variant(key, n);
     }
-    if (kind === "wrongArm") {
+    if (kind === "wrongArm" || kind === "wrongWay") {
       const n = this.said[kind] ?? 0;
       this.said[kind] = n + 1;
       return wrongArmLine(text, n);
@@ -260,10 +282,23 @@ export class RepCoach {
         : `That's your ${other} arm. Rest it down and lift your ${i.side} arm.`);
     }
 
+    // A side bend leaning the other way (v0.55.1): never counts, so say so, like the wrong arm.
+    const bendSide = i.movement === "bend" && (i.side === "right" || i.side === "left") ? i.side : null;
+    const wayAt = Math.max(WRONG_WAY_DEG, i.startThreshold ?? 0);
+    const wrongWay = bendSide !== null && i.metric !== null && i.metric <= -wayAt && i.phase !== "holding";
+    this.wrongWaySince = wrongWay ? (this.wrongWaySince ?? now) : null;
+    this.wrongWayNow = this.wrongWaySince !== null && now - this.wrongWaySince >= WRONG_WAY_PERSIST_MS;
+    if (!this.wrongWayNow) this.wrongWayEpisode = false;
+    if (this.wrongWayNow && bendSide && (!this.wrongWayEpisode || this.can("wrongWay", now))) {
+      this.wrongWayEpisode = true;
+      const other = bendSide === "right" ? "left" : "right";
+      return this.say("wrongWay", now, `That's leaning to your ${other}. Come back to the middle, then lean to your ${bendSide}.`);
+    }
+
     // Both-arms exercise lifted with one arm (lasting, not a moment's lag).
     this.oneArmSince = i.oneArmOnly && (active || i.phase === "ready") ? (this.oneArmSince ?? now) : null;
     if (this.oneArmSince !== null && now - this.oneArmSince >= FORM_PERSIST_MS && this.can("both", now)) {
-      return this.say("both", now, "Lift both arms together.");
+      return this.say("both", now, i.movement === "knee" ? "Straighten both legs together." : "Lift both arms together.");
     }
 
     // Form first: it matters more than height. A lift that went up out to

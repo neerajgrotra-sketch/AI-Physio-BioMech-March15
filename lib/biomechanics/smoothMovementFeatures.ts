@@ -122,6 +122,8 @@ export function smoothMovementFeatures(history: MovementFeatures[]): MovementFea
     shoulderCenterY: average3(history.map((item) => item.shoulderCenterY)),
     torsoLength: average3(history.map((item) => item.torsoLength)),
     thighDrop: average3(history.map((item) => item.thighDrop)),
+    legDropLeft: average3(history.map((item) => item.legDropLeft ?? null)),
+    legDropRight: average3(history.map((item) => item.legDropRight ?? null)),
 
     isStanding: majorityBoolean(history.map((item) => item.isStanding)),
     isSeated: majorityBoolean(history.map((item) => item.isSeated))

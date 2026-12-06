@@ -16,6 +16,7 @@
 // ============================================================
 
 import type { MovementFeatures } from "@/lib/types/movement";
+import { legDropDeg } from "@/lib/biomechanics/legReach";
 import type { PoseFrame, PoseLandmark, PostureType } from "@/lib/types/pose";
 
 // Below this BlazePose score a landmark is treated as not seen.
@@ -260,6 +261,8 @@ export function emptyMovementFeatures(): MovementFeatures {
     shoulderCenterY: null,
     torsoLength: null,
     thighDrop: null,
+    legDropLeft: null,
+    legDropRight: null,
     isStanding: false,
     isSeated: false
   };
@@ -428,6 +431,8 @@ export function extractMovementFeatures(frame: PoseFrame): MovementFeatures {
     shoulderCenterY: shMid0 ? round3(shMid0.y) : null,
     torsoLength: torsoLen === null ? null : round3(torsoLen),
     thighDrop,
+    legDropLeft: legDropDeg(lHip, lAn),
+    legDropRight: legDropDeg(rHip, rAn),
     isStanding: posture === "standing",
     isSeated: posture === "seated"
   };

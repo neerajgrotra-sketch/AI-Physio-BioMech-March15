@@ -89,6 +89,10 @@ export type MovementFeatures = {
   torsoLength: number | null;
   /** How far the knees sit below the hips, in torso lengths (knees in the picture): seated with the thigh level about 0-0.3, standing (thigh hanging) about 0.8-1. v0.53.2. */
   thighDrop: number | null;
+  /** v0.55.1: how steeply each leg slopes from the hip to the ankle, degrees below horizontal (lib/biomechanics/legReach.ts):
+   *  a leg straightened from a chair 0-40°, one hanging down 80-90°. */
+  legDropLeft: number | null;
+  legDropRight: number | null;
 
   isStanding: boolean;
   isSeated: boolean;

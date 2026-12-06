@@ -67,6 +67,10 @@ const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }
   "A-27B2B914-2-shoulder_abduction_bilateral.json.gz": { repCount: 6, fails: ["failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_form"], why: "a half lift now reads as one arm only" },
   // v0.53.2: rep 5 (about 39 s in) was done standing, the thigh hanging (lib/interpreter/seatedGuard.ts); it no longer counts.
   "A-27B2B914-8-knee_extension_bilateral.json.gz": { repCount: 6, fails: [], why: "a standing rep in a seated knee exercise" },
+  // v0.55.1 (the owner: "accepting the wrong knee"): reps 7 and 8 were held with the left leg down under the chair
+  // (its knee put on the hip-ankle line read 140-165°), and rep 2 had it drop half way through the hold
+  // (lib/biomechanics/legReach.ts). Those three no longer count.
+  "A-80B599BE-10-knee_extension_bilateral.json.gz": { repCount: 3, fails: ["failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_hold", "failed_hold", "failed_bilateral_participation"], why: "one leg down is not both legs straight" },
   // v0.44.2: after rep 1 the arm was still up when tracking lost the elbow for 0.2 s (reading 78° between 130s);
   // that re-armed the counter, a phantom second hold began and "failed" as out to the side. The arm must now
   // stay down REARM_LOW_MS before the next rep can start.
