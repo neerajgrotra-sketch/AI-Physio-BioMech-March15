@@ -174,5 +174,21 @@ export function activationUrl(origin: string, tokenHash: string, type: "invite" 
   return u.toString();
 }
 
+/** v0.62.0: every patient's own link (patients.portal_token), made when their email is saved. */
+export const PORTAL_LINK_DAYS = 30;
+export const isPortalToken = (t: unknown): t is string => typeof t === "string" && /^[0-9a-f]{64}$/.test(t);
+export const joinUrl = (origin: string, token: string) => new URL(`/portal/join/${token}`, origin).toString();
+export const newPortalToken = () => (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
+
+export type LinkState = "no_email" | "ready" | "expired" | "used" | "active" | "reset";
+/** Where a patient's portal link stands, for the physio's panel and the join page. */
+export function linkState(p: { email: string | null; portal_token: string | null; portal_token_expires_at: string | null; portal_activated_at: string | null }, now: Date = new Date()): LinkState {
+  const live = !!p.portal_token && (!p.portal_token_expires_at || Date.parse(p.portal_token_expires_at) > now.getTime());
+  if (p.portal_activated_at) return live ? "reset" : "active";
+  if (!looksLikeEmail(p.email)) return "no_email";
+  if (!p.portal_token) return "used";
+  return live ? "ready" : "expired";
+}
+
 /** A plain email check for the invite (Supabase does the real one). */
 export const looksLikeEmail = (s: string | null | undefined) => !!s && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());

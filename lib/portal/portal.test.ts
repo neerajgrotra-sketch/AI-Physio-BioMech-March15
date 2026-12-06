@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activationUrl, buildPortal, greetingLine, looksLikeEmail, reachPct, waitingLabel, type ResultRow, type SessionRow } from "@/lib/portal/portal";
+import { activationUrl, buildPortal, greetingLine, isPortalToken, joinUrl, linkState, looksLikeEmail, newPortalToken, reachPct, waitingLabel, type ResultRow, type SessionRow } from "@/lib/portal/portal";
 
 const s = (id: string, status: string, extra: Partial<SessionRow> = {}): SessionRow => ({
   id, title: `T ${id}`, objective: null, status, created_at: "2026-12-01T10:00:00Z", scheduled_date: null,
@@ -68,5 +68,24 @@ describe("helpers", () => {
   it("email check", () => {
     expect(looksLikeEmail("a@b.co")).toBe(true);
     expect(looksLikeEmail("nope")).toBe(false);
+  });
+});
+
+describe("the patient's own link (v0.62.0)", () => {
+  const now = new Date("2026-12-06T12:00:00Z");
+  const base = { email: "leena@example.com", portal_token: "a".repeat(64), portal_token_expires_at: "2027-01-05T12:00:00Z", portal_activated_at: null as string | null };
+  it("states", () => {
+    expect(linkState(base, now)).toBe("ready");
+    expect(linkState({ ...base, portal_token_expires_at: "2026-12-01T00:00:00Z" }, now)).toBe("expired");
+    expect(linkState({ ...base, email: null, portal_token: null }, now)).toBe("no_email");
+    expect(linkState({ ...base, portal_token: null, portal_activated_at: "2026-12-05T00:00:00Z" }, now)).toBe("active");
+    expect(linkState({ ...base, portal_activated_at: "2026-12-05T00:00:00Z" }, now)).toBe("reset");
+  });
+  it("tokens and links", () => {
+    const t = newPortalToken();
+    expect(isPortalToken(t)).toBe(true);
+    expect(isPortalToken("abc")).toBe(false);
+    expect(isPortalToken("../x")).toBe(false);
+    expect(new URL(joinUrl("https://x.app", t)).pathname).toBe(`/portal/join/${t}`);
   });
 });

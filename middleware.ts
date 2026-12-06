@@ -26,9 +26,9 @@ export async function middleware(request: NextRequest) {
 
   const path = request.nextUrl.pathname
 
-  // The patient portal (v0.60.0): everything but the sign-in and activation pages needs a signed-in user;
+  // The patient portal (v0.60.0): everything but the sign-in, activation and join (v0.62.0) pages needs a signed-in user;
   // app/portal/page.tsx checks that the user is a patient.
-  if (path.startsWith('/portal') && !path.startsWith('/portal/login') && !path.startsWith('/portal/activate') && !user) {
+  if (path.startsWith('/portal') && !path.startsWith('/portal/login') && !path.startsWith('/portal/activate') && !path.startsWith('/portal/join') && !user) {
     return NextResponse.redirect(new URL('/portal/login', request.url))
   }
 
