@@ -51,6 +51,9 @@ export type PositionSetup = {
   room?: Reach[];
   /** The whole body is asked for because a later exercise needs it (this one doesn't). */
   forLater?: boolean;
+  /** v0.54.0: the session plan's station. Exercises of one station share a placement: their room covers every
+   *  movement done there, so the movement itself (`reach`) no longer separates them in `setupFamily`. */
+  station?: string;
 };
 
 export type Arrow = "left" | "right" | "back" | "closer" | "turn" | "tilt_up" | "tilt_down" | "sit" | "stand" | null;
@@ -514,6 +517,9 @@ export class PositionTracker {
 // the new exercise is checked on the frame itself (FACING_ISSUES). Right then left arm raises facing
 // the camera dropped the placement and said "Hold still for a moment" between them.
 export function setupFamily(s: PositionSetup): string {
+  // v0.54.0: within a station the placement already has room for every movement done there (`planSetup`), so moving
+  // from arms out to arms forward keeps it (it was placed again for each movement).
+  if (s.station) return [`station:${s.station}`, s.view, s.view === "side" ? s.side : "", s.posture, s.coverage].join("|");
   return [s.view, s.view === "side" ? s.side : "", s.posture, s.coverage, s.reach].join("|");
 }
 export const FACING_ISSUES = new Set(["face_front", "turn_side", "wrong_side"]);

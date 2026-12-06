@@ -190,7 +190,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // v0.42.3: how the patient sits or stands as the legs show it (never assumed): Leena sits only once she has seen it.
   const legsRef = useRef(new PostureWatch(1200, true));
   // v0.22.1: every exercise's set-up, so the first placement suits the whole protocol (planSetup).
-  const planRef = useRef<PositionSetup[]>([]);
+  // The set-ups placement plans for (v0.22.1), by the session plan's station (v0.54.0): "" when there is no plan.
+  const planRef = useRef<Map<string, PositionSetup[]>>(new Map());
   // v0.35.0 (the owner: the on-screen buttons tested poorly): a raised hand answers the stand question.
   const handRaiseRef = useRef(new HandRaise(true));
   // v0.45.1 (run A-F5D18BAB: "we'll do them seated" 1.5 s into the question): a raise counts only once the question has
@@ -283,7 +284,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // asking, the upper body is enough; once they stand, the whole body (the testers: a standing
   // patient was checked with the half figure).
   const setupOf = useCallback((prescription: ExercisePrescription) => {
-    let setup = planSetup(positionSetupFor(prescription), planRef.current);
+    // v0.54.0: only the set-ups of the exercises done in this position (the session plan's station).
+    let setup = planSetup(positionSetupFor(prescription), planRef.current.get(prescription.station ?? "") ?? []);
+    if (prescription.station) setup = { ...setup, station: prescription.station };
     const isArm = /ArmElevationDeg|ShoulderAbductionDeg/.test(prescription.target?.metric ?? "");
     const invite = isArm ? standRef.current : null;
     if (invite) setup = { ...setup, posture: "either" as const, coverage: invite.choice === "standing" ? "full_body" as const : setup.coverage };
@@ -627,10 +630,17 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     postureTimeRef.current = {};
     if (mode) debugLog("STAND", `will ask to stand (${mode})`);
   }, []);
-  /** The session's exercises, so positioning places the patient once for all of them (v0.22.1). */
+  /** The session's exercises, so positioning places the patient once for all those done in the same position
+   *  (v0.22.1; by the session plan's station since v0.54.0: the whole session's needs used to be asked for from the
+   *  first exercise, the feet and room to stand during arm raises, run A-E3B09505). */
   const setPlan = useCallback((prescriptions: ExercisePrescription[]) => {
-    planRef.current = prescriptions.map(positionSetupFor);
-    debugLog("position plan", planRef.current.map((q) => `${q.view}/${q.coverage}/${q.reach}`).join(", "));
+    const byStation = new Map<string, PositionSetup[]>();
+    for (const p of prescriptions) {
+      const k = p.station ?? "";
+      byStation.set(k, [...(byStation.get(k) ?? []), positionSetupFor(p)]);
+    }
+    planRef.current = byStation;
+    debugLog("position plan", Array.from(byStation.entries()).map(([k, qs]) => `${k || "all"}: ${qs.map((q) => `${q.view}/${q.coverage}/${q.reach}`).join(", ")}`).join(" · "));
   }, []);
   /** The I'll sit button tapped on the screen (mouse or touch) instead of with a hand. */
   // A click starts the ring on the loop's clock (useInferenceLoop nowMs is Date.now()).

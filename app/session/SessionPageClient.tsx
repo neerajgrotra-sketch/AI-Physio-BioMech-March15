@@ -35,6 +35,8 @@ export interface SessionPageClientProps {
   capture?: import("@/lib/library/captureScripts").CaptureInfo;
   /** v0.47.0: the Session Brief (lib/brief/brief.ts). */
   brief?: import("@/lib/brief/brief").SessionBrief;
+  /** v0.54.0: the session plan in words (lib/plan/sessionPlan.ts), for the log. */
+  planLines?: string[];
 }
 
 // ─── Screens ──────────────────────────────────────────────────────────────────
@@ -91,6 +93,7 @@ export default function SessionPageClient({
   coachSettings,
   capture,
   brief,
+  planLines,
 }: SessionPageClientProps) {
   // No prescription param — render SessionRunner in default library mode
   if (!prescriptionId) {
@@ -135,6 +138,7 @@ export default function SessionPageClient({
         coachSettings={coachSettings}
         capture={capture}
         brief={brief}
+        planLines={planLines}
       />
     </Suspense>
     {/* v0.28.5: the Rehably loading screen stays a moment longer on a fast load, then fades away. */}

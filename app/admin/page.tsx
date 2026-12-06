@@ -28,6 +28,7 @@ import { clinicalName, templateLine, templateNames } from "@/lib/library/clinica
 import { kneeTargetToInterior } from "@/lib/exercises/kneeThresholds";
 import { compileBrief, knows, MAX_NOTE } from "@/lib/brief/brief";
 import { ageOn, movementOf, shoulderLine, shoulderNorm, sideOf } from "@/lib/clinical/referenceValues";
+import { planItemFor, planLines, planSession } from "@/lib/plan/sessionPlan";
 import { AID_OPTIONS, armPosture, cleanMobility, exerciseCheck, isEmpty, mobilitySummary, MOBILITY_OPTIONS, type Aid, type Mobility } from "@/lib/patient/mobility";
 import { ceilingFor, cleanPrecautions, isActive, MAX_PRECAUTION_NOTE, MAX_PRECAUTIONS, MIN_CEILING, precautionLine, PRECAUTION_MOVEMENTS, PRECAUTION_SIDES, type Precaution, type PrecautionMovement, type PrecautionSide } from "@/lib/brief/precautions";
 import { alsoSeen, cleanWatch, defaultWatch, SAY_MAX, tallyLine, watchFor, watchItems, watchTally } from "@/lib/brief/watchFor";
@@ -72,6 +73,8 @@ interface SessionTemplateExercise {
     rom_start_degrees: number | null; rom_norm_degrees: number | null;
     rom_max_degrees: number | null; rom_acceptable_min: number | null;
     clinical_objective?: string | null;
+    /** v0.54.0: for the session plan (where the camera must be). */
+    camera_position?: string | null;
   };
 }
 
@@ -773,6 +776,8 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
   const [search, setSearch] = useState("");
   const [overrides, setOverrides] = useState<{ reps: number; hold_ms: number; note: string; rom_target: number | null; rom_encourage: number | null; watch?: string[]; }[]>([]);
   const [saving, setSaving] = useState(false);
+  // v0.54.0: run the exercises in the physio's order instead of grouping them by position (sessions.keep_order).
+  const [keepOrder, setKeepOrder] = useState(false);
   // Per-patient tolerances for each exercise (lib/coach/patientTolerances.ts):
   // only what the physio changes is saved; the rest comes from the clinic.
   const [tols, setTols] = useState<PatientTolerances[]>([]);
@@ -792,7 +797,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
     if (!editing) return;
     (async () => {
       const { data, error } = await supabase.from("session_blocks")
-        .select("id, sequence_order, session_block_exercises(id, sequence_order, exercise_template_id, reps_override, hold_ms_override, coaching_notes, watch_for, rom_target_degrees, rom_encourage_degrees, tolerances, exercise_templates(id, slug, clinical_name, display_name, default_reps, default_hold_ms, exercise_type, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective))")
+        .select("id, sequence_order, session_block_exercises(id, sequence_order, exercise_template_id, reps_override, hold_ms_override, coaching_notes, watch_for, rom_target_degrees, rom_encourage_degrees, tolerances, exercise_templates(id, slug, clinical_name, display_name, default_reps, default_hold_ms, exercise_type, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective, camera_position))")
         .eq("session_id", editing.id).order("sequence_order");
       if (error || !data) { setLoadError(error?.message ?? "Couldn't load this session."); return; }
       const rows = (data as Record<string, unknown>[]).flatMap(b => ((b.session_block_exercises as Record<string, unknown>[]) ?? []))
@@ -811,6 +816,8 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
           watch: (r.watch_for as string[] | null) ?? [] };
       }));
       setTols(rows.map(r => cleanTolerances(r.tolerances)));
+      const { data: sess } = await supabase.from("sessions").select("keep_order").eq("id", editing.id).maybeSingle();
+      setKeepOrder(!!(sess as { keep_order?: boolean } | null)?.keep_order);
       setStep("override");
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -834,7 +841,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
         if (error) throw error;
       }
       const mins = protocolMinutes(selectedTemplate.exercises.map((ex, i) => ({ ...ex, default_reps: overrides[i]?.reps ?? ex.default_reps, default_hold_ms: overrides[i]?.hold_ms ?? ex.default_hold_ms })));
-      if (mins) await supabase.from("sessions").update({ estimated_duration_mins: mins }).eq("id", editing.id);
+      await supabase.from("sessions").update({ keep_order: keepOrder, ...(mins ? { estimated_duration_mins: mins } : {}) }).eq("id", editing.id);
       onAssign();
     } catch (err) { alert("Couldn't save: " + (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err))); }
     finally { setSaving(false); }
@@ -865,7 +872,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
     setSaving(true);
     try {
       const { data: session, error: sErr } = await supabase
-        .from("sessions").insert({ title: selectedTemplate.title, objective: selectedTemplate.objective, patient_id: patient.id, physio_id: null, estimated_duration_mins: protocolMinutes(selectedTemplate.exercises) || 1, status: "pending", source_protocol_id: selectedTemplate.id }).select().single();
+        .from("sessions").insert({ title: selectedTemplate.title, objective: selectedTemplate.objective, patient_id: patient.id, physio_id: null, estimated_duration_mins: protocolMinutes(selectedTemplate.exercises) || 1, status: "pending", source_protocol_id: selectedTemplate.id, keep_order: keepOrder }).select().single();
       if (sErr) throw sErr;
       const { data: block, error: bErr } = await supabase.from("session_blocks").insert({ session_id: session.id, protocol_id: selectedTemplate.id, sequence_order: 0, rest_before_ms: 0 }).select().single();
       if (bErr) throw bErr;
@@ -1134,9 +1141,31 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
           </div>
         );
       })()}
-      {editing
-        ? <Btn onClick={saveEdits} variant="primary" disabled={saving} fullWidth>{saving ? "Saving…" : "Save changes"}</Btn>
-        : <Btn onClick={assign} variant="primary" disabled={saving} fullWidth>{saving ? "Assigning…" : `Assign Protocol to ${patient.full_name}`}</Btn>}
+      {/* v0.54.0: the session plan (lib/plan/sessionPlan.ts): how Leena groups the exercises by position. */}
+      {(() => {
+        const exs = [...(selectedTemplate?.exercises ?? [])].sort((a, b) => a.sequence_order - b.sequence_order);
+        const items = exs.map(ex => planItemFor(ex.exercise_template?.slug ?? "", templateNames({ slug: ex.exercise_template?.slug ?? "", display_name: ex.exercise_template?.display_name ?? "" }).title, ex.exercise_template?.camera_position));
+        const plan = planSession(items, { keepOrder, mobility: patient.mobility ?? {} });
+        const lines = planLines(plan, items);
+        return (
+          <div style={{ background: C.bg, border: `1px solid ${plan.conflicts.length ? C.red : C.border}`, borderRadius: 8, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", fontWeight: 700 }}>What Leena will do</div>
+            {lines.map((l, i) => <div key={i} style={{ fontSize: 13, color: plan.conflicts.some(c => c.text === l) ? C.red : C.text, lineHeight: 1.5, fontWeight: plan.conflicts.some(c => c.text === l) ? 600 : 400 }}>{l}</div>)}
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.text, cursor: "pointer", marginTop: 4 }}>
+              <input type="checkbox" checked={keepOrder} onChange={e => setKeepOrder(e.target.checked)} />
+              Keep my order (don't group the exercises by position)
+            </label>
+            {plan.conflicts.length > 0 && <div style={{ fontSize: 12, color: C.red, lineHeight: 1.5 }}>This protocol has an exercise the patient can't do. Choose another protocol, or update the patient's profile if it has changed.</div>}
+          </div>
+        );
+      })()}
+      {(() => {
+        const exs = [...(selectedTemplate?.exercises ?? [])].sort((a, b) => a.sequence_order - b.sequence_order);
+        const blocked = exs.some(ex => !exerciseCheck(ex.exercise_template?.slug ?? "", patient.mobility ?? {}).allowed);
+        return editing
+          ? <Btn onClick={saveEdits} variant="primary" disabled={saving || blocked} fullWidth>{saving ? "Saving…" : "Save changes"}</Btn>
+          : <Btn onClick={assign} variant="primary" disabled={saving || blocked} fullWidth>{saving ? "Assigning…" : `Assign Protocol to ${patient.full_name}`}</Btn>;
+      })()}
     </div>
   );
 }
@@ -1475,7 +1504,7 @@ function SessionTemplatesTab({ showToast }: { showToast: (msg: string, ok?: bool
     setLoading(true);
     const [{ data: et }, { data: st }] = await Promise.all([
       supabase.from("exercise_templates").select("*").order("display_name"),
-      supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, clinical_name, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective))").order("created_at", { ascending: false }),
+      supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, clinical_name, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective, camera_position))").order("created_at", { ascending: false }),
     ]);
     if (et) { setExerciseTemplates(et); const first = groupTemplates(et as ExerciseTemplate[])[0]?.items[0]; if (first) setSelectedExTemplateId(first.id); }
     if (st) setSavedTemplates(st.map((t: Record<string, unknown>) => ({
@@ -2241,7 +2270,7 @@ export default function AdminPage() {
   const loadShared = useCallback(async () => {
     const [{ data: sess }, { data: tmpl }] = await Promise.all([
       supabase.from("sessions").select(`*, session_blocks(sequence_order, session_block_exercises(sequence_order, reps_override, hold_ms_override, exercise_templates(display_name, slug, default_reps, default_hold_ms))), prescription_exercises(sequence_order, reps_override, hold_ms_override, exercise_templates(display_name, slug, default_reps, default_hold_ms))`).order("created_at", { ascending: false }),
-      supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective))").order("title"),
+      supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective, camera_position))").order("title"),
     ]);
     if (sess) setAllPrescriptions(sess.map((s: Record<string, unknown>) => {
       const blocks = (s.session_blocks as Record<string, unknown>[]) ?? [];
