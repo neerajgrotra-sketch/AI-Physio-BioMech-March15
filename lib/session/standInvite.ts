@@ -7,7 +7,8 @@
 // standing up is praised and the session moves on; choosing to sit (the
 // raised hand (v0.35.0; the "I'll sit" button before), or simply staying seated
 // for a while) is accepted kindly. After that nothing is enforced: standing
-// up mid-exercise is acknowledged, sitting down is fine and not remarked on.
+// up mid-exercise is acknowledged; sitting down after choosing to stand makes the choice seated
+// (v0.53.6), said once.
 // Pure. Tested by standInvite.test.ts.
 // ============================================================
 
@@ -147,6 +148,8 @@ export const LINES = {
   sit: "That's fine, we'll do them seated. I'll grab a chair and sit with you.",
   alreadyStanding: "There you are, and you're already standing. Perfect.",
   stoodLater: "Great, you're standing now. Nice work!",
+  /** v0.53.6: they chose to stand, then sat down: she goes along with it (the seated outline, she sits too). */
+  satLater: "You've sat down. That's fine, we'll carry on seated. I'll sit with you.",
   /** v0.53.4: asked to stand, they are too close for her to see how they sit or stand. */
   close: "I can't see you properly from here. Please step back from the camera, so I can see you from head to toe.",
 };
@@ -160,6 +163,7 @@ export class StandInvite {
   readonly watch = new PostureWatch(STAND_STEADY_MS);
   private seenSince: number | null = null;
   private lastAck = -Infinity;
+  private lastSitAck = -Infinity;
   private settledEarly = false;
   /** Time counted towards SIT_ACCEPT_MS: only while she can see them properly (in view, not too close). */
   private sitClock = 0;
@@ -234,7 +238,21 @@ export class StandInvite {
       }
       return { pending: false, event: "stood up mid-session (praised recently)" };
     }
-    if (switched === "seated") return { pending: false, event: "sat down mid-session" };
+    // v0.53.6 (run A-E3B09505: the patient stood, then sat down; Leena kept asking for their feet in the standing
+    // outline): sitting down after choosing to stand is a new choice. She says so once and carries on seated (the
+    // seated outline, upper body enough, she sits too). Standing up later is praised but changes nothing (the whole
+    // body would then be needed, and placement would stop the exercise to find the feet).
+    if (switched === "seated") {
+      if (this.choice === "standing") {
+        this.choice = "seated";
+        if (nowMs - this.lastSitAck >= ACK_GAP_MS) {
+          this.lastSitAck = nowMs;
+          return { pending: false, say: { text: LINES.satLater, key: "sat_later" }, event: "sat down: carrying on seated" };
+        }
+        return { pending: false, event: "sat down: carrying on seated (said recently)" };
+      }
+      return { pending: false, event: "sat down mid-session" };
+    }
     return { pending: false };
   }
 

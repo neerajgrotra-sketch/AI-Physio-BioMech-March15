@@ -62,6 +62,30 @@ describe("StandInvite", () => {
     const down = run(inv, S + 9000, S + 14000, seated);
     expect(down.some((s) => s.say)).toBe(false);
     expect(down.some((s) => s.event === "sat down mid-session")).toBe(true);
+    expect(inv.choice).toBe("seated");
+  });
+
+  it("chose to stand, then sat down: carries on seated, said once (run A-E3B09505)", () => {
+    const inv = new StandInvite("soft");
+    run(inv, 0, S + 4000, standing);
+    expect(inv.choice).toBe("standing");
+    const down = run(inv, S + 5000, S + 10000, seated);
+    expect(down.filter((s) => s.say).map((s) => s.say!.text)).toEqual([LINES.satLater]);
+    expect(inv.choice).toBe("seated");
+    // Up again, then down again within a minute: seen (praised at most every 45 s), the choice stays seated, nothing said on sitting.
+    const up = run(inv, S + 11000, S + 16000, standing);
+    expect(up.some((s) => s.event?.startsWith("stood up mid-session"))).toBe(true);
+    expect(inv.choice).toBe("seated");
+    const again = run(inv, S + 17000, S + 22000, seated);
+    expect(again.some((s) => s.say)).toBe(false);
+  });
+
+  it("a brief dip under 3 s while standing changes nothing", () => {
+    const inv = new StandInvite("soft");
+    run(inv, 0, S + 4000, standing);
+    run(inv, S + 4033, S + 6000, seated);
+    run(inv, S + 6033, S + 9000, standing);
+    expect(inv.choice).toBe("standing");
   });
 
   it("someone already standing when asked is told it's perfect (not praised for standing up)", () => {
