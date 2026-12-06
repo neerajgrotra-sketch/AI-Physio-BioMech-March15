@@ -519,6 +519,24 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (migration `20261213000000_session_calibration.sql`, applied; `cleanLearned`), shown on the admin result.
 - The replay has no SetupWatch (it isn't driven by frames alone); the gate rule it relies on (`!calibrated`) is unchanged.
 
+## Fixes from run A-80B599BE (v0.55.1, the owner's report after the v0.55.0 test run)
+
+- Side bends the wrong way: RepCoach (`movement` "bend") calls a lean the other way past `WRONG_WAY_DEG` 6° (or the
+  start line) for `WRONG_WAY_PERSIST_MS` 0.7 s ("That's leaning to your left. Come back to the middle, then lean to
+  your right.", `wrongWayLines`, made ahead), as a correction, with the "no, no", the demo held (`wrongWayNow`), and the
+  Playbook's wrong_move. The owner leaned the wrong way for 9 s in Side Bend Right and nothing was said.
+- Both legs straight with one leg down: the far leg under the chair had its knee put on the hip-ankle line and read
+  140-165°. `lib/biomechanics/legReach.ts`: features `legDropLeft/Right` (hip-to-ankle slope below horizontal; seated
+  straight legs 0-40°, that false leg 60-80°); in both-legs extensions (`bothKnees`, the metric and the participation
+  check) a knee of `CHECK_ABOVE_DEG` 130 or more sloping `STEEP_DEG` 60 or more while the other leg points forward is
+  read as down (`DOWN_DEG` 90; not null, which let the hold's clock run on). One-leg extensions are unchanged (standing
+  is the seated guard's). RepCoach says "Straighten both legs together." (`oneArmOnly` for both-legs knees). Its
+  recording now counts 3 of 6 (recordings.test.ts EXPECT).
+- Sit to stand had no demonstration: the rep machine is in "lifting" while seated, which the guide read as a rep under
+  way (mirroring, no narration). `lib/session/guidePhase.ts` makes seated-and-not-rising "ready" for the guide only.
+- Placement kept within a station: `setupFamily` with a station is the station, posture and coverage (not the view or
+  side, which the station already says); that run placed again four times within a station.
+
 ## Fixes from run A-F5D18BAB (v0.45.1, the owner's report)
 
 - Hands out of the picture: the owner stood up mid-set and the raised hands went off the top of the picture; Leena

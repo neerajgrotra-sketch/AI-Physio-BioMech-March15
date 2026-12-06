@@ -124,6 +124,22 @@ describe("placement within a station", () => {
     const room = planSetup(positionSetupFor(ps[0]), ps.slice(0, 2).map(positionSetupFor)).room;
     expect(room).toEqual(["arm_up_forward"]);
   });
+
+  it("v0.55.1 (run A-80B599BE): within a station the view and side don't place again", async () => {
+    const { planSetup, setupFamily } = await import("@/lib/positioning/positionCoach");
+    const slugs = ["shoulder_abduction_left", "shoulder_flexion_right", "standing_side_bend_right", "knee_extension_left", "knee_extension_bilateral", "sit_to_stand"];
+    const ps = slugs.map((s) => buildPrescription(s, s, 3, 2000, {}, null, null, null, null, null, { cameraPosition: "either", patientPosition: "seated" })!);
+    const plan = planSession(ps.map((p) => { const s = positionSetupFor(p); return { slug: p.id, name: p.name, view: s.view, side: s.side }; }));
+    ps.forEach((p, i) => { p.station = plan.stationOf[i] ?? undefined; });
+    const fam = (i: number) => {
+      const peers = ps.filter((q) => q.station === ps[i].station).map(positionSetupFor);
+      return setupFamily({ ...planSetup(positionSetupFor(ps[i]), peers), station: ps[i].station });
+    };
+    // That run placed again for arms forward (view "either" after "front"), the side bends, both legs and sit to stand.
+    expect(new Set([fam(0), fam(1), fam(2)]).size).toBe(1);
+    expect(new Set([fam(3), fam(4), fam(5)]).size).toBe(1);
+    expect(fam(3)).not.toBe(fam(0));
+  });
 });
 
 describe("changing position (v0.55.0)", () => {

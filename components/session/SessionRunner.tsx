@@ -20,7 +20,9 @@ import PositionGuideOverlay, { POSITION_ICON, POSITION_COLOR } from "@/component
 import { positioningSteps } from "@/lib/positioning/positioningSteps";
 import { drawArmLabel, drawReachGuide, reachLineY, handTargetPoint, drawHandTarget, handOffset, medianOffset, targetFromOffset } from "@/lib/pose/reachGuide";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { RepCoach, wrongArmLines, wrongLegLines } from "@/lib/coaching/repCoach";
+import { RepCoach, wrongArmLines, wrongLegLines, wrongWayLines } from "@/lib/coaching/repCoach";
+import { bothKnees } from "@/lib/biomechanics/legReach";
+import { guidePhase } from "@/lib/session/guidePhase";
 import { HandsCutWatch } from "@/lib/positioning/handsCut";
 import { SessionFlow } from "@/lib/conductor/flow";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
@@ -2191,7 +2193,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
       [SCAN_START_LINE, SCAN_DONE_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
-      [...wrongArmLines("right"), ...wrongArmLines("left"), ...wrongLegLines("right"), ...wrongLegLines("left")].forEach((t) => lines.add(t));
+      [...wrongArmLines("right"), ...wrongArmLines("left"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left")].forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => q.prescription.brief?.ceiling != null)) HIGH_ENOUGH_LINES.forEach((t) => lines.add(t));
       {
         // v0.25.2: the stand question is made ahead too (made on the spot, it played garbled as the camera started).
@@ -2209,7 +2211,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
           else if (Array.isArray(v)) v.forEach((x) => typeof x === "string" && x.length <= 160 && lines.add(x));
         }
       }
-      preloadLines([...lines].slice(0, 220)); // v0.44.4: 170 (the quick check's own lines); v0.55.0: 220 (each arm, changes, re-checks)
+      preloadLines([...lines].slice(0, 230)); // v0.44.4: 170 (the quick check's own lines); v0.55.0: 220 (each arm, changes, re-checks); v0.55.1: 230 (side bends the wrong way)
     }
     exerciseLandmarkConfidenceRef.current = {};
     exercisePeakMetricsRef.current = {};
@@ -2474,7 +2476,7 @@ At most two short natural spoken sentences. No lists.`
             handsCut: flowRef.current.placement.handsCut,
             repPhase: ghostPhaseInfRef.current ?? null,
             wrongLimb: repCoachRef.current.wrongArmNow,
-            wrongMove: pathSidewaysNow() || abdFrontNow(),
+            wrongMove: pathSidewaysNow() || abdFrontNow() || repCoachRef.current.wrongWayNow,
             overCeiling: ceilingRepRef.current.over,
           });
           for (const e of evs) writeDebugLog("info", "SITUATION", eventLine(e));
@@ -3019,22 +3021,28 @@ At most two short natural spoken sentences. No lists.`
             const l = feats?.[abduction ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? null;
             const st = p?.startThreshold ?? 40;
             return r !== null && l !== null && Math.max(r, l) >= st + 25 && Math.min(r, l) < st;
+          })() : (ghostSlugRef.current ?? "").startsWith("knee_extension") && p?.side === "both" && feats ? (() => {
+            // v0.55.1 (run A-80B599BE): one knee straight, the other down (or not believed: legReach.ts).
+            const { right: r, left: l } = bothKnees(feats);
+            const st = p?.startThreshold ?? 105;
+            if (r === null || l === null) return false;
+            return Math.max(r, l) >= st + 25 && Math.min(r, l) < st;
           })() : false,
         });
         // A correction ("that's your left arm", "out to the side") is said
         // over anything lower; other cues wait their turn, briefly.
         if (line) {
           const k = repCoachRef.current.lastKind;
-          voice.say({ source: k === "wrongArm" || k === "plane" ? "correction" : "coach", text: line });
+          voice.say({ source: k === "wrongArm" || k === "wrongWay" || k === "plane" ? "correction" : "coach", text: line });
           // A wrong move: Leena shakes her head and wags a hand ("no, no") while she says it (v0.30.0).
-          if (k === "wrongArm" || k === "plane" || k === "straight" || k === "both") noStartRef.current = performance.now();
+          if (k === "wrongArm" || k === "wrongWay" || k === "plane" || k === "straight" || k === "both") noStartRef.current = performance.now();
         }
 
         // The guide narrates its demonstration (lib/coaching/demoNarrator.ts),
         // on the same clock as the figure: before the first rep, and when it
         // demonstrates again after a long pause (not the quick show between
         // reps, which "And again" covers).
-        if (ghostPhaseInfRef.current === "ready") {
+        if (guidePhase(ghostSlugRef.current, ghostPhaseInfRef.current, ghostActiveMetricRef.current, ghostPrescriptionRef.current?.startThreshold) === "ready") {
           const reps = ghostRepCountRef.current;
           // Don't re-demonstrate while the patient is moving (e.g. trying the
           // wrong arm): hold the demo clock at the start of its wait. It used
@@ -3044,7 +3052,7 @@ At most two short natural spoken sentences. No lists.`
             const s0 = (performance.now() - ghostReadyStartRef.current) / 1000;
             const recentlyActive = snapNow - repCoachRef.current.lastActivityMs < 3000;
             const firstShowing = s0 < lead;
-            if ((recentlyActive && !firstShowing) || repCoachRef.current.wrongArmNow) {
+            if ((recentlyActive && !firstShowing) || repCoachRef.current.wrongArmNow || repCoachRef.current.wrongWayNow) {
               ghostReadyStartRef.current = performance.now() - lead * 1000;
             }
             // v0.44.4 (run A-6853436F): the first showing waits until Leena has finished speaking (the end of the
@@ -3118,7 +3126,8 @@ At most two short natural spoken sentences. No lists.`
 
       // Phase timing for the ghost (when "ready" and "lowering" began).
       {
-        const ph = ghostPhaseInfRef.current;
+        // v0.55.1: the guide's phase (seated in sit to stand is "ready", lib/session/guidePhase.ts).
+        const ph = guidePhase(slug, ghostPhaseInfRef.current, ghostActiveMetricRef.current, ghostPrescriptionRef.current?.startThreshold);
         if (ph !== ghostPhaseSeenRef.current) {
           if (ph === "ready") ghostReadyStartRef.current = now;
           if (ph === "lowering") ghostLowerStartRef.current = now;
@@ -3128,7 +3137,7 @@ At most two short natural spoken sentences. No lists.`
 
       // ── 6. Smoothed body frame (anchor + sizing) ──────────────────────────
       const freshFrame = getBodyFrame(lms as any, W, H);
-      const infPhase   = ghostPhaseInfRef.current;
+      const infPhase   = guidePhase(slug, ghostPhaseInfRef.current, ghostActiveMetricRef.current, ghostPrescriptionRef.current?.startThreshold);
       const canUpdate  = freshFrame !== null &&
         (infPhase === "ready" || infPhase === "idle" || infPhase === "unknown");
 

@@ -519,7 +519,9 @@ export class PositionTracker {
 export function setupFamily(s: PositionSetup): string {
   // v0.54.0: within a station the placement already has room for every movement done there (`planSetup`), so moving
   // from arms out to arms forward keeps it (it was placed again for each movement).
-  if (s.station) return [`station:${s.station}`, s.view, s.view === "side" ? s.side : "", s.posture, s.coverage].join("|");
+  // v0.55.1 (run A-80B599BE): the station already says which way to face and which side, so the view and side (front
+  // vs either, a leg's side vs "both" or "center") no longer count: it was placed again 4 times within a station.
+  if (s.station) return [`station:${s.station}`, s.posture, s.coverage].join("|");
   return [s.view, s.view === "side" ? s.side : "", s.posture, s.coverage, s.reach].join("|");
 }
 export const FACING_ISSUES = new Set(["face_front", "turn_side", "wrong_side"]);

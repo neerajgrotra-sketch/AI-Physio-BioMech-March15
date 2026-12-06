@@ -1,5 +1,6 @@
 import { nextPath, pathVerdict, nextAbdPath, abdVerdict, emptyAbdPath } from "@/lib/interpreter/liftPath";
 import { nextRest, nextResettle, restSharePerFrame } from "@/lib/interpreter/restEstimate";
+import { bothKnees } from "@/lib/biomechanics/legReach";
 import { updateRepState } from "@/lib/interpreter/repStateMachine";
 import type { MovementFeatures } from "@/lib/types/movement";
 import type { CoachingCode } from "@/lib/types/coaching";
@@ -102,10 +103,13 @@ export function getMetricValue(
     case "leftKneeExtensionDeg":
       return features.kneeAngleLeft;
 
-    case "bilateralKneeExtensionDeg":
+    case "bilateralKneeExtensionDeg": {
       // Both legs must straighten: the lower of the two counts.
-      if (features.kneeAngleLeft === null || features.kneeAngleRight === null) return null;
-      return Math.min(features.kneeAngleLeft, features.kneeAngleRight);
+      // v0.55.1: a knee that reads straight with the leg pointing down isn't believed (legReach.ts).
+      const { left: l, right: r } = bothKnees(features);
+      if (l === null || r === null) return null;
+      return Math.min(l, r);
+    }
 
     case "rightWristAboveShoulder":
     case "leftWristAboveShoulder":
@@ -282,7 +286,7 @@ function getBilateralParticipationOk(
     metric === "bilateralShoulderAbductionDeg"
       ? [features.leftShoulderAbductionDeg, features.rightShoulderAbductionDeg]
       : metric === "bilateralKneeExtensionDeg" || metric === "kneeToHipExtensionScore"
-      ? [features.kneeAngleLeft, features.kneeAngleRight]
+      ? (() => { const k = bothKnees(features); return [k.left, k.right]; })()
       : [features.leftArmElevationDeg, features.rightArmElevationDeg];
 
   if (left === null || right === null) return false;
