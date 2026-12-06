@@ -247,6 +247,42 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   reach Leena; `exercise_phases` / `phase_coaching_scripts` are unused; the pose model tracks one person (`poses[0]`).
   Its plan S1-S7 awaits the owner's order. The crossed-arms stop signal is assessed in BACKLOG.md.
 
+## The patient portal (v0.60.0, the owner's request; migration `20261216000000_patient_portal.sql`, applied)
+
+- Patients sign in at `/portal/login` (email and password, no registration). Accounts come only from the physio: the
+  patient's page has a "Patient portal" box (`components/admin/PortalPanel.tsx`) with "Send portal link" ->
+  `app/api/portal/invite` (a signed-in staff member of the patient's clinic, `staffCaller` in lib/server/portalAuth.ts;
+  service role): `auth.admin.generateLink` (invite for a new account, recovery for one that exists), links
+  `patients.user_id`, sets `portal_invited_at`, makes the account a patient's (`profiles.role` patient, no
+  `physio_profiles` row) and returns our own `/portal/activate?token_hash=…&type=…` (`activationUrl`) to copy, email or
+  text. An email that belongs to a clinic account or to another patient is refused. Supabase links work once and expire
+  (about an hour), so the physio can make a new one any time; the same button resets a forgotten password.
+- `/portal/activate` verifies the token (`verifyOtp`, which signs them in), asks for a password, then
+  `app/api/portal/activated` sets `portal_activated_at`. middleware.ts sends signed-out visitors of `/portal` to the
+  login and patient accounts away from `/admin` to `/portal`.
+- `/portal` (app/portal/page.tsx, server, force-dynamic): `portalPatient()` finds the patient by `user_id` = the signed-in
+  user, and every read filters by that patient's id with the service role; no table gained a policy that lets a patient
+  read clinic data. Never sent to the browser: the clinical summary, `physio_notes`, degrees. `lib/portal/portal.ts`
+  (pure, `portal.test.ts`) `buildPortal`: sessions waiting (pending / paused / in progress, Start or Continue ->
+  `/session?prescription=<id>`), completed sessions with `summary_patient` and the patient's own feeling, check-ins,
+  streak and this week (`buildHistory`), reps and minutes, and per exercise the reach as a share of the physio's target
+  (`reachPct`: arms from 0, knees from a bent knee at 90, sit to stand none; capped at 120%) over time.
+  `components/portal/PortalDashboard.tsx`: tabs Home, Progress (stat tiles, a 5-week check-in calendar, one chart per
+  exercise with the goal line), History, Notes; a bell with notifications (`app/api/portal/read` marks them read).
+- Notifications (`patient_notifications`): database triggers add one for every new assignment (not Library captures)
+  and every note; the invite adds a welcome. Email is optional: with `RESEND_API_KEY` and `RESEND_FROM` set in Vercel,
+  `lib/server/email.ts` emails the invite link, and the admin calls `app/api/portal/notify` after assigning or writing a
+  note (`notifyPatient`), emailing each notification once (`emailed_at`) to patients whose portal is active. Without
+  them nothing is emailed and the portal and the copied link still work.
+- Notes (`patient_notes`): written on the patient's page with the physio's own client (RLS: the clinic's staff),
+  deletable there; the patient sees them in the portal.
+- Security tightened in the same migration (patient accounts made these real): own `profiles` / `physio_profiles` rows
+  are read-only (any account could write itself a staff row in any clinic or change its role); vanilla template updates
+  and the exercise-media bucket's writes need `is_staff()`. Still open: public registration at /login (anyone can make a
+  physio account in the default clinic, and a crafted sign-up can name a role and clinic); the unapplied
+  security_hardening migration fixes that, and the invite route re-sets the role so it won't break patient accounts.
+- Next (BACKLOG.md): a protocol made every day automatically.
+
 ## Known gaps (not yet fixed)
 
 - `/api/coach` is open to anyone (patients use it without logging in), so it can run up the Claude bill. It needs the
