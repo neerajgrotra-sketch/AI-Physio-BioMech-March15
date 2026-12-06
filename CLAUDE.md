@@ -457,6 +457,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `STANDING_KNEE_DROP` 0.6 shoulders-to-hips heights below the hips; his standing frames 0.64-0.69, while the features'
   thigh drop read 0.57-0.62, "unknown"). Knees guessed past the edge never count: BlazePose puts them there for seated
   people too. Replayed, his run is asked to step back from 37 s and stands at 94.9 s (standInvite.test.ts).
+- v0.53.6 (run A-E3B09505: the patient stood when asked, then sat down; Leena kept asking for their feet in the standing
+  outline for a minute): sitting down (steady `SWITCH_STEADY_MS` 3 s) after choosing to stand makes the choice seated
+  (`StandInvite`, `LINES.satLater`, said at most every `ACK_GAP_MS`): upper body enough, the seated outline, she sits too.
+  Standing up later is still only praised (the choice stays seated, so placement never stops to find the feet). Once
+  chosen, the outline follows the posture seen now (`outlineSetup` in useFramingIntelligence).
 - A new report from a run becomes a scenario in `flow.test.ts` (real poses through `placeFrame`), next to the conductor's
   simulator tests. Next: move more of the session's decisions (the stand question, the quick check, rests) onto it.
 

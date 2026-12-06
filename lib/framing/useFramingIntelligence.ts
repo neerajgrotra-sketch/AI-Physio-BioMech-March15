@@ -507,8 +507,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       issue: tracked.issue,
       progress: Math.round(tracked.progress * 20) / 20,
       // No outline while looking or while the stand question is open (the owner: a standing outline showed while she
-      // said "one moment"). After that, the outline for the posture she saw or they chose, when the set-up allows either.
-      silhouette: lookPending || standPending ? null : silhouetteFor(outlineSetup(setup, invite?.choice ?? invite?.watch.get() ?? look?.posture ?? null)),
+      // said "one moment"). After that, the outline for the posture she saw or they chose, when the set-up allows either;
+      // once chosen, the posture they are in now (v0.53.6: a seated patient was shown the standing outline).
+      silhouette: lookPending || standPending ? null : silhouetteFor(outlineSetup(setup, (invite?.state === "done" ? invite.watch.get() : null) ?? invite?.choice ?? look?.posture ?? null)),
       looking: lookPending,
       coachSeated: invite ? invite.state === "done" && invite.choice === "seated"
         // v0.42.3 (the owner: she sat down although she had not seen him sitting): only once the legs show it.
