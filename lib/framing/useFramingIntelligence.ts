@@ -56,7 +56,7 @@ export type PositionGuide = {
   videoHeight: number;
 };
 import type { PrerequisiteResult } from "@/lib/framing/framingMonitor";
-import { PostureWatch, StandInvite, LINES as STAND_LINES, CLOSE_RETRY, type StandMode, type Posture } from "@/lib/session/standInvite";
+import { PostureWatch, StandInvite, LINES as STAND_LINES, CLOSE_RETRY, legsOf, type StandMode, type Posture } from "@/lib/session/standInvite";
 import { FirstLook, LOOK_LINES, seenLine, tooCloseIn } from "@/lib/session/firstLook";
 import { DWELL_MS, type TapButton } from "@/lib/session/handTap";
 import { HandRaise } from "@/lib/session/handRaise";
@@ -400,10 +400,12 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     // v0.32.0: Leena looks first. Until she has seen the patient and how they sit or stand, nothing else happens.
     const look = lookRef.current;
     const seenNow = !!frame?.personDetected && tracked.issue?.id !== "no_person";
-    legsRef.current.update(nowMs, seenNow ? { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength } : { legs: "unknown", hipY: null, torso: null });
+    // v0.53.5 (run A-D6252B9C): standing read from knees at or just past the bottom edge too.
+    const legsNow = legsOf(features.posture, frame as unknown as Parameters<typeof legsOf>[1]);
+    legsRef.current.update(nowMs, seenNow ? { legs: legsNow, hipY: features.hipCenterY, torso: features.torsoLength } : { legs: "unknown", hipY: null, torso: null });
     let lookPending = false;
     if (look && look.state !== "done") {
-      const step = look.update(nowMs, { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength }, seenNow,
+      const step = look.update(nowMs, { legs: legsNow, hipY: features.hipCenterY, torso: features.torsoLength }, seenNow,
         seenNow && tooCloseIn(frame as unknown as Parameters<typeof tooCloseIn>[0]));
       if (step.event) debugLog("LOOK", step.event);
       if (step.say) voice.say({ source: "position", text: step.say.text, key: step.say.key });
@@ -441,7 +443,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       const tap = { progress: Math.max(hand.progress, clickP), pressed: hand.pressed || clickP >= 1 };
       if (!asking || clickP >= 1) sitTappedRef.current = null;
       const step = invite.update(nowMs,
-        { legs: features.posture, hipY: features.hipCenterY, torso: features.torsoLength },
+        { legs: legsNow, hipY: features.hipCenterY, torso: features.torsoLength },
         // v0.25.1 (the owner: placed, then asked to stand and placed again): asked as soon as the patient is
         // seen, before positioning, so they are placed once, in the posture they chose.
         !!frame?.personDetected && tracked.issue?.id !== "no_person", tap.pressed,
@@ -479,6 +481,10 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       : standPending
       ? { allMet: false, failures: [settlingNow
           ? { id: "stand_wait", patientMessage: "", retryMessage: "", clinicalNote: "stand invite: camera settling" }
+          : standRef.current!.close
+          // v0.53.5 (run A-D6252B9C): the panel said "step back" but the voice kept asking to stand: the placement
+          // ladder speaks this failure, so it must be the step-back one too.
+          ? { id: "stand_close", patientMessage: STAND_LINES.close, retryMessage: CLOSE_RETRY, clinicalNote: "stand invite: too close to see the posture" }
           : { id: "stand_choice", patientMessage: standRef.current!.ask, retryMessage: standRef.current!.retry, clinicalNote: "stand invite: waiting to stand or for I'll sit" }] }
       : {
       allMet: tracked.state === "locked",
