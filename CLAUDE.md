@@ -12,7 +12,7 @@ The other Supabase projects named ai-physio are old; nothing uses them.
 
 Next.js 14 (App Router) + React 18 + TypeScript, Supabase (auth + Postgres), Claude (the AI coach: `app/api/coach`,
 official `@anthropic-ai/sdk`, model `claude-opus-5-5` at low effort, `COACH_MODEL` overrides; until v0.13.0 it named a
-retired model and every call returned 404, so only fallback lines were heard), OpenAI (speech: `app/api/tts`, the natural voice "marin", v0.20.0), `@tensorflow-models/pose-detection` with the BlazePose `mediapipe` runtime in the browser.
+retired model and every call returned 404, so only fallback lines were heard), OpenAI (speech: `app/api/tts`, the natural voice "marin", v0.20.0), MediaPipe's Pose Landmarker (`@mediapipe/tasks-vision`, several people, v0.59.0) in the browser, with `@tensorflow-models/pose-detection`'s single-person BlazePose `mediapipe` runtime as the fallback.
 
 ## Commands
 
@@ -244,7 +244,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   ladder and end, run by one manager; the brain acts only when no situation is in charge). It inventories every input
   and situation today. Found: the patient's goals, the per-exercise note (`coaching_notes`), the stretch target
   (`rom_encourage_degrees`, only logged), the objectives and the template's `clinical_objective` are entered but never
-  reach Leena; `exercise_phases` / `phase_coaching_scripts` are unused; the pose model tracks one person (`poses[0]`).
+  reach Leena; `exercise_phases` / `phase_coaching_scripts` are unused; the pose model tracked one person (`poses[0]`; v0.59.0 the person lock, below).
   Its plan S1-S7 awaits the owner's order. The crossed-arms stop signal is assessed in BACKLOG.md.
 
 ## Known gaps (not yet fixed)
@@ -518,6 +518,31 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`restLine`, "taken again: …"), every change (`changeLine`); LEARNED log entries, saved as `session_results.calibration`
   (migration `20261213000000_session_calibration.sql`, applied; `cleanLearned`), shown on the admin result.
 - The replay has no SetupWatch (it isn't driven by frames alone); the gate rule it relies on (`!calibrated`) is unchanged.
+
+## The person lock (v0.59.0, docs/LEENA.md S5, the owner's decision 3: "keep following the patient, and pause only when unsure")
+
+- Tracking (`lib/pose/multiPoseDetector.ts`): MediaPipe's Pose Landmarker (`@mediapipe/tasks-vision` `TASKS_VERSION`
+  1.2.3, the wasm from jsdelivr, the `pose_landmarker_full` model from Google's storage; VIDEO mode, `NUM_POSES` 2:
+  the patient and one other). The same BlazePose body model as before, turned into the old detector's shape (`toPose`:
+  pixels, visibility as the score, keypoints3D from the world landmarks), so nothing downstream changed. GPU first,
+  CPU if the GPU won't start or drops the person every other frame (`FlickerWatch`, seen in headless Chromium).
+  `createPoseSource` (createPoseDetector.ts) falls back to the single-person detector if it can't load, or when Coach
+  Lab `multiPerson` ("Follow only the patient when others are in view", default on) is off. PEOPLE log entries say which.
+- The lock (`lib/people/personLock.ts` `PersonLock`, pure, tested; `useInferenceLoop` `personLockRef`, before the
+  features): before placement it follows the person followed last frame, else the biggest. Placed the first time ->
+  locked; then the patient is whoever continues from where they were last seen (`JUMP` 0.5 sizes and `SIZE_JUMP` 1.5x a
+  frame; after a gap over `GAP_MS`, `MATCH` 1 size), or where they usually are (`home`, a 3 s average: someone walking
+  in front merges with them for a moment). Two fits within `MARGIN`, or nobody fitting while someone is in view (a jump),
+  = unsure: reps freeze like `frozenRef` (recorded as frozen, so the replay agrees) and the Playbook's `not_just_you`
+  (people, priority 74, after 1 s) says `NOT_JUST_YOU_LINE`, then `NOT_JUST_YOU_RETRY` every 15 s. A lone person who
+  doesn't fit, steady `STEADY_MS` 1.5 s, becomes the patient (`relocked`); with others in view she waits. With the
+  single-person fallback the same lock is the jump guard. `people()`, `takePeopleLog()` (PEOPLE log), `resetPeople()`
+  (each session), `otherPeople()`.
+- Leena's look pixelates every face the model found (`grabFrame(video, patient, others)`), not only the patient's.
+- Recordings say which model made them (`Recording.model`, `contextOf` `poseModel`: `POSE_MODELS`); the replay is
+  unchanged (it replays the chosen person's points).
+- Measured in headless Chromium (CPU): about 47 ms a frame for one pose, 65 ms with room for two. Real computers use
+  the GPU. Untested on real cameras with two people: the first real runs will tell (PEOPLE lines).
 
 ## Leena's look (v0.56.0, the owner's decision 2026-12-06: still pictures may go to the AI)
 

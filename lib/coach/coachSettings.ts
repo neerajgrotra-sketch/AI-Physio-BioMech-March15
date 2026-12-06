@@ -39,6 +39,8 @@ export type CoachSettings = {
   brainOn: boolean;
   /** v0.56.0: Leena's look: a few still pictures of the set-up (face pixelated, never stored) go to the AI (lib/vision). */
   visionOn: boolean;
+  /** v0.59.0: track several people and follow only the patient (lib/people/personLock.ts). */
+  multiPerson: boolean;
   // Watching the other arm
   wrongArmRiseDeg: number;
   wrongArmSeconds: number;
@@ -99,6 +101,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   demoNarrationOn: true,
   brainOn: true,
   visionOn: true,
+  multiPerson: true,
   wrongArmRiseDeg: 30,
   wrongArmSeconds: 0.4,
   otherArmAllowanceDeg: 35,
@@ -151,6 +154,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "1 is normal speed; lower is slower and clearer for older patients." },
   { key: "visionOn", group: "Coaching cues", kind: "boolean", label: "Leena looks at the set-up (AI, photo)",
     help: "At each new position, and when something isn't working (a poor scan, placing taking long, several missed reps in a row), Leena sends one small still picture to the AI, with the face blurred, and it checks the chair, space, light, camera angle and clothing. She says one line if something needs fixing. Pictures are never stored: only what the AI said is kept for you. Patients are told on the welcome screen." },
+  { key: "multiPerson", group: "Coaching cues", kind: "boolean", label: "Follow only the patient when others are in view",
+    help: "The camera sees everyone in the picture and Leena locks on to the patient once they are in place, by where they are and their size, so a caregiver or someone walking past is never counted. When she can't tell who the patient is (someone right beside them), the repetitions pause and she says she'll wait until it's just them. Off: the earlier one-person tracking; a sudden jump to someone else still pauses the repetitions." },
   { key: "brainOn", group: "Coaching cues", kind: "boolean", label: "Leena decides what to do (AI)",
     help: "Between repetitions, when something starts (tiring, two misses in a row, the same fault again, stopping short, not trying for a while), Leena's AI chooses one move: a specific tip, a rest, showing it again, easing the exercise a little within safe limits (never above your target, at most a fifth of the way back to the start, at most 2 fewer reps, once per exercise), or moving on. Everything she changes is listed on the session result. Off: the earlier remarks between reps." },
   { key: "demoNarrationOn", group: "Voice", kind: "boolean", label: "Talk through the demonstration",

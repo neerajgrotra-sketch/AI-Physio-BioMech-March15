@@ -27,9 +27,10 @@ import { SideBendFlow, isSideBend, type SideBendEvent } from "@/lib/exercises/si
 import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
 import { useRef, useState, useCallback } from "react";
 import { voice } from "@/lib/voice/voice";
-import * as poseDetection from "@tensorflow-models/pose-detection";
 
-import { createPoseDetector } from "@/lib/pose/createPoseDetector";
+import { createPoseSource } from "@/lib/pose/createPoseDetector";
+import type { PoseSource } from "@/lib/pose/multiPoseDetector";
+import { PersonLock, lockLine, type LockState } from "@/lib/people/personLock";
 import { normalizePoseFrame } from "@/lib/pose/normalizePoseFrame";
 import { FeatureHistory } from "@/lib/pose/poseFrameHistory";
 import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
@@ -38,6 +39,7 @@ import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
 import { applyWorld3DForm, arm3D, type Arm3D, type V3 } from "@/lib/biomechanics/world3d";
 import { createInitialRepState, dropRepInProgress, holdSlipNow } from "@/lib/interpreter/repStateMachine";
 import { Recorder, type Recording } from "@/lib/testing/recording";
+import { POSE_MODELS } from "@/lib/library/recordingContext";
 import { maxPlaneNow, forwardRefNow } from "@/lib/interpreter/movementInterpreter";
 import { straightRefNow } from "@/lib/biomechanics/world3d";
 import { versionLabel } from "@/lib/app/version";
@@ -45,7 +47,7 @@ import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpre
 import { calibrationKindFor, calibrateThresholds, applyThresholds, FeatureSpikeFilter } from "@/lib/engine/calibration";
 
 import type { MovementFeatures } from "@/lib/types/movement";
-import type { PoseFrame } from "@/lib/types/pose";
+import type { PoseFrame, PoseLandmarksMap } from "@/lib/types/pose";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { RuntimeRepState } from "@/lib/engine/runtimeTypes";
 import type { PatientProfile, ExerciseSessionContext } from "@/lib/patient/patientTypes";
@@ -254,7 +256,14 @@ export type FramingEventCallbacks = {
 // ============================================================
 
 export function useInferenceLoop() {
-  const detectorRef = useRef<poseDetection.PoseDetector | null>(null);
+  const detectorRef = useRef<PoseSource | null>(null);
+  // v0.59.0, the person lock (lib/people/personLock.ts): which of the people seen is the patient. While it isn't sure
+  // (two people where the patient is, or a sudden jump to someone else) reps freeze like `frozenRef`.
+  const multiPersonRef = useRef(true);
+  const personLockRef = useRef(new PersonLock());
+  const peopleRef = useRef<{ state: LockState; others: number; since: number }>({ state: "none", others: 0, since: 0 });
+  const peopleLogRef = useRef<string[]>([]);
+  const othersRef = useRef<PoseLandmarksMap[]>([]); // the other people in the last frame (their faces are pixelated in a look)
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const trackingActiveRef = useRef(false);
@@ -438,7 +447,10 @@ export function useInferenceLoop() {
         resetTrackingState();
 
         if (!detectorRef.current) {
-          detectorRef.current = await createPoseDetector();
+          detectorRef.current = await createPoseSource(multiPersonRef.current, (why) =>
+            peopleLogRef.current.push(`multi-person tracking unavailable (${why}): single-person tracking`),
+            (note) => peopleLogRef.current.push(note));
+          peopleLogRef.current.push(detectorRef.current.kind === "multi" ? "tracking: several people (Pose Landmarker)" : "tracking: one person (BlazePose)");
         }
 
         setEngineStatus("running");
@@ -474,7 +486,18 @@ export function useInferenceLoop() {
             const poses = await detector.estimatePoses(liveVideo);
             if (!trackingActiveRef.current) return;
 
-            const pose = poses[0] ?? null;
+            // v0.59.0: the patient among the people seen (lib/people/personLock.ts).
+            const vw = liveVideo.videoWidth || 1, vh = liveVideo.videoHeight || 1;
+            const lock = personLockRef.current.update(
+              nowMs, poses.map((p) => normalizePoseFrame(p, vw, vh).landmarks), vw / vh,
+              framingCallbacks.getPrerequisiteResult().allMet);
+            if (lock.state !== peopleRef.current.state) peopleRef.current = { state: lock.state, others: lock.others, since: nowMs };
+            else peopleRef.current.others = lock.others;
+            if (lock.events.length) peopleLogRef.current.push(lockLine(lock));
+            if (peopleLogRef.current.length > 50) peopleLogRef.current.splice(0, peopleLogRef.current.length - 50);
+            const peopleUnsure = lock.state === "unsure";
+            const pose = lock.index === null ? null : poses[lock.index] ?? null;
+            othersRef.current = poses.filter((_, i) => i !== lock.index).map((p) => normalizePoseFrame(p, vw, vh).landmarks);
             const kp3 = (pose as { keypoints3D?: V3[] } | null)?.keypoints3D;
             world3dRef.current = { right: arm3D(kp3, "right"), left: arm3D(kp3, "left") };
             const normalized = normalizePoseFrame(
@@ -593,7 +616,7 @@ export function useInferenceLoop() {
             if (!seatedGuardRef.current || seatedGuardRef.current.slug !== slugNow)
               seatedGuardRef.current = { slug: slugNow, guard: new SeatedGuard(seatedOnly(slugNow)) };
             const standingNow = seatedGuardRef.current.guard.update(nowMs, smoothedFeatures.thighDrop ?? null);
-            if ((frozenRef.current || standingNow) && repStateRef.current.phase !== "complete") {
+            if ((frozenRef.current || standingNow || peopleUnsure) && repStateRef.current.phase !== "complete") {
               output.repState = dropRepInProgress(repStateRef.current);
             } else if (gateClosed) {
               output.repState = {
@@ -625,13 +648,14 @@ export function useInferenceLoop() {
                 recorderRef.current = new Recorder({
                   app: versionLabel(), sessionId: recordCtxRef.current.sessionId, index: recordCtxRef.current.index(),
                   prescription: activePrescription, settings: { maxPlaneDeg: maxPlaneNow(), holdSlipMs: holdSlipNow() }, nowMs,
+                  model: detectorRef.current?.kind === "multi" ? POSE_MODELS.multi : POSE_MODELS.single,
                 });
               }
               const rec = recorderRef.current;
               if (rec.frameCount < MAX_REC_FRAMES) {
                 rec.settings({ maxPlaneDeg: maxPlaneNow(), holdSlipMs: holdSlipNow(), forwardRef: forwardRefNow(), straightRef: straightRefNow() });
                 rec.frame(nowMs, normalized, world3dRef.current, {
-                  positioned, repHold: repHoldRef.current, frozen: frozenRef.current !== null,
+                  positioned, repHold: repHoldRef.current, frozen: frozenRef.current !== null || peopleUnsure,
                 });
                 if (output.repState.justCompletedRep) rec.event(nowMs, "rep", null, output.repState.repCount);
                 if (output.repState.justFailedRep) rec.event(nowMs, "fail", output.repState.lastRepEvaluation.reason ?? "unknown", output.repState.repCount);
@@ -969,6 +993,17 @@ export function useInferenceLoop() {
     },
     /** Stop reps (any phase) while the patient is away or being repositioned. */
     setFrozen: (why: null | "away" | "reposition") => { frozenRef.current = why; },
+    /** v0.59.0: track several people (MediaPipe's Pose Landmarker) and follow only the patient; read when tracking
+     *  starts (Coach Lab `multiPerson`). Off: the single-person detector, with the person lock as a jump guard. */
+    setMultiPerson: (on: boolean) => { multiPersonRef.current = on; },
+    /** The person lock now: free (before placement), patient, unsure (reps frozen), none; others in view; since when. */
+    people: () => ({ ...peopleRef.current }),
+    /** The other people seen in the last frame (body points), for pixelating their faces in Leena's look. */
+    otherPeople: (): PoseLandmarksMap[] => othersRef.current,
+    /** PEOPLE log lines since the last call. */
+    takePeopleLog: (): string[] => peopleLogRef.current.splice(0),
+    /** A new session: forget the locked patient. */
+    resetPeople: () => { personLockRef.current.reset(); peopleRef.current = { state: "none", others: 0, since: 0 }; },
     /** v0.53.2: the patient is standing in an exercise that must be done seated (reps stand still meanwhile). */
     standingInSeated: () => seatedGuardRef.current?.guard.now ?? false,
     /** The learned upper-arm length in torso lengths (front-view flexion), or null. */
