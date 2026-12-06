@@ -519,6 +519,26 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (migration `20261213000000_session_calibration.sql`, applied; `cleanLearned`), shown on the admin result.
 - The replay has no SetupWatch (it isn't driven by frames alone); the gate rule it relies on (`!calibrated`) is unchanged.
 
+## Leena's look (v0.56.0, the owner's decision 2026-12-06: still pictures may go to the AI)
+
+- The body points can't see the room. At a few moments Leena sends ONE still picture (`IMAGE_WIDTH` 512 px JPEG, the
+  face pixelated in the browser, `lib/vision/frameGrab.ts` `grabFrame` with `faceBox`; halved step by step so each block
+  is an average; no face found = nothing sent) and what the position needs (`lookText`: why, view and side, posture,
+  the station's exercises, standing or not, aids, what the numbers show) to `app/api/coach/look` (callerGate, 30 an
+  hour; `COACH_VISION_MODEL`, else `COACH_FAST_MODEL`, default Haiku; 9 s limit). Claude answers with one `report_look`
+  tool call (`lib/vision/prompt.ts`: safety (wheeled or swivel chair, space, trip hazards, aid out of reach), camera
+  angle, lighting, clothing hiding joints, armrests, body hidden, another person or a pet; never the person's
+  appearance, no diagnosis), checked by `cleanVerdict` (known `ISSUES` only, no degrees in the line).
+- When (`lib/vision/look.ts` `VisionWatch`, SessionRunner `visionRef`): each station's first placement ("station"); a
+  poor scan ("poor_scan": the look's line replaces the scan's advice, which is the fallback); placing stuck `STUCK_MS`
+  30 s with the patient in view, not while she is looking or asking the stand question ("cant_place"); `MISSES` 3 failed
+  reps in a row in an exercise ("misses"). At most `MAX_LOOKS` 8 a session, `GAP_MS` 20 s apart, one at a time; not in
+  captures. `sayFor`: a line only when something needs fixing, once per kind of issue (source system, key "vision").
+- The picture is never stored or logged; the answer is (VISION log entries, and a "look" line in What Leena learned,
+  `noteLine`, saved as `session_results.calibration`). ai_usage route "look" (migration
+  `20261214000000_ai_usage_look.sql`, applied). Patients are told on the welcome screen and in the camera line; Coach Lab
+  `visionOn` (Coaching cues, default on). Legal-review notes in docs/consent/README.md.
+
 ## Fixes from run A-80B599BE (v0.55.1, the owner's report after the v0.55.0 test run)
 
 - Side bends the wrong way: RepCoach (`movement` "bend") calls a lean the other way past `WRONG_WAY_DEG` 6° (or the

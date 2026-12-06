@@ -29,6 +29,9 @@ import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ScanPlan, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
+import { VisionWatch, sayFor, noteLine, lookText, type IssueKind, type LookTrigger } from "@/lib/vision/look";
+import { grabFrame } from "@/lib/vision/frameGrab";
+import { STANDING_EXERCISES } from "@/lib/patient/mobility";
 import { armLine, restLine, changeLine as learnedChangeLine, type Learned, type LearnedKind } from "@/lib/session/learned";
 import { changeLine as stationChangeLine, changesPosition, CHANGE_LINES } from "@/lib/plan/sessionPlan";
 import { calibrationKindFor } from "@/lib/engine/calibration";
@@ -714,6 +717,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const currentReachRef = useRef<{ plan: ReachPlan; index: number; again: boolean } | null>(null);
   const setupWatchRef = useRef(new SetupWatch());
   const learnedRef = useRef<Learned[]>([]);
+  // v0.56.0 (the owner's decision 2026-12-06): Leena's look, a few still pictures of the set-up (face pixelated,
+  // never stored) to the AI (lib/vision/look.ts): when each station is placed, a poor scan, placing stuck, repeated misses.
+  const visionRef = useRef(new VisionWatch());
+  const visionSaidRef = useRef(new Set<IssueKind>());
+  const visionPlacedRef = useRef<string | null>(null); // the station last placed (its first placement is looked at)
   const rebaseWhyRef = useRef<string | null>(null); // the resting position is being taken again, and why
   const wasCalibratedRef = useRef(false);
   const scanQRef = useRef<{ q: ScanQuality; lastLight: number; speak: boolean } | null>(null);
@@ -1163,9 +1171,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const tip = brief?.patient.communication ? hearingTip(brief.patient.communication) : null;
     return (tip ? tip + " " : "") + (full
       ? "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise. Make sure there's room for all of you, head to feet."
-      : "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise.");
+      : "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise.")
+      // v0.56.0: Leena's look (said once, as the camera comes on).
+      + (coach.visionOn && !capture ? " I'll also take a quick look at your set-up." : "");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combinedQueue]);
+  }, [combinedQueue, coach.visionOn]);
   useEffect(() => {
     if (prescriptionId && coach.naturalVoice) preloadLines([openerLine, cameraLine]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1311,6 +1321,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       ledgerRef.current.addRep({ ok: true, reason: null, peak: peakMetric ?? repPeakRef.current, heldMs: holdDurationMs, at: nowMs,
         overCeiling: takeCeiling(prescription.id, prescription.brief?.ceiling, (ledgerRef.current.current?.reps.length ?? 0) + 1, nowMs, ledgerRef.current.current?.index ?? 0) });
       captureBumpRef.current();
+      if (visionOn()) visionRef.current.rep(Date.now(), prescription.id ?? "", true, []);
       {
         // v0.23.0: a counted rep higher than any in earlier sessions is celebrated, once per exercise.
         const slugPb = prescription.id;
@@ -1341,6 +1352,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       ledgerRef.current.addRep({ ok: false, reason: failureReason, peak: repPeakRef.current ?? inferenceLoop.activeMetricValue, heldMs: null, at: nowMs,
         overCeiling: takeCeiling(prescription.id, prescription.brief?.ceiling, (ledgerRef.current.current?.reps.length ?? 0) + 1, nowMs, ledgerRef.current.current?.index ?? 0) });
       captureBumpRef.current();
+      if (visionOn()) {
+        const trig = visionRef.current.rep(Date.now(), prescription.id ?? "", false, (ledgerRef.current.current?.reps ?? []).filter((r) => !r.ok).map((r) => r.reason ?? "?"));
+        if (trig) void lookForRef.current(trig, ghostFrameRef.current?.landmarks);
+      }
       coachingBrain.onRepFailed({ prescription, patientProfile, exerciseContext: exerciseCtx, failureReason, nowMs });
       // Accumulate per-rep timeline entry for failed rep
       const failedQueueIdx = sessionQueue.getActiveQueueIndex?.() ?? 0;
@@ -1824,6 +1839,56 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     }
     brainRef.current.done(decision, { at: new Date(now).toISOString(), exercise: slug, index, situations: kinds, refused: refused.length ? refused : undefined, ms: now - t0 }, now);
   };
+  /** v0.56.0: Leena's look. One still picture (face pixelated) and what this position needs go to the AI; its line,
+   *  if something needs fixing, is said once per kind of issue (else `fallback`, e.g. the poor scan's advice). */
+  const lookFor = async (trig: LookTrigger, landmarks: any, fallback?: string | null) => {
+    const vw = visionRef.current;
+    const p = sessionQueue.getActivePrescription();
+    const image = p ? grabFrame(videoElementRef.current, landmarks ?? {}) : null;
+    if (!p || !image) {
+      vw.done();
+      writeDebugLog("info", "VISION", `No look (${trig.why}): ${p ? "no face found to blur, nothing sent" : "no exercise"}`);
+      if (fallback) voice.say({ source: "system", text: fallback });
+      return;
+    }
+    const setup = positionSetupFor(p);
+    const peers = sessionQueue.getActiveQueue().filter((q) => (q.prescription.station ?? null) === (p.station ?? null));
+    const m = initialPatientProfile?.mobility ?? {};
+    const text = lookText({
+      why: trig.why, view: setup.view === "side" ? "side" : setup.view === "front" ? "front" : "either",
+      side: setup.side === "left" || setup.side === "right" ? setup.side : null,
+      posture: setup.posture, exercises: peers.map((q) => q.displayName ?? q.prescription.name),
+      standing: peers.some((q) => STANDING_EXERCISES.has(q.prescription.id ?? "")) || setup.posture === "standing",
+      aids: (m.aids ?? []).map((a: string) => a.replace("_", " ")), detail: trig.detail,
+    });
+    const t0 = Date.now();
+    writeDebugLog("info", "VISION", `Looking (${trig.why}, ${trig.key}): ${Math.round(image.length / 1365)} KB picture, face pixelated`);
+    let v: any = null, err: string | null = null, model = "";
+    try {
+      const r = await fetch("/api/coach/look", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: prescriptionId ?? null, image, text }),
+        signal: AbortSignal.timeout(11000),
+      });
+      const j = await r.json().catch(() => ({}));
+      v = j.verdict ?? null; model = j.model ?? ""; err = j.error ?? (r.ok ? null : `HTTP ${r.status}`);
+    } catch (e) { err = e instanceof Error ? e.message : String(e); }
+    vw.done();
+    if (!v) {
+      writeDebugLog("warning", "VISION", `No answer (${err ?? "no report"}, ${Date.now() - t0} ms)`);
+      if (fallback && !flowRef.current.over) voice.say({ source: "system", text: fallback });
+      return;
+    }
+    const line = flowRef.current.over ? null : sayFor(v, visionSaidRef.current);
+    writeDebugLog(v.ok ? "success" : "warning", "VISION", `${v.ok ? "Fine" : `${v.issues.length} issue(s)`}: ${v.scene} (${model}, ${Date.now() - t0} ms)`,
+      [v.issues.map((i: any) => `${i.kind}: ${i.detail}`).join("; "), line ? `says: "${line}"` : v.say ? `not said again: "${v.say}"` : ""].filter(Boolean).join(" | "));
+    learn("look", noteLine(trig.why, v));
+    if (line) voice.say({ source: "system", text: line, key: "vision" });
+    else if (fallback && !v.ok && !flowRef.current.over) voice.say({ source: "system", text: fallback });
+  };
+  const lookForRef = useRef(lookFor);
+  lookForRef.current = lookFor;
+  const visionOn = () => coachRef.current.visionOn && !capture && !!prescriptionId;
   const askBrainRef = useRef(askBrain);
   askBrainRef.current = askBrain;
 
@@ -2384,6 +2449,7 @@ At most two short natural spoken sentences. No lists.`
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     setupWatchRef.current = new SetupWatch();
     learnedRef.current = [];
+    visionRef.current = new VisionWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null;
     currentReachRef.current = null;
     rebaseWhyRef.current = null;
     scanResultsRef.current = [];
@@ -2572,10 +2638,29 @@ At most two short natural spoken sentences. No lists.`
             writeDebugLog(sum.rating === "good" ? "success" : sum.rating === "fair" ? "info" : "warning", "SCAN", scanLine(sum));
             const pq = sessionQueue.getActivePrescription();
             if (sum.rating === "poor" && sum.advice && scanPlanRef.current.retryPoor(scanKeyOf(pq?.id ?? "", pq?.station) ?? sum.group)) {
-              voice.say({ source: "system", text: sum.advice });
+              // v0.56.0: a look says what's actually wrong when it can; the advice is the fallback.
+              const trig = visionOn() ? visionRef.current.poorScan(Date.now(), scanKeyOf(pq?.id ?? "", pq?.station) ?? sum.group, sum.advice) : null;
+              if (trig) void lookForRef.current(trig, (frame as any)?.landmarks, sum.advice);
+              else voice.say({ source: "system", text: sum.advice });
               window.setTimeout(() => setRescanTick((n) => n + 1), 7000);
             } else if (sq.speak) voice.say({ source: "system", text: SCAN_DONE_LINE });
           }
+        }
+        // v0.56.0: Leena's look, when a station is first placed, or placing has been stuck a while with the patient in view.
+        if (visionOn() && !flowRef.current.over && (flowRef.current.phase === "placing" || sessionPhaseRef.current === "running")) {
+          const pV = sessionQueue.getActivePrescription();
+          const key = pV ? scanKeyOf(pV.id ?? "", pV.station) ?? pV.station ?? pV.id ?? "" : "";
+          const pre = framingIntelligence.prerequisiteResultRef.current;
+          const vw = visionRef.current;
+          let trig: LookTrigger | null = null;
+          if (key && pre.allMet && visionPlacedRef.current !== key) { visionPlacedRef.current = key; trig = vw.placed(Date.now(), key); }
+          else if (key) {
+            // Not while she is still looking or asking the stand question: those wait on the patient, not the set-up.
+            const id = pre.failures[0]?.id ?? "";
+            const asking = id === "looking" || id.startsWith("stand_");
+            trig = vw.placing(Date.now(), key, present && !asking, pre.allMet, pre.failures[0]?.patientMessage);
+          }
+          if (trig) void lookForRef.current(trig, (frame as any)?.landmarks);
         }
         // Reps stop while the patient is away or being repositioned (placement
         // lost: moved too close, out of the picture); the positioning coach
@@ -4270,6 +4355,12 @@ At most two short natural spoken sentences. No lists.`
                         </li>
                       ))}
                     </ul>
+                    {coach.visionOn && !capture && prescriptionId && (
+                      // v0.56.0: Leena's look. Patients are told before they begin (the consent decision, 2026-12-06).
+                      <div style={{ fontSize: isMobile ? 13 : "clamp(14px, 1.1vw, 17px)", color: "#9AA6C8", lineHeight: 1.4 }}>
+                        📷 To check your set-up, Leena sends a few still pictures to an AI service (in the United States), with your face blurred. They aren&apos;t stored.
+                      </div>
+                    )}
                     {resume.resumable ? (
                       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
                         <button onClick={continueSession} disabled={!canBegin} style={{
