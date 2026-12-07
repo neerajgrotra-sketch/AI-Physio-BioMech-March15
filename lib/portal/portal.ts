@@ -9,6 +9,7 @@
 // ============================================================
 
 import { buildHistory, type PastSession } from "@/lib/patient/history";
+import { doneCount, isToDo, outcomeOf, totalCount } from "@/lib/session/outcome";
 
 export type SessionRow = {
   id: string;
@@ -18,7 +19,7 @@ export type SessionRow = {
   created_at: string;
   scheduled_date: string | null;
   estimated_duration_mins: number | null;
-  progress: { done?: number; total?: number } | null;
+  progress: { done?: number[] | number; total?: number } | null;
   pause_reason: string | null;
   exercises: string[];            // display names, in order
 };
@@ -44,11 +45,19 @@ export type ResultRow = {
   exercises: ExerciseRow[];
 };
 
-export type Waiting = SessionRow & { label: string; started: boolean };
+export type Waiting = SessionRow & { label: string; started: boolean; again: boolean };
 export type Done = {
   id: string; title: string; at: string; minutes: number | null; score: number | null;
   reps: number; repsPlanned: number; summary: string | null; feedback: string | null;
   exercises: { name: string; reps: number; planned: number; reach: number | null }[];
+  /** v0.62.2: how it ended. "early": finished with exercises left; "closed": the physio closed it. */
+  ended: "complete" | "early" | "closed";
+  /** Exercises finished, of the protocol's (null when the session is unknown). */
+  exercisesDone: number | null; exercisesTotal: number | null;
+  /** The protocol's exercises not reached in this run. */
+  notDone: string[];
+  /** One line saying how it went, in plain words. */
+  status: string;
 };
 export type ExerciseProgress = {
   slug: string; name: string; times: number;
@@ -83,19 +92,24 @@ export function reachPct(slug: string, avg: number | null, target: number | null
 
 /** The words on a waiting session's card. */
 export function waitingLabel(s: SessionRow): string {
-  const done = s.progress?.done ?? 0;
-  const total = s.progress?.total ?? s.exercises.length;
+  const done = doneCount(s.progress);
+  const total = totalCount(s.progress, s.exercises.length);
+  // v0.62.2: finished early (End -> Finish now with exercises left): it can be done again.
+  if (outcomeOf(s) === "finished_early") return `Finished early · ${done} of ${total} done · start again`;
   if ((s.status === "paused" || s.status === "in_progress") && done > 0) return `${done} of ${total} done · continue where you left off`;
   if (s.status === "paused" || s.status === "in_progress") return "Started · pick it up again";
   return "Ready when you are";
 }
 
 export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: Date = new Date()): PortalView {
-  const titleOf = new Map(sessions.map((s) => [s.id, s.title ?? "Session"]));
+  const sessionOf = new Map(sessions.map((s) => [s.id, s]));
   const waiting: Waiting[] = sessions
-    .filter((s) => s.status !== "completed")
+    .filter((s) => isToDo(s))
     .sort((a, b) => Date.parse(a.scheduled_date ?? a.created_at) - Date.parse(b.scheduled_date ?? b.created_at))
-    .map((s) => ({ ...s, label: waitingLabel(s), started: s.status !== "pending" }));
+    .map((s) => {
+      const again = outcomeOf(s) === "finished_early";
+      return { ...s, label: waitingLabel(s), started: !again && s.status !== "pending", again };
+    });
 
   const sorted = [...results].filter((r) => !Number.isNaN(Date.parse(r.started_at)))
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
@@ -105,25 +119,39 @@ export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: D
       name: e.name, reps: e.reps_successful ?? 0, planned: e.reps_prescribed ?? 0,
       reach: reachPct(e.slug, e.avg_metric_degrees, e.target_metric_degrees),
     }));
+    const s = r.prescription_id ? sessionOf.get(r.prescription_id) : undefined;
+    const reps = ex.reduce((a, e) => a + e.reps, 0);
+    const total = s ? totalCount(s.progress, s.exercises.length) : null;
+    const reached = new Set(r.exercises.map((e) => e.name));
+    const notDone = s ? s.exercises.filter((n) => !reached.has(n)) : [];
+    // Each result is one run (a session can be run again): it ended early when it didn't reach every exercise.
+    const exercisesDone = s ? ex.filter((e) => e.planned > 0 && e.reps >= e.planned).length : null;
+    const ended: Done["ended"] = !s || notDone.length === 0 ? "complete" : outcomeOf(s) === "closed_by_physio" ? "closed" : "early";
+    const status = ended === "complete" ? "Completed"
+      : `${ended === "closed" ? "Closed by your physio" : "Finished early"}${total ? ` · ${exercisesDone} of ${total} exercise${total === 1 ? "" : "s"} done` : ""}${reps === 0 ? " · no reps counted" : ""}`;
     return {
       id: r.id,
-      title: (r.prescription_id && titleOf.get(r.prescription_id)) || "Session",
+      title: s?.title ?? "Session",
       at: r.started_at,
       minutes: r.duration_ms ? Math.max(1, Math.round(r.duration_ms / 60000)) : null,
-      score: r.mobility_score ?? null,
-      reps: ex.reduce((a, e) => a + e.reps, 0),
+      // A score with nothing counted says nothing about how they move (it read 0).
+      score: reps > 0 ? r.mobility_score ?? null : null,
+      reps,
       repsPlanned: ex.reduce((a, e) => a + e.planned, 0),
-      summary: r.summary_patient,
+      summary: reps > 0 ? r.summary_patient : null,
       feedback: r.patient_feedback,
       exercises: ex,
+      ended, exercisesDone, exercisesTotal: total, notDone, status,
     };
   });
+  // Runs with nothing counted aren't check-ins, scores or progress (run A-C6F01AAD: ended in the set-up, scored 0).
+  const counted = sorted.filter((r) => r.exercises.some((e) => (e.reps_successful ?? 0) > 0));
 
-  const past: PastSession[] = sorted.map((r) => ({ at: r.started_at, score: r.mobility_score, exercises: [] }));
+  const past: PastSession[] = counted.map((r) => ({ at: r.started_at, score: r.mobility_score, exercises: [] }));
   const h = buildHistory(past, now);
 
   const bySlug = new Map<string, ExerciseProgress>();
-  for (const r of [...sorted].reverse()) for (const e of r.exercises) {
+  for (const r of [...counted].reverse()) for (const e of r.exercises) {
     if (!e.slug) continue;
     const p = bySlug.get(e.slug) ?? { slug: e.slug, name: e.name, times: 0, points: [], lastReach: null, bestReach: null, change: null };
     p.times += 1;
@@ -151,7 +179,7 @@ export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: D
     repsTotal: done.reduce((a, d) => a + d.reps, 0),
     minutesTotal: done.reduce((a, d) => a + (d.minutes ?? 0), 0),
     progress,
-    scores: [...sorted].reverse().filter((r) => typeof r.mobility_score === "number").map((r) => ({ at: r.started_at, score: r.mobility_score as number })),
+    scores: [...counted].reverse().filter((r) => typeof r.mobility_score === "number").map((r) => ({ at: r.started_at, score: r.mobility_score as number })),
   };
 }
 

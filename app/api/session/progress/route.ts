@@ -45,7 +45,9 @@ export async function POST(req: Request) {
     status,
     progress: { done: done.sort((a, b) => a - b), total, updated_at: new Date().toISOString() },
     paused_at: status === "paused" ? new Date().toISOString() : null,
-    pause_reason: status === "paused" && REASONS.has(reason) ? reason : null,
+    // v0.62.2: "Finish now" with exercises left (lib/session/outcome.ts).
+    pause_reason: status === "paused" && REASONS.has(reason) ? reason
+      : status === "completed" && reason === "finished_early" && done.length < total ? "finished_early" : null,
   };
 
   const supabase = getServiceClient();

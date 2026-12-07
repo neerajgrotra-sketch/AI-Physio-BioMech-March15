@@ -89,3 +89,43 @@ describe("the patient's own link (v0.62.0)", () => {
     expect(new URL(joinUrl("https://x.app", t)).pathname).toBe(`/portal/join/${t}`);
   });
 });
+
+describe("finished early (v0.62.2, run A-C6F01AAD)", () => {
+  const now = new Date("2026-12-07T12:00:00");
+  const twelve = Array.from({ length: 12 }, (_, i) => `Exercise ${i + 1}`);
+  const early = s("e", "completed", { progress: { done: [], total: 12 }, exercises: twelve });
+  const run = r("9", "e", "2026-12-06T19:13:00", null, {
+    mobility_score: 0, summary_patient: "Session terminated early",
+    exercises: [{ slug: "shoulder_abduction_left", name: "Exercise 1", reps_prescribed: 6, reps_successful: 0, avg_metric_degrees: null, target_metric_degrees: 100 }],
+  });
+  const v = buildPortal([early], [run], now);
+
+  it("is not a tick: it says it finished early, with no score, and lists what wasn't done", () => {
+    const d = v.done[0];
+    expect(d.ended).toBe("early");
+    expect(d.status).toBe("Finished early · 0 of 12 exercises done · no reps counted");
+    expect(d.score).toBeNull();
+    expect(d.summary).toBeNull();
+    expect(d.notDone).toHaveLength(11);
+  });
+  it("can be started again, and isn't a check-in", () => {
+    expect(v.waiting.map((w) => w.id)).toEqual(["e"]);
+    expect(v.waiting[0]).toMatchObject({ again: true, started: false });
+    expect(v.waiting[0].label).toBe("Finished early · 0 of 12 done · start again");
+    expect(v.checkIns).toBe(0);
+    expect(v.scores).toEqual([]);
+  });
+  it("closed by the physio: not offered again", () => {
+    const c = buildPortal([{ ...early, pause_reason: "closed_by_physio" }], [run], now);
+    expect(c.waiting).toEqual([]);
+    expect(c.done[0].ended).toBe("closed");
+  });
+  it("a full run is completed, missed reps and all", () => {
+    const full = s("f", "completed", { progress: { done: [0], total: 1 }, exercises: ["Right Arm Raise"] });
+    const d = buildPortal([full], [r("8", "f", "2026-12-06T10:00:00", 80)], now).done[0];
+    expect(d).toMatchObject({ ended: "complete", status: "Completed", score: 70 });
+  });
+  it("progress counts a list of done exercises", () => {
+    expect(waitingLabel(s("p", "paused", { progress: { done: [0, 3], total: 12 } }))).toMatch(/^2 of 12 done/);
+  });
+});
