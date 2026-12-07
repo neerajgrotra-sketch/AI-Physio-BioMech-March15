@@ -23,6 +23,7 @@ export interface SessionPageClientProps {
   patientProfile?: PatientProfile;
   patientName?: string;
   patientId?: string;
+  portalActive?: boolean;
   previousSession?: { mobilityScore: number; sessionTitle: string; claudeSummary: string };
   pastSessions?: import("@/lib/patient/history").PastSession[];
   error?: string;
@@ -86,6 +87,7 @@ export default function SessionPageClient({
   patientProfile,
   patientName,
   patientId,
+  portalActive,
   previousSession,
   pastSessions,
   error,
@@ -133,6 +135,7 @@ export default function SessionPageClient({
         patientName={patientName}
         prescriptionId={prescriptionId}
         patientId={patientId}
+        portalActive={portalActive}
         previousSession={previousSession}
         pastSessions={pastSessions}
         savedStatus={savedStatus}

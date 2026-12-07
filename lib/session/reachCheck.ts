@@ -34,7 +34,8 @@ export type ReachResult = {
   peak: number | null;        // highest measured angle (the scale reps are judged on)
   peak3d: number | null;      // BlazePose's 3D estimate at the top, when it had one
   reached: boolean;           // the peak made the exercise's target
-  skipped: null | "no_lift" | "in_front";  // never lifted; or lifted in front twice on an out-to-the-side check
+  skipped: null | "no_lift" | "in_front" | "unsteady";  // never lifted; lifted in front twice on an out-to-the-side check;
+  // or (v0.63.2) never held still at the top, twice: a swing or a shake can't be measured, so nothing is recorded
   /** v0.55.0: only small lifts, twice (under `REAL_LIFT_DEG` above where the arm rested); the peak is still the range. */
   small: boolean;
   /** v0.55.0: where the arm rested before the lift (measured), or null. */
@@ -70,12 +71,15 @@ function words(kind: ReachKind, side: Arm | "both") {
       ? `That was only a small lift. Once more, if you can: lift both arms ${how}, as high as is comfortable.`
       : `That was only a small lift. Once more, if you can: lift ${arm} ${how}, as high as is comfortable.`,
     noLift: `I didn't see ${side === "both" ? "your arms" : arm} lift, so I'll use the usual settings for now.`,
+    // v0.63.2 (run A-C6F01AAD, the owner shook his arm about and it was taken as his range): a lift must be held still.
+    steady: `That was a bit quick for me to measure. Lift ${side === "both" ? "both arms" : arm} ${how} slowly, and hold ${side === "both" ? "them" : "it"} still at the top for a moment.`,
+    unsteady: `I couldn't get a steady reading, so I'll use the usual settings for now, and learn as we go.`,
   };
 }
 /** Every line the check can say for a movement, to make them ahead on Begin. */
 export function reachLines(kind: ReachKind, side: Arm | "both"): string[] {
   const w = words(kind, side);
-  return [w.explain, w.watch, w.invite, w.remind, w.brief, w.small, w.noLift];
+  return [w.explain, w.watch, w.invite, w.remind, w.brief, w.small, w.noLift, w.steady, w.unsteady];
 }
 
 const side2 = (side: Arm | "both") => side === "both"
@@ -140,6 +144,10 @@ export const LIFT_ABOVE_REST_MAX = 35;
 /** ...the start + 15 (the steady-at-the-top rule). A lift that falls back below the start before that, lasting at
  *  least `SMALL_LIFT_MS`, is a small lift: asked once more, then taken as the range. */
 export const SMALL_LIFT_MS = 400;
+/** v0.63.2 (run A-C6F01AAD): a lift is measured only once the arm has been still at the top (within `STEADY_BAND`) this
+ *  long. Shaking the arm about reached 62° and came straight down, and was taken as the range; now it is asked again
+ *  ("slowly, and hold it still"), and a second unsteady lift records nothing (`skipped` "unsteady"). */
+export const MEASURE_MS = 700;
 
 const median = (xs: number[]) => {
   if (!xs.length) return null;
@@ -186,6 +194,9 @@ export class ReachCheck {
   private restSamples: number[] = [];
   private smallTries = 0;
   private small = false;
+  private steadyBest = 0;     // the longest the arm was still at the top in this lift (ms)
+  private unsteadyTries = 0;
+  private needDown = false;   // after a "once more": the arm must come back down before a new lift counts
 
   constructor(
     /** `brief`: the second arm, or a re-check: asked for at once, without the explanation and demonstration. */
@@ -247,7 +258,10 @@ export class ReachCheck {
       // (Not before where it rests is known, or a second has passed: a brief check asks at once, and a hand resting on
       // the desk above the other arm's start line read as a lift.)
       const restKnown = this.rest !== null || nowMs - this.created >= 1000;
-      if (this.introStep !== "wait" && restKnown && metric !== null && metric >= this.start) { this.go("up", nowMs); }
+      // v0.63.2 (the owner: "I thought I have to follow Leena's pace"): not while she is still explaining. From her
+      // demonstration on (copying her) or the ask.
+      if (this.needDown && metric !== null && metric < this.start) this.needDown = false;
+      if (this.introStep !== "wait" && this.introStep !== "explain" && !this.needDown && restKnown && metric !== null && metric >= this.start) { this.go("up", nowMs); }
       else if (this.introStep === "wait") {
         if (!canSpeak) return null;        // the line before (placement, "let's begin") is still being said
         if (this.o.brief) {
@@ -312,11 +326,26 @@ export class ReachCheck {
       const p = this.peak!;
       if (metric >= p - STEADY_BAND && p >= this.start + 15) {
         this.steadySince ??= nowMs;
+        this.steadyBest = Math.max(this.steadyBest, nowMs - this.steadySince);
         if (nowMs - this.steadySince >= STEADY_MS) { this.go("hold", nowMs); this.holdSince = nowMs; }
       } else this.steadySince = null;
       // Came down without holding: the peak still counts. They are already lowering, so nothing is said until the arm
       // is down (v0.44.4: "and slowly down" over an arm already coming down didn't match what they did).
       if (metric < p - 15 && p >= this.start + 15) {
+        if (this.steadyBest < MEASURE_MS) {
+          // v0.63.2: up and straight down again, never still at the top: a swing can't be measured.
+          this.unsteadyTries += 1;
+          if (this.unsteadyTries >= 2) {
+            this.skipped = "unsteady";
+            this.peak = null;
+            this.go("done", nowMs);
+            return this.said("giveup", w.unsteady);
+          }
+          const keep = this.retried;
+          this.restart(nowMs);
+          this.retried = keep;
+          return this.said("retry", w.steady);
+        }
         this.go("down", nowMs); this.downSince = nowMs;
         return null;
       }
@@ -336,7 +365,7 @@ export class ReachCheck {
           this.retried = keep;
           return this.said("retry", w.small);
         }
-        this.go("intro", nowMs); this.steadySince = null; this.peak = null; this.peak3d = null;
+        this.go("intro", nowMs); this.steadySince = null; this.peak = null; this.peak3d = null; this.steadyBest = 0;
       }
       // Up and steady (the scan starts now): ask them to hold.
       if (this.atTop && !this.holdSaid) { this.holdSaid = true; this.urgent = true; return this.said("hold", REACH_HOLD_LINE); }
@@ -384,7 +413,7 @@ export class ReachCheck {
     this.go("intro", nowMs); this.step("invite", nowMs); this.began = nowMs; this.peak = null; this.peak3d = null; this.holdSaid = false;
     this.steadySince = null; this.holdSince = null; this.downSince = null;
     this.planes = []; this.elbows = []; this.armPlanes = { right: [], left: [] }; this.armElbows = { right: [], left: [] };
-    this.abd = { right: [], left: [] }; this.reminded = true;
+    this.abd = { right: [], left: [] }; this.reminded = true; this.steadyBest = 0; this.needDown = true;
   }
 
   result(): ReachResult {

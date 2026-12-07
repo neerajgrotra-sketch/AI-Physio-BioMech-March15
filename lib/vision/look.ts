@@ -174,12 +174,41 @@ export function cleanVerdict(v: unknown): Verdict | null {
  * always said (and first). An issue already said this session isn't said again (`said` holds the kinds).
  */
 export function sayFor(v: Verdict, said: Set<IssueKind>): string | null {
-  if (v.ok || !v.say) return null;
+  if (v.ok) return null;
   const fresh = v.issues.filter((i) => !said.has(i.kind));
   if (!fresh.length) return null;
   for (const i of fresh) said.add(i.kind);
-  return v.say;
+  // v0.63.2 (run A-C6F01AAD): Claude reported a chair on wheels with no line to say, and nothing was said. A safety
+  // issue is always said: Claude's line when it names it, else our own words for it.
+  const safety = fresh.find((i) => SAFETY.includes(i.kind));
+  if (v.say) return safety && !mentions(v.say, safety.kind) ? `${ISSUE_LINES[safety.kind]} ${v.say}` : v.say;
+  const first = safety ?? fresh[0];
+  return ISSUE_LINES[first.kind] || null;
 }
+
+/** Our own line for each issue, when Claude gave none. */
+export const ISSUE_LINES: Record<IssueKind, string> = {
+  unsafe_chair: "I can see your chair has wheels or swivels. If you can, use a steady chair without wheels, so it can't roll while you move.",
+  no_space: "Please make a little more space around you, so you can move your arms freely.",
+  trip_hazard: "Please clear anything on the floor around you, so nothing is in your way.",
+  aid_out_of_reach: "Please keep your walker or cane within reach.",
+  camera_angle: "Please adjust the camera so it points straight at you, at about chest height.",
+  lighting: "It's a little hard to see you. More light in front of you would help.",
+  clothing: "Loose clothes hide your joints a little. If you can, wear something more fitted.",
+  armrests: "The armrests may get in the way. If you can, use a chair without them.",
+  body_hidden: "Part of you is hidden from the camera. Please move so I can see all of you.",
+  other_person: "",
+  pet: "",
+  other: "",
+};
+
+const MENTION: Partial<Record<IssueKind, RegExp>> = {
+  unsafe_chair: /chair|wheel|roll|swivel/i,
+  no_space: /space|room|clear/i,
+  trip_hazard: /floor|trip|clear/i,
+  aid_out_of_reach: /walker|cane|reach/i,
+};
+const mentions = (line: string, k: IssueKind) => !MENTION[k] || MENTION[k]!.test(line);
 
 const WHY_WORDS: Record<LookWhy, string> = {
   station: "set-up at a new position",

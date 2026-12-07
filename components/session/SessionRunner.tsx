@@ -409,7 +409,8 @@ function RestScreenOverlay({ restMs, onDone, label }: { restMs: number; onDone: 
 // ============================================================
 // Shown when all exercises complete. AI summary + mobility score.
 
-function SessionSummaryOverlay({ summary, patientName, sessionTitle, onDone, onViewLogs }: {
+function SessionSummaryOverlay({ summary, patientName, sessionTitle, onDone, onViewLogs, doneLabel }: {
+  doneLabel?: string;
   summary: {
     mobilityScore: number;
     durationMs: number;
@@ -535,7 +536,7 @@ function SessionSummaryOverlay({ summary, patientName, sessionTitle, onDone, onV
               fontFamily: "inherit", letterSpacing: 0.3,
             }}
           >
-            Done ✓
+            {doneLabel ?? "Done ✓"}
           </button>
           <button
             onClick={onViewLogs}
@@ -573,6 +574,8 @@ interface SessionRunnerProps {
   prescriptionId?: string;
   /** Supabase UUID of the patient in patients — written to session_results */
   patientId?: string;
+  /** v0.63.2: the patient uses the portal; the summary's Done goes back to it. */
+  portalActive?: boolean;
   /** Registered patient full name — shown in pre-session card and coaching panel */
   patientName?: string;
   /** Previous session summary fetched server-side — used for greeting */
@@ -632,7 +635,7 @@ const CAMERA_STALLED_LINE = "I've lost the camera picture for a moment. Hold on 
 const CAMERA_BACK_LINE = "That's better, I can see again.";
 const CAMERA_LOST_LINE = "I can't get the camera picture back, so I'll save your session for now. You can carry on later today.";
 
-export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, pastSessions, savedStatus, savedPauseReason, savedProgress, coachSettings: savedCoach, capture, brief, planLines }: SessionRunnerProps = {}) {
+export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, portalActive, patientName, previousSession, pastSessions, savedStatus, savedPauseReason, savedProgress, coachSettings: savedCoach, capture, brief, planLines }: SessionRunnerProps = {}) {
   const { sessions } = useSessionLibrary();
   const exercises = ACTIVE_EXERCISE_LIBRARY;
   const cameraRef = useRef<CameraViewportHandle | null>(null);
@@ -3080,7 +3083,7 @@ At most two short natural spoken sentences. No lists.`
             const refText = (["right", "left"] as const).filter((a) => r.refs[a])
               .map((a) => `${a} ${kindR === "forward" ? "forward" : "side"}=${r.refs[a]!.plane?.toFixed(1) ?? "?"} straight=${r.refs[a]!.elbow?.toFixed(1) ?? "?"}`).join(", ");
             writeDebugLog("success", "REACH",
-              `Range ${sideR} (${kindR}): ${r.skipped ? `skipped (${r.skipped === "in_front" ? "lifted in front twice" : "no lift"})` : `peak=${r.peak?.toFixed(1)}° (3d ${r.peak3d?.toFixed(1) ?? "?"}°) target=${pR?.targetThreshold}° reached=${r.reached}`}` +
+              `Range ${sideR} (${kindR}): ${r.skipped ? `skipped (${r.skipped === "in_front" ? "lifted in front twice" : r.skipped === "unsteady" ? "never held still" : "no lift"})` : `peak=${r.peak?.toFixed(1)}° (3d ${r.peak3d?.toFixed(1) ?? "?"}°) target=${pR?.targetThreshold}° reached=${r.reached}`}` +
               ` | hand samples=${r.offsets.length} bias=${r.bias?.toFixed(1) ?? "?"} | refs: ${refText || "none"}`);
             learn("arm", armLine(sideR, kindR, r, pR?.targetThreshold ?? null, currentReachRef.current?.again ?? false));
             // v0.35.1 (run A-039231F2: a skipped check left the upper body unscanned, so the next exercise
@@ -5251,11 +5254,11 @@ At most two short natural spoken sentences. No lists.`
           summary={sessionSummary}
           patientName={patientName}
           sessionTitle={sessionTitle}
+          doneLabel={portalActive ? "Back to my portal" : undefined}
           onDone={() => {
             setSessionSummary(null);
-            if (prescriptionId) {
-              window.location.href = `/patient?id=${patientId ?? ""}`;
-            }
+            // v0.63.2 (the owner, saving to finish later: no way back to the portal). It went to the old /patient page.
+            if (prescriptionId) window.location.href = portalActive ? "/portal" : "/";
           }}
           onViewLogs={() => {
             setSessionSummary(null);

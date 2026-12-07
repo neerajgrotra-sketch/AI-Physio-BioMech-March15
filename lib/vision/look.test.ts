@@ -88,6 +88,14 @@ describe("the answer", () => {
     expect(sayFor(v, said)).toBeNull();
     expect(sayFor(cleanVerdict({ ok: true, issues: [], scene: "fine", say: "" })!, said)).toBeNull();
   });
+  it("v0.63.2 (run A-C6F01AAD): a safety issue with no line from Claude is still said, in our words", () => {
+    const said = new Set<IssueKind>();
+    const v = cleanVerdict({ ok: false, scene: "office chair", say: "", issues: [{ kind: "unsafe_chair", detail: "casters" }] })!;
+    expect(sayFor(v, said)).toMatch(/wheels or swivels/);
+    // Claude's line about something else: the safety line goes first.
+    const w = cleanVerdict({ ok: false, scene: "", say: "Please step back a little.", issues: [{ kind: "camera_angle", detail: "" }, { kind: "trip_hazard", detail: "" }] })!;
+    expect(sayFor(w, new Set())).toMatch(/^Please clear anything on the floor.*step back/);
+  });
   it("a note for the physio and the text sent with the picture", () => {
     const v = cleanVerdict({ ok: false, scene: "Armchair, dim room", say: "x", issues: [{ kind: "lighting", detail: "dim" }] })!;
     expect(noteLine("station", v)).toBe("Look (set-up at a new position): Armchair, dim room. Issues: dim.");

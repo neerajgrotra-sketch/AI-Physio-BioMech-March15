@@ -89,8 +89,8 @@ describe("ReachCheck (the range check before the first rep)", () => {
 
   it("already lowering by themselves: no 'slowly down', just the thanks once down", () => {
     const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
-    // Up, then straight back down without settling at the top.
-    const said = run(c, [...seg(30, 30, 500), ...seg(30, 120, 1000), ...seg(120, 30, 800), ...seg(30, 30, 500)]);
+    // Up, still for a moment (under the hold), then back down by themselves.
+    const said = run(c, [...seg(30, 30, 500), ...seg(30, 120, 1000), ...seg(120, 120, 900), ...seg(120, 30, 800), ...seg(30, 30, 500)]);
     expect(said).not.toContain(REACH_DOWN_LINE);
     expect(said[said.length - 1]).toBe(REACH_DONE_LINE);
   });
@@ -103,11 +103,41 @@ describe("ReachCheck (the range check before the first rep)", () => {
     expect(c.result().offsets).toEqual([]);           // never at the target
   });
 
-  it("lowering without holding still records the peak", () => {
+  it("v0.63.2: up and straight down again is asked once more, slowly; a second swing records nothing", () => {
     const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
-    run(c, [...seg(30, 30, 500), ...seg(30, 115, 1000), ...seg(115, 30, 1000), ...seg(30, 30, 500)]);
+    const swing = [...seg(30, 115, 1000), ...seg(115, 30, 1000), ...seg(30, 30, 500)];
+    const said = run(c, [...seg(30, 30, 500), ...swing]);
+    expect(said[said.length - 1]).toMatch(/too? quick|bit quick.*hold it still/);
+    expect(c.stage).toBe("intro");
+    const said2 = run(c, swing, S, 2000 + 33 * 76);
+    expect(said2[said2.length - 1]).toMatch(/couldn't get a steady reading/);
     expect(c.stage).toBe("done");
-    expect(c.result().peak).toBeGreaterThan(110);
+    expect(c.result().skipped).toBe("unsteady");
+    expect(c.result().peak).toBeNull();
+  });
+
+  it("v0.63.2 (run A-C6F01AAD): shaking the arm about is never taken as the range", () => {
+    const c = new ReachCheck({ side: "left", start: 35, target: 100, nowMs: 0, kind: "side", brief: true });
+    // Fast swings between 15° and 60-70°, two a second, for 8 s.
+    const shake = Array.from({ length: 240 }, (_, k) => 40 + 25 * Math.sin((k * 33 / 1000) * 2 * Math.PI * 2) + (k % 7));
+    const said = run(c, [...seg(15, 15, 1200), ...shake, ...seg(15, 15, 3000)]);
+    expect(said.some((l) => /bit quick/.test(l))).toBe(true);
+    expect(c.stage).toBe("done");
+    expect(c.result().skipped).toBe("unsteady");
+    expect(c.result().peak).toBeNull();
+  });
+
+  it("v0.63.2: a lift while she is still explaining isn't taken; one held after the ask is", () => {
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    const said: string[] = [];
+    // The explanation is still being said (canSpeak false) while the arm goes up and down.
+    [...seg(30, 30, 500), ...seg(30, 115, 1500), ...seg(115, 115, 1500), ...seg(115, 30, 1500)].forEach((m, k) => {
+      const line = c.update(k * 33, m, { ...S }, k === 0);
+      if (line) said.push(line);
+    });
+    expect(said).toHaveLength(1); // only the explanation
+    expect(c.stage).toBe("intro");
+    expect(c.introStep).toBe("explain");
   });
 
   it("no lift: reminds once, then carries on without it", () => {
