@@ -294,6 +294,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   patients' emails, links and activates the patient and clears the token (the link works once), then the page signs in.
   `app/api/portal/invite` now only renews (`renew`) or emails (`send`) the link. `linkState`, `joinUrl`, `isPortalToken`,
   `newPortalToken` in lib/portal/portal.ts. The v0.60.0 Supabase links (/portal/activate) still work until they expire.
+- v0.62.2 (the owner, as the patient after run A-C6F01AAD: End -> Finish now with 0 of 12 done showed a green tick,
+  "Completed", no score or reason, and no way to do it again): `lib/session/outcome.ts` (`outcomeOf`, `isToDo`,
+  `doneCount`; `progress.done` is a list of indexes) reads a completed session with exercises left as FINISHED EARLY
+  (`pause_reason` "finished_early", saved by Finish now through app/api/session/progress; older rows from their
+  progress). The portal: History ("Your sessions") shows each run's `status` line ("Finished early · 0 of 12 exercises
+  done · no reps counted", amber "!" not a tick), the exercises not done, the score only when reps were counted, and why;
+  the session waits on Home as "Start again" until the physio's Mark completed closes it ("closed_by_physio"); runs with
+  no reps aren't check-ins, scores or progress. The admin: badge "Finished early", what was done, counted as to do,
+  Mark completed offered.
 - Next (BACKLOG.md): a protocol made every day automatically.
 
 ## Fixes from run A-C6F01AAD (v0.62.1, the owner's first run as a patient through the portal)

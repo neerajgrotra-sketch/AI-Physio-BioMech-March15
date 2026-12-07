@@ -1934,7 +1934,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     // Status and progress first, through the server (patients aren't signed
     // in), so they are saved even if writing the results below fails.
     // Early endings are "paused" (resumable today) or "completed".
-    if (partial) postProgress(endModeRef.current.status, doneIdxRef.current, endModeRef.current.reason);
+    // v0.62.2 (run A-C6F01AAD): finishing now with exercises left is saved as finished early (lib/session/outcome.ts).
+    if (partial) postProgress(endModeRef.current.status, doneIdxRef.current,
+      endModeRef.current.status === "completed" && doneIdxRef.current.length < fullQueue.length ? "finished_early" : endModeRef.current.reason);
     else postProgress("completed", fullQueue.map((_, i) => i));
     const summary = patientContext.buildSessionSummaryInput();
     if (!summary) {

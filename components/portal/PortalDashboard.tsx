@@ -163,7 +163,7 @@ function Home({ view, firstName, notes, goNotes, goHistory }: { view: PortalView
                 {w.exercises.length > 0 && <div style={{ color: P.ink2, fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>{w.exercises.join(' · ')}</div>}
               </div>
               <a href={startUrl(w.id)} style={{ flex: '0 0 auto', textDecoration: 'none', background: P.grad, color: P.white, fontWeight: 700, fontSize: 16, padding: '13px 22px', borderRadius: 12, boxShadow: P.glow }}>
-                {w.started ? 'Continue ▶' : 'Start ▶'}
+                {w.started ? 'Continue ▶' : w.again ? 'Start again ▶' : 'Start ▶'}
               </a>
             </Card>
           ))}
@@ -331,20 +331,29 @@ function History({ view }: { view: PortalView }) {
   const [open, setOpen] = useState<string | null>(view.done[0]?.id ?? null)
   return (
     <div style={{ display: 'grid', gap: 14 }}>
-      <h1 style={{ fontFamily: P.fontHead, fontSize: 28, margin: '4px 0 0' }}>Completed sessions</h1>
+      <h1 style={{ fontFamily: P.fontHead, fontSize: 28, margin: '4px 0 0' }}>Your sessions</h1>
       {view.done.length === 0 && <Card><span style={{ color: P.ink3 }}>Nothing finished yet. Your first session is on the Home tab.</span></Card>}
       {view.done.map((d) => (
         <Card key={d.id} style={{ padding: 0, overflow: 'hidden' }}>
           <button onClick={() => setOpen(open === d.id ? null : d.id)} style={{ display: 'flex', width: '100%', gap: 12, alignItems: 'center', padding: 18, border: 'none', background: 'none', cursor: 'pointer', textAlign: 'left' }}>
-            <span style={{ width: 40, height: 40, borderRadius: 12, background: P.greenDim, color: P.green, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, flexShrink: 0 }}>✓</span>
+            {/* v0.62.2: a tick only for a session done in full; finished early is amber and says so. */}
+            <span aria-hidden style={{ width: 40, height: 40, borderRadius: 12, background: d.ended === 'complete' ? P.greenDim : 'rgba(245,158,11,.14)', color: d.ended === 'complete' ? P.green : P.amber, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, flexShrink: 0 }}>{d.ended === 'complete' ? '✓' : '!'}</span>
             <span style={{ flex: 1, minWidth: 0 }}>
               <span style={{ display: 'block', fontWeight: 700, fontSize: 16, color: P.ink }}>{d.title}</span>
+              <span style={{ display: 'block', fontSize: 13, fontWeight: 700, marginTop: 2, color: d.ended === 'complete' ? P.green : P.amber }}>{d.status}</span>
               <span style={{ display: 'block', color: P.ink3, fontSize: 14, marginTop: 2 }}>{day(d.at)}{d.minutes ? ` · ${d.minutes} min` : ''} · {d.reps}{d.repsPlanned ? `/${d.repsPlanned}` : ''} reps{feelWord(d.feedback) ? ` · ${feelWord(d.feedback)}` : ''}</span>
             </span>
             <span style={{ color: P.ink4, fontSize: 18 }}>{open === d.id ? '▴' : '▾'}</span>
           </button>
           {open === d.id && (
             <div style={{ padding: '0 18px 18px', borderTop: `1px solid ${P.border}` }}>
+              {d.ended !== 'complete' && <p style={{ color: P.ink2, fontSize: 15, lineHeight: 1.55, margin: '14px 0 4px' }}>
+                {d.ended === 'closed' ? 'Your physio closed this session.' : d.reps === 0
+                  ? 'This session was ended before any exercise was counted, so there is no score for it.'
+                  : 'This session was ended before every exercise was done.'}
+                {d.ended === 'early' ? ' You can start it again from the Home tab.' : ''}
+              </p>}
+              {d.score !== null && <p style={{ color: P.ink2, fontSize: 15, margin: '14px 0 0' }}>Session score: <strong>{d.score}/100</strong></p>}
               {d.summary && <p style={{ color: P.ink2, fontSize: 15, lineHeight: 1.55, margin: '14px 0' }}>{d.summary}</p>}
               <div style={{ display: 'grid', gap: 8, marginTop: d.summary ? 0 : 14 }}>
                 {d.exercises.map((e, i) => (
@@ -352,6 +361,12 @@ function History({ view }: { view: PortalView }) {
                     <span style={{ flex: 1, color: P.ink }}>{e.name}</span>
                     <span style={{ color: P.ink3 }}>{e.reps}/{e.planned} reps</span>
                     {e.reach !== null && <span style={{ minWidth: 84, textAlign: 'right', fontWeight: 600, color: e.reach >= 100 ? P.green : P.ink2 }}>{e.reach}% of goal</span>}
+                  </div>
+                ))}
+                {d.notDone.map((n, i) => (
+                  <div key={`n${i}`} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14 }}>
+                    <span style={{ flex: 1, color: P.ink3 }}>{n}</span>
+                    <span style={{ color: P.ink4 }}>not done</span>
                   </div>
                 ))}
               </div>

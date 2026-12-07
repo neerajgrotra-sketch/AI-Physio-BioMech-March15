@@ -6,6 +6,7 @@
 // Patient profile → Assign Session flow (picks template, applies overrides)
 // Patient profile → View Results (completed session drill-down)
 
+import { doneCount, isToDo, outcomeOf, totalCount } from "@/lib/session/outcome";
 import PortalPanel, { PortalLink, notifyPatient } from "@/components/admin/PortalPanel";
 import { looksLikeEmail } from "@/lib/portal/portal";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -1209,9 +1210,10 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
   const bmi = patient.height_cm && patient.weight_kg ? calcBMI(patient.height_cm, patient.weight_kg) : null;
   const bmiInfo = bmi ? bmiCategory(bmi) : null;
   const patientSessions = prescriptions.filter(s => s.patient_id === patient.id).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  const completedSessions = patientSessions.filter(s => s.status === "completed");
+  // v0.62.2: a session the patient finished early (End -> Finish now with exercises left) stays to do until the physio closes it.
+  const completedSessions = patientSessions.filter(s => s.status === "completed" && !isToDo(s));
   // Still to do: not started, or started and left part way (paused today).
-  const pendingSessions   = patientSessions.filter(s => s.status === "pending" || s.status === "paused" || s.status === "in_progress");
+  const pendingSessions   = patientSessions.filter(s => isToDo(s));
 
   const [assigning, setAssigning] = useState(false);
   const [editingSession, setEditingSession] = useState<{ id: string; title: string; sourceProtocolId: string | null } | null>(null);
@@ -1362,12 +1364,17 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                             </button>
                           </div>
                           <Badge
-                            label={s.status === "completed" ? "Completed" : s.status === "pending" ? "Pending" : s.status === "paused" ? "Paused" : s.status === "in_progress" ? "In progress" : s.status}
-                            color={s.status === "completed" ? C.green : s.status === "pending" ? C.blue : s.status === "paused" || s.status === "in_progress" ? C.orange : C.textMuted} />
+                            label={outcomeOf(s) === "finished_early" ? "Finished early" : s.status === "completed" ? "Completed" : s.status === "pending" ? "Pending" : s.status === "paused" ? "Paused" : s.status === "in_progress" ? "In progress" : s.status}
+                            color={outcomeOf(s) === "finished_early" ? C.orange : s.status === "completed" ? C.green : s.status === "pending" ? C.blue : s.status === "paused" || s.status === "in_progress" ? C.orange : C.textMuted} />
                         </div>
                         {s.status === "completed" && s.pause_reason === "closed_by_physio" && (
                           <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>
                             Marked completed by the physio{s.progress ? ` · ${s.progress.done.length} of ${s.progress.total} exercise${s.progress.total !== 1 ? "s" : ""} done` : " · not started"}
+                          </div>
+                        )}
+                        {outcomeOf(s) === "finished_early" && (
+                          <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>
+                            The patient chose Finish now · {doneCount(s.progress)} of {totalCount(s.progress, s.exercises.length)} exercise{totalCount(s.progress, s.exercises.length) !== 1 ? "s" : ""} done{s.progress?.updated_at ? ` · ${formatDateTime(s.progress.updated_at)}` : ""} · they can start it again; Mark completed closes it
                           </div>
                         )}
                         {(s.status === "paused" || s.status === "in_progress") && s.progress && (
@@ -1387,7 +1394,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                           <Btn onClick={() => window.open(`/session?prescription=${s.id}`, "_blank")} small>{s.status === "completed" ? "↺ Re-run" : s.status === "paused" || s.status === "in_progress" ? "▶ Continue Session" : "▶ Run Session"}</Btn>
                           {s.status === "completed" && <Btn onClick={() => { setViewingResultsId(s.id); setViewingResultsTitle(s.title); }} small variant="ghost">📊 Results</Btn>}
                           {s.status === "pending" && !s.progress?.done?.length && <Btn onClick={() => setEditingSession({ id: s.id, title: s.title, sourceProtocolId: s.source_protocol_id })} small variant="ghost">✎ Edit</Btn>}
-                          {s.status !== "completed" && <button onClick={() => handleMarkCompleted([s])} disabled={closingIds.includes(s.id)} title="Close it: it no longer counts as to do"
+                          {isToDo(s) && <button onClick={() => handleMarkCompleted([s])} disabled={closingIds.includes(s.id)} title="Close it: it no longer counts as to do"
                             style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: closingIds.includes(s.id) ? "not-allowed" : "pointer", background: "rgba(34,197,94,0.08)", color: C.green, border: `1px solid ${C.green}40`, opacity: closingIds.includes(s.id) ? 0.5 : 1 }}>
                             {closingIds.includes(s.id) ? "Marking…" : "✓ Mark completed"}</button>}
                           {s.status === "pending" && <button onClick={() => handleDeleteSession(s.id, s.title)} disabled={deletingId === s.id} style={{ marginLeft: "auto", padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: deletingId === s.id ? "not-allowed" : "pointer", background: "rgba(239,68,68,0.08)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.2)", opacity: deletingId === s.id ? 0.5 : 1 }}>{deletingId === s.id ? "Deleting…" : "🗑 Delete"}</button>}
@@ -1501,7 +1508,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
                           {bmiInfo && <Badge label={`BMI ${bmi}`} color={bmiInfo.color} />}
                         </div>
                         {p.condition_notes && <div style={{ fontSize: 12, color: C.textDim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>{p.condition_notes}</div>}
-                        <div style={{ fontSize: 11, color: C.textDim, marginTop: 6 }}>{ps.length} session{ps.length !== 1 ? "s" : ""}{ps.length > 0 && ` · ${ps.filter(s => s.status === "completed").length} completed`}</div>
+                        <div style={{ fontSize: 11, color: C.textDim, marginTop: 6 }}>{ps.length} session{ps.length !== 1 ? "s" : ""}{ps.length > 0 && ` · ${ps.filter(s => s.status === "completed" && !isToDo(s)).length} completed`}</div>
                       </div>
                     </div>
                   </div>
