@@ -311,6 +311,39 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
 
+## The clinic portal: side menu, clinic, team, care teams, account, billing (v0.68.0, the owner's request; migration `20261221000000_clinic_team.sql`, applied)
+
+- The admin page is a side menu (`AdminShell` in app/admin/page.tsx, `NAV`): Patients (Patients, To review), Programs
+  (Protocols, Exercise Library), Tools (Coach Lab, Movement Library), Clinic (Clinic settings, Team), Account (My
+  account, Plan and billing), with you and Sign out at the bottom. The section is the URL hash (`#team`); narrow screens
+  (900 px or less) get a ☰ drawer; wide ones can fold it to icons (`rb-nav-folded` in localStorage). Patients is the
+  first page now (it was the Exercise Library).
+- `components/admin/clinicContext.tsx` `ClinicProvider` / `useClinic`: me, the clinic, the team, every care-team link,
+  `admin`, `names`; loaded once with the physio's own client. Rules in `lib/clinic/team.ts` (pure, `team.test.ts`).
+- Roles: `physio` (shown as Clinician) and `clinic_admin`. The oldest staff account of a clinic with no admin became its
+  admin (the owner's). `is_clinic_admin()`. Sign-up can no longer make an admin (`handle_new_user` takes only physio or
+  patient from sign-up data); admins are set by `app/api/clinic/staff` (service role). A clinic always keeps an active
+  admin (`adminGuard`).
+- Clinic settings (`ClinicSettings.tsx`): name, address, city, region, postal code, country, phone, email, website, time
+  zone; admins edit (RLS `clinic_admin_update_clinic`), others read.
+- Team (`TeamTab.tsx`): everyone sees colleagues (`physio_profiles` gained title, phone, email, active, invited_at,
+  joined_at; RLS `staff_read_colleagues`, names through `staff_read_colleague_profiles`) and their caseloads. An admin
+  adds a member (`/api/clinic/staff` invite: the account is made with no password, and a `/join/<token>` link,
+  `staff_invites`, 14 days, one use, service role only, copied or emailed through Resend when set up), changes title and
+  role, makes a new link for someone not yet joined, and deactivates / reactivates. Deactivated = `active` false:
+  `my_clinic_id()` and `is_staff()` count only active staff, the middleware sends them to /unauthorized, `staffCaller`
+  refuses them. `app/join/[token]` + `app/api/clinic/join` set the password, mark them joined and sign them in.
+- Care teams (`CareTeamPanel.tsx` on the patient's page): `patient_physios` (it existed, unused): any active staff
+  member adds, removes or makes primary (one per patient, the trigger `patient_physios_clinic` unsets the others and
+  sets the clinic); whoever registers a patient joins as primary (`patients_add_registering_physio`). The patient list
+  filters All / My patients / Unassigned / by team member, searches by name, and shows each card's care team.
+- My account (`AccountTab.tsx`): name, title, phone (`/api/account`: own profile rows stay read-only to the browser),
+  the sign-in email (shown), password (`auth.updateUser`), sign out.
+- Plan and billing (`BillingTab.tsx`): no payments yet; the pilot plan, active seats, patients, sessions run and AI cost
+  this month (`ai_usage`, `sumUsage`).
+- Still open: anyone can register at /login as a physio in the default clinic (the unapplied security_hardening
+  migration); changing a sign-in email; per-clinic logo.
+
 ## The physio's session runs and "To review" (v0.65.0, docs/SESSION_REVIEW.md step 2; migration `20261218000000_run_review.sql`, applied)
 
 - Each `session_results` row is a run. `lib/review/runs.ts` (pure, tested): `runSummary` (ended complete / part / none,

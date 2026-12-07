@@ -46,6 +46,11 @@ export async function middleware(request: NextRequest) {
       .single()
 
     if (profile?.role === 'patient') return NextResponse.redirect(new URL('/portal', request.url))
+    // v0.68.0: a deactivated team member loses access.
+    if (profile && profile.role !== 'patient') {
+      const { data: staff } = await supabase.from('physio_profiles').select('active').eq('id', user.id).maybeSingle()
+      if (staff && staff.active === false) return NextResponse.redirect(new URL('/unauthorized', request.url))
+    }
     if (!profile || !['physio', 'clinic_admin', 'super_admin'].includes(profile.role)) {
       return NextResponse.redirect(new URL('/unauthorized', request.url))
     }

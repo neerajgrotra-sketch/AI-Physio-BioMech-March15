@@ -8,6 +8,13 @@
 
 import { doneCount, isToDo, outcomeOf, totalCount } from "@/lib/session/outcome";
 import PortalPanel, { PortalLink, notifyPatient } from "@/components/admin/PortalPanel";
+import CareTeamPanel from "@/components/admin/CareTeamPanel";
+import ClinicSettings from "@/components/admin/ClinicSettings";
+import TeamTab from "@/components/admin/TeamTab";
+import AccountTab from "@/components/admin/AccountTab";
+import BillingTab from "@/components/admin/BillingTab";
+import { ClinicProvider, useClinic } from "@/components/admin/clinicContext";
+import { careTeamLine, filterPatients, initialsOf, isAdminRole, type PatientFilter } from "@/lib/clinic/team";
 import GoalsPanel from "@/components/admin/GoalsPanel";
 import LeenaLooks from "@/components/admin/LeenaLooks";
 import { cleanLooks, type LookRecord } from "@/lib/vision/look";
@@ -1353,6 +1360,8 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                   {patient.goals && <div><div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4 }}>Goals</div><div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{patient.goals}</div></div>}
                 </div>
               )}
+              {/* v0.68.0: who looks after the patient. */}
+              <CareTeamPanel patientId={patient.id} />
               {/* v0.66.0: the physio's goals for the patient, shown in their portal with trophies. */}
               <GoalsPanel patientId={patient.id} />
               {/* v0.60.0: the patient portal (link, status, notes to the patient). */}
@@ -1475,6 +1484,9 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [viewingPatient, setViewingPatient] = useState<Patient | null>(null);
   const [editForm, setEditForm] = useState<PatientForm>(emptyForm());
+  const clinicData = useClinic();
+  const [filter, setFilter] = useState<PatientFilter>("all");
+  const [query, setQuery] = useState("");
 
   const loadPatients = useCallback(async () => {
     setLoading(true);
@@ -1505,6 +1517,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
       }
       setMode("list"); setSelectedPatient(null);
       const list = await loadPatients();
+      await clinicData.reloadLinks(); // whoever registers a patient joins their care team (database trigger)
       // v0.62.0: with an email, open the profile, where their portal link is waiting to be copied or sent.
       const saved = payload.email && savedId ? list.find((x) => x.id === savedId) : null;
       if (saved) setViewingPatient(saved);
@@ -1532,11 +1545,27 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
             <div><h2 style={{ fontSize: 18, fontWeight: 700, margin: "0 0 4px" }}>Patients</h2><p style={{ fontSize: 13, color: C.textMuted, margin: 0 }}>{patients.length} registered</p></div>
             <Btn variant="primary" onClick={() => { setMode("create"); setEditForm(emptyForm()); }}>+ Register Patient</Btn>
           </div>
+          {/* v0.68.0: whose patients */}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" as const, alignItems: "center", marginBottom: 16 }}>
+            {([["all", "All"], ["mine", "My patients"], ["none", "Unassigned"]] as [PatientFilter, string][]).map(([k, label]) => {
+              const on = filter === k;
+              const n = filterPatients(patients, clinicData.links, k, clinicData.me?.id ?? null).length;
+              return <button key={label} onClick={() => setFilter(k)} style={{ fontSize: 12, fontWeight: on ? 700 : 500, padding: "5px 12px", borderRadius: 16, border: `1px solid ${on ? C.blue : C.border}`, background: on ? C.blueDim : C.surface, color: on ? C.blue : C.textMuted, cursor: "pointer", fontFamily: "inherit" }}>{label} · {n}</button>;
+            })}
+            {clinicData.team.filter((t) => t.active).length > 1 && (
+              <select value={typeof filter === "object" ? filter.physio : ""} onChange={(e) => setFilter(e.target.value ? { physio: e.target.value } : "all")}
+                style={{ fontSize: 12, padding: "5px 10px", borderRadius: 16, border: `1px solid ${typeof filter === "object" ? C.blue : C.border}`, background: typeof filter === "object" ? C.blueDim : C.surface, color: C.text, fontFamily: "inherit", cursor: "pointer" }}>
+                <option value="">By team member…</option>
+                {clinicData.team.filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{clinicData.names[t.id]}</option>)}
+              </select>
+            )}
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name…" style={{ marginLeft: "auto", minWidth: 180, fontSize: 13, padding: "6px 12px", border: `1px solid ${C.border}`, borderRadius: 6, background: C.surface, color: C.text, fontFamily: "inherit", outline: "none" }} />
+          </div>
           {loading ? <div style={{ textAlign: "center", padding: "40px 0", color: C.textMuted }}>Loading…</div> : patients.length === 0 ? (
             <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: "48px 32px", textAlign: "center" }}><div style={{ fontSize: 32, marginBottom: 12 }}>👤</div><div style={{ fontSize: 15, fontWeight: 600, color: C.text, marginBottom: 6 }}>No patients yet</div></div>
           ) : (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 14 }}>
-              {patients.map(p => {
+              {filterPatients(patients, clinicData.links, filter, clinicData.me?.id ?? null).filter((p) => !query.trim() || p.full_name.toLowerCase().includes(query.trim().toLowerCase())).map(p => {
                 const age = p.date_of_birth ? calcAge(p.date_of_birth) : null;
                 const bmi = p.height_cm && p.weight_kg ? calcBMI(p.height_cm, p.weight_kg) : null;
                 const bmiInfo = bmi ? bmiCategory(bmi) : null;
@@ -1553,7 +1582,8 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
                           {bmiInfo && <Badge label={`BMI ${bmi}`} color={bmiInfo.color} />}
                         </div>
                         {p.condition_notes && <div style={{ fontSize: 12, color: C.textDim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>{p.condition_notes}</div>}
-                        <div style={{ fontSize: 11, color: C.textDim, marginTop: 6 }}>{ps.length} session{ps.length !== 1 ? "s" : ""}{ps.length > 0 && ` · ${ps.filter(s => s.status === "completed" && !isToDo(s)).length} completed`}</div>
+                        <div style={{ fontSize: 11, color: C.textMuted, marginTop: 6 }}>👥 {careTeamLine(clinicData.links, p.id, clinicData.names)}</div>
+                        <div style={{ fontSize: 11, color: C.textDim, marginTop: 4 }}>{ps.length} session{ps.length !== 1 ? "s" : ""}{ps.length > 0 && ` · ${ps.filter(s => s.status === "completed" && !isToDo(s)).length} completed`}</div>
                       </div>
                     </div>
                   </div>
@@ -2382,23 +2412,65 @@ function ReviewTab() {
   );
 }
 
-type Tab = "library" | "patients" | "sessions" | "coach" | "movement" | "review";
+// ─── The clinic portal: a side menu (v0.68.0, the owner: "time we build the side panel burger menu for the clinic
+// portal", with clinic settings, the team, my account and billing). The page's section is in the URL hash (#patients),
+// so a reload or a shared link opens the same place. On a narrow screen the menu is a drawer opened with ☰; on a wide
+// one it can be folded to icons (kept in this browser).
+
+type Tab = "patients" | "review" | "sessions" | "library" | "coach" | "movement" | "clinic" | "team" | "account" | "billing";
+const NAV: { group: string; items: { key: Tab; label: string; icon: string; admin?: boolean }[] }[] = [
+  { group: "Patients", items: [
+    { key: "patients", label: "Patients", icon: "👤" },
+    { key: "review", label: "To review", icon: "📥" },
+  ] },
+  { group: "Programs", items: [
+    { key: "sessions", label: "Protocols", icon: "📋" },
+    { key: "library", label: "Exercise Library", icon: "🏋️" },
+  ] },
+  { group: "Tools", items: [
+    { key: "coach", label: "Coach Lab", icon: "🧑‍⚕️" },
+    { key: "movement", label: "Movement Library", icon: "🎞️" },
+  ] },
+  { group: "Clinic", items: [
+    { key: "clinic", label: "Clinic settings", icon: "🏥" },
+    { key: "team", label: "Team", icon: "👥" },
+  ] },
+  { group: "Account", items: [
+    { key: "account", label: "My account", icon: "⚙️" },
+    { key: "billing", label: "Plan and billing", icon: "💳" },
+  ] },
+];
+const TABS = NAV.flatMap((g) => g.items.map((i) => i.key));
+const tabFromHash = (): Tab => {
+  if (typeof window === "undefined") return "patients";
+  const h = window.location.hash.replace("#", "") as Tab;
+  return TABS.includes(h) ? h : "patients";
+};
 
 export default function AdminPage() {
+  return <ClinicProvider><AdminShell /></ClinicProvider>;
+}
+
+function AdminShell() {
   const supabase = getSupabaseClient();
-  const [activeTab, setActiveTab] = useState<Tab>("library");
+  const clinicData = useClinic();
+  const [activeTab, setActiveTab] = useState<Tab>("patients");
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const [allPrescriptions, setAllPrescriptions] = useState<PrescribedSession[]>([]);
   const [allTemplates, setAllTemplates] = useState<SessionTemplate[]>([]);
-  const [physioName, setPhysioName] = useState<string | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [folded, setFolded] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!session) { window.location.href = "/login"; return; }
-      setPhysioName(session.user.user_metadata?.full_name ?? session.user.email ?? null);
-    });
+    supabase.auth.getSession().then(({ data: { session } }) => { if (!session) window.location.href = "/login"; });
   }, [supabase]);
+  useEffect(() => {
+    setActiveTab(tabFromHash());
+    try { setFolded(localStorage.getItem("rb-nav-folded") === "1"); } catch {}
+    const on = () => setActiveTab(tabFromHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
 
   const handleLogout = async () => { await supabase.auth.signOut(); window.location.href = "/login"; };
   const showToast = (msg: string, ok = true) => { setToast({ msg, ok }); setTimeout(() => setToast(null), 3500); };
@@ -2422,85 +2494,112 @@ export default function AdminPage() {
 
   useEffect(() => { loadShared(); }, [loadShared]);
 
-  const tabs: { key: Tab; label: string; icon: string }[] = [
-    { key: "library",  label: "Exercise Library", icon: "🏋️" },
-    { key: "patients", label: "Patients",          icon: "👤" },
-    { key: "review",   label: "To review",         icon: "📥" },
-    { key: "sessions", label: "Protocols",         icon: "📋" },
-    { key: "coach",    label: "Coach Lab",         icon: "🧑‍⚕️" },
-    { key: "movement", label: "Movement Library",  icon: "🎞️" },
-  ];
+  const go = (key: Tab) => {
+    setActiveTab(key); setDrawer(false);
+    if (window.location.hash !== `#${key}`) history.replaceState(null, "", `#${key}`);
+    if (key === "patients" || key === "sessions" || key === "review") loadShared();
+    window.scrollTo({ top: 0 });
+  };
+  const fold = () => { const v = !folded; setFolded(v); try { localStorage.setItem("rb-nav-folded", v ? "1" : "0"); } catch {} };
 
-  const initials = physioName
-    ? physioName.split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2)
-    : "?";
+  const me = clinicData.me;
+  const myName = me?.full_name ?? me?.email ?? null;
+  const current = NAV.flatMap((g) => g.items).find((i) => i.key === activeTab);
+  const W = folded ? 68 : 240;
+
+  const menu = (narrow: boolean) => {
+    const small = folded && !narrow;
+    return (
+      <nav style={{ display: "flex", flexDirection: "column", height: "100%", background: C.surface }}>
+        <div style={{ padding: small ? "14px 0" : "14px 16px", display: "flex", alignItems: "center", justifyContent: small ? "center" : "space-between", gap: 8, borderBottom: `1px solid ${C.border}`, minHeight: 60, boxSizing: "border-box" as const }}>
+          {!small && <BrandLogo size={28} href="/admin#patients" />}
+          {narrow
+            ? <button onClick={() => setDrawer(false)} aria-label="Close menu" style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: C.textMuted }}>✕</button>
+            : <button onClick={fold} aria-label={folded ? "Open the menu" : "Fold the menu"} title={folded ? "Open the menu" : "Fold the menu"} style={{ background: "none", border: `1px solid ${C.border}`, borderRadius: 6, width: 28, height: 28, cursor: "pointer", color: C.textMuted, fontSize: 13 }}>{folded ? "»" : "«"}</button>}
+        </div>
+        {!small && clinicData.clinic && (
+          <button onClick={() => go("clinic")} style={{ textAlign: "left" as const, margin: "12px 12px 4px", padding: "10px 12px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.bg, cursor: "pointer", fontFamily: "inherit" }}>
+            <div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.06em" }}>Clinic</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>{clinicData.clinic.name}</div>
+          </button>
+        )}
+        <div style={{ flex: 1, overflowY: "auto" as const, padding: small ? "8px 8px" : "8px 12px" }}>
+          {NAV.map((g) => (
+            <div key={g.group} style={{ marginBottom: 10 }}>
+              {!small && <div style={{ fontSize: 10, fontWeight: 700, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.07em", padding: "8px 10px 4px" }}>{g.group}</div>}
+              {small && <div style={{ height: 1, background: C.border, margin: "6px 4px" }} />}
+              {g.items.map((it) => {
+                const on = activeTab === it.key;
+                return (
+                  <button key={it.key} onClick={() => go(it.key)} title={small ? it.label : undefined}
+                    style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: small ? "center" : "flex-start", gap: 10, padding: small ? "9px 0" : "8px 10px", marginBottom: 2, borderRadius: 8, border: "none", background: on ? C.blueDim : "transparent", color: on ? C.blue : C.text, fontWeight: on ? 700 : 500, fontSize: 13, fontFamily: "inherit", cursor: "pointer", textAlign: "left" as const }}
+                    onMouseEnter={(e) => { if (!on) e.currentTarget.style.background = C.surfaceHover; }} onMouseLeave={(e) => { if (!on) e.currentTarget.style.background = "transparent"; }}>
+                    <span style={{ fontSize: 16, width: 20, textAlign: "center" as const }}>{it.icon}</span>
+                    {!small && <span>{it.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <div style={{ borderTop: `1px solid ${C.border}`, padding: small ? "10px 0" : "12px 14px", display: "flex", flexDirection: small ? "column" as const : "row" as const, alignItems: "center", gap: 10 }}>
+          <button onClick={() => go("account")} title={myName ?? "My account"} style={{ width: 34, height: 34, borderRadius: "50%", background: BRAND.grad, border: "none", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", flexShrink: 0 }}>{initialsOf(myName)}</button>
+          {!small && (
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>{myName ?? "…"}</div>
+              <div style={{ fontSize: 11, color: C.textMuted }}>{isAdminRole(me?.role) ? "Clinic admin" : (me?.title ?? "Clinician")}</div>
+            </div>
+          )}
+          <button onClick={handleLogout} title="Sign out" style={{ background: "none", border: `1px solid ${C.border}`, borderRadius: 6, padding: small ? "4px 6px" : "5px 10px", color: C.textMuted, fontSize: 11, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" as const }}>{small ? "⎋" : "Sign out"}</button>
+        </div>
+        {!small && <div title={APP_BUILT_AT ? `Built ${new Date(APP_BUILT_AT).toLocaleString()}` : undefined} style={{ fontSize: 10, color: C.textDim, fontFamily: "ui-monospace, monospace", padding: "0 14px 10px" }}>{versionLabel()}</div>}
+      </nav>
+    );
+  };
 
   return (
     <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: BRAND.fontBody }}>
-      {/* One tab bar per screen size (both used to show on desktop) */}
       <style>{`
-        @media (min-width: 721px) { .rb-mob-tabs { display: none !important; } }
-        @media (max-width: 720px) { .rb-desk-tabs { visibility: hidden; } }
+        .rb-side { position: fixed; top: 0; left: 0; bottom: 0; border-right: 1px solid ${C.border}; z-index: 60; transition: width 0.15s; }
+        .rb-main { transition: margin-left 0.15s; }
+        .rb-top { display: none; }
+        @media (max-width: 900px) {
+          .rb-side { display: none; }
+          .rb-main { margin-left: 0 !important; }
+          .rb-top { display: flex; }
+        }
       `}</style>
 
-      {/* ── Nav bar ── */}
-      <div style={{ borderBottom: `1px solid ${C.border}`, padding: "0 16px", display: "flex", alignItems: "center", height: 56, position: "sticky", top: 0, background: "rgba(255,255,255,0.94)", backdropFilter: "blur(20px)", WebkitBackdropFilter: "blur(20px)", zIndex: 50, gap: 8 }}>
+      {/* Wide screens: the side menu */}
+      <aside className="rb-side" style={{ width: W }}>{menu(false)}</aside>
 
-        {/* Logo */}
-        <BrandLogo size={30} href="/admin" />
-        <span title={APP_BUILT_AT ? `Built ${new Date(APP_BUILT_AT).toLocaleString()}` : undefined}
-          style={{ fontSize: 11, color: C.textMuted, fontFamily: "ui-monospace, monospace", whiteSpace: "nowrap" as const, flexShrink: 0 }}>
-          {versionLabel()}
-        </span>
-
-        {/* Desktop tabs — hidden on mobile via media query workaround: use flex with overflow hidden */}
-        <div className="rb-desk-tabs" style={{ display: "flex", flex: 1, overflow: "hidden", gap: 2 }}>
-          {tabs.map(({ key, label, icon }) => (
-            <button key={key} onClick={() => { setActiveTab(key); loadShared(); setMobileMenuOpen(false); }}
-              style={{ background: "transparent", border: "none", borderBottom: activeTab === key ? `2px solid ${C.blue}` : "2px solid transparent", padding: "0 14px", height: 56, color: activeTab === key ? C.blue : C.textMuted, fontSize: 13, fontWeight: activeTab === key ? 600 : 400, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" as const, flexShrink: 0, transition: "all 0.15s" }}>
-              <span style={{ fontSize: 14 }}>{icon}</span>
-              <span className="tab-label">{label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Right side: avatar + sign out */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginLeft: "auto" }}>
-          {physioName && (
-            <div style={{ width: 30, height: 30, borderRadius: "50%", background: BRAND.grad, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, color: "#fff", flexShrink: 0 }} title={physioName}>
-              {initials}
-            </div>
-          )}
-          <button
-            onClick={handleLogout}
-            style={{ background: "none", border: `1px solid ${C.border}`, borderRadius: 6, padding: "5px 12px", color: C.textMuted, fontSize: 12, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" as const }}
-            onMouseEnter={e => { (e.target as HTMLButtonElement).style.borderColor = C.red; (e.target as HTMLButtonElement).style.color = C.red; }}
-            onMouseLeave={e => { (e.target as HTMLButtonElement).style.borderColor = C.border; (e.target as HTMLButtonElement).style.color = C.textMuted; }}
-          >
-            Sign out
-          </button>
-        </div>
+      {/* Narrow screens: a top bar with ☰ and a drawer */}
+      <div className="rb-top" style={{ position: "sticky", top: 0, zIndex: 50, height: 56, alignItems: "center", gap: 10, padding: "0 12px", borderBottom: `1px solid ${C.border}`, background: "rgba(255,255,255,0.95)", backdropFilter: "blur(16px)" }}>
+        <button onClick={() => setDrawer(true)} aria-label="Open menu" style={{ background: "none", border: `1px solid ${C.border}`, borderRadius: 8, width: 38, height: 38, fontSize: 18, cursor: "pointer", color: C.text }}>☰</button>
+        <BrandLogo size={26} href="/admin#patients" />
+        <span style={{ fontSize: 14, fontWeight: 600, color: C.textMuted, marginLeft: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>{current?.label}</span>
       </div>
-
-      {/* ── Mobile tab bar (below nav, always visible on small screens) ── */}
-      <div className="rb-mob-tabs" style={{ display: "flex", borderBottom: `1px solid ${C.border}`, background: C.surface, overflowX: "auto" as const, WebkitOverflowScrolling: "touch" as any }}>
-        {tabs.map(({ key, label, icon }) => (
-          <button key={key} onClick={() => { setActiveTab(key); loadShared(); }}
-            style={{ flex: "0 0 auto", background: "none", border: "none", borderBottom: activeTab === key ? `2px solid ${C.blue}` : "2px solid transparent", padding: "10px 20px", color: activeTab === key ? C.blue : C.textMuted, fontSize: 13, fontWeight: activeTab === key ? 600 : 400, fontFamily: "inherit", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" as const }}>
-            <span>{icon}</span> {label}
-          </button>
-        ))}
-      </div>
+      {drawer && (
+        <div onClick={() => setDrawer(false)} style={{ position: "fixed", inset: 0, background: "rgba(20,20,40,0.35)", zIndex: 90 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", top: 0, left: 0, bottom: 0, width: "min(290px, 86vw)", boxShadow: "4px 0 24px rgba(0,0,0,0.18)" }}>{menu(true)}</div>
+        </div>
+      )}
 
       {/* ── Content ── */}
-      <div style={{ maxWidth: 1200, margin: "0 auto", padding: "24px 16px" }}>
-        {activeTab === "library"  && <ExerciseLibraryTab showToast={showToast} />}
-        {activeTab === "review"   && <ReviewTab />}
-        {activeTab === "patients" && <PatientsTab showToast={showToast} prescriptions={allPrescriptions} templates={allTemplates} onRefresh={loadShared} />}
-        {activeTab === "sessions" && <SessionTemplatesTab showToast={showToast} />}
-        {activeTab === "coach"    && <CoachLabTab showToast={showToast} />}
-        {activeTab === "movement" && <LibraryTab showToast={showToast} />}
-      </div>
+      <main className="rb-main" style={{ marginLeft: W }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto", padding: "24px 20px" }}>
+          {activeTab === "library"  && <ExerciseLibraryTab showToast={showToast} />}
+          {activeTab === "review"   && <ReviewTab />}
+          {activeTab === "patients" && <PatientsTab showToast={showToast} prescriptions={allPrescriptions} templates={allTemplates} onRefresh={loadShared} />}
+          {activeTab === "sessions" && <SessionTemplatesTab showToast={showToast} />}
+          {activeTab === "coach"    && <CoachLabTab showToast={showToast} />}
+          {activeTab === "movement" && <LibraryTab showToast={showToast} />}
+          {activeTab === "clinic"   && <ClinicSettings showToast={showToast} />}
+          {activeTab === "team"     && <TeamTab showToast={showToast} />}
+          {activeTab === "account"  && <AccountTab showToast={showToast} onSignOut={handleLogout} />}
+          {activeTab === "billing"  && <BillingTab />}
+        </div>
+      </main>
 
       {toast && <Toast msg={toast.msg} ok={toast.ok} />}
     </div>
