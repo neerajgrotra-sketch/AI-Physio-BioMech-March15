@@ -62,13 +62,17 @@ export type CoachSettings = {
   captureAwayEndSeconds: number;
   videoRetention: "30" | "60" | "90" | "180" | "365" | "keep";
   reviewShowVideo: boolean;
+  // Session video (v0.69.0): video of therapy sessions, with the patient's session video consent
+  therapyVideo: boolean;
+  therapyVideoQuality: "480" | "360" | "240";
+  therapyVideoRetention: "30" | "60" | "90" | "180" | "365" | "keep";
   reviewShowSkeleton: boolean;
   reviewShowAngles: boolean;
 };
 
 export type SettingDef = {
   key: keyof CoachSettings;
-  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "Walking away" | "Session screen" | "Movement Library";
+  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
   label: string;
   help: string;
   kind: "number" | "boolean" | "choice";
@@ -118,6 +122,9 @@ export const COACH_DEFAULTS: CoachSettings = {
   captureAwayEndSeconds: 20,
   videoRetention: "90",
   reviewShowVideo: true,
+  therapyVideo: false,
+  therapyVideoQuality: "360",
+  therapyVideoRetention: "90",
   reviewShowSkeleton: true,
   reviewShowAngles: true,
 };
@@ -183,7 +190,7 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
   { key: "awayEndSeconds", group: "Walking away", kind: "number", min: 20, max: 600, step: 5, unit: "s", label: "Save and close at",
     help: "When the session is saved as paused and closed." },
   { key: "captureVideo", group: "Movement Library", kind: "boolean", label: "Record video in Record new sessions",
-    help: "Only when the person has signed the video consent. Video is recorded only during the calibration and each attempt (not while getting into place or resting), to keep the files small. Therapy sessions are never videoed." },
+    help: "Only when the person has signed the video consent. Video is recorded only during the calibration and each attempt (not while getting into place or resting), to keep the files small. Therapy sessions are filmed only with \"Film therapy sessions\" (Session video) and the patient's own session video consent." },
   { key: "videoQuality", group: "Movement Library", kind: "choice", label: "Video quality",
     options: [{ value: "480", label: "480p (clearest, ~2.5 MB a minute)" }, { value: "360", label: "360p (~1.5 MB a minute)" }, { value: "240", label: "240p (smallest, ~0.8 MB a minute; faces and hands are hard to make out)" }],
     help: "The size of the saved video. 15 frames a second. Measurements don't depend on it: they are taken from the full camera picture." },
@@ -194,6 +201,14 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
   { key: "videoRetention", group: "Movement Library", kind: "choice", label: "Keep videos for",
     options: [{ value: "30", label: "30 days" }, { value: "60", label: "60 days" }, { value: "90", label: "90 days" }, { value: "180", label: "6 months" }, { value: "365", label: "1 year" }, { value: "keep", label: "Until consent is withdrawn" }],
     help: "Videos are deleted this long after they are recorded (the body points and labels stay). A withdrawn video consent deletes them at once. Applies to videos recorded from now on." },
+  { key: "therapyVideo", group: "Session video", kind: "boolean", label: "Film therapy sessions",
+    help: "Records a video of each exercise in a patient's sessions, for their physio to watch, only for patients who have given session video consent (on their page, or in their portal). Only the exercises are filmed, not getting ready, resting or walking away; no sound. Off until you've tried it on your clinic's computers." },
+  { key: "therapyVideoQuality", group: "Session video", kind: "choice", label: "Session video quality",
+    options: [{ value: "480", label: "480p (clearest, ~2.5 MB a minute)" }, { value: "360", label: "360p (~1.5 MB a minute)" }, { value: "240", label: "240p (smallest, ~0.8 MB a minute)" }],
+    help: "The size of the saved video, 15 frames a second. Measurements don't depend on it." },
+  { key: "therapyVideoRetention", group: "Session video", kind: "choice", label: "Keep session videos for",
+    options: [{ value: "30", label: "30 days" }, { value: "60", label: "60 days" }, { value: "90", label: "90 days" }, { value: "180", label: "6 months" }, { value: "365", label: "1 year" }, { value: "keep", label: "Until consent is withdrawn" }],
+    help: "Session videos are deleted this long after they are recorded; the session's results and body points stay. Withdrawing the consent deletes them at once." },
   { key: "reviewShowVideo", group: "Movement Library", kind: "boolean", label: "Review: show the video",
     help: "The review screen plays the video, when the recording has one." },
   { key: "reviewShowSkeleton", group: "Movement Library", kind: "boolean", label: "Review: show the stick figure",

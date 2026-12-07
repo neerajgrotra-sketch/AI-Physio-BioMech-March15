@@ -7,7 +7,8 @@
 import { easeLine, switchLine, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
 import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
-import { CaptureVideo, uploadCaptureVideo, videoSupported } from "@/lib/session/videoCapture";
+import { CaptureVideo, uploadCaptureVideo, uploadTherapyVideo, videoSupported } from "@/lib/session/videoCapture";
+import { MAX_THERAPY_SECONDS, filming as therapyFilming, moving as therapyMoving } from "@/lib/video/therapyVideo";
 import { endReason, END_WORDS, type EndReason } from "@/lib/library/captureVideo";
 import React, {
   useEffect,
@@ -554,6 +555,8 @@ interface SessionRunnerProps {
   coachSettings?: unknown;
   /** "Record new" (step 0b PR 3): a Movement Library capture, with its script (CaptureOverlay). */
   capture?: CaptureInfo;
+  /** v0.69.0 (step 4): film each exercise (lib/video/therapyVideo.ts). */
+  sessionVideo?: { quality: "480" | "360" | "240" };
 }
 
 // Debug entry types — defined outside component to avoid SWC/Next.js issues
@@ -599,7 +602,7 @@ const CAMERA_STALLED_LINE = "I've lost the camera picture for a moment. Hold on 
 const CAMERA_BACK_LINE = "That's better, I can see again.";
 const CAMERA_LOST_LINE = "I can't get the camera picture back, so I'll save your session for now. You can carry on later today.";
 
-export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, portalActive, patientName, previousSession, pastSessions, savedStatus, savedPauseReason, savedProgress, coachSettings: savedCoach, capture, brief, planLines }: SessionRunnerProps = {}) {
+export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, portalActive, patientName, previousSession, pastSessions, savedStatus, savedPauseReason, savedProgress, coachSettings: savedCoach, capture, sessionVideo, brief, planLines }: SessionRunnerProps = {}) {
   const { sessions } = useSessionLibrary();
   const exercises = ACTIVE_EXERCISE_LIBRARY;
   const cameraRef = useRef<CameraViewportHandle | null>(null);
@@ -807,6 +810,29 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       if (!r) { writeDebugLog("info", "VIDEO", "Nothing was filmed"); return; }
       writeDebugLog("info", "VIDEO", `Filmed ${Math.round(r.meta.recordedMs / 1000)} s in ${r.meta.segments.length} part(s), ${(r.blob.size / 1e6).toFixed(1)} MB; sending`);
       return uploadCaptureVideo(sid, r.blob, r.meta, (ok, msg) => writeDebugLog(ok ? "info" : "warning", "VIDEO", msg));
+    });
+  };
+  // v0.69.0 (step 4): therapy video, one file per exercise (lib/video/therapyVideo.ts), only with the clinic's setting
+  // and the patient's consent (sessionVideo). Filmed from the exercise's first movement while placed and in view.
+  const therapyVideoRef = useRef<{ v: CaptureVideo; index: number; slug: string | null; title: string | null } | null>(null);
+  const therapyDoneRef = useRef<Set<number>>(new Set());
+  const therapyLastMoveRef = useRef<number | null>(null);
+  const therapyOffRef = useRef(false);
+  const [filmingNow, setFilmingNow] = useState(false);
+  const filmingNowRef = useRef(false);
+  const therapyFinishRef = useRef((why: string) => {});
+  therapyFinishRef.current = (why: string) => {
+    const cur = therapyVideoRef.current;
+    therapyVideoRef.current = null;
+    therapyLastMoveRef.current = null;
+    if (filmingNowRef.current) { filmingNowRef.current = false; setFilmingNow(false); }
+    if (!cur || !prescriptionId) return;
+    therapyDoneRef.current.add(cur.index);
+    const sid = prescriptionId;
+    void cur.v.finish(Date.now(), null).then((r) => {
+      if (!r) { writeDebugLog("info", "VIDEO", `Nothing filmed for ${cur.title ?? cur.slug} (${why})`); return; }
+      writeDebugLog("info", "VIDEO", `Filmed ${cur.title ?? cur.slug}: ${Math.round(r.meta.recordedMs / 1000)} s in ${r.meta.segments.length} part(s), ${(r.blob.size / 1e6).toFixed(1)} MB (${why}); sending`);
+      return uploadTherapyVideo(sid, { index: cur.index, slug: cur.slug, title: cur.title }, r.blob, r.meta, (ok, msg) => writeDebugLog(ok ? "info" : "warning", "VIDEO", msg));
     });
   };
   const captureBumpRef = useRef(() => {});
@@ -1155,9 +1181,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       ? "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise. Make sure there's room for all of you, head to feet."
       : "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise.")
       // v0.56.0: Leena's look (said once, as the camera comes on).
-      + (coach.visionOn && !capture ? " I'll also take a quick look at your set-up." : "");
+      + (coach.visionOn && !capture ? " I'll also take a quick look at your set-up." : "")
+      // v0.69.0: filmed for their physio (they consented); said once, as the camera comes on.
+      + (sessionVideo && !capture ? " As you agreed, I'll record a video of your exercises for your physio." : "");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combinedQueue, coach.visionOn]);
+  }, [combinedQueue, coach.visionOn, sessionVideo]);
   useEffect(() => {
     if (prescriptionId && coach.naturalVoice) preloadLines([openerLine, cameraLine]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1593,6 +1621,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const exerciseCtx = patientContext.getCurrentExerciseContext();
     writeDebugLog("success", "SESSION", `Exercise complete: ${prescription?.name ?? "?"}`);
     sendRecordings();
+    therapyFinishRef.current("exercise complete");
     // Lock in the last-known confidence value from feedFrame snapshots.
     // getLandmarkConfidencePct() may already be stale/reset by the time this fires,
     // so we read from liveConfidenceSnapshotRef which was updated every frame.
@@ -2502,7 +2531,7 @@ At most two short natural spoken sentences. No lists.`
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     setupWatchRef.current = new SetupWatch();
     learnedRef.current = [];
-    visionRef.current = new VisionWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null; looksRef.current = [];
+    visionRef.current = new VisionWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null; looksRef.current = []; therapyFinishRef.current("restarted"); therapyDoneRef.current = new Set(); therapyLastMoveRef.current = null;
     currentReachRef.current = null;
     rebaseWhyRef.current = null;
     scanResultsRef.current = [];
@@ -2941,6 +2970,36 @@ At most two short natural spoken sentences. No lists.`
             finishCaptureVideo(why);
             void endSession(true, { status: "completed" });
           }
+        }
+      }
+
+      // ── 3b3. Therapy video (v0.69.0, step 4): one file per exercise, filmed while exercising ──
+      if (sessionVideo && !capture && !therapyOffRef.current) {
+        const idx = fullIndexOf(sessionQueue.getActiveQueueIndex());
+        const cur = therapyVideoRef.current;
+        if (cur && cur.index !== idx) therapyFinishRef.current("next exercise");
+        const ph = ghostPhaseInfRef.current;
+        const rs = reachRef.current?.stage;
+        if (therapyMoving(ph, rs)) therapyLastMoveRef.current = snapNow;
+        const stopped = flowRef.current.phase !== "running" || restScreenRef.current || ph === "complete" || flowRef.current.over;
+        const want = therapyFilming({ phase: ph, reach: rs, lastMoveAt: therapyLastMoveRef.current, now: snapNow,
+          present: flowRef.current.present, placed: !!framingIntelligence.prerequisiteResultRef.current.allMet, stopped });
+        if (!therapyVideoRef.current && want && !therapyDoneRef.current.has(idx) && videoElementRef.current?.videoWidth) {
+          if (!videoSupported()) { therapyOffRef.current = true; writeDebugLog("warning", "VIDEO", "This browser can't record video; body points only"); }
+          else {
+            try {
+              const p = sessionQueue.getActivePrescription();
+              therapyVideoRef.current = { v: new CaptureVideo(videoElementRef.current, sessionVideo.quality), index: idx, slug: p?.id ?? null, title: p?.name ?? null };
+              writeDebugLog("info", "VIDEO", `Filming ${p?.name ?? idx}: ${therapyVideoRef.current.v.width}x${therapyVideoRef.current.v.height} ${therapyVideoRef.current.v.type || "default type"}`);
+            } catch (e) { therapyOffRef.current = true; writeDebugLog("warning", "VIDEO", `Video could not start: ${e instanceof Error ? e.message : String(e)}`); }
+          }
+        }
+        const tv = therapyVideoRef.current;
+        if (tv) {
+          tv.v.tick(snapNow, want);
+          if (tv.v.recordedMs(snapNow) >= MAX_THERAPY_SECONDS * 1000) therapyFinishRef.current("longest video reached");
+          const on = !!therapyVideoRef.current && tv.v.gate.recording;
+          if (on !== filmingNowRef.current) { filmingNowRef.current = on; setFilmingNow(on); }
         }
       }
 
@@ -3780,6 +3839,7 @@ At most two short natural spoken sentences. No lists.`
 
   async function endSession(partial = false, mode: { status: "paused" | "completed"; reason?: string } = { status: "paused", reason: "ended" }) {
     sendRecordings(); // an exercise cut off part way is recorded too
+    therapyFinishRef.current("session ended");
     endModeRef.current = mode;
     setEndDialog(false);
     setEndingUi(true);
@@ -4421,6 +4481,12 @@ At most two short natural spoken sentences. No lists.`
                   style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", display: "block", opacity: exerciseOnScreen ? 1 : 0, transition: "opacity 0.5s ease" }}
                 />
                 <BodyScanOverlay frameRef={ghostFrameRef} startedAt={scanAt} durationMs={scanMs} sound={voiceOn} />
+                {filmingNow && (
+                  // v0.69.0: while the exercise is being filmed (therapy video), so the patient always knows.
+                  <div style={{ position: "absolute", top: 10, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, background: "rgba(10,12,24,0.66)", color: "#fff", borderRadius: 14, padding: "3px 10px", fontSize: 12, fontWeight: 600, pointerEvents: "none" }}>
+                    <span style={{ width: 8, height: 8, borderRadius: 4, background: "#F85149", boxShadow: "0 0 6px #F85149" }} /> Recording for your physio
+                  </div>
+                )}
                 {feedbackAsk && <FeedbackOverlay frameRef={ghostFrameRef} listen={feedbackListen} onPick={onFeedback} />}
                 {/* Positioning coach: until the patient is placed and still (before the first rep) */}
                 {/* v0.36.1: the shown guide (the "Turning on your camera…" placeholder before the first frame); reading the real one
@@ -4453,6 +4519,12 @@ At most two short natural spoken sentences. No lists.`
                       // v0.56.0: Leena's look. Patients are told before they begin (the consent decision, 2026-12-06).
                       <div style={{ fontSize: isMobile ? 13 : "clamp(14px, 1.1vw, 17px)", color: "#9AA6C8", lineHeight: 1.4 }}>
                         📷 To check your set-up, Leena sends a few still pictures to an AI service (in the United States), with your face blurred. They aren&apos;t stored.
+                      </div>
+                    )}
+                    {sessionVideo && !capture && (
+                      // v0.69.0: therapy video, with the patient's consent; they are told before they begin.
+                      <div style={{ fontSize: isMobile ? 13 : "clamp(14px, 1.1vw, 17px)", color: "#9AA6C8", lineHeight: 1.4 }}>
+                        🎥 As you agreed, a video of your exercises (not the rest of the session, no sound) is saved for your physio. You can turn this off in your portal or by telling your clinic.
                       </div>
                     )}
                     {resume.resumable ? (

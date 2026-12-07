@@ -5,6 +5,7 @@
 // All data is fetched here and passed as plain props to SessionPageClient.
 // No Supabase calls ever reach the browser.
 
+import { videoConsentActive } from '@/lib/server/sessionVideo'
 import { goalsForBrief } from '@/lib/goals/goals';
 import { GOAL_SELECT, toGoal } from '@/lib/goals/load';
 import { armPosture, canStand, choosesPosture, cleanMobility, mobilitySummary, type Mobility } from '@/lib/patient/mobility';
@@ -450,6 +451,13 @@ export default async function SessionPage({ searchParams }: PageProps) {
     planWords = planLines(plan, items);
   }
 
+  // v0.69.0 (step 4): video of the exercises, when the clinic films sessions and the patient consented (not captures).
+  let sessionVideo: { quality: '480' | '360' | '240' } | undefined;
+  if (patientId && !capture) {
+    const lab = resolveCoachSettings(coachSettings);
+    if (lab.therapyVideo && (await videoConsentActive(supabase, patientId))) sessionVideo = { quality: lab.therapyVideoQuality };
+  }
+
   return (
     <SessionPageClient
       prescriptionId={prescriptionId}
@@ -468,6 +476,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       savedProgress={((data as { progress?: SessionProgress | null }).progress) ?? null}
       coachSettings={coachSettings}
       capture={capture}
+      sessionVideo={sessionVideo}
       brief={brief}
     />
   );

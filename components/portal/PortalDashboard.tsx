@@ -9,6 +9,7 @@
 // comes from app/portal/page.tsx, already filtered to this patient. No degrees.
 // ============================================================
 
+import VideoConsent from '@/components/portal/VideoConsent'
 import { useEffect, useState } from 'react'
 import { BrandLogo } from '@/components/brand/brand'
 import { getSupabaseClient } from '@/lib/supabase/client'
@@ -220,6 +221,7 @@ function Home({ view, goals, firstName, notes, goNotes, goProgress, showRun }: {
           ) : <Card><span style={{ color: P.ink3 }}>No notes yet.</span></Card>}
         </section>
       </div>
+      <VideoConsent />
     </div>
   )
 }

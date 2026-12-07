@@ -106,3 +106,24 @@ export async function uploadCaptureVideo(sessionId: string, blob: Blob, meta: Vi
     log(false, `Video not sent: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
+
+/**
+ * v0.69.0 (step 4): sends one exercise's therapy video straight to Storage with a signed link from
+ * app/api/session/therapy-video, then records it (session_videos). Nothing waits for another upload.
+ */
+export async function uploadTherapyVideo(sessionId: string, ex: { index: number; slug: string | null; title: string | null }, blob: Blob, meta: VideoMeta, log: (ok: boolean, msg: string) => void) {
+  try {
+    if (blob.size > MAX_VIDEO_BYTES) { log(false, `Video not sent: ${(blob.size / 1e6).toFixed(1)} MB is over the limit`); return; }
+    const post = (body: unknown) => fetch("/api/session/therapy-video", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const start = await post({ action: "start", sessionId, index: ex.index, bytes: blob.size, type: blob.type });
+    if (!start.ok) { log(false, `Video not sent: ${start.status} ${(await start.text().catch(() => "")).slice(0, 120)}`); return; }
+    const { path, token } = (await start.json()) as { path: string; token: string };
+    const { error } = await getSupabaseClient().storage.from("therapy-videos").uploadToSignedUrl(path, token, blob, { contentType: blob.type });
+    if (error) { log(false, `Video upload failed: ${error.message}`); return; }
+    const done = await post({ action: "done", sessionId, index: ex.index, slug: ex.slug, title: ex.title, path, bytes: blob.size, meta });
+    if (done.ok) log(true, `Video saved: ${ex.title ?? ex.slug ?? `exercise ${ex.index + 1}`}, ${(blob.size / 1e6).toFixed(1)} MB, ${Math.round(meta.recordedMs / 1000)} s filmed (${meta.quality}p)`);
+    else log(false, `Video not recorded: ${done.status} ${(await done.text().catch(() => "")).slice(0, 120)}`);
+  } catch (e) {
+    log(false, `Video not sent: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
