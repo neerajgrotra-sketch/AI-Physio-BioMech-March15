@@ -156,6 +156,9 @@ export const LINES = {
 /** Too close this long while asking: she asks them to step back. */
 export const CLOSE_SAY_MS = 1500;
 export const CLOSE_RETRY = "Please step back, so I can see you from head to toe.";
+/** v0.63.1 (run A-C6F01AAD, resumed): once too close, she must see them properly this long before going back to the
+ *  stand question. "Too close" flickered on and off for 45 s, and she said "step back" and "please stand up" in turn. */
+export const CLOSE_CLEAR_MS = 2500;
 
 export class StandInvite {
   state: "waiting" | "asking" | "done" = "waiting";
@@ -168,6 +171,7 @@ export class StandInvite {
   /** Time counted towards SIT_ACCEPT_MS: only while she can see them properly (in view, not too close). */
   private sitClock = 0;
   private lastT: number | null = null;
+  private farSince: number | null = null;
   /** Too close to be seen properly right now, while asking (the panel says "step back"). */
   close = false;
   private closeSince: number | null = null;
@@ -216,13 +220,20 @@ export class StandInvite {
       const dt = Math.min(500, Math.max(0, nowMs - (this.lastT ?? nowMs)));
       this.lastT = nowMs;
       if (ready && tooClose) {
+        this.farSince = null;
         this.closeSince ??= nowMs;
-        this.close = nowMs - this.closeSince >= CLOSE_SAY_MS;
+        this.close = this.close || nowMs - this.closeSince >= CLOSE_SAY_MS;
         // The words are the placement ladder's (issue "stand_close", LINES.close then its retry), one voice for placement.
         if (this.close && !this.loggedClose) { this.loggedClose = true; return { pending: true, event: "too close to see the posture" }; }
         return { pending: true };
       }
       this.closeSince = null;
+      // v0.63.1: still "step back" until they have been seen properly CLOSE_CLEAR_MS (no flip-flopping).
+      if (this.close) {
+        this.farSince ??= nowMs;
+        if (ready && nowMs - this.farSince < CLOSE_CLEAR_MS) return { pending: true };
+      }
+      this.farSince = null;
       this.close = false;
       this.loggedClose = false;
       if (ready) this.sitClock += dt;

@@ -37,7 +37,7 @@ session page), `ANTHROPIC_API_KEY` (server only, the AI coach), `OPENAI_API_KEY`
    `lib/biomechanics/flexionView.ts` (`FlexionViewEstimator`): when the patient faces the camera, arm elevation is
    replaced by `acos(elbow drop / arm length)` (drop and the seen upper-arm length in torso lengths, or per shoulder
    width when the hips are hidden; the arm length starts at `TYPICAL_ARM` 0.6 and is learned as a high percentile of
-   the seen length while the arm is in its lower half, so the angle is never blank). Side on, the plain
+   the seen length while the arm is in its lower half (the last ~30 s, learned again from scratch when the patient is placed, v0.63.1), so the angle is never blank). Side on, the plain
    2D angle is kept. Which way they face: shoulder width / torso, side under 0.35, front over 0.5.
 4. `lib/engine/calibration.ts`: for arm exercises, a 3 s resting baseline, taken once the patient is placed (the
    positioning lock), sets start / target / finish (`calibrateThresholds`; the target is never shifted by the baseline;
@@ -310,6 +310,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   screen says when (`whenWords`: "earlier today", "yesterday", "on Monday"); the portal card's button and label follow the
   same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
+
+## Fixes from run A-C6F01AAD resumed (v0.63.1, the owner: "Leena kept saying it is out to the side and will not accept")
+
+- Every correct side lift of Left Arm Out was called "in front of you": the upper-arm length (flexionView.ts `ArmLength`)
+  was the LONGEST ever seen. Up close during the stand question (torso read short) it was learned at 0.75 torso lengths
+  (the v0.53.3 cap, which only limited the same bug), and kept: seated further back the arm read 0.53-0.65, so the out
+  share of real side lifts read 0.57-0.62 against `OUT_SIDE` 0.62. The calibration lift had passed (0.63-0.66) just
+  before. Now the length is the recent window's percentile, and `resetArms` learns it again from scratch when the patient
+  is placed (useInferenceLoop `wasPositionedRef`, the replay too) and when the resting position is taken again
+  (`recalibrate`). Replayed, the run's lifts read sideways (its holds still fail: live, each was cut short after the false
+  correction; recordings.test.ts EXPECT), and A-80B599BE's left forward raises count one more.
+- Stand / step back flip-flop: up close during the stand question, "step back" (`stand_close`) and "please stand up"
+  (`stand_choice`) alternated for 45 s as the patient moved. `StandInvite` keeps asking to step back until they are seen
+  properly for `CLOSE_CLEAR_MS` 2.5 s.
 
 ## Fixes from run A-C6F01AAD (v0.62.1, the owner's first run as a patient through the portal)
 

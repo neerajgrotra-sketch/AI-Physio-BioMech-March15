@@ -57,6 +57,12 @@ describe("recordings replay as they were counted", () => {
 // meant to change with a fix gets its new expectation here, keyed by file name.
 type Refs = { right: number | null; left: number | null };
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }> = {
+  // v0.63.1 (run A-C6F01AAD, resumed): the arm length is learned again once placed (it was learned up close during the
+  // stand question, at the cap, and kept). Its side lifts no longer read "in front"; the replay keeps the short holds
+  // (1.3-2.6 s of 3), because live Leena told her to lower her arm in every one. The 156 s lift went overhead.
+  "A-C6F01AAD-0b-shoulder_abduction_left.json.gz": { repCount: 0, fails: ["failed_hold", "failed_hold", "failed_form", "failed_hold", "failed_hold"], why: "arm length learned again once placed" },
+  // v0.63.1: the lift about 88 s in (live: the other arm moved) now counts; still 6 reps.
+  "A-80B599BE-4-shoulder_flexion_left.json.gz": { repCount: 6, fails: ["failed_height", "failed_isolation", "failed_isolation", "failed_form"], why: "arm length learned again once placed" },
   // v0.53.3 (run A-A07B36C4): the arm length learned while too close is capped, and a resting arm with the hand up by
   // the chest no longer reads as lifted. Its side lifts now read out to the side (were "in front", every one); the
   // replay keeps the short holds, because live Leena kept telling him to lower his arm.

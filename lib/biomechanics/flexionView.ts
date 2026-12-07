@@ -27,7 +27,7 @@
 // readings there are coarser (about ±10° near 160°).
 //
 // Pure apart from its own memory; one instance per exercise, reset
-// between exercises. Used by useInferenceLoop and lib/testing/replay.ts,
+// between exercises, and the arm lengths again on each placement (v0.63.1). Used by useInferenceLoop and lib/testing/replay.ts,
 // right after smoothing. Tested by flexionView.test.ts.
 // ============================================================
 
@@ -56,6 +56,11 @@ const MIN_SHARE_OF_TYPICAL = 0.9;
 // exercise ran with it: the resting arm read 55° up and real lifts out to the side looked half as far out
 // (judged "in front", every rep). Learned arms in every other recording: 0.54-0.73.
 export const MAX_SHARE_OF_TYPICAL = 1.25;
+// v0.63.1 (run A-C6F01AAD, resumed): the length is the recent window's percentile, not the longest ever seen, and
+// it is learned again from scratch when the patient is placed or their resting position is taken again
+// (`resetArms`). Up close during the stand question (the torso read short) it was learned at 0.75, the cap, and
+// kept: seated and further back the arm read 0.53-0.65, so side lifts' out share read 0.57-0.62 against 0.62 and
+// every rep of Left Arm Out was called "in front of you".
 
 class ArmLength {
   private seen: number[] = [];
@@ -75,7 +80,7 @@ class ArmLength {
     if (this.seen.length < MIN_SAMPLES) return;
     const sorted = [...this.seen].sort((a, b) => a - b);
     const p = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * PERCENTILE))];
-    this.learned = this.learned === null ? p : Math.max(this.learned, p);
+    this.learned = p;
   }
 
   /** The arm length to use: the learned one, else the typical one. */
@@ -142,10 +147,15 @@ export class FlexionViewEstimator {
   private swPerTorso: number | null = null;
 
   reset(): void {
-    this.right = new ArmLength();
-    this.left = new ArmLength();
+    this.resetArms();
     this.view = null;
     this.swPerTorso = null;
+  }
+
+  /** v0.63.1: learn the arm lengths again (placed, or the resting position taken again); the view is kept. */
+  resetArms(): void {
+    this.right = new ArmLength();
+    this.left = new ArmLength();
   }
 
   /** The upper-arm length in use (torso lengths): learned, else typical. */
