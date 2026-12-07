@@ -19,7 +19,7 @@ import { LOOK_SYSTEM, LOOK_TOOL } from "@/lib/vision/prompt";
 import { cleanVerdict } from "@/lib/vision/look";
 
 const MODEL = process.env.COACH_VISION_MODEL || process.env.COACH_FAST_MODEL || "claude-haiku-5-5";
-const TIME_LIMIT_MS = 9000;
+const TIME_LIMIT_MS = 12000; // v0.67.0: 9 s before the space description
 const RATE_LIMIT = 30;
 const MAX_IMAGE_CHARS = 600_000; // a 512 px JPEG is ~40-90 KB, ~55-120 K base64 characters
 const MAX_TEXT = 2000;
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
     const response = await getClient().messages.create(
       {
         model: MODEL,
-        max_tokens: 500,
+        max_tokens: 900, // v0.67.0: the space description too
         system: LOOK_SYSTEM,
         tools: [LOOK_TOOL as unknown as Anthropic.Tool],
         tool_choice: { type: "auto", disable_parallel_tool_use: true },

@@ -47,7 +47,50 @@ export type IssueKind = (typeof ISSUES)[number];
 export const SAFETY: IssueKind[] = ["unsafe_chair", "no_space", "trip_hazard", "aid_out_of_reach"];
 
 export type Issue = { kind: IssueKind; detail: string };
-export type Verdict = { ok: boolean; issues: Issue[]; scene: string; say: string | null };
+
+/**
+ * v0.67.0 (the owner: "a Claude AI analysis of the patient's space and surroundings, stored as part of the session
+ * summary … to see how the AI sees the patient and surroundings; we can learn a lot from it"): the set-up as Claude
+ * sees it, for the physio. Each field is a fixed choice (so looks can be compared and counted across sessions), plus
+ * a few sentences of notes. Never the person's appearance or identity; no diagnosis.
+ */
+export const SPACE_CHOICES = {
+  room: ["living_room", "bedroom", "kitchen", "office", "clinic", "hallway", "outdoors", "other", "unclear"],
+  seating: ["fixed_chair", "chair_with_arms", "office_chair_wheels", "swivel_chair", "sofa", "armchair", "stool", "bed", "wheelchair", "standing", "none", "unclear"],
+  clear_space: ["plenty", "enough", "tight", "very_tight", "unclear"],
+  floor: ["clear", "some_clutter", "trip_hazards", "unclear"],
+  lighting: ["good", "dim", "backlit", "uneven", "unclear"],
+  camera_height: ["good", "too_low", "too_high", "unclear"],
+  camera_distance: ["good", "too_close", "too_far", "unclear"],
+  camera_tilt: ["level", "tilted", "unclear"],
+  body_in_view: ["full", "upper_body", "partial", "unclear"],
+  clothing: ["fitted", "loose", "very_loose", "unclear"],
+} as const;
+export type SpaceField = keyof typeof SPACE_CHOICES;
+export type Space = { [K in SpaceField]: (typeof SPACE_CHOICES)[K][number] } & {
+  aids_seen: string[];     // walker, cane, crutches, wheelchair, grab rail… as seen, a word or two each
+  others: ("person" | "pet")[];
+  notes: string;           // how Leena sees the set-up, for the physio, a few sentences
+};
+export const AIDS_SEEN = ["walker", "cane", "crutches", "wheelchair", "grab_rail", "table_for_support", "other"] as const;
+export const MAX_NOTES = 500;
+
+export type Verdict = { ok: boolean; issues: Issue[]; scene: string; say: string | null; space?: Space | null };
+
+/** One look, as saved with the session (`session_results.looks`) and shown to the physio. */
+export type LookRecord = {
+  at: string;              // ISO time
+  why: LookWhy;
+  station: string | null;
+  exercise: string | null;
+  ok: boolean;
+  scene: string;
+  issues: Issue[];
+  said: string | null;     // what Leena said because of it (null: nothing)
+  space: Space | null;
+  model: string | null;
+  ms: number | null;
+};
 
 /** What the page sends with the picture: why it looked and what this position needs, in words. */
 export type LookAsk = {
@@ -166,8 +209,51 @@ export function cleanVerdict(v: unknown): Verdict | null {
   let say: string | null = clip(o.say, MAX_SAY) || null;
   if (say && DEGREES.test(say)) say = null;
   const isOk = typeof o.ok === "boolean" ? o.ok && issues.length === 0 : issues.length === 0;
-  return { ok: isOk, issues, scene: clip(o.scene, MAX_SCENE), say };
+  return { ok: isOk, issues, scene: clip(o.scene, MAX_SCENE), say, space: cleanSpace(o.space) };
 }
+
+/** The space description, checked: each field one of its choices (else "unclear"), notes short. Null if missing. */
+export function cleanSpace(v: unknown): Space | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(SPACE_CHOICES) as SpaceField[]) {
+    const allowed = SPACE_CHOICES[k] as readonly string[];
+    out[k] = typeof o[k] === "string" && allowed.includes(o[k] as string) ? o[k] : "unclear";
+  }
+  out.aids_seen = Array.isArray(o.aids_seen)
+    ? Array.from(new Set(o.aids_seen.filter((a): a is string => typeof a === "string" && (AIDS_SEEN as readonly string[]).includes(a)))).slice(0, 6) : [];
+  out.others = Array.isArray(o.others) ? Array.from(new Set(o.others.filter((a) => a === "person" || a === "pet"))) : [];
+  out.notes = clip(o.notes, MAX_NOTES);
+  return out as Space;
+}
+
+const LOOK_WHYS: LookWhy[] = ["station", "poor_scan", "cant_place", "misses"];
+/** The looks saved with a session's results, checked (the browser sends them). */
+export function cleanLooks(raw: unknown): LookRecord[] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const out: LookRecord[] = [];
+  for (const r of raw.slice(0, MAX_LOOKS * 2)) {
+    if (!r || typeof r !== "object") continue;
+    const o = r as Record<string, unknown>;
+    const at = typeof o.at === "string" && !Number.isNaN(Date.parse(o.at)) ? new Date(o.at).toISOString() : null;
+    if (!at || !LOOK_WHYS.includes(o.why as LookWhy)) continue;
+    const v = cleanVerdict({ ok: o.ok, issues: o.issues, scene: o.scene, say: null, space: o.space });
+    if (!v) continue;
+    out.push({
+      at, why: o.why as LookWhy, station: clip(o.station, 60) || null, exercise: clip(o.exercise, 80) || null,
+      ok: v.ok, scene: v.scene, issues: v.issues, said: clip(o.said, MAX_SAY) || null, space: v.space ?? null,
+      model: clip(o.model, 60) || null, ms: typeof o.ms === "number" && Number.isFinite(o.ms) ? Math.round(o.ms) : null,
+    });
+  }
+  return out.length ? out : undefined;
+}
+
+/** Words for the physio: a choice's id ("office_chair_wheels") as "office chair wheels". */
+export const choiceWords = (v: string) => v.replace(/_/g, " ");
+/** The choices worth flagging to the physio (amber). */
+export const SPACE_WARN = new Set<string>(["office_chair_wheels", "swivel_chair", "tight", "very_tight", "trip_hazards", "dim", "backlit",
+  "too_low", "too_high", "too_close", "too_far", "tilted", "partial", "very_loose"]);
 
 /**
  * What Leena says about it, or null: nothing when all is well; otherwise Claude's line, with a safety issue
