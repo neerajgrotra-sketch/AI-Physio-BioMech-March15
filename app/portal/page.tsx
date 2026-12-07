@@ -12,6 +12,8 @@ import { portalPatient, signedInUser } from '@/lib/server/portalAuth'
 import { buildPortal, type ResultRow, type SessionRow } from '@/lib/portal/portal'
 import PortalDashboard, { type PortalNote, type PortalNotification } from '@/components/portal/PortalDashboard'
 import NotPatient from '@/components/portal/NotPatient'
+import { portalGoals } from '@/lib/goals/goals'
+import { GOAL_SELECT, toGoal } from '@/lib/goals/load'
 
 export const dynamic = 'force-dynamic'
 export const fetchCache = 'force-no-store'
@@ -25,7 +27,7 @@ export default async function PortalPage() {
   const db = getServiceClient()
   const pid = me.patient.id
 
-  const [sessionsQ, resultsQ, notesQ, notesNotifQ, clinicQ] = await Promise.all([
+  const [sessionsQ, resultsQ, notesQ, notesNotifQ, clinicQ, goalsQ] = await Promise.all([
     db.from('sessions')
       .select('id, title, objective, status, created_at, scheduled_date, estimated_duration_mins, progress, pause_reason, session_blocks(sequence_order, session_block_exercises(sequence_order, exercise_templates(display_name)))')
       .eq('patient_id', pid).is('capture_subject_id', null)
@@ -36,6 +38,7 @@ export default async function PortalPage() {
     db.from('patient_notes').select('id, body, author_name, created_at').eq('patient_id', pid).order('created_at', { ascending: false }).limit(100),
     db.from('patient_notifications').select('id, kind, title, body, session_id, created_at, read_at').eq('patient_id', pid).order('created_at', { ascending: false }).limit(40),
     db.from('clinics').select('name').eq('id', me.patient.clinic_id).maybeSingle(),
+    db.from('patient_goals').select(GOAL_SELECT).eq('patient_id', pid).neq('status', 'archived').order('created_at'),
   ])
 
   const sessions: SessionRow[] = ((sessionsQ.data ?? []) as any[]).map((s) => {
@@ -71,9 +74,15 @@ export default async function PortalPage() {
   }))
 
   const view = buildPortal(sessions, results)
+  // v0.66.0: the physio's goals (progress in % and words, never degrees) and the trophies.
+  const goals = portalGoals(((goalsQ.data ?? []) as any[]).map(toGoal), results.map((r) => ({
+    at: r.started_at,
+    exercises: r.exercises.map((e) => ({ slug: e.slug || null, avg: e.avg_metric_degrees, reps: e.reps_successful ?? 0 })),
+  })))
   return (
     <PortalDashboard
       view={view}
+      goals={goals}
       firstName={me.patient.first_name ?? (me.patient.full_name ?? '').split(' ')[0] ?? ''}
       clinicName={clinicQ.data?.name ?? null}
       notes={(notesQ.data ?? []) as PortalNote[]}

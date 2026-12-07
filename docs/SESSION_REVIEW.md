@@ -92,3 +92,5 @@ step off in the PR that does it.
 
 - "Adjust next session" from the review: the existing session editor, filled in (target, reps, hold, how forgiving),
   with the reason kept; goals and precautions edited from the same place; later, trends across sessions.
+- Goals exist since v0.66.0 (`patient_goals`, the patient's page and the portal, with trophies); the review should link
+  to them and show which a run moved forward.

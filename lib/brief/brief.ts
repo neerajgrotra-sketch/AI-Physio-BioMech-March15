@@ -41,7 +41,7 @@ export type SessionBrief = {
   exercises: BriefExercise[];
 };
 
-export const MAX_GOAL = 240;
+export const MAX_GOAL = 400; // v0.66.0: the profile goals and the goals set in patient_goals
 export const MAX_NOTE = 160;
 export const MAX_WHY = 200;
 export const MAX_CONTEXT = 600;

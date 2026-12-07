@@ -14,6 +14,9 @@ import { BrandLogo } from '@/components/brand/brand'
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { greetingLine, type ExerciseProgress, type PortalView } from '@/lib/portal/portal'
 import { Card, P } from '@/components/portal/ui'
+import type { PortalGoal, Trophy } from '@/lib/goals/goals'
+
+export type PortalGoals = { active: PortalGoal[]; trophies: Trophy[] }
 
 export type PortalNote = { id: string; body: string; author_name: string | null; created_at: string }
 export type PortalNotification = { id: string; kind: string; title: string; body: string | null; session_id: string | null; created_at: string; read_at: string | null }
@@ -33,8 +36,8 @@ const ago = (iso: string) => {
 const startUrl = (id: string) => `/session?prescription=${encodeURIComponent(id)}`
 const feelWord = (f: string | null) => (f === 'great' ? '🙌 Felt good' : f === 'hard' ? '😮‍💨 Felt hard' : f === 'okay' ? '😐 Okay' : null)
 
-export default function PortalDashboard({ view, firstName, clinicName, notes, notifications }: {
-  view: PortalView; firstName: string; clinicName: string | null; notes: PortalNote[]; notifications: PortalNotification[]
+export default function PortalDashboard({ view, goals, firstName, clinicName, notes, notifications }: {
+  view: PortalView; goals: PortalGoals; firstName: string; clinicName: string | null; notes: PortalNote[]; notifications: PortalNotification[]
 }) {
   const [tab, setTab] = useState<Tab>('home')
   // v0.64.0: the History card that is open; `?session=<result id>` opens one (from a link or, later, a notification).
@@ -59,7 +62,7 @@ export default function PortalDashboard({ view, firstName, clinicName, notes, no
       fetch('/api/portal/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [n.id] }) }).catch(() => {})
     }
     setBell(false)
-    go(n.kind === 'note' ? 'notes' : 'home')
+    go(n.kind === 'note' ? 'notes' : n.kind === 'goal_set' || n.kind === 'goal_achieved' ? 'progress' : 'home')
   }
   const go = (t: Tab) => {
     setTab(t)
@@ -101,7 +104,7 @@ export default function PortalDashboard({ view, firstName, clinicName, notes, no
                   {notifs.length === 0 && <div style={{ padding: 18, color: P.ink3, fontSize: 14 }}>Nothing yet. When your physio sends new exercises or a note, it shows here.</div>}
                   {notifs.map((n) => (
                     <button key={n.id} onClick={() => openNotif(n)} style={{ display: 'flex', gap: 10, width: '100%', textAlign: 'left', padding: '12px 14px', border: 'none', borderBottom: `1px solid ${P.border}`, background: n.read_at ? P.white : P.violetDim, cursor: 'pointer' }}>
-                      <span style={{ fontSize: 20 }}>{n.kind === 'note' ? '📝' : n.kind === 'portal_welcome' ? '👋' : '🏋️'}</span>
+                      <span style={{ fontSize: 20 }}>{n.kind === 'note' ? '📝' : n.kind === 'portal_welcome' ? '👋' : n.kind === 'goal_achieved' ? '🏆' : n.kind === 'goal_set' ? '🎯' : '🏋️'}</span>
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <span style={{ display: 'block', fontWeight: n.read_at ? 500 : 700, fontSize: 14, color: P.ink }}>{n.title}</span>
                         {n.body && <span style={{ display: 'block', fontSize: 13, color: P.ink3, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.body}</span>}
@@ -129,8 +132,8 @@ export default function PortalDashboard({ view, firstName, clinicName, notes, no
       </header>
 
       <div style={{ maxWidth: 960, margin: '0 auto', padding: '20px 16px 48px' }}>
-        {tab === 'home' && <Home view={view} firstName={firstName} notes={notes} goNotes={() => go('notes')} showRun={showRun} />}
-        {tab === 'progress' && <Progress view={view} />}
+        {tab === 'home' && <Home view={view} goals={goals} firstName={firstName} notes={notes} goNotes={() => go('notes')} goProgress={() => go('progress')} showRun={showRun} />}
+        {tab === 'progress' && <Progress view={view} goals={goals} />}
         {tab === 'history' && <History view={view} open={openRun} setOpen={setOpenRun} />}
         {tab === 'notes' && <Notes notes={notes} />}
       </div>
@@ -140,7 +143,7 @@ export default function PortalDashboard({ view, firstName, clinicName, notes, no
 
 // ─── Home ────────────────────────────────────────────────────────────────────
 
-function Home({ view, firstName, notes, goNotes, showRun }: { view: PortalView; firstName: string; notes: PortalNote[]; goNotes: () => void; showRun: (id: string) => void }) {
+function Home({ view, goals, firstName, notes, goNotes, goProgress, showRun }: { view: PortalView; goals: PortalGoals; firstName: string; notes: PortalNote[]; goNotes: () => void; goProgress: () => void; showRun: (id: string) => void }) {
   const last = view.done[0]
   const lastRunOf = (sessionId: string) => view.done.find((d) => d.sessionId === sessionId)
   return (
@@ -152,7 +155,19 @@ function Home({ view, firstName, notes, goNotes, showRun }: { view: PortalView; 
         </p>
       </div>
 
+      <NewTrophy trophies={goals.trophies} onOpen={goProgress} />
+
       <Stats view={view} />
+
+      {goals.active.length > 0 && (
+        <section>
+          <SectionTitle>Your goals</SectionTitle>
+          <GoalList goals={goals.active} />
+          <button onClick={goProgress} style={{ marginTop: 10, border: 'none', background: 'none', color: P.violet, fontWeight: 600, cursor: 'pointer', padding: 0, fontSize: 14 }}>
+            {goals.trophies.length ? `Your trophies (${goals.trophies.length}) →` : 'See your progress →'}
+          </button>
+        </section>
+      )}
 
       <section>
         <SectionTitle>Waiting for you</SectionTitle>
@@ -231,13 +246,15 @@ function Stats({ view }: { view: PortalView }) {
 
 // ─── Progress ────────────────────────────────────────────────────────────────
 
-function Progress({ view }: { view: PortalView }) {
+function Progress({ view, goals }: { view: PortalView; goals: PortalGoals }) {
   return (
     <div style={{ display: 'grid', gap: 18 }}>
       <div>
         <h1 style={{ fontFamily: P.fontHead, fontSize: 28, margin: '4px 0 6px' }}>Your progress</h1>
-        <p style={{ color: P.ink3, margin: 0, fontSize: 15, lineHeight: 1.5 }}>How far you reached in each exercise, as a share of the goal your physio set (100% = right on target), session by session.</p>
+        <p style={{ color: P.ink3, margin: 0, fontSize: 15, lineHeight: 1.5 }}>Your goals, your trophies, and how far you reached in each exercise as a share of the target your physio set (100% = right on target), session by session.</p>
       </div>
+      {goals.active.length > 0 && <section><SectionTitle>Your goals</SectionTitle><GoalList goals={goals.active} /></section>}
+      <TrophyShelf trophies={goals.trophies} hasGoals={goals.active.length > 0} />
       <Stats view={view} />
       <CheckInCalendar view={view} />
       {view.progress.length === 0 && <Card><span style={{ color: P.ink3 }}>Finish a session and your progress starts here.</span></Card>}
@@ -334,6 +351,87 @@ function ReachChart({ p }: { p: ExerciseProgress }) {
         </div>
       )}
     </div>
+  )
+}
+
+// ─── Goals and trophies (v0.66.0) ────────────────────────────────────────────
+
+const GOAL_ICON: Record<string, string> = { movement: '💪', consistency: '📅', personal: '⭐' }
+
+function GoalList({ goals }: { goals: PortalGoal[] }) {
+  return (
+    <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
+      {goals.map((g) => {
+        const pct = Math.max(0, Math.min(100, g.progress.pct))
+        const done = g.progress.reached
+        return (
+          <Card key={g.id} style={{ padding: 18 }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+              <span aria-hidden style={{ fontSize: 22, lineHeight: 1.2 }}>{GOAL_ICON[g.kind] ?? '🎯'}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 17, lineHeight: 1.35 }}>{g.title}</div>
+                {g.why && <div style={{ color: P.ink3, fontSize: 14, marginTop: 3, lineHeight: 1.45 }}>{g.why}</div>}
+              </div>
+            </div>
+            <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`${g.title}: ${g.progress.words}`}
+              style={{ height: 12, borderRadius: 6, background: P.off, border: `1px solid ${P.border}`, overflow: 'hidden', margin: '14px 0 8px' }}>
+              <div style={{ width: `${pct}%`, height: '100%', background: done ? P.green : P.grad, borderRadius: 6, transition: 'width .6s ease' }} />
+            </div>
+            <div style={{ display: 'flex', gap: 8, fontSize: 14, alignItems: 'baseline' }}>
+              <span style={{ flex: 1, color: done ? P.green : P.ink2, fontWeight: 600 }}>{g.progress.words}</span>
+              {g.due && <span style={{ color: P.ink4, fontSize: 13 }}>by {dayShort(g.due)}</span>}
+            </div>
+          </Card>
+        )
+      })}
+    </div>
+  )
+}
+
+const isNew = (t: Trophy) => Date.now() - Date.parse(t.at) < 7 * 24 * 3600 * 1000
+
+/** A banner on Home for a goal reached in the last week. */
+function NewTrophy({ trophies, onOpen }: { trophies: Trophy[]; onOpen: () => void }) {
+  const fresh = trophies.filter(isNew)
+  if (!fresh.length) return null
+  return (
+    <button onClick={onOpen} style={{ display: 'flex', gap: 14, alignItems: 'center', textAlign: 'left', width: '100%', padding: '16px 18px', borderRadius: 16, cursor: 'pointer', fontFamily: 'inherit',
+      border: '1px solid rgba(217,119,6,.35)', background: 'linear-gradient(135deg, rgba(250,204,21,.18), rgba(217,119,6,.08))' }}>
+      <span aria-hidden style={{ fontSize: 40, lineHeight: 1 }}>🏆</span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 13, fontWeight: 800, color: P.amber, textTransform: 'uppercase', letterSpacing: '.05em' }}>{fresh.length === 1 ? 'New trophy' : `${fresh.length} new trophies`}</span>
+        <span style={{ display: 'block', fontFamily: P.fontHead, fontSize: 19, fontWeight: 700, color: P.ink, marginTop: 2 }}>{fresh[0].title}</span>
+        <span style={{ display: 'block', fontSize: 14, color: P.ink3, marginTop: 2 }}>Goal achieved {dayShort(fresh[0].at)}. Well done!</span>
+      </span>
+    </button>
+  )
+}
+
+function TrophyShelf({ trophies, hasGoals }: { trophies: Trophy[]; hasGoals: boolean }) {
+  if (!trophies.length && !hasGoals) return null
+  return (
+    <section>
+      <SectionTitle>Your trophies</SectionTitle>
+      <Card style={{ background: 'linear-gradient(180deg, #fff, #FFFBEB)' }}>
+        {trophies.length === 0 ? (
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', color: P.ink3, fontSize: 15 }}>
+            <span aria-hidden style={{ fontSize: 34, filter: 'grayscale(1)', opacity: 0.4 }}>🏆</span>
+            Reach a goal and its trophy goes here.
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
+            {trophies.map((t) => (
+              <div key={t.id} style={{ textAlign: 'center', padding: '14px 10px', borderRadius: 14, background: P.white, border: `1px solid ${isNew(t) ? 'rgba(217,119,6,.45)' : P.border}`, position: 'relative' }}>
+                {isNew(t) && <span style={{ position: 'absolute', top: 8, right: 8, fontSize: 11, fontWeight: 800, color: P.white, background: P.amber, borderRadius: 8, padding: '1px 6px' }}>NEW</span>}
+                <div aria-hidden style={{ fontSize: 40, lineHeight: 1 }}>🏆</div>
+                <div style={{ fontWeight: 700, fontSize: 14, marginTop: 8, lineHeight: 1.35, color: P.ink }}>{t.title}</div>
+                <div style={{ fontSize: 12, color: P.ink3, marginTop: 4 }}>{dayShort(t.at)}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    </section>
   )
 }
 

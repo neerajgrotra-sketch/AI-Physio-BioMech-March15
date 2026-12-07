@@ -5,6 +5,8 @@
 // All data is fetched here and passed as plain props to SessionPageClient.
 // No Supabase calls ever reach the browser.
 
+import { goalsForBrief } from '@/lib/goals/goals';
+import { GOAL_SELECT, toGoal } from '@/lib/goals/load';
 import { armPosture, canStand, choosesPosture, cleanMobility, mobilitySummary, type Mobility } from '@/lib/patient/mobility';
 import { planSession, planLines, remapRests, type PlanItem } from '@/lib/plan/sessionPlan';
 import { positionSetupFor } from '@/lib/positioning/positionCoach';
@@ -230,6 +232,10 @@ export default async function SessionPage({ searchParams }: PageProps) {
       patientName = pt.full_name as string;
       portalActive = !!(pt as { portal_activated_at?: string | null }).portal_activated_at;
       patientGoals = (pt as { goals?: string | null }).goals ?? null;
+      // v0.66.0: the goals the physio set (patient_goals), in the patient's words, join the profile's goals for Leena.
+      const { data: pg } = await supabase.from('patient_goals').select(GOAL_SELECT).eq('patient_id', data.patient_id).eq('status', 'active');
+      const set = goalsForBrief(((pg ?? []) as any[]).map(toGoal));
+      if (set) patientGoals = [patientGoals?.trim(), `Goals set with their physio: ${set}`].filter(Boolean).join('. ');
       precautions = cleanPrecautions((pt as { precautions?: unknown }).precautions);
       communication = (pt as { coaching_preferences?: unknown }).coaching_preferences ?? null;
       const typeMap: Record<string, PatientType> = {
