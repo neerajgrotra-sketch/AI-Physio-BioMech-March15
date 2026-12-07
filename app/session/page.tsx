@@ -210,6 +210,8 @@ export default async function SessionPage({ searchParams }: PageProps) {
   let patientProfile: PatientProfile | undefined;
   let patientName: string | undefined;
   let patientId: string | undefined;
+  // v0.63.2: whether the patient uses the portal (the summary's Done goes back there).
+  let portalActive = false;
   let mobility: Mobility = {};
   let patientGoals: string | null = null;
   // v0.48.0 (the Session Brief, S2): the physio's precautions and how to talk with the patient.
@@ -220,12 +222,13 @@ export default async function SessionPage({ searchParams }: PageProps) {
     patientId = data.patient_id;
     const { data: pt } = await supabase
       .from('patients')
-      .select('full_name, patient_type, condition_notes, mobility, goals, precautions, coaching_preferences')
+      .select('full_name, patient_type, condition_notes, mobility, goals, precautions, coaching_preferences, portal_activated_at')
       .eq('id', data.patient_id)
       .single();
 
     if (pt) {
       patientName = pt.full_name as string;
+      portalActive = !!(pt as { portal_activated_at?: string | null }).portal_activated_at;
       patientGoals = (pt as { goals?: string | null }).goals ?? null;
       precautions = cleanPrecautions((pt as { precautions?: unknown }).precautions);
       communication = (pt as { coaching_preferences?: unknown }).coaching_preferences ?? null;
@@ -451,6 +454,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       patientProfile={patientProfile}
       patientName={patientName}
       patientId={patientId}
+      portalActive={portalActive}
       previousSession={previousSession ?? undefined}
       pastSessions={pastSessions}
       savedStatus={(data as { status?: string }).status ?? null}

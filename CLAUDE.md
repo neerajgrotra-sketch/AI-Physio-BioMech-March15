@@ -311,6 +311,21 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
 
+## Fixes from run A-C6F01AAD continued (v0.63.2, the owner: "I just randomly shook my arms around, it accepted it")
+
+- Calibration took a swing as the range: the left arm's check ended 11 s in, during the explanation, peak 62°. Any lift
+  from the explanation on was taken, and one that came straight down still counted ("lowering without holding"). Now
+  (`ReachCheck`): a lift isn't taken while she is still explaining (from her demonstration or the ask on), and is measured
+  only once the arm has been still at the top `MEASURE_MS` 0.7 s (within `STEADY_BAND`); up and straight down is asked
+  again ("That was a bit quick for me to measure… slowly, and hold it still"), the arm must come down first (`needDown`),
+  and a second unsteady lift records nothing (`skipped` "unsteady", the usual settings, `learned.ts`).
+- Leena's look saw the office chair on wheels but said nothing: Claude reported the issue with an empty `say`, and
+  `sayFor` needed a line. A safety issue is now always said: Claude's line if it names it, else `ISSUE_LINES` (our own
+  words per issue), put before Claude's line when that is about something else.
+- Saved to finish later, the summary's Done went to the old `/patient` page: no way back to the portal. With the portal
+  active (`patients.portal_activated_at`, `portalActive` from app/session/page.tsx), it reads "Back to my portal" and
+  goes to `/portal`; otherwise to the home page.
+
 ## Fixes from run A-C6F01AAD resumed (v0.63.1, the owner: "Leena kept saying it is out to the side and will not accept")
 
 - Every correct side lift of Left Arm Out was called "in front of you": the upper-arm length (flexionView.ts `ArmLength`)

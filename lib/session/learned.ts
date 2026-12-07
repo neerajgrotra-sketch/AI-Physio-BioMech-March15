@@ -24,6 +24,7 @@ export function armLine(side: "right" | "left" | "both", kind: "forward" | "side
   const name = `${armName(side, kind)}${again ? " (re-check)" : ""}`;
   const rest = r.rest !== null ? `, resting at ${Math.round(r.rest)}°` : "";
   if (r.skipped === "no_lift") return `${name}: no lift seen; the usual form settings are used${rest}.`;
+  if (r.skipped === "unsteady") return `${name}: never held still at the top (twice); not recorded, the usual form settings are used.`;
   if (r.skipped === "in_front") return `${name}: lifted in front twice; not recorded, the usual form settings are used.`;
   const peak = r.peak !== null ? `${Math.round(r.peak)}°` : "?";
   const vs = target !== null && r.peak !== null ? (r.peak >= target ? ` (target ${Math.round(target)}° reached)` : ` (target ${Math.round(target)}°)`) : "";
