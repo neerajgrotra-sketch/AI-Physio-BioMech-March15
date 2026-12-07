@@ -296,6 +296,21 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `newPortalToken` in lib/portal/portal.ts. The v0.60.0 Supabase links (/portal/activate) still work until they expire.
 - Next (BACKLOG.md): a protocol made every day automatically.
 
+## Fixes from run A-C6F01AAD (v0.62.1, the owner's first run as a patient through the portal)
+
+- Seated close to the laptop, the station's set-up (seated arms out and side bends: "torso and hips") asked for the
+  FEET ("tilt the camera down, so I can see your feet"), and the placement locked on a flicker of guessed ankles while
+  the patient was still moving back. `assessPosition` now asks a `torso_and_hips` set-up for the hips and
+  `LAP_BELOW_HIPS` 0.25 torso lengths below them, not the feet ("your hips"); knee extensions (`leg_forward`) still need the feet.
+- After the arm checks Leena said "You've turned a little since I last checked" and checked again, twice, then took the
+  resting position again, with the patient sitting still: SetupWatch remembered the body from the last 1.5 s, as the
+  checked arm came down, and with an arm up the pose model puts the hips lower (torso read 0.32 against 0.23 at rest),
+  so the facing (shoulder width / torso) read 0.88 against 1.15 at rest. Readings now count only at rest, the body is
+  remembered from readings after `remember()`, and a turn needs the facing to change by `FACING_TOL` AND `FACING_REL` 25%.
+- The skeleton drew legs guessed below the picture (scores 0.2-0.5), flickering: `lib/pose/skeletonShow.ts` `showPoint`
+  (score `SHOW_MIN_SCORE` 0.5, inside the picture) for the session skeleton (`drawLive`) and `PoseCanvasOverlay`.
+- Seen, not changed: the right hand held a phone, so the right arm rested at 39-43° and read as the wrong arm lifting.
+
 ## Known gaps (not yet fixed)
 
 - `/api/coach` is open to anyone (patients use it without logging in), so it can run up the Claude bill. It needs the

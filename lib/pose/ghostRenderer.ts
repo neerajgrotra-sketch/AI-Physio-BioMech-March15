@@ -5,6 +5,7 @@
 
 import type { GhostJoints } from './poseBuilders';
 import type { Vec2 } from './bodyFrame';
+import { showPoint } from './skeletonShow';
 
 const GHOST_SEGS: [keyof GhostJoints, keyof GhostJoints][] = [
   ['lShoulder', 'rShoulder'],
@@ -132,7 +133,7 @@ export function drawLive(
   ctx.lineCap = 'round';
   for (const [a, b] of LIVE_PAIRS) {
     const la = lms[a]; const lb = lms[b];
-    if (!la || !lb || (la.visibility ?? 1) < 0.25 || (lb.visibility ?? 1) < 0.25) continue;
+    if (!showPoint(la) || !showPoint(lb)) continue;
     ctx.beginPath();
     ctx.moveTo(la.x * w, la.y * h);
     ctx.lineTo(lb.x * w, lb.y * h);
@@ -141,7 +142,7 @@ export function drawLive(
   }
   for (const i of LIVE_JOINTS) {
     const lm = lms[i];
-    if (!lm || (lm.visibility ?? 1) < 0.25) continue;
+    if (!showPoint(lm)) continue;
     ctx.beginPath();
     ctx.arc(lm.x * w, lm.y * h, 6, 0, Math.PI * 2);
     ctx.fillStyle = col;

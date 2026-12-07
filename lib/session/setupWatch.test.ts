@@ -134,3 +134,26 @@ describe("SetupWatch: staying calibrated", () => {
     expect(lines.every((l) => !/\d/.test(l))).toBe(true); // never a number
   });
 });
+
+describe("v0.62.1: the body is remembered at rest (run A-C6F01AAD)", () => {
+  // With an arm up the hip points sit lower (the torso reads longer), so the facing reads lower: 0.8-0.9 against
+  // 1.1-1.2 at rest in that run. Remembered as the last arm came down, every rest after read as "you've turned".
+  const armUp = body({ h: 0.36 }), rest = body({ h: 0.27 });
+
+  it("readings while the arm is still coming down are not the ones remembered", () => {
+    const w = new SetupWatch();
+    feed(w, 0, 1600, armUp, { atRest: false });
+    w.remember();
+    expect(feed(w, 1600, 400, armUp, { atRest: false })).toEqual([]);
+    expect(w.remembered()).toBeNull();
+    expect(feed(w, 2000, 6000, rest)).toEqual([]);
+    expect(w.remembered()!.torso).toBeCloseTo(0.27, 1);
+  });
+  it("a little wobble of the facing at rest is not a turn; a real turn still is", () => {
+    const ref = body();
+    expect(differences(ref, body({ h: 0.245 }))).not.toContain("turned"); // 0.71 -> 0.87: over 0.15, under a quarter
+    expect(differences(ref, body({ w: 0.07 }))).toContain("turned");
+    const w = calibrated();
+    expect(feed(w, 2000, 6000, body({ w: 0.07 }))[0]).toMatchObject({ kind: "recheck", why: "turned" });
+  });
+});

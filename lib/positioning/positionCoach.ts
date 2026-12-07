@@ -123,6 +123,8 @@ function setupOf(p: ExercisePrescription): PositionSetup {
 
 // v0.22.1: 0.5 (was 0.45; run A-D72C855F read 0.46-0.48 again and again, side on in a swivel chair).
 export const SIDE_ON_BELOW = 0.5;
+/** v0.62.1: a "torso and hips" set-up needs this many torso lengths below the hips in the picture (the top of the lap). */
+export const LAP_BELOW_HIPS = 0.25;
 
 const COVER_RANK: Record<string, number> = { upper_body: 0, torso_and_hips: 1, full_body: 2 };
 
@@ -288,6 +290,12 @@ export function assessPosition(
     const hy = lowest(["left_hip", "right_hip"]);
     needBottom = hy ?? shMid.y + torso;
     bottomMissing = hy === null;
+  } else if (setup.coverage === "torso_and_hips" && setup.reach !== "leg_forward") {
+    // v0.62.1 (run A-C6F01AAD, seated arms out): the hips and the top of the lap, not the feet (knees still need them). It asked for the feet,
+    // and the lock then came on a flicker of guessed ankles while the patient was still moving back.
+    const hy = lowest(["left_hip", "right_hip"]);
+    needBottom = hy === null ? shMid.y + torso : hy + torso * LAP_BELOW_HIPS;
+    bottomMissing = hy === null;
   } else {
     const ay = lowest(["left_ankle", "right_ankle"]);
     // Need the feet: if they are not seen, they are off the bottom.
@@ -299,7 +307,7 @@ export function assessPosition(
   const span = needBottom - needTop;
   const topOut = needTop < (handsCut ? M + CUT_TOP_MARGIN : M);
   const bottomOut = needBottom > 1 - M || bottomMissing;
-  const feetWord = setup.coverage === "upper_body" ? "your hips" : "your feet";
+  const feetWord = setup.coverage === "upper_body" || (setup.coverage === "torso_and_hips" && setup.reach !== "leg_forward") ? "your hips" : "your feet";
 
   if (span > 1 - 2 * M || (topOut && bottomOut)) {
     const room = setup.reach === "stand_up" ? "room to stand up" : setup.reach.startsWith("arm") ? "your arms above your head" : feetWord;

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 
 import type { PoseFrame } from "@/lib/types/pose";
+import { showPoint } from "@/lib/pose/skeletonShow";
 
 type Props = {
   frame: PoseFrame | null;
@@ -69,12 +70,9 @@ function getKeypoint(frame: PoseFrame | null, name: string): OverlayKeypoint | n
   };
 }
 
-function isVisible(
-  keypoint: OverlayKeypoint | null,
-  minScore = 0.2
-): keypoint is OverlayKeypoint {
-  if (!keypoint) return false;
-  return (keypoint.score ?? 1) >= minScore;
+// v0.62.1: only points seen well, inside the picture (lib/pose/skeletonShow.ts); guessed legs flickered.
+function isVisible(keypoint: OverlayKeypoint | null): keypoint is OverlayKeypoint {
+  return showPoint(keypoint);
 }
 
 export default function PoseCanvasOverlay({
