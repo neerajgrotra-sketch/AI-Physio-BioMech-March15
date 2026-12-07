@@ -11,7 +11,8 @@
 //   - "recheck": do the station's calibration again (the arm checks, briefly, or the scan), with a spoken reason.
 //     The arm checks' "forward" and "straight" readings come from BlazePose's 3D estimate, which swings with how the
 //     body faces the camera, so a turn, or coming back changed, makes them wrong.
-// When (each judged on a steady second and a half of readings, while placed and at rest between reps):
+// When (each judged on a steady second and a half of readings, while placed and at rest between reps; the body is
+// remembered the same way, at rest, from readings after the calibration):
 //   - back after `AWAY_MS` or more out of view: the body compared with the one remembered. The same: rebase. Changed
 //     (closer or further by `SIZE_TOL`, turned by `FACING_TOL`, sitting / standing, different proportions, which may be
 //     someone else): recheck. Away `LONG_AWAY_MS` or more: recheck (the chair, the light, the camera may have moved).
@@ -27,7 +28,8 @@ export const STEADY_MS = 1200;   // readings spanning this long, while placed...
 export const WINDOW_MS = 1500;   // ...out of the last this long
 export const CHANGE_MS = 2500;   // a change while present must last this long
 export const SIZE_TOL = 0.2;     // torso (or shoulders) 20% bigger or smaller: closer or further
-export const FACING_TOL = 0.15;  // shoulder width per torso length: turned
+export const FACING_TOL = 0.15;  // shoulder width per torso length: turned...
+export const FACING_REL = 0.25;  // ...and by this share of it (v0.62.1: the hip points move as an arm goes up)
 export const BODY_TOL = 0.2;     // upper arm per torso length: other proportions
 export const MAX_RECHECKS = 2;
 const MIN_SCORE = 0.5;
@@ -111,7 +113,8 @@ export function differences(ref: BodyReading, cur: BodyReading, withBody = false
   const r = ref.torso && cur.torso ? cur.torso / ref.torso : ref.shoulderW && cur.shoulderW && ref.facing !== null && cur.facing !== null
     && Math.abs(ref.facing - cur.facing) <= FACING_TOL ? cur.shoulderW / ref.shoulderW : null;
   if (r !== null && Math.abs(r - 1) > SIZE_TOL) out.push(r > 1 ? "closer" : "further");
-  if (ref.facing !== null && cur.facing !== null && Math.abs(cur.facing - ref.facing) > FACING_TOL) out.push("turned");
+  if (ref.facing !== null && cur.facing !== null && Math.abs(cur.facing - ref.facing) > FACING_TOL
+    && Math.abs(cur.facing / ref.facing - 1) > FACING_REL) out.push("turned");
   if (ref.posture && cur.posture && ref.posture !== cur.posture) out.push("posture");
   if (withBody && ref.armShare !== null && cur.armShare !== null && Math.abs(cur.armShare / ref.armShare - 1) > BODY_TOL) out.push("body");
   return out;
@@ -152,8 +155,10 @@ export class SetupWatch {
   private diffKey = "";
   rechecks = 0;
 
-  /** The body to compare against from now on (after a calibration): the next steady reading. */
-  remember() { this.wantRef = true; }
+  /** The body to compare against from now on (after a calibration): the next steady reading at rest, from readings
+   *  taken after this call. v0.62.1 (run A-C6F01AAD): it was taken from the last second and a half, as the arm checked
+   *  last came down; the hip points move when an arm is up, so at rest she read "you've turned" and re-checked twice. */
+  remember() { this.wantRef = true; this.buf = []; }
   /** Nothing to compare against (a new station, before it is calibrated). */
   forget() { this.ref = null; this.wantRef = false; this.returned = null; this.diffSince = null; }
   /** The body remembered, for the log. */
@@ -171,11 +176,13 @@ export class SetupWatch {
       if (awayMs >= AWAY_MS && this.ref) this.returned = { awayMs: Math.max(awayMs, this.returned?.awayMs ?? 0) };
     }
     if (!o.placed || !o.body) { this.buf = []; this.diffSince = null; return null; }
+    // Readings only at rest: an arm up moves the hip points (the torso length), and with it the facing.
+    if (!o.atRest) { this.buf = []; return null; }
     this.buf = [...this.buf, { t: o.t, b: o.body }].filter((r) => o.t - r.t <= WINDOW_MS);
     if (o.t - this.buf[0].t < STEADY_MS) return null;
     const cur = steadyOf(this.buf);
     if (this.wantRef) { this.ref = cur; this.wantRef = false; this.diffSince = null; return null; }
-    if (!this.ref || !o.atRest) return null;
+    if (!this.ref) return null;
 
     if (this.returned) {
       const { awayMs } = this.returned;

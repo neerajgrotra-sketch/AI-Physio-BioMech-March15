@@ -326,3 +326,24 @@ describe("v0.45.1: sit to stand with the patient already standing (run A-F5D18BA
     }
   });
 });
+
+describe("v0.62.1: seated torso and hips needs the hips, not the feet (run A-C6F01AAD)", () => {
+  const noFeet = (b: PixelBody) => { const { left_ankle, right_ankle, ...rest } = b; return rest; };
+  const seatedBend = positionSetupFor(buildPrescription("standing_side_bend_left", "x", 3, 2000, {}, 0, 25, 15, null, null, { patientPosition: "seated" })!);
+
+  it("a seated side bend (and the arms-out station it joins) is placed with the feet out of the picture", () => {
+    expect(seatedBend).toMatchObject({ coverage: "torso_and_hips", reach: "arm_up_side" });
+    const a = assessPosition(at(noFeet(seatedFront())), seatedBend);
+    expect(a.issue?.id).not.toBe("tilt_down");
+    expect(a.ok).toBe(true);
+  });
+  it("but the hips must be in the picture, with a little of the lap", () => {
+    const low = place(seatedFront(), 1, 640, 640); // hips at the bottom edge
+    const a = assessPosition(at(noFeet(low)), seatedBend);
+    expect(a.issue?.id).toBe("tilt_down");
+    expect(a.issue?.say).toContain("your hips");
+  });
+  it("knee exercises still need the feet", () => {
+    expect(assessPosition(at(noFeet(goodSeatedSide())), KNEE_R).issue?.id).toBe("tilt_down");
+  });
+});
