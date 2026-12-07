@@ -311,6 +311,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
 
+## Two summaries: a simple one for the patient (v0.64.0, docs/SESSION_REVIEW.md step 1)
+
+- The owner: the end screen showed the AI's clinical report to the patient ("super complicated"). Now
+  `lib/session/patientSummary.ts` (pure, tested): `headline` from the numbers, and one thing that went well and one for
+  next time (`patientPrompt` to the fast model, JSON, `parsePatientAi` refuses degrees, clinical words and long lines;
+  else `fallbackSummary` from the reps and failure reasons, `tipFor`), saved as JSON text in `summary_patient`
+  (`encodePatientSummary`, `readPatientSummary`; resultsPayload keeps only ours). The clinical text goes to
+  `summary_clinical` and `claude_summary` (admin only). The end screen (`SessionSummaryOverlay`, `EndSummary`): headline,
+  session score (kept, the owner's decision), what went well, for next time, each exercise's reps, not done yet; View
+  Debug Logs only with `showSessionDetails`. The portal shows the two lines (`LeenaSays`), "How it went" on a stopped
+  session's card, and `?session=<result id>` opens that run in History. The plan's next steps (the physio's session
+  list, the review page, therapy video with switchable markers) are in docs/SESSION_REVIEW.md.
+
 ## Knee exercises wait for their scan (v0.63.3, run A-C6F01AAD, the owner: "while she was calibrating I moved my knee and it was accepted as a rep")
 
 - Knee exercises have no quick check, so nothing held the reps while the side-on station's scan ran: placed after the
