@@ -322,6 +322,22 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   Mark reviewed / ✓ Reviewed (undo): `physio_reviewed`, `reviewed_at`, `reviewed_by`; any physio in the clinic (the
   owner's decision; the existing update policy).
 
+## Goals and trophies (v0.66.0, the owner: "goals that show up on the patient portal so the patient can track against them … trophies for achieving their goals"; migration `20261219000000_patient_goals.sql`, applied)
+
+- `patient_goals` (RLS: the clinic's staff; patients read them only through the portal's service-role reads): kind
+  `movement` (`exercise_slug`, `target_deg` in measured units, `baseline_deg` = the last session before the goal, else
+  the first after; knees entered as "within N° of straight", stored 180 − N), `consistency` (`days_per_week`, `weeks` in a
+  row, Monday-Sunday UTC weeks), `personal` (the physio sets `stage`); `title` in the patient's words, optional `why`,
+  `due_date`; status active / achieved / archived (`achieved_at`, `achieved_by` auto | physio). Triggers notify the
+  patient (`patient_notifications` kinds `goal_set`, `goal_achieved`, `goal_id`; emailed by /api/portal/notify too).
+- `lib/goals/goals.ts` (pure, `goals.test.ts`): `progressOf` (% and words, never degrees; movement from each session's
+  average counted rep, reached at the target), `newlyReached`, `portalGoals` (active + trophies), `goalsForBrief`,
+  `checkGoal`. `lib/goals/load.ts` (`goalRuns`, `toGoal`, any client); `lib/server/goals.ts` `autoAchieve`, run by
+  app/api/session/results after saving (returns `achieved`, shown as "🏆 Goal achieved!" on the end screen).
+- Admin: `components/admin/GoalsPanel.tsx` on the patient's page (add, stage, Mark achieved, Archive, Reopen, Delete; the
+  physio sees degrees). Portal: "Your goals" with progress bars on Home and Progress, a "New trophy" banner for a week,
+  the trophy shelf on Progress. Leena: active goal titles join the profile's goals in the Brief (`MAX_GOAL` 400).
+
 ## Two summaries: a simple one for the patient (v0.64.0, docs/SESSION_REVIEW.md step 1)
 
 - The owner: the end screen showed the AI's clinical report to the patient ("super complicated"). Now

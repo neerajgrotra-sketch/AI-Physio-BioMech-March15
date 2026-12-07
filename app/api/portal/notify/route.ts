@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const { data: pending } = await db.from("patient_notifications")
     .select("id, title, body").eq("patient_id", patient.id).is("emailed_at", null).is("read_at", null)
-    .in("kind", ["protocol_assigned", "note"]).gte("created_at", since).order("created_at");
+    .in("kind", ["protocol_assigned", "note", "goal_set", "goal_achieved"]).gte("created_at", since).order("created_at");
   if (!pending?.length) return NextResponse.json({ emailed: 0 });
 
   const origin = new URL(req.url).origin;

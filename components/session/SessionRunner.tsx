@@ -423,6 +423,8 @@ type EndSummary = {
   exerciseResults: { name: string; successful: number; prescribed: number; failed: number; }[];
   partial?: boolean;
   paused?: boolean;
+  /** v0.66.0: the physio's goals this session reached (from the results route). */
+  trophies?: string[];
 };
 
 function SessionSummaryOverlay({ summary, sessionTitle, onDone, onViewLogs, doneLabel, showLogs }: {
@@ -455,6 +457,15 @@ function SessionSummaryOverlay({ summary, sessionTitle, onDone, onViewLogs, done
           )}
           {sessionTitle && <div style={{ fontSize: 15, color: "#7d8590", marginTop: 6 }}>{sessionTitle} · {mins} min</div>}
         </div>
+
+        {!!summary.trophies?.length && (
+          <div style={{ background: "rgba(234,179,8,0.12)", border: "1px solid rgba(234,179,8,0.5)", borderRadius: 16, padding: "18px 20px", textAlign: "center" }}>
+            <div style={{ fontSize: 40, lineHeight: 1 }}>🏆</div>
+            <div style={{ fontSize: 20, fontWeight: 800, color: "#facc15", marginTop: 8 }}>{summary.trophies.length === 1 ? "Goal achieved!" : `${summary.trophies.length} goals achieved!`}</div>
+            {summary.trophies.map((t, i) => <div key={i} style={{ fontSize: 17, color: "#e6edf3", marginTop: 6 }}>{t}</div>)}
+            <div style={{ fontSize: 14, color: "#7d8590", marginTop: 8 }}>It's on your trophy shelf in your portal.</div>
+          </div>
+        )}
 
         <div style={{ background: scoreColor + "12", border: `1px solid ${scoreColor}40`, borderRadius: 16, padding: "20px", textAlign: "center" }}>
           <div style={label}>Session score</div>
@@ -2110,6 +2121,11 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
       const out = await res.json().catch(() => ({}));
       if (res.ok) {
         writeDebugLog("success", "RESULTS", `Results saved — ${exerciseRows.length} exercises`, `id=${out.id}`);
+        const achieved: string[] = Array.isArray(out.achieved) ? out.achieved.filter((t: unknown): t is string => typeof t === "string") : [];
+        if (achieved.length) {
+          writeDebugLog("success", "GOALS", `Goal${achieved.length === 1 ? "" : "s"} achieved: ${achieved.join("; ")}`);
+          setSessionSummary((s) => (s ? { ...s, trophies: achieved } : s));
+        }
         if (feedbackRef.current && !feedbackSentRef.current) {
           // Sent with the results only if it was chosen before they went; otherwise now.
           resultIdRef.current = out.id ?? null;

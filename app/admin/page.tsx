@@ -8,6 +8,7 @@
 
 import { doneCount, isToDo, outcomeOf, totalCount } from "@/lib/session/outcome";
 import PortalPanel, { PortalLink, notifyPatient } from "@/components/admin/PortalPanel";
+import GoalsPanel from "@/components/admin/GoalsPanel";
 import { looksLikeEmail } from "@/lib/portal/portal";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { VARIANTS as LEENA_VARIANTS } from "@/lib/coach/leena";
@@ -1346,6 +1347,8 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                   {patient.goals && <div><div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4 }}>Goals</div><div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{patient.goals}</div></div>}
                 </div>
               )}
+              {/* v0.66.0: the physio's goals for the patient, shown in their portal with trophies. */}
+              <GoalsPanel patientId={patient.id} />
               {/* v0.60.0: the patient portal (link, status, notes to the patient). */}
               <PortalPanel patientId={patient.id} patientName={patient.full_name} />
               <div>

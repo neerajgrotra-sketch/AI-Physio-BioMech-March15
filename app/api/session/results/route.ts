@@ -9,12 +9,13 @@
 // template is looked up from its slug, so a patient's history can follow an
 // exercise across sessions.
 //
-// POST { sessionId, session: {...}, exercises: [{ slug, ... }] }  ->  { id }
+// POST { sessionId, session: {...}, exercises: [{ slug, ... }] }  ->  { id, achieved: [goal titles] }
 // ============================================================
 
 import { NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/serviceClient";
 import { cleanSession, cleanExercises } from "@/lib/session/resultsPayload";
+import { autoAchieve } from "@/lib/server/goals";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -62,5 +63,7 @@ export async function POST(req: Request) {
     const { error: eErr } = await supabase.from("exercise_results").insert(rows);
     if (eErr) return NextResponse.json({ id: row.id, error: `exercise_results: ${eErr.message}` }, { status: 207 });
   }
-  return NextResponse.json({ id: row.id, exercises: exercises.length });
+  // v0.66.0: goals reached by the numbers become trophies (the database notifies the patient).
+  const achieved = session.patient_id ? await autoAchieve(supabase, session.patient_id) : [];
+  return NextResponse.json({ id: row.id, exercises: exercises.length, achieved });
 }
