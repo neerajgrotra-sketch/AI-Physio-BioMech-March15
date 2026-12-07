@@ -44,6 +44,7 @@ import { maxPlaneNow, forwardRefNow } from "@/lib/interpreter/movementInterprete
 import { straightRefNow } from "@/lib/biomechanics/world3d";
 import { versionLabel } from "@/lib/app/version";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
+import { RestFirst, restFirstApplies } from "@/lib/session/scanHold";
 import { calibrationKindFor, calibrateThresholds, applyThresholds, FeatureSpikeFilter } from "@/lib/engine/calibration";
 
 import type { MovementFeatures } from "@/lib/types/movement";
@@ -318,11 +319,12 @@ export function useInferenceLoop() {
   // Held by the screen during the range check (lib/session/reachCheck.ts):
   // before the first rep, nothing counts while it is on.
   const repHoldRef = useRef(false);
+  const restFirstRef = useRef<{ slug: string; rule: RestFirst }>({ slug: "", rule: new RestFirst() });
   // Set by the screen while the patient is away or being repositioned
   // (lib/session/presence.ts): reps stop, at any point of the exercise. A rep
   // in progress is dropped, not failed (the owner's run: stray detections in an
   // empty room started holds and read out "rep failed").
-  const frozenRef = useRef<null | "away" | "reposition">(null);
+  const frozenRef = useRef<null | "away" | "reposition" | "scan">(null);
   // v0.53.2 (run A-27B2B914): a knee exercise done standing doesn't count (lib/interpreter/seatedGuard.ts).
   const seatedGuardRef = useRef<{ slug: string; guard: SeatedGuard } | null>(null);
   const sideBendRef = useRef<SideBendFlow | null>(null);
@@ -621,9 +623,18 @@ export function useInferenceLoop() {
             if (!seatedGuardRef.current || seatedGuardRef.current.slug !== slugNow)
               seatedGuardRef.current = { slug: slugNow, guard: new SeatedGuard(seatedOnly(slugNow)) };
             const standingNow = seatedGuardRef.current.guard.update(nowMs, smoothedFeatures.thighDrop ?? null);
+            // v0.63.3 (run A-C6F01AAD): a knee exercise starts only from rest (lib/session/scanHold.ts): after the
+            // reps were held (the scan, placing, a freeze), the knee must be seen bent before a rep can start; the
+            // owner's knee read straight the moment the reps opened and a hold began during the scan.
+            if (restFirstRef.current.slug !== slugNow) { restFirstRef.current.slug = slugNow; restFirstRef.current.rule.reset(); }
+            const heldNow = !framingCallbacks.getPrerequisiteResult().allMet || repHoldRef.current ||
+              (!!framingCallbacks.setupCheckedFor && framingCallbacks.setupCheckedFor() !== (activePrescription.id ?? null)) ||
+              !calibrationCompleteRef.current || !!frozenRef.current || standingNow || peopleUnsure;
+            const restBlock = restFirstRef.current.rule.update(nowMs, heldNow, output.activeMetricValue,
+              activePrescription.startThreshold, restFirstApplies(activeMetric)) && repStateRef.current.phase === "ready";
             if ((frozenRef.current || standingNow || peopleUnsure) && repStateRef.current.phase !== "complete") {
               output.repState = dropRepInProgress(repStateRef.current);
-            } else if (gateClosed) {
+            } else if (gateClosed || restBlock) {
               output.repState = {
                 ...repStateRef.current,
                 justCompletedRep: false,
@@ -985,6 +996,8 @@ export function useInferenceLoop() {
     },
     /** Hold the rep counter before the first rep (the range check). */
     setRepHold: (on: boolean) => { repHoldRef.current = on; },
+    /** v0.63.3: how long a knee exercise has waited for the leg to be seen resting since the reps opened (null: not waiting). */
+    restWaitingMs: () => restFirstRef.current.rule.waitingMs(Date.now()),
     /** Record each exercise for replay tests; `index` gives the exercise's place in the run. */
     setRecording: (on: boolean, ctx?: { sessionId: string | null; index: () => number }) => {
       recordOnRef.current = on;
@@ -998,7 +1011,7 @@ export function useInferenceLoop() {
       return out;
     },
     /** Stop reps (any phase) while the patient is away or being repositioned. */
-    setFrozen: (why: null | "away" | "reposition") => { frozenRef.current = why; },
+    setFrozen: (why: null | "away" | "reposition" | "scan") => { frozenRef.current = why; },
     /** v0.61.0: track several people (MediaPipe's Pose Landmarker) and follow only the patient; read when tracking
      *  starts (Coach Lab `multiPerson`). Off: the single-person detector, with the person lock as a jump guard. */
     setMultiPerson: (on: boolean) => { multiPersonRef.current = on; },

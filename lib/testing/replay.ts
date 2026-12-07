@@ -18,6 +18,7 @@ import { setMaxPlaneDeg, maxPlaneNow, setForwardRef, forwardRefNow } from "@/lib
 import { applyWorld3DForm, setStraightRef, straightRefNow, type Arm3D } from "@/lib/biomechanics/world3d";
 import { decodeFrames, type Recording, type RecEvent } from "@/lib/testing/recording";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
+import { RestFirst, restFirstApplies } from "@/lib/session/scanHold";
 import { applyThresholds, calibrateThresholds, calibrationKindFor, FeatureSpikeFilter } from "@/lib/engine/calibration";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { PoseFrame } from "@/lib/types/pose";
@@ -58,6 +59,7 @@ export function replay(
   let calibStart: number | null = null;
   let calibrated = false;
   let wasPositioned = false;
+  const restFirst = new RestFirst();
   const events: ReplayEvent[] = [];
   let completeAt: number | null = null;
   const metric: Array<number | null> = [];
@@ -111,8 +113,11 @@ export function replay(
     const gateClosed = rep.phase === "ready" && rep.repCount === 0 && (!positioned(i) || repHold(i) || !calibrated);
     // v0.53.2: a knee exercise done standing doesn't count (lib/interpreter/seatedGuard.ts), as in the loop.
     const standing = seatedGuard.update(now, f.thighDrop ?? null);
+    // v0.63.3, as in the loop: a knee exercise starts only from rest (lib/session/scanHold.ts).
+    const restBlock = restFirst.update(now, !positioned(i) || repHold(i) || !calibrated || frozen(i) || standing,
+      out.activeMetricValue, p.startThreshold, restFirstApplies(p.target.metric)) && rep.phase === "ready";
     rep = (frozen(i) || standing) && rep.phase !== "complete" ? dropRepInProgress(rep)
-      : gateClosed ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false } : out.repState;
+      : gateClosed || restBlock ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false } : out.repState;
     for (const e of bendFlow.update(rep, p, out.activeMetricValue)) bends.push({ ...e, t: now });
     metric.push(out.activeMetricValue);
     sides.push({ right: sideOf(f, "right"), left: sideOf(f, "left") });

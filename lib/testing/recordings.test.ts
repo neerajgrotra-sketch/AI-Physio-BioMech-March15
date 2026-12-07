@@ -72,7 +72,10 @@ const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }
   // v0.53.3: same 6 reps; a half lift about 82 s in now reads as one arm only.
   "A-27B2B914-2-shoulder_abduction_bilateral.json.gz": { repCount: 6, fails: ["failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_form"], why: "a half lift now reads as one arm only" },
   // v0.53.2: rep 5 (about 39 s in) was done standing, the thigh hanging (lib/interpreter/seatedGuard.ts); it no longer counts.
-  "A-27B2B914-8-knee_extension_bilateral.json.gz": { repCount: 6, fails: [], why: "a standing rep in a seated knee exercise" },
+  // v0.63.3 (run A-C6F01AAD: knee reps counted before the scan was done): two more no longer count, the legs were
+  // straightened while the reps were frozen (before the first placement, and while away) and counted as they opened;
+  // a knee exercise now starts only from rest (lib/session/scanHold.ts).
+  "A-27B2B914-8-knee_extension_bilateral.json.gz": { repCount: 4, fails: [], why: "a standing rep in a seated knee exercise; two legs straightened while frozen" },
   // v0.55.1 (the owner: "accepting the wrong knee"): reps 7 and 8 were held with the left leg down under the chair
   // (its knee put on the hip-ankle line read 140-165°), and rep 2 had it drop half way through the hold
   // (lib/biomechanics/legReach.ts). Those three no longer count.
