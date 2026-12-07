@@ -24,6 +24,7 @@ import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { demoCycle, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { liftCaption, targetPhrase } from "@/lib/coaching/plainHeight";
 import { C, Badge, Field, Input, Textarea, Select, UnitToggle, Btn, SectionHeader, Toast } from "@/components/admin/ui";
+import { loadRuns, RunsList, type RunItem } from "@/components/admin/SessionRuns";
 import { LibraryTab } from "@/components/admin/library/LibraryTab";
 import { adaptationLine, type Adaptation } from "@/lib/brain/gate";
 import { sumUsage, money, tokenCount, ROUTE_NAMES, type UsageRow } from "@/lib/ai/pricing";
@@ -98,6 +99,7 @@ interface SessionResult {
   id: string; prescription_id: string | null; patient_id: string | null;
   started_at: string; completed_at: string | null; duration_ms: number | null;
   mobility_score: number | null; claude_summary: string | null;
+  physio_reviewed?: boolean; reviewed_at?: string | null; // v0.65.0
   patient_feedback?: "great" | "okay" | "hard" | null; // the patient's own answer at the end (v0.24.2)
   scan_quality?: Array<{ group: string; rating: string; seenPct: number | null; lighting: string; brightness: number | null; why: string }> | null; // v0.31.0
   adaptations?: Adaptation[] | null; // v0.44.0: what Leena's brain did
@@ -416,7 +418,7 @@ function PatientFormPanel({ initial, onSave, onCancel, saving, title, patientId,
 
 // ─── Session Results Drill-down ───────────────────────────────────────────────
 
-function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }: { prescriptionId: string; sessionTitle: string; patient?: Pick<Patient, "date_of_birth" | "mobility"> | null; onClose: () => void; }) {
+function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, onClose, onReviewed }: { prescriptionId: string; resultId?: string; sessionTitle: string; patient?: Pick<Patient, "date_of_birth" | "mobility"> | null; onClose: () => void; onReviewed?: () => void; }) {
   const supabase = getSupabaseClient();
   const [result, setResult] = useState<SessionResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -430,7 +432,8 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
       supabase.from("ai_usage").select("route, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, chars, cost_usd").eq("session_id", prescriptionId).limit(5000)
         .then(({ data }) => setUsage((data ?? []) as UsageRow[]));
       const [{ data: res }, { data: blocks }, { data: peOld }] = await Promise.all([
-        supabase.from("session_results").select("*, exercise_results(id, sequence_order, reps_prescribed, reps_attempted, reps_successful, reps_failed, hold_compliance_rate, failed_hold_count, failed_height_count, failed_balance_count, failed_isolation_count, avg_metric_degrees, target_metric_degrees, avg_hold_ms, landmark_confidence_pct, movement_timeline, comfortable_range_deg, posture)").eq("prescription_id", prescriptionId).order("created_at", { ascending: false }).limit(1).single(),
+        supabase.from("session_results").select("*, exercise_results(id, sequence_order, reps_prescribed, reps_attempted, reps_successful, reps_failed, hold_compliance_rate, failed_hold_count, failed_height_count, failed_balance_count, failed_isolation_count, avg_metric_degrees, target_metric_degrees, avg_hold_ms, landmark_confidence_pct, movement_timeline, comfortable_range_deg, posture)")// v0.65.0: one run when opened from the runs list, else the assignment's latest.
+          .match(resultId ? { id: resultId } : { prescription_id: prescriptionId }).order("created_at", { ascending: false }).limit(1).single(),
         supabase.from("session_blocks").select("sequence_order, session_block_exercises(sequence_order, watch_for, exercise_templates(display_name, slug))").eq("session_id", prescriptionId).order("sequence_order"),
         supabase.from("prescription_exercises").select("sequence_order, exercise_templates(display_name, slug)").eq("prescription_id", prescriptionId).order("sequence_order"),
       ]);
@@ -454,7 +457,19 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
       setLoading(false);
     }
     load();
-  }, [prescriptionId, supabase]);
+  }, [prescriptionId, resultId, supabase]);
+
+  // v0.65.0 (docs/SESSION_REVIEW.md step 2): any physio in the clinic may mark a run reviewed, or undo it.
+  const [reviewing, setReviewing] = useState(false);
+  const setReviewed = async (on: boolean) => {
+    if (!result) return;
+    setReviewing(true);
+    const { data: { user } } = await supabase.auth.getUser();
+    const patch = on ? { physio_reviewed: true, reviewed_at: new Date().toISOString(), reviewed_by: user?.id ?? null } : { physio_reviewed: false, reviewed_at: null, reviewed_by: null };
+    const { error } = await supabase.from("session_results").update(patch).eq("id", result.id);
+    setReviewing(false);
+    if (!error) { setResult({ ...result, ...patch }); onReviewed?.(); }
+  };
 
   const score = result?.mobility_score ?? null;
   const scoreColor = score === null ? C.textMuted : score >= 80 ? C.green : score >= 60 ? C.orange : C.red;
@@ -467,8 +482,11 @@ function SessionResultsPanel({ prescriptionId, sessionTitle, patient, onClose }:
         <div style={{ padding: "16px 24px", borderBottom: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
           <div>
             <div style={{ fontSize: 16, fontWeight: 700, color: C.text }}>{sessionTitle}</div>
-            <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Session Results</div>
+            <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Session Results{result ? ` · ${formatDateTime(result.started_at)}` : ""}{result?.physio_reviewed && result.reviewed_at ? ` · reviewed ${formatDateTime(result.reviewed_at)}` : ""}</div>
           </div>
+          {result && (result.physio_reviewed
+            ? <button onClick={() => setReviewed(false)} disabled={reviewing} title="Mark it as not reviewed" style={{ marginLeft: "auto", marginRight: 8, padding: "6px 12px", borderRadius: 8, fontSize: 12, fontWeight: 700, background: "rgba(34,197,94,0.1)", color: C.green, border: `1px solid ${C.green}40`, cursor: "pointer" }}>✓ Reviewed</button>
+            : <button onClick={() => setReviewed(true)} disabled={reviewing} style={{ marginLeft: "auto", marginRight: 8, padding: "6px 12px", borderRadius: 8, fontSize: 12, fontWeight: 700, background: C.blue, color: "#fff", border: "none", cursor: "pointer", opacity: reviewing ? 0.6 : 1 }}>{reviewing ? "Saving…" : "Mark reviewed"}</button>)}
           <button onClick={onClose} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 20, cursor: "pointer", padding: 4 }}>✕</button>
         </div>
 
@@ -1219,6 +1237,12 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
   const [editingSession, setEditingSession] = useState<{ id: string; title: string; sourceProtocolId: string | null } | null>(null);
   const [viewingResultsId, setViewingResultsId] = useState<string | null>(null);
   const [viewingResultsTitle, setViewingResultsTitle] = useState<string>("");
+  const [viewingRunId, setViewingRunId] = useState<string | undefined>(undefined);
+  // v0.65.0 (docs/SESSION_REVIEW.md step 2): every run of every session, with its numbers and review state.
+  const [runs, setRuns] = useState<RunItem[] | null>(null);
+  const [runsShown, setRunsShown] = useState(5);
+  const reloadRuns = useCallback(() => { loadRuns(supabase, { patientId: patient.id }).then(setRuns); }, [supabase, patient.id]);
+  useEffect(() => { reloadRuns(); }, [reloadRuns]);
   const [sessionFilter, setSessionFilter] = useState<"all" | "pending" | "completed">("all");
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -1325,6 +1349,18 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
               {/* v0.60.0: the patient portal (link, status, notes to the patient). */}
               <PortalPanel patientId={patient.id} patientName={patient.full_name} />
               <div>
+                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 12 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>Session runs</div>
+                  {runs && runs.some((r) => !r.reviewed && r.ended !== "none") && <span style={{ fontSize: 12, color: C.blue, fontWeight: 600 }}>{runs.filter((r) => !r.reviewed && r.ended !== "none").length} to review</span>}
+                </div>
+                {runs === null ? <div style={{ fontSize: 13, color: C.textDim }}>Loading…</div> : (
+                  <>
+                    <RunsList runs={runs.slice(0, runsShown)} empty="No sessions done yet." onOpen={(r) => { setViewingRunId(r.id); setViewingResultsId(r.sessionId ?? ""); setViewingResultsTitle(r.title); }} />
+                    {runs.length > runsShown && <button onClick={() => setRunsShown((n) => n + 10)} style={{ marginTop: 8, border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: 0 }}>Show {Math.min(10, runs.length - runsShown)} more of {runs.length - runsShown}</button>}
+                  </>
+                )}
+              </div>
+              <div>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                   <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>Sessions</div>
                   <Btn onClick={() => setAssigning(true)} variant="primary" small>+ Assign Protocol</Btn>
@@ -1392,7 +1428,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                         )}
                         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                           <Btn onClick={() => window.open(`/session?prescription=${s.id}`, "_blank")} small>{s.status === "completed" ? "↺ Re-run" : s.status === "paused" || s.status === "in_progress" ? "▶ Continue Session" : "▶ Run Session"}</Btn>
-                          {s.status === "completed" && <Btn onClick={() => { setViewingResultsId(s.id); setViewingResultsTitle(s.title); }} small variant="ghost">📊 Results</Btn>}
+                          {s.status === "completed" && <Btn onClick={() => { setViewingRunId(undefined); setViewingResultsId(s.id); setViewingResultsTitle(s.title); }} small variant="ghost">📊 Results</Btn>}
                           {s.status === "pending" && !s.progress?.done?.length && <Btn onClick={() => setEditingSession({ id: s.id, title: s.title, sourceProtocolId: s.source_protocol_id })} small variant="ghost">✎ Edit</Btn>}
                           {isToDo(s) && <button onClick={() => handleMarkCompleted([s])} disabled={closingIds.includes(s.id)} title="Close it: it no longer counts as to do"
                             style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: closingIds.includes(s.id) ? "not-allowed" : "pointer", background: "rgba(34,197,94,0.08)", color: C.green, border: `1px solid ${C.green}40`, opacity: closingIds.includes(s.id) ? 0.5 : 1 }}>
@@ -1414,7 +1450,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
           </div>
         )}
       </div>
-      {viewingResultsId && <SessionResultsPanel prescriptionId={viewingResultsId} sessionTitle={viewingResultsTitle} patient={patient} onClose={() => setViewingResultsId(null)} />}
+      {viewingResultsId !== null && <SessionResultsPanel prescriptionId={viewingResultsId} resultId={viewingRunId} sessionTitle={viewingResultsTitle} patient={patient} onReviewed={reloadRuns} onClose={() => { setViewingResultsId(null); setViewingRunId(undefined); }} />}
     </div>
   );
 }
@@ -2296,7 +2332,48 @@ function ExerciseLibraryTab({ showToast }: { showToast: (msg: string, ok?: boole
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-type Tab = "library" | "patients" | "sessions" | "coach" | "movement";
+// ─── To review (v0.65.0, docs/SESSION_REVIEW.md step 2) ─────────────────────
+// Every session run in the clinic that no physio has reviewed yet (any physio may review, the owner's decision),
+// newest first; "Recent" shows the latest runs, reviewed or not.
+
+const reviewFilterStyle = (active: boolean) => ({ padding: "5px 14px", borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: "pointer" as const, border: "none", background: active ? C.blue + "22" : "transparent", color: active ? C.blue : C.textMuted, outline: active ? `1px solid ${C.blue}44` : "1px solid transparent" });
+
+function ReviewTab() {
+  const supabase = getSupabaseClient();
+  const [mode, setMode] = useState<"todo" | "recent">("todo");
+  const [runs, setRuns] = useState<RunItem[] | null>(null);
+  const [open, setOpen] = useState<RunItem | null>(null);
+  const [patient, setPatient] = useState<Pick<Patient, "date_of_birth" | "mobility"> | null>(null);
+  const reload = useCallback(() => {
+    loadRuns(supabase, mode === "todo" ? { unreviewed: true, limit: 200 } : { limit: 60 })
+      .then((list) => setRuns(mode === "todo" ? list.filter((r) => r.ended !== "none") : list));
+  }, [supabase, mode]);
+  useEffect(() => { setRuns(null); reload(); }, [reload]);
+  const openRun = async (r: RunItem) => {
+    setOpen(r);
+    setPatient(null);
+    if (r.patientId) {
+      const { data } = await supabase.from("patients").select("date_of_birth, mobility").eq("id", r.patientId).maybeSingle();
+      if (data) setPatient({ date_of_birth: data.date_of_birth, mobility: cleanMobility(data.mobility) });
+    }
+  };
+  return (
+    <div style={{ maxWidth: 900, margin: "0 auto", color: C.text }}>
+      <SectionHeader title="Sessions to review" />
+      <div style={{ fontSize: 13, color: C.textMuted, margin: "-6px 0 14px" }}>Sessions your patients have done that no physio has reviewed yet. Open one to see its results and mark it reviewed.</div>
+      <div style={{ display: "flex", gap: 4, marginBottom: 14, background: C.bg, borderRadius: 24, padding: 4, width: "fit-content", border: `1px solid ${C.border}` }}>
+        {(["todo", "recent"] as const).map((m) => (
+          <button key={m} onClick={() => setMode(m)} style={reviewFilterStyle(mode === m)}>{m === "todo" ? `To review${mode === "todo" && runs ? ` (${runs.length})` : ""}` : "Recent"}</button>
+        ))}
+      </div>
+      {runs === null ? <div style={{ fontSize: 13, color: C.textDim }}>Loading…</div>
+        : <RunsList runs={runs} showPatient onOpen={openRun} empty={mode === "todo" ? "All caught up: every session has been reviewed. 🎉" : "No sessions yet."} />}
+      {open && <SessionResultsPanel prescriptionId={open.sessionId ?? ""} resultId={open.id} sessionTitle={`${open.patientName ? `${open.patientName} · ` : ""}${open.title}`} patient={patient} onReviewed={reload} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+type Tab = "library" | "patients" | "sessions" | "coach" | "movement" | "review";
 
 export default function AdminPage() {
   const supabase = getSupabaseClient();
@@ -2339,6 +2416,7 @@ export default function AdminPage() {
   const tabs: { key: Tab; label: string; icon: string }[] = [
     { key: "library",  label: "Exercise Library", icon: "🏋️" },
     { key: "patients", label: "Patients",          icon: "👤" },
+    { key: "review",   label: "To review",         icon: "📥" },
     { key: "sessions", label: "Protocols",         icon: "📋" },
     { key: "coach",    label: "Coach Lab",         icon: "🧑‍⚕️" },
     { key: "movement", label: "Movement Library",  icon: "🎞️" },
@@ -2408,6 +2486,7 @@ export default function AdminPage() {
       {/* ── Content ── */}
       <div style={{ maxWidth: 1200, margin: "0 auto", padding: "24px 16px" }}>
         {activeTab === "library"  && <ExerciseLibraryTab showToast={showToast} />}
+        {activeTab === "review"   && <ReviewTab />}
         {activeTab === "patients" && <PatientsTab showToast={showToast} prescriptions={allPrescriptions} templates={allTemplates} onRefresh={loadShared} />}
         {activeTab === "sessions" && <SessionTemplatesTab showToast={showToast} />}
         {activeTab === "coach"    && <CoachLabTab showToast={showToast} />}

@@ -311,6 +311,17 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
 
+## The physio's session runs and "To review" (v0.65.0, docs/SESSION_REVIEW.md step 2; migration `20261218000000_run_review.sql`, applied)
+
+- Each `session_results` row is a run. `lib/review/runs.ts` (pure, tested): `runSummary` (ended complete / part / none,
+  exercises done of the session's, reps, the score, reach as the average `reachPct`, `faultsOf` the commonest failure
+  reasons in the physio's words `FAULT_WORDS`, feeling, reviewed), `endedWords`, `toReview`. `components/admin/SessionRuns.tsx`:
+  `loadRuns` (the physio's own client, RLS; one patient, or the clinic's unreviewed runs; Library captures left out) and
+  `RunsList`. Shown as "Session runs" on the patient's page and in the admin tab "📥 To review" (`ReviewTab`: To review /
+  Recent). A run opens `SessionResultsPanel` with `resultId` (it showed only an assignment's latest run), which has
+  Mark reviewed / ✓ Reviewed (undo): `physio_reviewed`, `reviewed_at`, `reviewed_by`; any physio in the clinic (the
+  owner's decision; the existing update policy).
+
 ## Two summaries: a simple one for the patient (v0.64.0, docs/SESSION_REVIEW.md step 1)
 
 - The owner: the end screen showed the AI's clinical report to the patient ("super complicated"). Now
