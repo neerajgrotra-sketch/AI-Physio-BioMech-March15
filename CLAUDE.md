@@ -303,6 +303,12 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   the session waits on Home as "Start again" until the physio's Mark completed closes it ("closed_by_physio"); runs with
   no reps aren't check-ins, scores or progress. The admin: badge "Finished early", what was done, counted as to do,
   Mark completed offered.
+- v0.63.0 (the owner: "if the patient terminated the session or couldn't complete it, let them resume or restart"): Continue
+  (only the exercises not done) is offered for `RESUME_DAYS` 7 calendar days after the session stopped (it was the same day
+  only), for paused and in-progress sessions AND sessions finished early (`resumePlan` takes `pauseReason`, reads the
+  outcome with `outcomeOf`); Start over is always beside it. A week on, or with nothing done, it starts fresh. The welcome
+  screen says when (`whenWords`: "earlier today", "yesterday", "on Monday"); the portal card's button and label follow the
+  same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
 
 ## Fixes from run A-C6F01AAD (v0.62.1, the owner's first run as a patient through the portal)
@@ -1653,7 +1659,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`{ done, total, updated_at }`), `paused_at`, `pause_reason` (`ended`, `walked_away`).
 - Saved through `app/api/session/progress` (service role, the session id is the key, only status and progress
   change), because patients are not signed in: on Begin, after each exercise, on End and when walking away.
-- `lib/session/resume.ts` `resumePlan`: resumable the SAME DAY only, if something was finished and something is
+- `lib/session/resume.ts` `resumePlan`: resumable within 7 days since v0.63.0 (was the same day only), if something was finished and something is
   left and the protocol still has the same number of exercises; Continue runs the unfinished ones (`runIndexes`,
   `fullIndexOf`, `combinedQueue` = the run, `fullQueue` = the protocol), an exercise cut off part way starts again;
   Start over runs them all. The welcome screen says "Welcome back, you finished x of n" with ticks.

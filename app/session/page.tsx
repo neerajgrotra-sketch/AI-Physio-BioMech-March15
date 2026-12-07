@@ -113,6 +113,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       patient_id,
       clinic_id,
       status,
+      pause_reason,
       capture_subject_id,
       capture_script,
       capture_posture,
@@ -453,6 +454,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       previousSession={previousSession ?? undefined}
       pastSessions={pastSessions}
       savedStatus={(data as { status?: string }).status ?? null}
+      savedPauseReason={(data as { pause_reason?: string | null }).pause_reason ?? null}
       savedProgress={((data as { progress?: SessionProgress | null }).progress) ?? null}
       coachSettings={coachSettings}
       capture={capture}

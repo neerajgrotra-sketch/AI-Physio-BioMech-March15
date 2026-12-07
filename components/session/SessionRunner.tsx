@@ -50,7 +50,7 @@ import { versionLabel, APP_VERSION, APP_COMMIT, APP_BRANCH } from "@/lib/app/ver
 import { assignmentCode } from "@/lib/app/assignment";
 import { exerciseSeconds } from "@/lib/app/sessionDuration";
 import { liftCaption, targetPhrase, heightPhrase } from "@/lib/coaching/plainHeight";
-import { resumePlan, awayState, type AwayState, type SessionProgress } from "@/lib/session/resume";
+import { resumePlan, whenWords, awayState, type AwayState, type SessionProgress } from "@/lib/session/resume";
 import { resolveCoachSettings, orbitYaw } from "@/lib/coach/coachSettings";
 import { effectiveTolerances } from "@/lib/coach/patientTolerances";
 import { setRestSettleMs } from "@/lib/interpreter/restEstimate";
@@ -581,6 +581,7 @@ interface SessionRunnerProps {
   pastSessions?: PastSession[];
   /** Saved status and progress of this assignment, to offer resuming it. */
   savedStatus?: string | null;
+  savedPauseReason?: string | null;
   savedProgress?: SessionProgress | null;
   /** The clinic's coach settings from the Coach Lab (resolved and clamped here). */
   coachSettings?: unknown;
@@ -631,7 +632,7 @@ const CAMERA_STALLED_LINE = "I've lost the camera picture for a moment. Hold on 
 const CAMERA_BACK_LINE = "That's better, I can see again.";
 const CAMERA_LOST_LINE = "I can't get the camera picture back, so I'll save your session for now. You can carry on later today.";
 
-export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, pastSessions, savedStatus, savedProgress, coachSettings: savedCoach, capture, brief, planLines }: SessionRunnerProps = {}) {
+export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, patientName, previousSession, pastSessions, savedStatus, savedPauseReason, savedProgress, coachSettings: savedCoach, capture, brief, planLines }: SessionRunnerProps = {}) {
   const { sessions } = useSessionLibrary();
   const exercises = ACTIVE_EXERCISE_LIBRARY;
   const cameraRef = useRef<CameraViewportHandle | null>(null);
@@ -1135,15 +1136,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
 }, [selectedSessions, exercises, prescriptionQueue, sessionTitle, savedCoach]);
 
   // ── Resuming (lib/session/resume.ts) ───────────────────────────────────
-  // The same day, a session left with exercises to go can be continued
+  // Within RESUME_DAYS (v0.63.0), a session left or finished early with exercises to go can be continued
   // from the first unfinished one. `runIndexes` maps the run's exercises
   // to their place in the full protocol; `doneIdx` is what is finished.
   const resume = useMemo(
     () => prescriptionId && prescriptionQueue
-      ? resumePlan({ status: savedStatus, progress: savedProgress, total: fullQueue.length, now: new Date() })
+      ? resumePlan({ status: savedStatus, pauseReason: savedPauseReason, progress: savedProgress, total: fullQueue.length, now: new Date() })
       : { resumable: false, done: [] as number[], remaining: fullQueue.map((_, i) => i) },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [prescriptionId, savedStatus, savedProgress, fullQueue.length]);
+  [prescriptionId, savedStatus, savedPauseReason, savedProgress, fullQueue.length]);
   const [runIndexes, setRunIndexes] = useState<number[] | null>(null);
   const runIndexesRef = useRef<number[] | null>(null);
   runIndexesRef.current = runIndexes;
@@ -4085,7 +4086,7 @@ At most two short natural spoken sentences. No lists.`
               </div>
               <div style={{ fontSize: isMobile ? 14 : 17, fontWeight: 700, color: resume.resumable ? "#9be7b0" : "#AEB8D6" }}>
                 {resume.resumable
-                  ? `You finished ${resume.done.length} of ${fullQueue.length} exercise${fullQueue.length !== 1 ? "s" : ""} earlier today.`
+                  ? `You finished ${resume.done.length} of ${fullQueue.length} exercise${fullQueue.length !== 1 ? "s" : ""} ${resume.stoppedAt ? whenWords(resume.stoppedAt, new Date()) : "earlier"}. Continue where you left off, or start over.`
                   : `${combinedQueue.length === 1 ? "1 exercise" : `${combinedQueue.length} exercises`} · ${formatDurationRange(combinedDurationSeconds)}`}
               </div>
               <ol style={{

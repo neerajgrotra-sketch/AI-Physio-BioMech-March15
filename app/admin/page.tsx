@@ -1374,7 +1374,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
                         )}
                         {outcomeOf(s) === "finished_early" && (
                           <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>
-                            The patient chose Finish now · {doneCount(s.progress)} of {totalCount(s.progress, s.exercises.length)} exercise{totalCount(s.progress, s.exercises.length) !== 1 ? "s" : ""} done{s.progress?.updated_at ? ` · ${formatDateTime(s.progress.updated_at)}` : ""} · they can start it again; Mark completed closes it
+                            The patient chose Finish now · {doneCount(s.progress)} of {totalCount(s.progress, s.exercises.length)} exercise{totalCount(s.progress, s.exercises.length) !== 1 ? "s" : ""} done{s.progress?.updated_at ? ` · ${formatDateTime(s.progress.updated_at)}` : ""} · they can continue it for 7 days, or start it again; Mark completed closes it
                           </div>
                         )}
                         {(s.status === "paused" || s.status === "in_progress") && s.progress && (
