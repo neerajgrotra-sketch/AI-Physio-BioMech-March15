@@ -16,8 +16,9 @@ import TeamTab from "@/components/admin/TeamTab";
 import AccountTab from "@/components/admin/AccountTab";
 import BillingTab from "@/components/admin/BillingTab";
 import { ClinicProvider, useClinic } from "@/components/admin/clinicContext";
-import { careTeamLine, filterPatients, initialsOf, isAdminRole, type PatientFilter } from "@/lib/clinic/team";
+import { careTeamLine, careTeamOf, filterPatients, initialsOf, isAdminRole, type PatientFilter } from "@/lib/clinic/team";
 import GoalsPanel from "@/components/admin/GoalsPanel";
+import { patientOverview, sinceWords, upNext } from "@/lib/patient/overview";
 import LeenaLooks from "@/components/admin/LeenaLooks";
 import { cleanLooks, type LookRecord } from "@/lib/vision/look";
 import { looksLikeEmail } from "@/lib/portal/portal";
@@ -1241,17 +1242,49 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
 
 // ─── Patient Profile Panel ────────────────────────────────────────────────────
 
+// v0.70.0 (the owner: "too many things going on this patient panel and the panel is too skinny … protocol assignment
+// is most important"): the patient is a full page, not a drawer. A header with who they are, their care team and the
+// main action (Assign protocol), the numbers that need attention, then tabs: Overview, Protocols, Session runs, Goals,
+// Health, Portal & consent. Rules for the numbers in lib/patient/overview.ts.
+type PatientTab = "overview" | "protocols" | "runs" | "goals" | "health" | "portal";
+
+function PCard({ title, action, children, tone }: { title?: string; action?: React.ReactNode; children: React.ReactNode; tone?: string }) {
+  return (
+    <section style={{ background: C.surface, border: `1px solid ${tone ? tone + "55" : C.border}`, borderRadius: 12, padding: "18px 20px", minWidth: 0 }}>
+      {(title || action) && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 14, flexWrap: "wrap" as const }}>
+          {title && <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700, color: tone ?? C.text }}>{title}</h3>}
+          {action}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+function sessionStatus(s: PrescribedSession): { label: string; color: string } {
+  if (outcomeOf(s) === "finished_early") return { label: "Finished early", color: C.orange };
+  if (s.status === "completed") return { label: "Completed", color: C.green };
+  if (s.status === "pending") return { label: "Not started", color: C.blue };
+  if (s.status === "paused") return { label: "Paused", color: C.orange };
+  if (s.status === "in_progress") return { label: "In progress", color: C.orange };
+  return { label: s.status, color: C.textMuted };
+}
+
 function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdit, onDelete, onRefresh }: { patient: Patient; prescriptions: PrescribedSession[]; templates: SessionTemplate[]; onClose: () => void; onEdit: () => void; onDelete: () => void; onRefresh: () => void; }) {
   const supabase = getSupabaseClient();
+  const clinicData = useClinic();
   const age = patient.date_of_birth ? calcAge(patient.date_of_birth) : null;
   const bmi = patient.height_cm && patient.weight_kg ? calcBMI(patient.height_cm, patient.weight_kg) : null;
   const bmiInfo = bmi ? bmiCategory(bmi) : null;
   const patientSessions = prescriptions.filter(s => s.patient_id === patient.id).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   // v0.62.2: a session the patient finished early (End -> Finish now with exercises left) stays to do until the physio closes it.
   const completedSessions = patientSessions.filter(s => s.status === "completed" && !isToDo(s));
-  // Still to do: not started, or started and left part way (paused today).
-  const pendingSessions   = patientSessions.filter(s => isToDo(s));
+  const pendingSessions = patientSessions.filter(s => isToDo(s));
+  const waiting = upNext(patientSessions);
 
+  const [tab, setTab] = useState<PatientTab>("overview");
+  const [moreOpen, setMoreOpen] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [editingSession, setEditingSession] = useState<{ id: string; title: string; sourceProtocolId: string | null } | null>(null);
   const [viewingResultsId, setViewingResultsId] = useState<string | null>(null);
@@ -1259,13 +1292,23 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
   const [viewingRunId, setViewingRunId] = useState<string | undefined>(undefined);
   // v0.65.0 (docs/SESSION_REVIEW.md step 2): every run of every session, with its numbers and review state.
   const [runs, setRuns] = useState<RunItem[] | null>(null);
-  const [runsShown, setRunsShown] = useState(5);
+  const [runsShown, setRunsShown] = useState(10);
   const reloadRuns = useCallback(() => { loadRuns(supabase, { patientId: patient.id }).then(setRuns); }, [supabase, patient.id]);
   useEffect(() => { reloadRuns(); }, [reloadRuns]);
-  const [sessionFilter, setSessionFilter] = useState<"all" | "pending" | "completed">("all");
+  const [sessionFilter, setSessionFilter] = useState<"all" | "pending" | "completed">("pending");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  useEffect(() => { window.scrollTo?.({ top: 0 }); }, [patient.id]);
 
+  const overview = patientOverview(patientSessions, runs ?? []);
   const filteredSessions = sessionFilter === "pending" ? pendingSessions : sessionFilter === "completed" ? completedSessions : patientSessions;
+  const today = new Date().toISOString().slice(0, 10);
+  const activePrecautions = (patient.precautions ?? []).filter((p) => isActive(p, today));
+  const mobility = mobilitySummary(patient.mobility)?.replace(/^Mobility: /, "") ?? null;
+  const communication = communicationSummary(patient.communication ?? {});
+  const team = careTeamOf(clinicData.links, patient.id);
+
+  const startAssign = () => { setEditingSession(null); setAssigning(true); setTab("protocols"); };
+  const openRun = (r: RunItem) => { setViewingRunId(r.id); setViewingResultsId(r.sessionId ?? ""); setViewingResultsTitle(r.title); };
 
   // v0.28.4 (the owner's request): close assignments that are pending, in progress or paused, so they no longer
   // count as to do. The session is marked completed with pause_reason "closed_by_physio"; exercises not done stay
@@ -1302,179 +1345,265 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
     finally { setDeletingId(null); }
   };
 
-  const filterBtnStyle = (active: boolean) => ({ padding: "5px 14px", borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: "pointer" as const, border: "none", background: active ? C.blue + "22" : "transparent", color: active ? C.blue : C.textMuted, outline: active ? `1px solid ${C.blue}44` : "1px solid transparent" });
+  const smallBtn = (color: string, busy = false): React.CSSProperties => ({ padding: "5px 11px", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: busy ? "not-allowed" : "pointer", background: color + "12", color, border: `1px solid ${color}40`, opacity: busy ? 0.5 : 1, fontFamily: "inherit" });
+  const label: React.CSSProperties = { fontSize: 11, color: C.textDim, textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 600, marginBottom: 4 };
 
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(15,17,23,0.40)", zIndex: 200, display: "flex", justifyContent: "flex-end" }} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={{ width: "min(600px, 100vw)", height: "100vh", background: C.surface, borderLeft: `1px solid ${C.border}`, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-        <div style={{ padding: "20px 24px", borderBottom: `1px solid ${C.border}`, display: "flex", alignItems: "center", gap: 16, flexShrink: 0 }}>
-          <PatientPhoto photoUrl={patient.photo_url} name={patient.full_name} size={56} />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 18, fontWeight: 700, color: C.text }}>{patient.full_name}</div>
-            <div style={{ display: "flex", gap: 8, marginTop: 4, flexWrap: "wrap" as const }}>
-              <Badge label={PATIENT_TYPE_LABELS[patient.patient_type] ?? patient.patient_type} color={PATIENT_TYPE_COLORS[patient.patient_type] ?? C.blue} />
-              {age !== null && <Badge label={`Age ${age}`} color={C.textMuted} />}
-              {bmi && bmiInfo && <Badge label={`BMI ${bmi}`} color={bmiInfo.color} />}
+  // One assigned session. `compact` (the overview) leaves out the details and the less used actions.
+  const SessionCard = ({ s, compact }: { s: PrescribedSession; compact?: boolean }) => {
+    const st = sessionStatus(s);
+    const total = totalCount(s.progress, s.exercises.length);
+    return (
+      <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{s.title}</div>
+            <div style={{ fontSize: 12, color: C.textDim, marginTop: 2 }}>
+              {s.exercises.length} exercise{s.exercises.length !== 1 ? "s" : ""} · about {sessionMinutes(s.exercises.map(e => ({ reps: e.reps, holdMs: e.hold_ms })))} min · assigned {formatDate(s.created_at)}
+              {" · "}<button title="Assignment ID — click to copy the full ID" onClick={() => { try { navigator.clipboard?.writeText(s.id); } catch {} }}
+                style={{ fontSize: 11, fontFamily: "ui-monospace, monospace", fontWeight: 600, color: C.textMuted, background: "none", border: "none", padding: 0, cursor: "pointer" }}>{assignmentCode(s.id)} ⧉</button>
             </div>
           </div>
-          <div style={{ display: "flex", gap: 6 }}>
-            <Btn onClick={onEdit} small>Edit</Btn>
-            <button onClick={onClose} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 20, cursor: "pointer", padding: 4 }}>✕</button>
-          </div>
+          <Badge label={st.label} color={st.color} />
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 1, borderBottom: `1px solid ${C.border}`, flexShrink: 0 }}>
-          {[{ label: "Total", value: patientSessions.length }, { label: "Completed", value: completedSessions.length, color: C.green }, { label: "Pending", value: pendingSessions.length, color: C.blue }, { label: "Rate", value: patientSessions.length > 0 ? `${Math.round(completedSessions.length / patientSessions.length * 100)}%` : "—", color: C.blue }].map(({ label, value, color }) => (
-            <div key={label} style={{ padding: "12px 16px", textAlign: "center", background: C.bg }}>
-              <div style={{ fontSize: 22, fontWeight: 700, color: color ?? C.text }}>{value}</div>
-              <div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>{label}</div>
-            </div>
-          ))}
-        </div>
-        <div style={{ flex: 1, overflowY: "auto", padding: "20px 24px" }}>
-          {editingSession ? (
-            <AssignSessionPanel key={editingSession.id} patient={patient} templates={templates} editing={editingSession} onAssign={() => { setEditingSession(null); onRefresh(); }} onCancel={() => setEditingSession(null)} />
-          ) : assigning ? (
-            <AssignSessionPanel patient={patient} templates={templates} onAssign={() => { setAssigning(false); notifyPatient(patient.id); onRefresh(); }} onCancel={() => setAssigning(false)} />
-          ) : (
-            <>
-              {mobilitySummary(patient.mobility) && (
-                <div style={{ marginBottom: 12, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "12px 16px" }}>
-                  <div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4 }}>Mobility</div>
-                  <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{mobilitySummary(patient.mobility)!.replace(/^Mobility: /, "")}</div>
-                </div>
-              )}
-              {/* v0.48.0 (the Session Brief, S2): precautions and how to talk with the patient. */}
-              {(patient.precautions ?? []).length > 0 && (
-                <div style={{ marginBottom: 12, background: C.bg, border: `1px solid ${C.orange}50`, borderRadius: 8, padding: "12px 16px" }}>
-                  <div style={{ fontSize: 11, color: C.orange, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4, fontWeight: 700 }}>Precautions</div>
-                  {patient.precautions.map((p, j) => {
-                    const on = isActive(p, new Date().toISOString().slice(0, 10));
-                    return <div key={j} style={{ fontSize: 13, color: on ? C.text : C.textDim, lineHeight: 1.6 }}>{precautionLine(p)}{on ? "" : " (ended)"}</div>;
-                  })}
-                </div>
-              )}
-              {communicationSummary(patient.communication ?? {}) && (
-                <div style={{ marginBottom: 12, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "12px 16px" }}>
-                  <div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4 }}>Communication</div>
-                  <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{communicationSummary(patient.communication)}</div>
-                </div>
-              )}
-              {(patient.condition_notes || patient.goals) && (
-                <div style={{ marginBottom: 20, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "14px 16px" }}>
-                  {patient.condition_notes && <div style={{ marginBottom: patient.goals ? 10 : 0 }}><div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4 }}>Condition</div><div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{patient.condition_notes}</div></div>}
-                  {patient.goals && <div><div style={{ fontSize: 11, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", marginBottom: 4 }}>Goals</div><div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{patient.goals}</div></div>}
-                </div>
-              )}
-              {/* v0.68.0: who looks after the patient. */}
-              <CareTeamPanel patientId={patient.id} />
-              {/* v0.66.0: the physio's goals for the patient, shown in their portal with trophies. */}
-              <GoalsPanel patientId={patient.id} />
-              {/* v0.69.0: whether their exercises may be filmed. */}
-              <VideoConsentPanel patientId={patient.id} />
-              {/* v0.60.0: the patient portal (link, status, notes to the patient). */}
-              <PortalPanel patientId={patient.id} patientName={patient.full_name} />
-              <div>
-                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 12 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>Session runs</div>
-                  {runs && runs.some((r) => !r.reviewed && r.ended !== "none") && <span style={{ fontSize: 12, color: C.blue, fontWeight: 600 }}>{runs.filter((r) => !r.reviewed && r.ended !== "none").length} to review</span>}
-                </div>
-                {runs === null ? <div style={{ fontSize: 13, color: C.textDim }}>Loading…</div> : (
-                  <>
-                    <RunsList runs={runs.slice(0, runsShown)} empty="No sessions done yet." onOpen={(r) => { setViewingRunId(r.id); setViewingResultsId(r.sessionId ?? ""); setViewingResultsTitle(r.title); }} />
-                    {runs.length > runsShown && <button onClick={() => setRunsShown((n) => n + 10)} style={{ marginTop: 8, border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: 0 }}>Show {Math.min(10, runs.length - runsShown)} more of {runs.length - runsShown}</button>}
-                  </>
-                )}
-              </div>
-              <div>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: C.text }}>Sessions</div>
-                  <Btn onClick={() => setAssigning(true)} variant="primary" small>+ Assign Protocol</Btn>
-                </div>
-                {patientSessions.length > 0 && (
-                  <div style={{ display: "flex", gap: 4, marginBottom: 14, background: C.bg, borderRadius: 24, padding: 4, width: "fit-content", border: `1px solid ${C.border}` }}>
-                    {(["all", "pending", "completed"] as const).map(f => (
-                      <button key={f} onClick={() => setSessionFilter(f)} style={filterBtnStyle(sessionFilter === f)}>
-                        {f === "all" ? `All (${patientSessions.length})` : f === "pending" ? `Pending (${pendingSessions.length})` : `Completed (${completedSessions.length})`}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {sessionFilter !== "completed" && pendingSessions.length > 1 && (
-                  <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
-                    <button onClick={() => handleMarkCompleted(pendingSessions)} disabled={closingIds.length > 0}
-                      style={{ padding: "5px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: closingIds.length ? "not-allowed" : "pointer", background: "rgba(34,197,94,0.08)", color: C.green, border: `1px solid ${C.green}40`, opacity: closingIds.length ? 0.6 : 1 }}>
-                      {closingIds.length > 1 ? "Marking…" : `✓ Mark all ${pendingSessions.length} to-do sessions completed`}
-                    </button>
-                  </div>
-                )}
-                {filteredSessions.length === 0 ? (
-                  <div style={{ fontSize: 13, color: C.textDim, padding: "24px 0", textAlign: "center" }}>{patientSessions.length === 0 ? "No sessions assigned yet." : `No ${sessionFilter} sessions.`}</div>
-                ) : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    {filteredSessions.map(s => (
-                      <div key={s.id} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: "12px 14px" }}>
-                        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 2 }}>{s.title}</div>
-                            <div style={{ fontSize: 11, color: C.textDim }}>{s.exercises.length} exercise{s.exercises.length !== 1 ? "s" : ""} · about {sessionMinutes(s.exercises.map(e => ({ reps: e.reps, holdMs: e.hold_ms })))} min · Assigned {formatDateTime(s.created_at)}</div>
-                            <button
-                              title="Assignment ID — click to copy the full ID"
-                              onClick={() => { try { navigator.clipboard?.writeText(s.id); } catch {} }}
-                              style={{ marginTop: 6, fontSize: 11, fontFamily: "ui-monospace, monospace", fontWeight: 600, color: C.textMuted, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 6, padding: "2px 8px", cursor: "pointer" }}>
-                              {assignmentCode(s.id)} ⧉
-                            </button>
-                          </div>
-                          <Badge
-                            label={outcomeOf(s) === "finished_early" ? "Finished early" : s.status === "completed" ? "Completed" : s.status === "pending" ? "Pending" : s.status === "paused" ? "Paused" : s.status === "in_progress" ? "In progress" : s.status}
-                            color={outcomeOf(s) === "finished_early" ? C.orange : s.status === "completed" ? C.green : s.status === "pending" ? C.blue : s.status === "paused" || s.status === "in_progress" ? C.orange : C.textMuted} />
-                        </div>
-                        {s.status === "completed" && s.pause_reason === "closed_by_physio" && (
-                          <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>
-                            Marked completed by the physio{s.progress ? ` · ${s.progress.done.length} of ${s.progress.total} exercise${s.progress.total !== 1 ? "s" : ""} done` : " · not started"}
-                          </div>
-                        )}
-                        {outcomeOf(s) === "finished_early" && (
-                          <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>
-                            The patient chose Finish now · {doneCount(s.progress)} of {totalCount(s.progress, s.exercises.length)} exercise{totalCount(s.progress, s.exercises.length) !== 1 ? "s" : ""} done{s.progress?.updated_at ? ` · ${formatDateTime(s.progress.updated_at)}` : ""} · they can continue it for 7 days, or start it again; Mark completed closes it
-                          </div>
-                        )}
-                        {(s.status === "paused" || s.status === "in_progress") && s.progress && (
-                          <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 8 }}>
-                            {s.progress.done.length} of {s.progress.total} exercise{s.progress.total !== 1 ? "s" : ""} done
-                            {s.status === "paused" && s.paused_at ? ` · paused ${formatDateTime(s.paused_at)}` : ` · last activity ${formatDateTime(s.progress.updated_at)}`}
-                            {s.pause_reason === "walked_away" ? " · patient walked away" : s.pause_reason === "ended" ? " · patient ended early" : s.pause_reason === "camera_lost" ? " · the camera stopped" : ""}
-                          </div>
-                        )}
-                        {s.exercises.length > 0 && (
-                          <div style={{ display: "flex", flexWrap: "wrap" as const, gap: 4, marginBottom: 10 }}>
-                            {s.exercises.slice(0, 4).map((ex, i) => <span key={i} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 12, background: C.surface, border: `1px solid ${C.border}`, color: C.textMuted }} title={ex.display_name}>{templateNames({ slug: ex.slug ?? "", display_name: ex.display_name }).title}</span>)}
-                            {s.exercises.length > 4 && <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 12, background: C.surface, border: `1px solid ${C.border}`, color: C.textMuted }}>+{s.exercises.length - 4} more</span>}
-                          </div>
-                        )}
-                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                          <Btn onClick={() => window.open(`/session?prescription=${s.id}`, "_blank")} small>{s.status === "completed" ? "↺ Re-run" : s.status === "paused" || s.status === "in_progress" ? "▶ Continue Session" : "▶ Run Session"}</Btn>
-                          {s.status === "completed" && <Btn onClick={() => { setViewingRunId(undefined); setViewingResultsId(s.id); setViewingResultsTitle(s.title); }} small variant="ghost">📊 Results</Btn>}
-                          {s.status === "pending" && !s.progress?.done?.length && <Btn onClick={() => setEditingSession({ id: s.id, title: s.title, sourceProtocolId: s.source_protocol_id })} small variant="ghost">✎ Edit</Btn>}
-                          {isToDo(s) && <button onClick={() => handleMarkCompleted([s])} disabled={closingIds.includes(s.id)} title="Close it: it no longer counts as to do"
-                            style={{ padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: closingIds.includes(s.id) ? "not-allowed" : "pointer", background: "rgba(34,197,94,0.08)", color: C.green, border: `1px solid ${C.green}40`, opacity: closingIds.includes(s.id) ? 0.5 : 1 }}>
-                            {closingIds.includes(s.id) ? "Marking…" : "✓ Mark completed"}</button>}
-                          {s.status === "pending" && <button onClick={() => handleDeleteSession(s.id, s.title)} disabled={deletingId === s.id} style={{ marginLeft: "auto", padding: "4px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: deletingId === s.id ? "not-allowed" : "pointer", background: "rgba(239,68,68,0.08)", color: "#ef4444", border: "1px solid rgba(239,68,68,0.2)", opacity: deletingId === s.id ? 0.5 : 1 }}>{deletingId === s.id ? "Deleting…" : "🗑 Delete"}</button>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-        {!assigning && (
-          <div style={{ padding: "14px 24px", borderTop: `1px solid ${C.border}`, display: "flex", gap: 8, flexShrink: 0 }}>
-            <Btn onClick={onEdit} variant="primary">Edit Profile</Btn>
-            <Btn onClick={onDelete} variant="danger">Delete Patient</Btn>
+        {s.status === "completed" && s.pause_reason === "closed_by_physio" && (
+          <div style={{ fontSize: 12, color: C.textMuted }}>Marked completed by the physio{s.progress ? ` · ${s.progress.done.length} of ${s.progress.total} exercise${s.progress.total !== 1 ? "s" : ""} done` : " · not started"}</div>
+        )}
+        {outcomeOf(s) === "finished_early" && (
+          <div style={{ fontSize: 12, color: C.textMuted }}>
+            The patient chose Finish now · {doneCount(s.progress)} of {total} exercise{total !== 1 ? "s" : ""} done{s.progress?.updated_at ? ` · ${formatDateTime(s.progress.updated_at)}` : ""}{compact ? "" : " · they can continue it for 7 days, or start it again; Mark completed closes it"}
           </div>
         )}
+        {(s.status === "paused" || s.status === "in_progress") && s.progress && (
+          <div style={{ fontSize: 12, color: C.textMuted }}>
+            {s.progress.done.length} of {s.progress.total} exercise{s.progress.total !== 1 ? "s" : ""} done
+            {s.status === "paused" && s.paused_at ? ` · paused ${formatDateTime(s.paused_at)}` : ` · last activity ${formatDateTime(s.progress.updated_at)}`}
+            {s.pause_reason === "walked_away" ? " · patient walked away" : s.pause_reason === "ended" ? " · patient ended early" : s.pause_reason === "camera_lost" ? " · the camera stopped" : ""}
+          </div>
+        )}
+        {!compact && s.exercises.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap" as const, gap: 4 }}>
+            {s.exercises.slice(0, 6).map((ex, i) => <span key={i} style={{ fontSize: 11, padding: "2px 8px", borderRadius: 12, background: C.surface, border: `1px solid ${C.border}`, color: C.textMuted }} title={ex.display_name}>{templateNames({ slug: ex.slug ?? "", display_name: ex.display_name }).title}</span>)}
+            {s.exercises.length > 6 && <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 12, background: C.surface, border: `1px solid ${C.border}`, color: C.textMuted }}>+{s.exercises.length - 6} more</span>}
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" as const }}>
+          <Btn onClick={() => window.open(`/session?prescription=${s.id}`, "_blank")} small>{s.status === "completed" ? "↺ Re-run" : s.status === "paused" || s.status === "in_progress" ? "▶ Continue session" : "▶ Run session"}</Btn>
+          {s.status === "completed" && <Btn onClick={() => { setViewingRunId(undefined); setViewingResultsId(s.id); setViewingResultsTitle(s.title); }} small variant="ghost">📊 Results</Btn>}
+          {s.status === "pending" && !s.progress?.done?.length && <Btn onClick={() => { setAssigning(false); setEditingSession({ id: s.id, title: s.title, sourceProtocolId: s.source_protocol_id }); setTab("protocols"); }} small variant="ghost">✎ Edit</Btn>}
+          {!compact && isToDo(s) && <button onClick={() => handleMarkCompleted([s])} disabled={closingIds.includes(s.id)} title="Close it: it no longer counts as to do" style={smallBtn(C.green, closingIds.includes(s.id))}>{closingIds.includes(s.id) ? "Marking…" : "✓ Mark completed"}</button>}
+          {!compact && s.status === "pending" && <button onClick={() => handleDeleteSession(s.id, s.title)} disabled={deletingId === s.id} style={{ ...smallBtn(C.red, deletingId === s.id), marginLeft: "auto" }}>{deletingId === s.id ? "Deleting…" : "🗑 Delete"}</button>}
+        </div>
       </div>
+    );
+  };
+
+  const Stat = ({ value, caption, color, onClick }: { value: React.ReactNode; caption: string; color?: string; onClick?: () => void }) => (
+    <button onClick={onClick} disabled={!onClick} style={{ textAlign: "left", background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, padding: "14px 16px", cursor: onClick ? "pointer" : "default", fontFamily: "inherit", minWidth: 0 }}>
+      <div style={{ fontSize: 24, fontWeight: 800, color: color ?? C.text, lineHeight: 1.1 }}>{value}</div>
+      <div style={{ fontSize: 12, color: C.textMuted, marginTop: 4 }}>{caption}</div>
+    </button>
+  );
+
+  const healthBits = (full: boolean) => (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {(full ? (patient.precautions ?? []) : activePrecautions).length > 0 && (
+        <div style={{ background: C.orangeDim, border: `1px solid ${C.orange}40`, borderRadius: 8, padding: "10px 14px" }}>
+          <div style={{ ...label, color: C.orange }}>⚠ Precautions</div>
+          {(full ? patient.precautions : activePrecautions).map((p, j) => {
+            const on = isActive(p, today);
+            return <div key={j} style={{ fontSize: 13, color: on ? C.text : C.textDim, lineHeight: 1.6 }}>{precautionLine(p)}{on ? "" : " (ended)"}</div>;
+          })}
+        </div>
+      )}
+      {patient.condition_notes && <div><div style={label}>Condition</div><div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{patient.condition_notes}</div></div>}
+      {patient.goals && <div><div style={label}>Their goals</div><div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{patient.goals}</div></div>}
+      {mobility && <div><div style={label}>Mobility</div><div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{mobility}</div></div>}
+      {communication && <div><div style={label}>Communication</div><div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>{communication}</div></div>}
+      {!patient.condition_notes && !patient.goals && !mobility && !communication && !(patient.precautions ?? []).length && (
+        <div style={{ fontSize: 13, color: C.textDim }}>Nothing recorded yet. <button onClick={onEdit} style={{ border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: "inherit", fontSize: 13 }}>Add their condition, mobility and precautions</button>: Leena uses them to coach safely.</div>
+      )}
+    </div>
+  );
+
+  const TABS: { id: PatientTab; label: string; count?: number; alert?: boolean }[] = [
+    { id: "overview", label: "Overview" },
+    { id: "protocols", label: "Protocols", count: pendingSessions.length },
+    { id: "runs", label: "Session runs", count: overview.toReview, alert: overview.toReview > 0 },
+    { id: "goals", label: "Goals" },
+    { id: "health", label: "Health", alert: activePrecautions.length > 0 },
+    { id: "portal", label: "Portal & consent" },
+  ];
+
+  const assignForm = editingSession ? (
+    <AssignSessionPanel key={editingSession.id} patient={patient} templates={templates} editing={editingSession} onAssign={() => { setEditingSession(null); onRefresh(); }} onCancel={() => setEditingSession(null)} />
+  ) : assigning ? (
+    <AssignSessionPanel patient={patient} templates={templates} onAssign={() => { setAssigning(false); notifyPatient(patient.id); onRefresh(); }} onCancel={() => setAssigning(false)} />
+  ) : null;
+
+  const contact = [patient.email, patient.phone].filter(Boolean).join(" · ");
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      <button onClick={onClose} style={{ alignSelf: "flex-start", border: "none", background: "none", color: C.textMuted, fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: "inherit" }}>← All patients</button>
+
+      {/* Who they are, and the main action */}
+      <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 14, padding: "20px 22px", display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" as const }}>
+        <PatientPhoto photoUrl={patient.photo_url} name={patient.full_name} size={72} />
+        <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: C.text }}>{patient.full_name}</h2>
+          <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" as const }}>
+            <Badge label={PATIENT_TYPE_LABELS[patient.patient_type] ?? patient.patient_type} color={PATIENT_TYPE_COLORS[patient.patient_type] ?? C.blue} />
+            {age !== null && <Badge label={`Age ${age}`} color={C.textMuted} />}
+            {bmi && bmiInfo && <Badge label={`BMI ${bmi}`} color={bmiInfo.color} />}
+            {activePrecautions.length > 0 && <Badge label={`⚠ ${activePrecautions.length} precaution${activePrecautions.length > 1 ? "s" : ""}`} color={C.orange} />}
+          </div>
+          <div style={{ fontSize: 12, color: C.textMuted, marginTop: 8, display: "flex", gap: 14, flexWrap: "wrap" as const }}>
+            <span title="Care team">👥 {team.length ? careTeamLine(clinicData.links, patient.id, clinicData.names) : <button onClick={() => setTab("portal")} style={{ border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: "inherit", fontSize: 12 }}>Assign a physio</button>}</span>
+            {contact && <span>✉ {contact}</span>}
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" as const, position: "relative" }}>
+          <button onClick={startAssign} style={{ padding: "11px 20px", borderRadius: 10, border: "none", background: C.blue, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", boxShadow: "0 4px 14px rgba(108,99,255,0.30)" }}>＋ Assign protocol</button>
+          <Btn onClick={onEdit}>Edit profile</Btn>
+          <button onClick={() => setMoreOpen((v) => !v)} aria-label="More" style={{ padding: "8px 12px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.surface, color: C.textMuted, fontSize: 16, cursor: "pointer", lineHeight: 1 }}>⋯</button>
+          {moreOpen && (
+            <div style={{ position: "absolute", right: 0, top: "100%", marginTop: 6, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, boxShadow: "0 10px 30px rgba(15,17,23,0.12)", padding: 6, zIndex: 20, minWidth: 200 }}>
+              {pendingSessions.length > 1 && <button onClick={() => { setMoreOpen(false); handleMarkCompleted(pendingSessions); }} style={{ display: "block", width: "100%", textAlign: "left", border: "none", background: "none", padding: "8px 10px", fontSize: 13, color: C.text, cursor: "pointer", borderRadius: 6, fontFamily: "inherit" }}>✓ Mark all {pendingSessions.length} to-do sessions completed</button>}
+              <button onClick={() => { setMoreOpen(false); onDelete(); }} style={{ display: "block", width: "100%", textAlign: "left", border: "none", background: "none", padding: "8px 10px", fontSize: 13, color: C.red, cursor: "pointer", borderRadius: 6, fontFamily: "inherit" }}>🗑 Delete patient</button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* What needs attention */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
+        <Stat value={pendingSessions.length} caption={pendingSessions.length === 1 ? "session waiting" : "sessions waiting"} color={pendingSessions.length ? C.blue : C.textDim} onClick={() => { setSessionFilter("pending"); setTab("protocols"); }} />
+        <Stat value={runs === null ? "…" : overview.toReview} caption="runs to review" color={overview.toReview ? C.orange : C.textDim} onClick={() => setTab("runs")} />
+        <Stat value={runs === null ? "…" : sinceWords(overview.lastRunAt)} caption="last exercised" />
+        <Stat value={overview.recentScore ?? "—"} caption="recent score" color={overview.recentScore === null ? C.textDim : overview.recentScore >= 80 ? C.green : overview.recentScore >= 60 ? C.orange : C.red} />
+        <Stat value={`${completedSessions.length}/${patientSessions.length}`} caption={overview.rate === null ? "sessions completed" : `completed · ${overview.rate}%`} color={C.green} onClick={() => { setSessionFilter("completed"); setTab("protocols"); }} />
+      </div>
+
+      {/* Tabs */}
+      <div role="tablist" style={{ display: "flex", gap: 2, borderBottom: `1px solid ${C.border}`, overflowX: "auto" }}>
+        {TABS.map((t) => {
+          const on = tab === t.id;
+          return (
+            <button key={t.id} role="tab" aria-selected={on} onClick={() => setTab(t.id)}
+              style={{ border: "none", background: "none", padding: "10px 14px", fontSize: 14, fontWeight: on ? 700 : 500, color: on ? C.blue : C.textMuted, borderBottom: `2px solid ${on ? C.blue : "transparent"}`, marginBottom: -1, cursor: "pointer", whiteSpace: "nowrap" as const, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
+              {t.label}
+              {!!t.count && <span style={{ fontSize: 11, fontWeight: 700, padding: "1px 7px", borderRadius: 10, background: t.alert ? C.orangeDim : C.blueDim, color: t.alert ? C.orange : C.blue }}>{t.count}</span>}
+              {!t.count && t.alert && <span style={{ width: 7, height: 7, borderRadius: 4, background: C.orange }} />}
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === "overview" && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, alignItems: "start" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+            <PCard title="Up next for the patient" action={<Btn onClick={startAssign} small variant="primary">＋ Assign protocol</Btn>}>
+              {waiting.length === 0 ? (
+                <div style={{ textAlign: "center", padding: "18px 8px" }}>
+                  <div style={{ fontSize: 28, marginBottom: 6 }}>📋</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>Nothing waiting</div>
+                  <div style={{ fontSize: 13, color: C.textMuted, margin: "4px 0 12px" }}>Assign a protocol and the patient can start it from their link or portal.</div>
+                  <Btn onClick={startAssign} variant="primary">＋ Assign protocol</Btn>
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {waiting.slice(0, 3).map((s) => <SessionCard key={s.id} s={s} compact />)}
+                  {waiting.length > 3 && <button onClick={() => { setSessionFilter("pending"); setTab("protocols"); }} style={{ border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: 0, textAlign: "left", fontFamily: "inherit" }}>See all {waiting.length} waiting →</button>}
+                </div>
+              )}
+            </PCard>
+            <PCard title="Latest runs" action={runs && runs.length > 0 ? <button onClick={() => setTab("runs")} style={{ border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: 0, fontFamily: "inherit" }}>All {runs.length} →</button> : undefined}>
+              {runs === null ? <div style={{ fontSize: 13, color: C.textDim }}>Loading…</div> : <RunsList runs={runs.slice(0, 3)} empty="No sessions done yet." onOpen={openRun} />}
+            </PCard>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+            <PCard title="Things to know" tone={activePrecautions.length ? C.orange : undefined} action={<button onClick={() => setTab("health")} style={{ border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: 0, fontFamily: "inherit" }}>Health →</button>}>
+              {healthBits(false)}
+            </PCard>
+            <PCard title="Goals" action={<button onClick={() => setTab("goals")} style={{ border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: 0, fontFamily: "inherit" }}>Manage →</button>}>
+              <GoalsPanel patientId={patient.id} />
+            </PCard>
+          </div>
+        </div>
+      )}
+
+      {tab === "protocols" && (
+        assignForm ? (
+          <PCard>{assignForm}</PCard>
+        ) : (
+          <PCard title="Assigned protocols" action={
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" as const }}>
+              <div style={{ display: "flex", gap: 2, background: C.bg, borderRadius: 20, padding: 3, border: `1px solid ${C.border}` }}>
+                {(["pending", "completed", "all"] as const).map(f => {
+                  const on = sessionFilter === f;
+                  return <button key={f} onClick={() => setSessionFilter(f)} style={{ padding: "4px 12px", borderRadius: 16, fontSize: 12, fontWeight: 600, cursor: "pointer", border: "none", background: on ? C.surface : "transparent", color: on ? C.blue : C.textMuted, boxShadow: on ? "0 1px 3px rgba(15,17,23,0.10)" : "none", fontFamily: "inherit" }}>
+                    {f === "all" ? `All · ${patientSessions.length}` : f === "pending" ? `To do · ${pendingSessions.length}` : `Completed · ${completedSessions.length}`}
+                  </button>;
+                })}
+              </div>
+              <Btn onClick={startAssign} variant="primary" small>＋ Assign protocol</Btn>
+            </div>
+          }>
+            {filteredSessions.length === 0 ? (
+              <div style={{ fontSize: 13, color: C.textDim, padding: "28px 0", textAlign: "center" }}>
+                {patientSessions.length === 0 ? <>No protocols assigned yet. <button onClick={startAssign} style={{ border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", padding: 0, fontFamily: "inherit", fontSize: 13 }}>Assign the first one</button>.</> : sessionFilter === "pending" ? "Nothing waiting for the patient." : "No completed sessions yet."}
+              </div>
+            ) : (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))", gap: 12 }}>
+                {(sessionFilter === "pending" ? waiting : filteredSessions).map(s => <SessionCard key={s.id} s={s} />)}
+              </div>
+            )}
+          </PCard>
+        )
+      )}
+
+      {tab === "runs" && (
+        <PCard title="Session runs" action={overview.toReview > 0 ? <span style={{ fontSize: 12, color: C.orange, fontWeight: 700 }}>{overview.toReview} to review</span> : undefined}>
+          {runs === null ? <div style={{ fontSize: 13, color: C.textDim }}>Loading…</div> : (
+            <>
+              <RunsList runs={runs.slice(0, runsShown)} empty="No sessions done yet." onOpen={openRun} />
+              {runs.length > runsShown && <button onClick={() => setRunsShown((n) => n + 10)} style={{ marginTop: 10, border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: 0, fontFamily: "inherit" }}>Show {Math.min(10, runs.length - runsShown)} more of {runs.length - runsShown}</button>}
+            </>
+          )}
+        </PCard>
+      )}
+
+      {tab === "goals" && <PCard><GoalsPanel patientId={patient.id} /></PCard>}
+
+      {tab === "health" && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, alignItems: "start" }}>
+          <PCard title="Health and how to coach them" action={<Btn onClick={onEdit} small>Edit</Btn>}>{healthBits(true)}</PCard>
+          <PCard title="Details">
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 14 }}>
+              <div><div style={label}>Date of birth</div><div style={{ fontSize: 13 }}>{patient.date_of_birth ? `${formatDate(patient.date_of_birth)}${age !== null ? ` (${age})` : ""}` : "—"}</div></div>
+              <div><div style={label}>Type</div><div style={{ fontSize: 13 }}>{PATIENT_TYPE_LABELS[patient.patient_type] ?? patient.patient_type}</div></div>
+              <div><div style={label}>Height</div><div style={{ fontSize: 13 }}>{patient.height_cm ? `${patient.height_cm} cm` : "—"}</div></div>
+              <div><div style={label}>Weight</div><div style={{ fontSize: 13 }}>{patient.weight_kg ? `${patient.weight_kg} kg` : "—"}{bmi && bmiInfo ? ` · BMI ${bmi} (${bmiInfo.label})` : ""}</div></div>
+              <div><div style={label}>Email</div><div style={{ fontSize: 13, wordBreak: "break-all" as const }}>{patient.email ?? "—"}</div></div>
+              <div><div style={label}>Phone</div><div style={{ fontSize: 13 }}>{patient.phone ?? "—"}</div></div>
+              <div><div style={label}>Registered</div><div style={{ fontSize: 13 }}>{formatDate(patient.created_at)}</div></div>
+            </div>
+          </PCard>
+        </div>
+      )}
+
+      {tab === "portal" && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, alignItems: "start" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 0, minWidth: 0 }}>
+            <PortalPanel patientId={patient.id} patientName={patient.full_name} />
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 0, minWidth: 0 }}>
+            <CareTeamPanel patientId={patient.id} />
+            <VideoConsentPanel patientId={patient.id} />
+          </div>
+        </div>
+      )}
+
       {viewingResultsId !== null && <SessionResultsPanel prescriptionId={viewingResultsId} resultId={viewingRunId} sessionTitle={viewingResultsTitle} patient={patient} onReviewed={reloadRuns} onClose={() => { setViewingResultsId(null); setViewingRunId(undefined); }} />}
     </div>
   );
@@ -1526,7 +1655,8 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
       const list = await loadPatients();
       await clinicData.reloadLinks(); // whoever registers a patient joins their care team (database trigger)
       // v0.62.0: with an email, open the profile, where their portal link is waiting to be copied or sent.
-      const saved = payload.email && savedId ? list.find((x) => x.id === savedId) : null;
+      // v0.70.0: after editing, back to their page.
+      const saved = (payload.email || mode === "edit") && savedId ? list.find((x) => x.id === savedId) : null;
       if (saved) setViewingPatient(saved);
     } catch (err: unknown) { showToast(err instanceof Error ? err.message : "Failed.", false); }
     finally { setSaving(false); }
@@ -1546,7 +1676,7 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
 
   return (
     <div>
-      {mode === "list" && (
+      {mode === "list" && !viewingPatient && (
         <div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
             <div><h2 style={{ fontSize: 18, fontWeight: 700, margin: "0 0 4px" }}>Patients</h2><p style={{ fontSize: 13, color: C.textMuted, margin: 0 }}>{patients.length} registered</p></div>
@@ -1602,11 +1732,11 @@ function PatientsTab({ showToast, prescriptions, templates, onRefresh }: { showT
       )}
       {(mode === "create" || mode === "edit") && (
         <div style={{ maxWidth: 560 }}>
-          <PatientFormPanel initial={editForm} onSave={handleSave} onCancel={() => { setMode("list"); setSelectedPatient(null); }} saving={saving} title={mode === "create" ? "Register New Patient" : `Edit — ${selectedPatient?.full_name}`} patientId={mode === "edit" ? selectedPatient?.id : undefined} patientName={selectedPatient?.full_name} />
+          <PatientFormPanel initial={editForm} onSave={handleSave} onCancel={() => { if (mode === "edit" && selectedPatient) setViewingPatient(selectedPatient); setMode("list"); setSelectedPatient(null); }} saving={saving} title={mode === "create" ? "Register New Patient" : `Edit — ${selectedPatient?.full_name}`} patientId={mode === "edit" ? selectedPatient?.id : undefined} patientName={selectedPatient?.full_name} />
         </div>
       )}
-      {viewingPatient && (
-        <PatientProfilePanel patient={viewingPatient} prescriptions={prescriptions} templates={templates} onClose={() => setViewingPatient(null)} onEdit={() => startEdit(viewingPatient)} onDelete={() => handleDelete(viewingPatient)} onRefresh={() => { onRefresh(); }} />
+      {mode === "list" && viewingPatient && (
+        <PatientProfilePanel key={viewingPatient.id} patient={viewingPatient} prescriptions={prescriptions} templates={templates} onClose={() => setViewingPatient(null)} onEdit={() => startEdit(viewingPatient)} onDelete={() => handleDelete(viewingPatient)} onRefresh={() => { onRefresh(); }} />
       )}
     </div>
   );
