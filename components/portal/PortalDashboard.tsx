@@ -351,7 +351,7 @@ function History({ view }: { view: PortalView }) {
                 {d.ended === 'closed' ? 'Your physio closed this session.' : d.reps === 0
                   ? 'This session was ended before any exercise was counted, so there is no score for it.'
                   : 'This session was ended before every exercise was done.'}
-                {d.ended === 'early' ? ' You can start it again from the Home tab.' : ''}
+                {d.ended === 'early' ? ' You can carry on where you left off, or start it again, from the Home tab.' : ''}
               </p>}
               {d.score !== null && <p style={{ color: P.ink2, fontSize: 15, margin: '14px 0 0' }}>Session score: <strong>{d.score}/100</strong></p>}
               {d.summary && <p style={{ color: P.ink2, fontSize: 15, lineHeight: 1.55, margin: '14px 0' }}>{d.summary}</p>}

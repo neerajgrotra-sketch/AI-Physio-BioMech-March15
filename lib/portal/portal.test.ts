@@ -129,3 +129,24 @@ describe("finished early (v0.62.2, run A-C6F01AAD)", () => {
     expect(waitingLabel(s("p", "paused", { progress: { done: [0, 3], total: 12 } }))).toMatch(/^2 of 12 done/);
   });
 });
+
+describe("continue or start again (v0.63.0, within 7 days)", () => {
+  const now = new Date("2026-12-07T12:00:00");
+  const four = ["A", "B", "C", "D"];
+  it("finished early with 2 of 4 done yesterday: Continue", () => {
+    const e = s("e", "completed", { pause_reason: "finished_early", progress: { done: [0, 1], total: 4, updated_at: "2026-12-06T18:00:00" }, exercises: four });
+    const w = buildPortal([e], [], now).waiting[0];
+    expect(w).toMatchObject({ started: true, again: false });
+    expect(w.label).toBe("Finished early yesterday · 2 of 4 done · continue where you left off");
+  });
+  it("paused earlier today: Continue", () => {
+    const p = s("p", "paused", { progress: { done: [0], total: 4, updated_at: "2026-12-07T09:00:00" }, exercises: four });
+    expect(buildPortal([p], [], now).waiting[0].label).toBe("Stopped earlier today · 1 of 4 done · continue where you left off");
+  });
+  it("paused over a week ago: start again", () => {
+    const p = s("p", "paused", { progress: { done: [0], total: 4, updated_at: "2026-11-29T09:00:00" }, exercises: four });
+    const w = buildPortal([p], [], now).waiting[0];
+    expect(w).toMatchObject({ started: false, again: true });
+    expect(w.label).toBe("1 of 4 done earlier · start again");
+  });
+});

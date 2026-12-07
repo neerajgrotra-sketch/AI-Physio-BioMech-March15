@@ -28,6 +28,7 @@ export interface SessionPageClientProps {
   error?: string;
   /** Saved status and progress, to offer resuming (lib/session/resume.ts). */
   savedStatus?: string | null;
+  savedPauseReason?: string | null;
   savedProgress?: SessionProgress | null;
   /** The clinic's saved coach settings (resolved in SessionRunner). */
   coachSettings?: unknown;
@@ -89,6 +90,7 @@ export default function SessionPageClient({
   pastSessions,
   error,
   savedStatus,
+  savedPauseReason,
   savedProgress,
   coachSettings,
   capture,
@@ -134,6 +136,7 @@ export default function SessionPageClient({
         previousSession={previousSession}
         pastSessions={pastSessions}
         savedStatus={savedStatus}
+        savedPauseReason={savedPauseReason}
         savedProgress={savedProgress}
         coachSettings={coachSettings}
         capture={capture}

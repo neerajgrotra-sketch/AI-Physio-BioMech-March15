@@ -10,6 +10,7 @@
 
 import { buildHistory, type PastSession } from "@/lib/patient/history";
 import { doneCount, isToDo, outcomeOf, totalCount } from "@/lib/session/outcome";
+import { resumePlan, whenWords } from "@/lib/session/resume";
 
 export type SessionRow = {
   id: string;
@@ -19,7 +20,7 @@ export type SessionRow = {
   created_at: string;
   scheduled_date: string | null;
   estimated_duration_mins: number | null;
-  progress: { done?: number[] | number; total?: number } | null;
+  progress: { done?: number[] | number; total?: number; updated_at?: string } | null;
   pause_reason: string | null;
   exercises: string[];            // display names, in order
 };
@@ -90,14 +91,28 @@ export function reachPct(slug: string, avg: number | null, target: number | null
   return Math.max(0, Math.min(120, Math.round(pct)));
 }
 
+/** Whether the session page will offer Continue (lib/session/resume.ts, within RESUME_DAYS). */
+export function canContinue(s: SessionRow, now: Date = new Date()): boolean {
+  const p = s.progress as { done?: unknown; total?: unknown; updated_at?: unknown } | null | undefined;
+  if (!p || !Array.isArray(p.done) || typeof p.updated_at !== "string") return false;
+  const total = totalCount(p, s.exercises.length);
+  return resumePlan({ status: s.status, pauseReason: s.pause_reason, progress: { done: p.done as number[], total: Number(p.total), updated_at: p.updated_at }, total, now }).resumable;
+}
+
 /** The words on a waiting session's card. */
-export function waitingLabel(s: SessionRow): string {
+export function waitingLabel(s: SessionRow, now: Date = new Date()): string {
   const done = doneCount(s.progress);
   const total = totalCount(s.progress, s.exercises.length);
+  const how = outcomeOf(s);
+  // v0.63.0: Continue for RESUME_DAYS after it stopped (paused, closed, or Finish now), else a fresh start.
+  if (canContinue(s, now)) {
+    const at = typeof s.progress?.updated_at === "string" ? new Date(s.progress.updated_at) : null;
+    const when = at ? ` ${whenWords(at, now)}` : "";
+    return `${how === "finished_early" ? "Finished early" : "Stopped"}${when} · ${done} of ${total} done · continue where you left off`;
+  }
   // v0.62.2: finished early (End -> Finish now with exercises left): it can be done again.
-  if (outcomeOf(s) === "finished_early") return `Finished early · ${done} of ${total} done · start again`;
-  if ((s.status === "paused" || s.status === "in_progress") && done > 0) return `${done} of ${total} done · continue where you left off`;
-  if (s.status === "paused" || s.status === "in_progress") return "Started · pick it up again";
+  if (how === "finished_early") return `Finished early · ${done} of ${total} done · start again`;
+  if (s.status === "paused" || s.status === "in_progress") return done > 0 ? `${done} of ${total} done earlier · start again` : "Started · start again";
   return "Ready when you are";
 }
 
@@ -107,8 +122,9 @@ export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: D
     .filter((s) => isToDo(s))
     .sort((a, b) => Date.parse(a.scheduled_date ?? a.created_at) - Date.parse(b.scheduled_date ?? b.created_at))
     .map((s) => {
-      const again = outcomeOf(s) === "finished_early";
-      return { ...s, label: waitingLabel(s), started: !again && s.status !== "pending", again };
+      const resume = canContinue(s, now);
+      const again = !resume && s.status !== "pending";
+      return { ...s, label: waitingLabel(s, now), started: resume, again };
     });
 
   const sorted = [...results].filter((r) => !Number.isNaN(Date.parse(r.started_at)))
