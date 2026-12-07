@@ -62,7 +62,15 @@ step off in the PR that does it.
   the results and every recording and video, so each belongs to its run (a resumed session has several runs, and
   recordings are keyed by the assignment today).
 
-### Step 4: video of therapy sessions
+### Step 4: video of therapy sessions (built in v0.69.0)
+
+Built as planned, with these choices: its own consent kind `session_video` (the Library's video-v1 says video is
+never recorded in therapy sessions), docs/consent/session-video-v1.md (draft); the clinic's Coach Lab "Film therapy
+sessions" is off by default until tried on the clinic's computers; files in their own private bucket
+`therapy-videos`, rows in `session_videos` (not tied to the recordings, paired with a run by time); the run's videos
+play on its result ("Session video"). Not yet measured: CPU on a mid-range laptop with both the pose model and the
+recorder running.
+
 
 - Consent first: the patient's `video` consent (the consent records the Library uses, through the patient's subject),
   asked for in the portal or by the physio on paper; without it, no video, and the body points still work.

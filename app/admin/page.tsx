@@ -9,6 +9,8 @@
 import { doneCount, isToDo, outcomeOf, totalCount } from "@/lib/session/outcome";
 import PortalPanel, { PortalLink, notifyPatient } from "@/components/admin/PortalPanel";
 import CareTeamPanel from "@/components/admin/CareTeamPanel";
+import VideoConsentPanel from "@/components/admin/VideoConsentPanel";
+import SessionVideos from "@/components/admin/SessionVideos";
 import ClinicSettings from "@/components/admin/ClinicSettings";
 import TeamTab from "@/components/admin/TeamTab";
 import AccountTab from "@/components/admin/AccountTab";
@@ -586,6 +588,9 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
 
               {/* v0.67.0: how Claude saw the patient's space at each look. */}
               <LeenaLooks looks={cleanLooks(result.looks) ?? []} />
+
+              {/* v0.69.0 (step 4): the run's exercise videos, when the patient consented. */}
+              <SessionVideos run={result as any} />
 
               {usage.length > 0 && (() => {
                 // v0.44.3 (the owner): tokens and cost of the AI behind this assignment, by kind of call (lib/ai/pricing.ts).
@@ -1364,6 +1369,8 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
               <CareTeamPanel patientId={patient.id} />
               {/* v0.66.0: the physio's goals for the patient, shown in their portal with trophies. */}
               <GoalsPanel patientId={patient.id} />
+              {/* v0.69.0: whether their exercises may be filmed. */}
+              <VideoConsentPanel patientId={patient.id} />
               {/* v0.60.0: the patient portal (link, status, notes to the patient). */}
               <PortalPanel patientId={patient.id} patientName={patient.full_name} />
               <div>

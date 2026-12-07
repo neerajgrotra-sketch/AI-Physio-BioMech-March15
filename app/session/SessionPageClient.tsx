@@ -24,6 +24,8 @@ export interface SessionPageClientProps {
   patientName?: string;
   patientId?: string;
   portalActive?: boolean;
+  /** v0.69.0: film the exercises (the clinic's setting and the patient's consent). */
+  sessionVideo?: { quality: '480' | '360' | '240' };
   previousSession?: { mobilityScore: number; sessionTitle: string; claudeSummary: string };
   pastSessions?: import("@/lib/patient/history").PastSession[];
   error?: string;
@@ -88,6 +90,7 @@ export default function SessionPageClient({
   patientName,
   patientId,
   portalActive,
+  sessionVideo,
   previousSession,
   pastSessions,
   error,
@@ -136,6 +139,7 @@ export default function SessionPageClient({
         prescriptionId={prescriptionId}
         patientId={patientId}
         portalActive={portalActive}
+        sessionVideo={sessionVideo}
         previousSession={previousSession}
         pastSessions={pastSessions}
         savedStatus={savedStatus}

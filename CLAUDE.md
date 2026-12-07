@@ -311,6 +311,32 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
 
+## Video of therapy sessions (v0.69.0, docs/SESSION_REVIEW.md step 4, the owner's choice; migration `20261222000000_therapy_video.sql`, applied)
+
+- Only with BOTH the clinic's Coach Lab "Film therapy sessions" (`therapyVideo`, group Session video, default off;
+  `therapyVideoQuality` 360p, `therapyVideoRetention` 90 days) AND the patient's own consent, kind `session_video`
+  (`session-video-v1`, docs/consent/session-video-v1.md, draft; through the patient's subject, `ensure_patient_subject`).
+  The physio records it on the patient's page (`VideoConsentPanel`: paper, or verbal with a witness; or withdraws), or the
+  patient agrees / turns it off in the portal (`components/portal/VideoConsent.tsx`, given_via in_app). Server side in
+  `lib/server/sessionVideo.ts` (`videoConsentActive`, `giveVideoConsent`, `withdrawVideoConsent`: withdrawing deletes
+  every session video of the patient), routes `app/api/patient/video-consent` (staff) and `app/api/portal/video-consent`.
+- app/session/page.tsx passes `sessionVideo` (quality) when both hold (never for captures). SessionRunner films with the
+  Record new recorder (`CaptureVideo`), one file per exercise (`therapyVideoRef`, step "3b3" of the tick): `filming`
+  (lib/video/therapyVideo.ts, pure, tested) from the exercise's first movement (a rep or its calibration lift) while in
+  view, placed, running and not resting, keeping `BETWEEN_REPS_MS` 6 s at rest between reps; at most
+  `MAX_THERAPY_SECONDS` 240 s an exercise. The file is finished and sent when the exercise completes, the next one
+  starts, the session ends or restarts (`therapyFinishRef`), with `uploadTherapyVideo` (lib/session/videoCapture.ts):
+  a signed upload from `app/api/session/therapy-video` (re-checks the session, the setting and the consent) straight to
+  the private bucket `therapy-videos` (`<clinic>/<session>/<index>-<t>.webm`), then a `session_videos` row (RLS: the
+  clinic's staff read; written only by the server) with the retention date; expired ones are swept on each upload.
+- The patient is told: the welcome screen, the camera line ("As you agreed, I'll record a video of your exercises for
+  your physio"), and "● Recording for your physio" on the camera while filming (`filmingNow`). VIDEO log entries.
+- The physio watches them on the run's result ("Session video", `components/admin/SessionVideos.tsx`: signed links, one
+  hour; `videosOfRun` pairs a run with its videos by time; "Mirror" shows it as the patient saw it). The review with body
+  markers over the video is step 5.
+- Not yet: CPU measured on a mid-range laptop with the pose model and the recorder together; deleting a patient leaves
+  their video files in Storage (the rows go).
+
 ## The clinic portal: side menu, clinic, team, care teams, account, billing (v0.68.0, the owner's request; migration `20261221000000_clinic_team.sql`, applied)
 
 - The admin page is a side menu (`AdminShell` in app/admin/page.tsx, `NAV`): Patients (Patients, To review), Programs
