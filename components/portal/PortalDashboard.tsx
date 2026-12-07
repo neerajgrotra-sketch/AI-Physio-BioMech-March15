@@ -9,7 +9,7 @@
 // comes from app/portal/page.tsx, already filtered to this patient. No degrees.
 // ============================================================
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BrandLogo } from '@/components/brand/brand'
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { greetingLine, type ExerciseProgress, type PortalView } from '@/lib/portal/portal'
@@ -37,6 +37,13 @@ export default function PortalDashboard({ view, firstName, clinicName, notes, no
   view: PortalView; firstName: string; clinicName: string | null; notes: PortalNote[]; notifications: PortalNotification[]
 }) {
   const [tab, setTab] = useState<Tab>('home')
+  // v0.64.0: the History card that is open; `?session=<result id>` opens one (from a link or, later, a notification).
+  const [openRun, setOpenRun] = useState<string | null>(view.done[0]?.id ?? null)
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('session')
+    if (id && view.done.some((d) => d.id === id)) { setOpenRun(id); setTab('history') }
+  }, [view.done])
+  const showRun = (id: string) => { setOpenRun(id); setTab('history'); window.scrollTo(0, 0) }
   const [bell, setBell] = useState(false)
   const [notifs, setNotifs] = useState(notifications)
   const unread = notifs.filter((n) => !n.read_at).length
@@ -122,9 +129,9 @@ export default function PortalDashboard({ view, firstName, clinicName, notes, no
       </header>
 
       <div style={{ maxWidth: 960, margin: '0 auto', padding: '20px 16px 48px' }}>
-        {tab === 'home' && <Home view={view} firstName={firstName} notes={notes} goNotes={() => go('notes')} goHistory={() => setTab('history')} />}
+        {tab === 'home' && <Home view={view} firstName={firstName} notes={notes} goNotes={() => go('notes')} showRun={showRun} />}
         {tab === 'progress' && <Progress view={view} />}
-        {tab === 'history' && <History view={view} />}
+        {tab === 'history' && <History view={view} open={openRun} setOpen={setOpenRun} />}
         {tab === 'notes' && <Notes notes={notes} />}
       </div>
     </div>
@@ -133,8 +140,9 @@ export default function PortalDashboard({ view, firstName, clinicName, notes, no
 
 // ─── Home ────────────────────────────────────────────────────────────────────
 
-function Home({ view, firstName, notes, goNotes, goHistory }: { view: PortalView; firstName: string; notes: PortalNote[]; goNotes: () => void; goHistory: () => void }) {
+function Home({ view, firstName, notes, goNotes, showRun }: { view: PortalView; firstName: string; notes: PortalNote[]; goNotes: () => void; showRun: (id: string) => void }) {
   const last = view.done[0]
+  const lastRunOf = (sessionId: string) => view.done.find((d) => d.sessionId === sessionId)
   return (
     <div style={{ display: 'grid', gap: 18 }}>
       <div>
@@ -162,6 +170,10 @@ function Home({ view, firstName, notes, goNotes, goHistory }: { view: PortalView
                 </div>
                 {w.exercises.length > 0 && <div style={{ color: P.ink2, fontSize: 14, marginTop: 8, lineHeight: 1.5 }}>{w.exercises.join(' · ')}</div>}
               </div>
+              {(() => {
+                const run = w.status !== 'pending' ? lastRunOf(w.id) : undefined
+                return run ? <button onClick={() => showRun(run.id)} style={{ flex: '0 0 auto', border: `1px solid ${P.border}`, background: P.white, color: P.violet, fontWeight: 700, fontSize: 15, padding: '12px 16px', borderRadius: 12, cursor: 'pointer' }}>How it went</button> : null
+              })()}
               <a href={startUrl(w.id)} style={{ flex: '0 0 auto', textDecoration: 'none', background: P.grad, color: P.white, fontWeight: 700, fontSize: 16, padding: '13px 22px', borderRadius: 12, boxShadow: P.glow }}>
                 {w.started ? 'Continue ▶' : w.again ? 'Start again ▶' : 'Start ▶'}
               </a>
@@ -178,8 +190,8 @@ function Home({ view, firstName, notes, goNotes, goHistory }: { view: PortalView
             <Card>
               <div style={{ fontWeight: 700, fontSize: 17 }}>{last.title}</div>
               <div style={{ color: P.ink3, fontSize: 14, margin: '4px 0 10px' }}>{day(last.at)}{last.minutes ? ` · ${last.minutes} min` : ''} · {last.reps} reps{feelWord(last.feedback) ? ` · ${feelWord(last.feedback)}` : ''}</div>
-              {last.summary && <p style={{ margin: 0, color: P.ink2, fontSize: 15, lineHeight: 1.55 }}>{last.summary}</p>}
-              <button onClick={goHistory} style={{ marginTop: 12, border: 'none', background: 'none', color: P.violet, fontWeight: 600, cursor: 'pointer', padding: 0, fontSize: 14 }}>All sessions →</button>
+              {last.summary && <LeenaSays s={last.summary} />}
+              <button onClick={() => showRun(last.id)} style={{ marginTop: 12, border: 'none', background: 'none', color: P.violet, fontWeight: 600, cursor: 'pointer', padding: 0, fontSize: 14 }}>See this session →</button>
             </Card>
           ) : <Card><span style={{ color: P.ink3 }}>Your finished sessions will show here.</span></Card>}
         </section>
@@ -327,8 +339,7 @@ function ReachChart({ p }: { p: ExerciseProgress }) {
 
 // ─── History ─────────────────────────────────────────────────────────────────
 
-function History({ view }: { view: PortalView }) {
-  const [open, setOpen] = useState<string | null>(view.done[0]?.id ?? null)
+function History({ view, open, setOpen }: { view: PortalView; open: string | null; setOpen: (id: string | null) => void }) {
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <h1 style={{ fontFamily: P.fontHead, fontSize: 28, margin: '4px 0 0' }}>Your sessions</h1>
@@ -353,8 +364,8 @@ function History({ view }: { view: PortalView }) {
                   : 'This session was ended before every exercise was done.'}
                 {d.ended === 'early' ? ' You can carry on where you left off, or start it again, from the Home tab.' : ''}
               </p>}
-              {d.score !== null && <p style={{ color: P.ink2, fontSize: 15, margin: '14px 0 0' }}>Session score: <strong>{d.score}/100</strong></p>}
-              {d.summary && <p style={{ color: P.ink2, fontSize: 15, lineHeight: 1.55, margin: '14px 0' }}>{d.summary}</p>}
+              {d.score !== null && <p style={{ color: P.ink2, fontSize: 15, margin: '14px 0 0' }}>Session score: <strong>{d.score}/100</strong> <span style={{ color: P.ink3 }}>· how many of your reps counted</span></p>}
+              {d.summary && <div style={{ margin: '14px 0' }}><LeenaSays s={d.summary} /></div>}
               <div style={{ display: 'grid', gap: 8, marginTop: d.summary ? 0 : 14 }}>
                 {d.exercises.map((e, i) => (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14 }}>
@@ -374,6 +385,22 @@ function History({ view }: { view: PortalView }) {
           )}
         </Card>
       ))}
+    </div>
+  )
+}
+
+/** v0.64.0: Leena's two lines for the patient: what went well, and one thing for next time. */
+function LeenaSays({ s }: { s: { well: string; next: string } }) {
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      <div style={{ background: P.greenDim, borderRadius: 12, padding: '10px 12px' }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: P.green, textTransform: 'uppercase', letterSpacing: '.04em' }}>✓ What went well</div>
+        <div style={{ fontSize: 15, color: P.ink, lineHeight: 1.5, marginTop: 2 }}>{s.well}</div>
+      </div>
+      <div style={{ background: P.violetDim, borderRadius: 12, padding: '10px 12px' }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: P.violet, textTransform: 'uppercase', letterSpacing: '.04em' }}>→ For next time</div>
+        <div style={{ fontSize: 15, color: P.ink, lineHeight: 1.5, marginTop: 2 }}>{s.next}</div>
+      </div>
     </div>
   )
 }

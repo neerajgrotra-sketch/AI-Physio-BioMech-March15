@@ -150,3 +150,13 @@ describe("continue or start again (v0.63.0, within 7 days)", () => {
     expect(w.label).toBe("1 of 4 done earlier · start again");
   });
 });
+
+describe("Leena's summary for the patient (v0.64.0)", () => {
+  it("reads the two lines; old or clinical text is never shown", () => {
+    const sp = JSON.stringify({ v: 1, well: "Your right arm went up well.", next: "Hold each one for the full count.", ai: true });
+    const v = buildPortal([s("a", "completed")], [r("1", "a", "2026-12-07T10:00:00", null, { summary_patient: sp }), r("2", "a", "2026-12-06T10:00:00", null, { summary_patient: "Clinical: abduction 95°" })], new Date("2026-12-07T12:00:00"));
+    expect(v.done[0].summary).toEqual({ well: "Your right arm went up well.", next: "Hold each one for the full count." });
+    expect(v.done[0].sessionId).toBe("a");
+    expect(v.done[1].summary).toBeNull();
+  });
+});

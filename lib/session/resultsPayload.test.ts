@@ -57,3 +57,13 @@ describe("calibration (v0.55.0, what Leena learned)", () => {
     expect(cleanSession({ ...base, calibration: "nope" })).not.toHaveProperty("calibration");
   });
 });
+
+describe("the two summaries (v0.64.0)", () => {
+  const base = { started_at: "2026-12-07T10:00:00Z", completed_at: "2026-12-07T10:20:00Z" };
+  it("keeps the clinical text and only a patient summary of ours", () => {
+    const s = cleanSession({ ...base, summary_clinical: "Clinical.", summary_patient: JSON.stringify({ v: 1, well: "a b c d", next: "e f g h", ai: false }) })!;
+    expect(s.summary_clinical).toBe("Clinical.");
+    expect(s.summary_patient).toContain('"well"');
+    expect(cleanSession({ ...base, summary_patient: "<b>anything</b>" })!.summary_patient).toBeUndefined();
+  });
+});

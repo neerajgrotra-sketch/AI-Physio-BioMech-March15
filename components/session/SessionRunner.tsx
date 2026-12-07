@@ -114,6 +114,7 @@ import { NOT_JUST_YOU_LINE, NOT_JUST_YOU_RETRY } from "@/lib/people/personLock";
 import { situationsOf, type Situation } from "@/lib/brain/situations";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
 import { uploadRecording } from "@/lib/session/recordingUpload";
+import { encodePatientSummary, headline, patientPrompt, patientSummary, type SummaryInput } from "@/lib/session/patientSummary";
 import {
   recordSnapshot,
   recordRepCompleted,
@@ -408,149 +409,100 @@ function RestScreenOverlay({ restMs, onDone, label }: { restMs: number; onDone: 
 // ============================================================
 // POST-SESSION SUMMARY OVERLAY
 // ============================================================
-// Shown when all exercises complete. AI summary + mobility score.
+// Shown when all exercises complete, or the session is ended. v0.64.0 (the owner: the clinical summary shown here was
+// "super complicated"): the patient's own summary (lib/session/patientSummary.ts): a headline, the session score, one
+// thing that went well, one thing for next time, and each exercise's reps. The clinical summary goes to the physio only.
 
-function SessionSummaryOverlay({ summary, patientName, sessionTitle, onDone, onViewLogs, doneLabel }: {
+type EndSummary = {
+  headline: string;
+  well: string;
+  next: string;
+  notDone: string[];
+  mobilityScore: number;
+  durationMs: number;
+  exerciseResults: { name: string; successful: number; prescribed: number; failed: number; }[];
+  partial?: boolean;
+  paused?: boolean;
+};
+
+function SessionSummaryOverlay({ summary, sessionTitle, onDone, onViewLogs, doneLabel, showLogs }: {
   doneLabel?: string;
-  summary: {
-    mobilityScore: number;
-    durationMs: number;
-    aiSummary: string;
-    exerciseResults: { name: string; successful: number; prescribed: number; failed: number; }[];
-    partial?: boolean;
-    paused?: boolean;
-  };
-  patientName?: string;
+  summary: EndSummary;
   sessionTitle?: string;
+  showLogs?: boolean;
   onDone: () => void;
   onViewLogs: () => void;
 }) {
   const scoreColor = summary.mobilityScore >= 80 ? "#3fb950" : summary.mobilityScore >= 60 ? "#d29922" : "#f85149";
-  const mins = Math.floor(summary.durationMs / 60000);
-  const secs = Math.floor((summary.durationMs % 60000) / 1000);
+  const mins = Math.max(1, Math.round(summary.durationMs / 60000));
+  const label = { fontSize: 13, color: "#7d8590", textTransform: "uppercase" as const, letterSpacing: "0.06em", fontWeight: 700, marginBottom: 8 };
 
   return (
     <div style={{
       position: "fixed", inset: 0, background: "rgba(13,17,23,0.98)",
       zIndex: 500, display: "flex", flexDirection: "column",
       alignItems: "center", justifyContent: "flex-start",
-      overflowY: "auto", padding: "48px 24px",
+      overflowY: "auto", padding: "40px 20px",
       fontFamily: "system-ui, sans-serif",
     }}>
-      <div style={{ width: "100%", maxWidth: 520, display: "flex", flexDirection: "column", gap: 24 }}>
+      <div style={{ width: "100%", maxWidth: 560, display: "flex", flexDirection: "column", gap: 18 }}>
 
-        {/* Header */}
         <div style={{ textAlign: "center" }}>
-          <div style={{ fontSize: 40, marginBottom: 12 }}>{summary.partial ? "⏹️" : "🎉"}</div>
-          <div style={{ fontSize: 22, fontWeight: 800, color: "#e6edf3", marginBottom: 6 }}>
-            {summary.partial
-              ? `Session Ended${patientName ? `, ${patientName.split(" ")[0]}` : ""}`
-              : `Session Complete${patientName ? `, ${patientName.split(" ")[0]}!` : "!"}`}
-          </div>
-          {summary.partial && (
-            <div style={{ fontSize: 13, color: "#d29922", marginBottom: 4 }}>
-              {summary.paused
-                ? "Your progress is saved. Open your link again today to carry on where you left off."
-                : "Completed exercises have been saved."}
-            </div>
+          <div style={{ fontSize: 44, marginBottom: 10 }}>{summary.partial ? "👏" : "🎉"}</div>
+          <div style={{ fontSize: 26, fontWeight: 800, color: "#e6edf3", lineHeight: 1.3 }}>{summary.headline}</div>
+          {summary.paused && (
+            <div style={{ fontSize: 16, color: "#d29922", marginTop: 8 }}>Your progress is saved. You can carry on where you left off.</div>
           )}
-          {sessionTitle && (
-            <div style={{ fontSize: 14, color: "#7d8590" }}>{sessionTitle}</div>
-          )}
+          {sessionTitle && <div style={{ fontSize: 15, color: "#7d8590", marginTop: 6 }}>{sessionTitle} · {mins} min</div>}
         </div>
 
-        {/* Mobility score */}
-        <div style={{
-          background: scoreColor + "12", border: `1px solid ${scoreColor}40`,
-          borderRadius: 16, padding: "28px", textAlign: "center",
-        }}>
-          <div style={{ fontSize: 12, color: "#7d8590", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 8 }}>
-            Mobility Score
-          </div>
-          <div style={{ fontSize: 80, fontWeight: 800, color: scoreColor, lineHeight: 1, marginBottom: 4 }}>
-            {summary.mobilityScore}
-          </div>
-          <div style={{ fontSize: 14, color: "#7d8590" }}>out of 100</div>
-          <div style={{ fontSize: 13, color: "#484f58", marginTop: 12 }}>
-            Duration: {mins}m {secs}s · {summary.exerciseResults.length} exercise{summary.exerciseResults.length !== 1 ? "s" : ""}
-          </div>
+        <div style={{ background: scoreColor + "12", border: `1px solid ${scoreColor}40`, borderRadius: 16, padding: "20px", textAlign: "center" }}>
+          <div style={label}>Session score</div>
+          <div style={{ fontSize: 72, fontWeight: 800, color: scoreColor, lineHeight: 1 }}>{summary.mobilityScore}</div>
+          <div style={{ fontSize: 15, color: "#7d8590", marginTop: 6 }}>out of 100 · how many of your reps counted</div>
         </div>
 
-        {/* AI Summary */}
-        <div style={{
-          background: "#161b22", border: "1px solid #21262d",
-          borderRadius: 12, padding: "20px",
-        }}>
-          <div style={{ fontSize: 11, color: "#7d8590", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 10, fontWeight: 700 }}>
-            Your Coach Says
-          </div>
-          <div style={{ fontSize: 15, color: "#e6edf3", lineHeight: 1.7 }}>
-            {summary.aiSummary}
-          </div>
+        <div style={{ background: "#3fb95014", border: "1px solid #3fb95040", borderRadius: 14, padding: "16px 18px" }}>
+          <div style={{ ...label, color: "#3fb950" }}>✓ What went well</div>
+          <div style={{ fontSize: 19, color: "#e6edf3", lineHeight: 1.5 }}>{summary.well}</div>
+        </div>
+        <div style={{ background: "#58a6ff14", border: "1px solid #58a6ff40", borderRadius: 14, padding: "16px 18px" }}>
+          <div style={{ ...label, color: "#58a6ff" }}>→ For next time</div>
+          <div style={{ fontSize: 19, color: "#e6edf3", lineHeight: 1.5 }}>{summary.next}</div>
         </div>
 
-        {/* Exercise breakdown */}
         <div>
-          <div style={{ fontSize: 11, color: "#7d8590", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 12, fontWeight: 700 }}>
-            Exercise Breakdown
-          </div>
+          <div style={label}>Your exercises</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {summary.exerciseResults.map((ex, i) => {
-              const pct = ex.prescribed > 0 ? Math.round(ex.successful / ex.prescribed * 100) : 0;
-              const exColor = pct >= 80 ? "#3fb950" : pct >= 60 ? "#d29922" : "#f85149";
+              const full = ex.prescribed > 0 && ex.successful >= ex.prescribed;
               return (
-                <div key={i} style={{
-                  background: "#161b22", border: "1px solid #21262d",
-                  borderRadius: 10, padding: "12px 16px",
-                  display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
-                }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <span style={{
-                      width: 28, height: 28, borderRadius: "50%",
-                      background: exColor + "20", color: exColor,
-                      fontSize: 12, fontWeight: 700,
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                    }}>{i + 1}</span>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: "#e6edf3" }}>{ex.name}</span>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <span style={{ fontSize: 12, color: "#7d8590" }}>
-                      {ex.successful}/{ex.prescribed} reps
-                    </span>
-                    <span style={{ fontSize: 14, fontWeight: 700, color: exColor }}>{pct}%</span>
-                  </div>
+                <div key={i} style={{ background: "#161b22", border: "1px solid #21262d", borderRadius: 10, padding: "12px 16px", display: "flex", alignItems: "center", gap: 12 }}>
+                  <span style={{ fontSize: 18, color: full ? "#3fb950" : "#d29922", width: 22 }}>{full ? "✓" : "•"}</span>
+                  <span style={{ flex: 1, fontSize: 16, fontWeight: 600, color: "#e6edf3" }}>{ex.name}</span>
+                  <span style={{ fontSize: 15, color: "#adbac7" }}>{ex.successful} of {ex.prescribed} reps</span>
                 </div>
               );
             })}
+            {summary.notDone.map((n, i) => (
+              <div key={`n${i}`} style={{ border: "1px dashed #30363d", borderRadius: 10, padding: "12px 16px", display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ fontSize: 18, color: "#484f58", width: 22 }}>○</span>
+                <span style={{ flex: 1, fontSize: 16, color: "#7d8590" }}>{n}</span>
+                <span style={{ fontSize: 15, color: "#484f58" }}>not done yet</span>
+              </div>
+            ))}
           </div>
         </div>
 
-        {/* Buttons */}
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <button
-            onClick={onDone}
-            style={{
-              padding: "14px 0", width: "100%",
-              background: "#3fb950", color: "#0d1117",
-              border: "none", borderRadius: 10,
-              fontSize: 16, fontWeight: 800, cursor: "pointer",
-              fontFamily: "inherit", letterSpacing: 0.3,
-            }}
-          >
+          <button onClick={onDone} style={{ padding: "16px 0", width: "100%", background: "#3fb950", color: "#0d1117", border: "none", borderRadius: 12, fontSize: 18, fontWeight: 800, cursor: "pointer", fontFamily: "inherit" }}>
             {doneLabel ?? "Done ✓"}
           </button>
-          <button
-            onClick={onViewLogs}
-            style={{
-              padding: "11px 0", width: "100%",
-              background: "transparent", color: "#7d8590",
-              border: "1px solid #30363d", borderRadius: 10,
-              fontSize: 13, fontWeight: 600, cursor: "pointer",
-              fontFamily: "inherit",
-            }}
-          >
-            View Debug Logs
-          </button>
+          {showLogs && (
+            <button onClick={onViewLogs} style={{ padding: "11px 0", width: "100%", background: "transparent", color: "#7d8590", border: "1px solid #30363d", borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
+              View Debug Logs
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -1035,14 +987,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     return () => setCoachContext(null);
   }, []);
   // Post-session summary state — shown when all exercises complete
-  const [sessionSummary, setSessionSummary] = useState<{
-    mobilityScore: number;
-    exerciseResults: { name: string; successful: number; prescribed: number; failed: number; }[];
-    aiSummary: string;
-    durationMs: number;
-    partial?: boolean;
-    paused?: boolean;
-  } | null>(null);
+  const [sessionSummary, setSessionSummary] = useState<EndSummary | null>(null);
 
   useEffect(() => {
     globalSetDebugLog = setDebugLog;
@@ -2022,6 +1967,24 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
 ${perRepStr}`;
     }).join("\n\n");
 
+    // v0.64.0: the patient's own summary, asked for alongside the clinical one (lib/session/patientSummary.ts).
+    const reached = new Set(allEx.map((ex) => ex.exerciseName));
+    const summaryIn: SummaryInput = {
+      firstName: patientName ? patientName.split(" ")[0] : null,
+      exercises: allEx.map((ex, i) => ({
+        name: ex.exerciseName, slug: sessionQueue.getActiveQueue()[i]?.prescription.id ?? null,
+        successful: ex.successfulReps, prescribed: ex.repTarget,
+        fails: (exerciseRepTimelineRef.current[i] ?? []).filter((r) => r.outcome === "failed" && r.failureReason).map((r) => r.failureReason as string),
+      })),
+      notDone: partial ? fullQueue.map((q) => q.displayName).filter((n) => !reached.has(n)) : [],
+      feedback: feedbackRef.current,
+    };
+    const patientAsk = fetch("/api/coach", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: patientPrompt(summaryIn), fast: true, maxTokens: 300,
+        system: "You are Leena, a warm physiotherapy coach. Answer with JSON only." }),
+    }).then((r) => (r.ok ? r.json() : null)).then((d) => (d?.text as string | undefined) ?? null).catch(() => null);
+
     // Generate clinical AI summary
     let aiSummary = "Session data recorded.";
     try {
@@ -2057,12 +2020,18 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
       }
     } catch { /* use default */ }
 
+    const forPatient = patientSummary(summaryIn, await patientAsk);
+    writeDebugLog("info", "RESULTS", `Patient summary (${forPatient.ai ? "AI" : "fixed"}): ${forPatient.well} | ${forPatient.next}`);
+
     // Show post-session summary overlay immediately
     setSessionSummary({
+      headline: headline(summaryIn),
+      well: forPatient.well,
+      next: forPatient.next,
+      notDone: summaryIn.notDone,
       paused: partial && endModeRef.current.status === "paused",
       mobilityScore,
       durationMs,
-      aiSummary,
       partial,
       exerciseResults: allEx.map(ex => ({
         name: ex.exerciseName,
@@ -2131,7 +2100,8 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId: prescriptionId,
-          session: { started_at: startedAt, completed_at: completedAt, duration_ms: durationMs, mobility_score: mobilityScore, claude_summary: aiSummary,
+          session: { started_at: startedAt, completed_at: completedAt, duration_ms: durationMs, mobility_score: mobilityScore, claude_summary: aiSummary, summary_clinical: aiSummary,
+            summary_patient: encodePatientSummary(forPatient),
             ...(feedbackRef.current ? { patient_feedback: feedbackRef.current } : {}),
             scan_quality: scanResultsRef.current, adaptations: brainRef.current.adaptations, calibration: learnedRef.current },
           exercises: exerciseRows,
@@ -5311,8 +5281,8 @@ At most two short natural spoken sentences. No lists.`
       {sessionSummary && !feedbackAsk && (
         <SessionSummaryOverlay
           summary={sessionSummary}
-          patientName={patientName}
           sessionTitle={sessionTitle}
+          showLogs={coach.showSessionDetails || !prescriptionId}
           doneLabel={portalActive ? "Back to my portal" : undefined}
           onDone={() => {
             setSessionSummary(null);

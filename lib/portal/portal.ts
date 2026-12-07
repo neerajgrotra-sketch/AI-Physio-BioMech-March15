@@ -11,6 +11,7 @@
 import { buildHistory, type PastSession } from "@/lib/patient/history";
 import { doneCount, isToDo, outcomeOf, totalCount } from "@/lib/session/outcome";
 import { resumePlan, whenWords } from "@/lib/session/resume";
+import { readPatientSummary } from "@/lib/session/patientSummary";
 
 export type SessionRow = {
   id: string;
@@ -49,7 +50,10 @@ export type ResultRow = {
 export type Waiting = SessionRow & { label: string; started: boolean; again: boolean };
 export type Done = {
   id: string; title: string; at: string; minutes: number | null; score: number | null;
-  reps: number; repsPlanned: number; summary: string | null; feedback: string | null;
+  /** The assignment this run belongs to (a waiting card links to its latest run). */
+  sessionId: string | null;
+  /** v0.64.0: Leena's two lines for the patient (lib/session/patientSummary.ts); older runs have none. */
+  reps: number; repsPlanned: number; summary: { well: string; next: string } | null; feedback: string | null;
   exercises: { name: string; reps: number; planned: number; reach: number | null }[];
   /** v0.62.2: how it ended. "early": finished with exercises left; "closed": the physio closed it. */
   ended: "complete" | "early" | "closed";
@@ -154,7 +158,8 @@ export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: D
       score: reps > 0 ? r.mobility_score ?? null : null,
       reps,
       repsPlanned: ex.reduce((a, e) => a + e.planned, 0),
-      summary: reps > 0 ? r.summary_patient : null,
+      sessionId: r.prescription_id,
+      summary: readPatientSummary(r.summary_patient),
       feedback: r.patient_feedback,
       exercises: ex,
       ended, exercisesDone, exercisesTotal: total, notDone, status,
