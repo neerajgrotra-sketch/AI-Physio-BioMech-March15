@@ -280,6 +280,7 @@ export function useInferenceLoop() {
   const spikeFilterRef = useRef(new FeatureSpikeFilter());
   // Arm elevation facing the camera or side on (lib/biomechanics/flexionView.ts).
   const flexionViewRef = useRef(new FlexionViewEstimator());
+  const wasPositionedRef = useRef(false);
   // EXPERIMENT: the arm read from BlazePose's own 3D estimate (keypoints3D),
   // logged next to the 2D method for comparison (lib/biomechanics/world3d.ts).
   const world3dRef = useRef<{ right: Arm3D | null; left: Arm3D | null }>({ right: null, left: null });
@@ -545,6 +546,10 @@ export function useInferenceLoop() {
             // sit-to-stand use fixed thresholds.
             const activeMetric = activePrescription.target.metric;
             const positioned = framingCallbacks.getPrerequisiteResult().allMet;
+            // v0.63.1: placed (again) -> learn the arm lengths again, from where the patient is now (run A-C6F01AAD:
+            // learned while too close during the stand question, and kept).
+            if (positioned && !wasPositionedRef.current) flexionViewRef.current.resetArms();
+            wasPositionedRef.current = positioned;
             if (normalized.personDetected && positioned && !calibrationCompleteRef.current) {
               if (calibrationKindFor(activeMetric) === "none") {
                 calibrationCompleteRef.current = true;
@@ -975,6 +980,7 @@ export function useInferenceLoop() {
       calibrationStartMsRef.current = null;
       calibrationCompleteRef.current = false;
       rebasingRef.current = true;
+      flexionViewRef.current.resetArms(); // v0.63.1: the arm lengths too, from where they are now
       return true;
     },
     /** Hold the rep counter before the first rep (the range check). */

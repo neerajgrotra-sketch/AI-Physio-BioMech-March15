@@ -57,6 +57,7 @@ export function replay(
   const samples: number[] = [];
   let calibStart: number | null = null;
   let calibrated = false;
+  let wasPositioned = false;
   const events: ReplayEvent[] = [];
   let completeAt: number | null = null;
   const metric: Array<number | null> = [];
@@ -79,6 +80,9 @@ export function replay(
       if (opts.world3d) applyWorld3DForm(f, opts.world3d(i), view.currentView());
     }
 
+    // v0.63.1, as in the loop: placed (again) -> the arm lengths are learned again.
+    if (positioned(i) && !wasPositioned) view.resetArms();
+    wasPositioned = positioned(i);
     if (frame.personDetected && positioned(i) && !calibrated) {
       if (calibrationKindFor(p.target.metric) === "none") calibrated = true;
       else {

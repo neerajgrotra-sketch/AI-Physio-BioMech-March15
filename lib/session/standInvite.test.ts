@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { StandInvite, PostureWatch, SIT_ACCEPT_MS, ASK_AFTER_MS, LINES, type PostureFrame } from "./standInvite";
+import { StandInvite, PostureWatch, SIT_ACCEPT_MS, ASK_AFTER_MS, LINES, CLOSE_CLEAR_MS, type PostureFrame } from "./standInvite";
 
 const seated: PostureFrame = { legs: "seated", hipY: 0.9, torso: 0.3 };
 const standing: PostureFrame = { legs: "standing", hipY: 0.6, torso: 0.3 };
@@ -205,5 +205,53 @@ describe("standing from knees at the bottom edge", () => {
     expect(done).toBeDefined();
     expect(done!.t).toBeLessThan(112000); // knees in the picture from about 92 s (he stood back from ~80 s)
     expect(events.some((x) => x.e === "stayed seated")).toBe(false);
+  });
+});
+
+// v0.63.1 (run A-C6F01AAD, resumed): "too close" flickered on and off for 45 s, and she said "step back" and "please
+// stand up" in turn. Once she asks them to step back, she keeps that until they have been seen properly CLOSE_CLEAR_MS.
+describe("StandInvite: step back is steady", () => {
+  const unseenLegs: PostureFrame = { legs: "unknown", hipY: null, torso: null };
+  it("a flickering 'too close' doesn't flip back to the stand question", () => {
+    const inv = new StandInvite("soft");
+    for (let t = 0; t <= S; t += 33) inv.update(t, seated, true, false, false);
+    let flips = 0; let was = inv.close;
+    for (let t = S + 33; t <= S + 30000; t += 33) {
+      const close = Math.floor(t / 2000) % 2 === 0; // on 2 s, off 2 s (under CLOSE_CLEAR_MS)
+      inv.update(t, unseenLegs, true, false, close);
+      if (inv.close !== was) { flips++; was = inv.close; }
+    }
+    expect(flips).toBe(1); // asked to step back once, and kept
+  });
+  it("seen properly for CLOSE_CLEAR_MS: back to the stand question", () => {
+    const inv = new StandInvite("soft");
+    for (let t = 0; t <= S; t += 33) inv.update(t, seated, true, false, false);
+    for (let t = S + 33; t <= S + 5000; t += 33) inv.update(t, unseenLegs, true, false, true);
+    expect(inv.close).toBe(true);
+    let t = S + 5033;
+    for (; t <= S + 5000 + CLOSE_CLEAR_MS - 200; t += 33) inv.update(t, seated, true, false, false);
+    expect(inv.close).toBe(true);
+    for (; t <= S + 5000 + CLOSE_CLEAR_MS + 300; t += 33) inv.update(t, seated, true, false, false);
+    expect(inv.close).toBe(false);
+  });
+
+  const REC = "lib/testing/recordings/A-C6F01AAD-0b-shoulder_abduction_left.json.gz";
+  it.skipIf(!existsSync(REC))("the run's frames: far fewer switches between 'step back' and the stand question", () => {
+    const rec = JSON.parse(gunzipSync(readFileSync(REC)).toString());
+    const frames = decodeFrames(rec);
+    const t0 = frames[0].frame.timestamp;
+    const inv = new StandInvite("soft");
+    inv.settled();
+    let flips = 0; let was = false;
+    for (const { frame } of frames) {
+      const t = frame.timestamp - t0;
+      const f = extractMovementFeatures(frame as never);
+      const legs = legsOf(f.posture, frame as never);
+      inv.update(t, { legs, hipY: f.hipCenterY, torso: f.torsoLength }, !!frame.personDetected, false, tooCloseIn(frame as never));
+      if (inv.close !== was) { flips++; was = inv.close; }
+      if (inv.state === "done") break;
+    }
+    // The run really came close and moved back four times (0-14 s, 25-51 s, 63-68 s); live it switched 11 times in 45 s.
+    expect(flips).toBeLessThanOrEqual(8);
   });
 });
