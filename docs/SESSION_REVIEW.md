@@ -38,11 +38,15 @@ step off in the PR that does it.
 - The portal: Leena's two lines on the last session and in History; "How it went" on a stopped session's card;
   `?session=<result id>` opens a run (for the notification links of step 3). Older runs show the facts only.
 
-### Step 2: the physio's session list
+### Step 2, v0.65.0: the physio's session list — done
 
 - On a patient's page: every run with date, status (completed / finished early / paused), exercises done, reps counted
   of planned, the score, reach as % of target, the main faults, how the patient felt, Reviewed / Not reviewed.
 - A clinic-wide "To review" list (newest first, runs not yet reviewed), as an admin tab.
+- Built: `lib/review/runs.ts` (`runSummary`, `faultsOf`, `endedWords`, `toReview`), `components/admin/SessionRuns.tsx`
+  (`loadRuns`, `RunsList`), "Session runs" on the patient's page, the "📥 To review" tab, and Mark reviewed on a run's
+  result (`session_results.physio_reviewed`, with `reviewed_at` / `reviewed_by` from migration
+  `20261218000000_run_review.sql`, applied). Library captures are left out.
 
 ### Step 3: the session review page, and the physio's commentary
 
@@ -52,7 +56,8 @@ step off in the PR that does it.
   angle graph, attempts) and a rep table.
 - Commentary: a private clinical note (clinic only), a comment for the patient (portal "From your physio" on that
   session, the bell, the optional email), Mark reviewed.
-- Data: `session_reviews` (result, physio, clinical note, reviewed_at; RLS the clinic's staff), `patient_notes.result_id`
+- Data: the review lives on the run itself (`session_results`: `physio_reviewed`, `reviewed_at`, `reviewed_by` since
+  step 2; the private clinical note in the existing `physio_notes`), `patient_notes.result_id`
   (the patient comment, so the existing notification trigger and email work), and a `run_id` made at Begin and sent with
   the results and every recording and video, so each belongs to its run (a resumed session has several runs, and
   recordings are keyed by the assignment today).
