@@ -311,6 +311,18 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
 
+## The patient page (v0.70.0, the owner: "too many things going on this patient panel and the panel is too skinny … protocol assignment is most important")
+
+- `PatientProfilePanel` (app/admin/page.tsx) is a full-width page in the Patients section (it was a 600 px drawer with
+  everything stacked): "← All patients", a header (photo, name, badges with a precautions count, care team, contact) with
+  the main action, a big "＋ Assign protocol", then Edit profile and ⋯ (mark all to-do completed, delete patient); a row of
+  numbers that open the right tab (sessions waiting, runs to review, last exercised, recent score, completed); and tabs:
+  Overview (up next for the patient: the sessions under way first, `upNext`; the latest runs; things to know; goals),
+  Protocols (assigned sessions, To do / Completed / All; assigning and editing open here at full width), Session runs,
+  Goals, Health (precautions, condition, goals, mobility, communication, details) and Portal & consent (portal and notes,
+  care team, session video). The numbers: `lib/patient/overview.ts` (pure, `overview.test.ts`: `patientOverview`,
+  `needsReview`, `upNext`, `sinceWords`). Saving or cancelling an edit goes back to the patient's page.
+
 ## Video of therapy sessions (v0.69.0, docs/SESSION_REVIEW.md step 4, the owner's choice; migration `20261222000000_therapy_video.sql`, applied)
 
 - Only with BOTH the clinic's Coach Lab "Film therapy sessions" (`therapyVideo`, group Session video, default off;
