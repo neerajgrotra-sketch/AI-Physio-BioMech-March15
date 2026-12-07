@@ -311,6 +311,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
 
+## Knee exercises wait for their scan (v0.63.3, run A-C6F01AAD, the owner: "while she was calibrating I moved my knee and it was accepted as a rep")
+
+- Knee exercises have no quick check, so nothing held the reps while the side-on station's scan ran: placed after the
+  turn, the scan said "hold still" and the reps opened on the same frame (the knee read 146° at rest, "lifting" at once,
+  two holds judged during the scan); the intro was lost behind the scan's lines. `lib/session/scanHold.ts` (pure, tested):
+  - the reps are frozen (`setFrozen("scan")`, "Reps paused: scanning") while a spoken station scan is due
+    (`stationScanDue`), running, or waiting to run again after a poor one (`scanHoldRef`); mid-set re-checks too;
+  - the measured joint moving more than `STILL_DEG` 20° during the scan restarts it (`ScanStill`, `SCAN_STILL_LINE`
+    "Please keep still while I scan…", at most `MAX_STILL_RESTARTS` 2);
+  - the exercise intro waits for the scan ("Exercise intro waits for the scan"), and is given when it ends;
+  - a knee exercise starts only from rest (`RestFirst`, in the loop and the replay): after the reps were held (scan,
+    placing, a freeze, standing) the knee must be seen below the start line before a rep can start; still up
+    `REST_FIRST_SAY_MS` 3 s after the reps open, Leena says `REST_FIRST_LINE` (every 12 s). A-27B2B914's both-legs
+    recording loses two reps straightened while frozen (recordings.test.ts EXPECT).
+- Seen, not changed: the knee read 116-146° seated at rest with TRACE `view=front`: the patient was half turned, and the
+  scan was poor (left ankle and knee unseen); the rest rule now waits rather than counting from that.
+
 ## Fixes from run A-C6F01AAD continued (v0.63.2, the owner: "I just randomly shook my arms around, it accepted it")
 
 - Calibration took a swing as the range: the left arm's check ended 11 s in, during the explanation, peak 62°. Any lift

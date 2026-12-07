@@ -37,13 +37,14 @@ import { armLine, restLine, changeLine as learnedChangeLine, type Learned, type 
 import { changeLine as stationChangeLine, changesPosition, CHANGE_LINES } from "@/lib/plan/sessionPlan";
 import { calibrationKindFor } from "@/lib/engine/calibration";
 import type { ExercisePrescription } from "@/lib/types/exercise";
+import { REST_FIRST_LINE, REST_FIRST_SAY_MS, SCAN_STILL_LINE, ScanStill } from "@/lib/session/scanHold";
 import { SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lightingOf, scanLine, type ScanSummary } from "@/lib/session/scanQuality";
 import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, reachLines } from "@/lib/session/reachCheck";
 import { Conductor } from "@/lib/conductor/conductor";
 import { CalibrateGoal } from "@/lib/conductor/goals/calibrate";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
-import { pathSidewaysNow, abdFrontNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef } from "@/lib/interpreter/movementInterpreter";
+import { getEffectiveActiveMetricValue, pathSidewaysNow, abdFrontNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef } from "@/lib/interpreter/movementInterpreter";
 import { setStraightRef } from "@/lib/biomechanics/world3d";
 import { setHoldSlipMs } from "@/lib/interpreter/repStateMachine";
 import { versionLabel, APP_VERSION, APP_COMMIT, APP_BRANCH } from "@/lib/app/version";
@@ -755,6 +756,20 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     return !!k && scanPlanRef.current.needsReach(reachChecksRef.current.length) && coachRef.current.reachCheckOn
       && (!runIndexesRef.current || scanPlanRef.current.again) && !flowRef.current.over;
   };
+  // v0.63.3 (run A-C6F01AAD: knee reps were counted while the station's scan ran): the reps stand still while a
+  // station's scan is due, running, or about to run again after a poor one (lib/session/scanHold.ts).
+  const scanHoldRef = useRef(false);
+  const scanStillRef = useRef(new ScanStill());
+  const restSaidAtRef = useRef(0);
+  /** The station's scan is still to come for the current exercise (placed, no quick check covering it). */
+  const stationScanDue = () => {
+    if (!coachRef.current.bodyScanOn || !framingIntelligence.prerequisiteResultRef.current.allMet || flowRef.current.over) return false;
+    const p = sessionQueue.getActivePrescription();
+    if (!p) return false;
+    const key = scanKeyOf(p.id ?? "", p.station);
+    if (!scanGroupOf(p.id ?? "") || !key || !scanPlanRef.current.needsScan(key)) return false;
+    return !(reachKey(p.id ?? "", p.side) && reachDue());
+  };
   /** v0.55.0: one line of "What Leena learned" (logged as LEARNED). */
   const learn = (kind: LearnedKind, text: string) => {
     const station = sessionQueue.getActivePrescription()?.station ?? null;
@@ -868,6 +883,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     scanQRef.current = { q: new ScanQuality(group, why, v && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9), lastLight: 0, speak };
     // Leena says what's happening when it isn't the arm quick check (which has its own words).
     if (speak) voice.say({ source: "system", text: SCAN_START_LINE, interrupt: true });
+    if (speak) { scanHoldRef.current = true; scanStillRef.current.start(); }
     const at = performance.now();
     scanTimeRef.current = { at, ms };
     setScanMs(ms);
@@ -1505,6 +1521,12 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         writeDebugLog("info", "COACHING", "Exercise intro waits for the range check");
         return;
       }
+      // v0.63.3: and for the station's scan (knee exercises: the intro was lost behind the scan's lines).
+      if (scanHoldRef.current || stationScanDue()) {
+        deferredIntroRef.current = true;
+        writeDebugLog("info", "COACHING", "Exercise intro waits for the scan");
+        return;
+      }
       coachingCallbacksRef.current.onExerciseStarted(nowMs);
     },
     feedFrame: (params: any) => coachingCallbacksRef.current.feedFrame(params),
@@ -1535,6 +1557,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     if (!g || !key || !scanPlanRef.current.needsScan(key) || reachRef.current || scanQRef.current) return;
     if (reachKey(p.id ?? "", p.side) && reachDue()) return; // scanned during the quick check
     scanPlanRef.current.markScanned(key);
+    scanStillRef.current.reset();
     startScan(SCAN_MS, `placed, ${key} (exercise ${sessionQueue.queueIndex + 1})`, g, true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [framingIntelligence.prerequisiteResult, sessionQueue.queueIndex, sessionPhase, rescanTick]);
@@ -2287,7 +2310,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
       for (const k of ["forward", "side"] as const) for (const sd of ["right", "left", "both"] as const) reachLines(k, sd).forEach((t) => lines.add(t));
       CHANGE_LINES.forEach((t) => lines.add(t)); // v0.55.0: a change of position, and a re-check's reason
       recheckLines().forEach((t) => lines.add(t));
-      [SCAN_START_LINE, SCAN_DONE_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
+      [SCAN_START_LINE, SCAN_DONE_LINE, SCAN_STILL_LINE, REST_FIRST_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
       [...wrongArmLines("right"), ...wrongArmLines("left"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left")].forEach((t) => lines.add(t));
@@ -2330,6 +2353,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     pbSaidRef.current = new Set();
     for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setSideRef(sd, null); setStraightRef(sd, null); }
     deferredIntroRef.current = false;
+    scanHoldRef.current = false;
     const started = sessionQueue.beginSession(combinedQueue);
     if (!started) { writeDebugLog("error", "SESSION", "beginSession returned false"); return; }
     // Progress: continuing keeps what was finished earlier today.
@@ -2499,6 +2523,7 @@ At most two short natural spoken sentences. No lists.`
     pbSaidRef.current = new Set();
     for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setSideRef(sd, null); setStraightRef(sd, null); }
     deferredIntroRef.current = false;
+    scanHoldRef.current = false;
     ghostReadyStartRef.current = performance.now();
     ghostTransitionRef.current = { active: false, startMs: 0, fromGhostT: 0 };
     ghostLogRef.current = [];
@@ -2668,7 +2693,17 @@ At most two short natural spoken sentences. No lists.`
         const sq = scanQRef.current;
         if (sq) {
           const t = performance.now(), st = scanTimeRef.current;
-          if (st && t <= st.at + st.ms) {
+          const pS = sessionQueue.getActivePrescription();
+          // v0.63.3: the measured joint moving during a spoken scan restarts it (at most twice): "keep still".
+          if (st && t <= st.at + st.ms && sq.speak && pS
+            && scanStillRef.current.add(getEffectiveActiveMetricValue(inferenceLoop.getFeatures() as any, pS))) {
+            writeDebugLog("info", "SCAN", `moved during the scan (restart ${scanStillRef.current.restartCount}): scanning again`);
+            voice.say({ source: "system", text: SCAN_STILL_LINE, interrupt: true });
+            scanQRef.current = null;
+            scanStillRef.current.start();
+            startScan(SCAN_MS, `again, kept still (exercise ${sessionQueue.queueIndex + 1})`, sq.q.summary().group, false);
+            scanQRef.current!.speak = true;
+          } else if (st && t <= st.at + st.ms) {
             sq.q.addFrame(frame as any);
             if (t - sq.lastLight > 300) { sq.lastLight = t; sq.q.addLighting(sampleLighting(videoElementRef.current)); }
           } else {
@@ -2683,7 +2718,20 @@ At most two short natural spoken sentences. No lists.`
               if (trig) void lookForRef.current(trig, (frame as any)?.landmarks, sum.advice);
               else voice.say({ source: "system", text: sum.advice });
               window.setTimeout(() => setRescanTick((n) => n + 1), 7000);
-            } else if (sq.speak) voice.say({ source: "system", text: SCAN_DONE_LINE });
+            } else {
+              if (sq.speak) voice.say({ source: "system", text: SCAN_DONE_LINE });
+              // v0.63.3: the reps open once the scan is done, and the exercise's intro (held for it) is given now.
+              if (scanHoldRef.current) {
+                scanHoldRef.current = false;
+                ghostReadyStartRef.current = performance.now();
+                narratorRef.current.reset();
+                if (deferredIntroRef.current && !reachRef.current && !reachDue()) {
+                  deferredIntroRef.current = false;
+                  writeDebugLog("info", "COACHING", "Scan done: exercise intro");
+                  coachingCallbacksRef.current.onExerciseStarted(Date.now());
+                }
+              }
+            }
           }
         }
         // v0.56.0: Leena's look, when a station is first placed, or placing has been stuck a while with the patient in view.
@@ -2723,8 +2771,8 @@ At most two short natural spoken sentences. No lists.`
         }
         // Present or not, placed or not: the flow knows, and says why reps stand still (lib/conductor/flow.ts freeze).
         flowRef.current.seen(present);
-        const fz = flowRef.current.freeze();
-        const why = fz === "away" ? "patient out of view" : fz === "reposition" ? "repositioning" : null;
+        const fz = flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHoldRef.current || stationScanDue()) ? "scan" : null);
+        const why = fz === "away" ? "patient out of view" : fz === "reposition" ? "repositioning" : fz === "scan" ? "scanning" : null;
         inferenceLoop.setFrozen(fz);
         if (why !== frozenLoggedRef.current) {
           writeDebugLog("info", "SESSION", why ? `Reps paused: ${why}` : "Reps carry on");
@@ -2923,6 +2971,17 @@ At most two short natural spoken sentences. No lists.`
       // the patient is being repositioned only the positioning coach talks.
       const coachable = !flowRef.current.over && ghostPhaseInfRef.current !== "complete" &&
         awayKindRef.current === "present" && presenceRef.current.present;
+      // v0.63.3: a knee exercise starts from rest; if the leg is still up a few seconds after the reps opened, say so
+      // (then every 12 s while it lasts).
+      {
+        const w = inferenceLoop.restWaitingMs();
+        if (coachable && sessionPhaseRef.current === "running" && w !== null && w > REST_FIRST_SAY_MS
+          && Date.now() - restSaidAtRef.current > 12000) {
+          restSaidAtRef.current = Date.now();
+          writeDebugLog("info", "COACHING", "Knee not seen at rest yet: asked to rest the foot down");
+          voice.say({ source: "coach", text: REST_FIRST_LINE });
+        }
+      }
       const placedForCoaching = coachable && !pendingIntroRef.current &&
         framingIntelligence.prerequisiteResultRef.current.allMet;
       stageAndPlaybook(snapNow, placedForCoaching);
