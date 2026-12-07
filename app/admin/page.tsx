@@ -9,6 +9,8 @@
 import { doneCount, isToDo, outcomeOf, totalCount } from "@/lib/session/outcome";
 import PortalPanel, { PortalLink, notifyPatient } from "@/components/admin/PortalPanel";
 import GoalsPanel from "@/components/admin/GoalsPanel";
+import LeenaLooks from "@/components/admin/LeenaLooks";
+import { cleanLooks, type LookRecord } from "@/lib/vision/look";
 import { looksLikeEmail } from "@/lib/portal/portal";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { VARIANTS as LEENA_VARIANTS } from "@/lib/coach/leena";
@@ -105,6 +107,7 @@ interface SessionResult {
   scan_quality?: Array<{ group: string; rating: string; seenPct: number | null; lighting: string; brightness: number | null; why: string }> | null; // v0.31.0
   adaptations?: Adaptation[] | null; // v0.44.0: what Leena's brain did
   calibration?: Array<{ at: string; station: string | null; kind: "arm" | "rest" | "change"; text: string }> | null; // v0.55.0
+  looks?: LookRecord[] | null; // v0.67.0: Leena's looks at the space
   exercise_results: ExerciseResult[];
 }
 
@@ -573,6 +576,9 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                   ))}
                 </div>
               )}
+
+              {/* v0.67.0: how Claude saw the patient's space at each look. */}
+              <LeenaLooks looks={cleanLooks(result.looks) ?? []} />
 
               {usage.length > 0 && (() => {
                 // v0.44.3 (the owner): tokens and cost of the AI behind this assignment, by kind of call (lib/ai/pricing.ts).

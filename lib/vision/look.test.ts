@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { VisionWatch, faceBox, cleanVerdict, sayFor, noteLine, lookText, GAP_MS, STUCK_MS, MAX_LOOKS, ISSUES, type IssueKind } from "./look";
+import { VisionWatch, faceBox, cleanVerdict, cleanLooks, cleanSpace, sayFor, noteLine, lookText, GAP_MS, STUCK_MS, MAX_LOOKS, ISSUES, type IssueKind } from "./look";
 import { LOOK_TOOL, LOOK_SYSTEM } from "./prompt";
 
 describe("VisionWatch: when Leena looks", () => {
@@ -109,5 +109,34 @@ describe("the answer", () => {
     expect(LOOK_TOOL.input_schema.properties.issues.items.properties.kind.enum).toEqual([...ISSUES]);
     expect(LOOK_SYSTEM).toMatch(/report_look/);
     expect(LOOK_SYSTEM).toMatch(/Never comment on the person's appearance/);
+  });
+});
+
+// v0.67.0: the space as Claude sees it, saved with the session.
+
+describe("the space description", () => {
+  it("keeps known choices, makes the rest unclear, clips the notes", () => {
+    const s = cleanSpace({ room: "living_room", seating: "office_chair_wheels", lighting: "spooky", aids_seen: ["walker", "jetpack", "walker"], others: ["pet", "ghost"], notes: "A".repeat(600) });
+    expect(s).toMatchObject({ room: "living_room", seating: "office_chair_wheels", lighting: "unclear", clear_space: "unclear", aids_seen: ["walker"], others: ["pet"] });
+    expect(s!.notes.length).toBe(500);
+    expect(cleanSpace(null)).toBeNull();
+  });
+  it("comes through cleanVerdict", () => {
+    expect(cleanVerdict({ ok: true, issues: [], scene: "Kitchen chair", say: "", space: { room: "kitchen" } })!.space!.room).toBe("kitchen");
+    expect(cleanVerdict({ ok: true, issues: [], scene: "x", say: "" })!.space).toBeNull();
+  });
+  it("looks sent with the results are checked", () => {
+    const looks = cleanLooks([
+      { at: "2026-12-07T10:00:00Z", why: "station", station: "front", exercise: "Right Arm Raise", ok: false,
+        issues: [{ kind: "unsafe_chair", detail: "office chair on wheels" }, { kind: "nonsense", detail: "x" }],
+        scene: "Office chair", said: "Use a steady chair.", space: { seating: "office_chair_wheels", notes: "Small office." }, model: "claude-haiku-5-5", ms: 2400.4 },
+      { at: "not a date", why: "station" },
+      { at: "2026-12-07T10:00:00Z", why: "because" },
+    ])!;
+    expect(looks).toHaveLength(1);
+    expect(looks[0]).toMatchObject({ why: "station", ok: false, said: "Use a steady chair.", ms: 2400, issues: [{ kind: "unsafe_chair", detail: "office chair on wheels" }] });
+    expect(looks[0].space!.seating).toBe("office_chair_wheels");
+    expect(cleanLooks([])).toBeUndefined();
+    expect(cleanLooks("x")).toBeUndefined();
   });
 });

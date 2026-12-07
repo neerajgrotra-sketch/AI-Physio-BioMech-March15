@@ -30,7 +30,7 @@ import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ScanPlan, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
-import { VisionWatch, sayFor, noteLine, lookText, type IssueKind, type LookTrigger } from "@/lib/vision/look";
+import { VisionWatch, sayFor, noteLine, lookText, type IssueKind, type LookRecord, type LookTrigger } from "@/lib/vision/look";
 import { grabFrame } from "@/lib/vision/frameGrab";
 import { STANDING_EXERCISES } from "@/lib/patient/mobility";
 import { armLine, restLine, changeLine as learnedChangeLine, type Learned, type LearnedKind } from "@/lib/session/learned";
@@ -692,6 +692,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // v0.56.0 (the owner's decision 2026-12-06): Leena's look, a few still pictures of the set-up (face pixelated,
   // never stored) to the AI (lib/vision/look.ts): when each station is placed, a poor scan, placing stuck, repeated misses.
   const visionRef = useRef(new VisionWatch());
+  /** v0.67.0: every look's answer (the space as Claude saw it), saved with the results as `looks`. */
+  const looksRef = useRef<LookRecord[]>([]);
   const visionSaidRef = useRef(new Set<IssueKind>());
   const visionPlacedRef = useRef<string | null>(null); // the station last placed (its first placement is looked at)
   const rebaseWhyRef = useRef<string | null>(null); // the resting position is being taken again, and why
@@ -1877,7 +1879,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       const r = await fetch("/api/coach/look", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: prescriptionId ?? null, image, text }),
-        signal: AbortSignal.timeout(11000),
+        signal: AbortSignal.timeout(14000),
       });
       const j = await r.json().catch(() => ({}));
       v = j.verdict ?? null; model = j.model ?? ""; err = j.error ?? (r.ok ? null : `HTTP ${r.status}`);
@@ -1892,6 +1894,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     writeDebugLog(v.ok ? "success" : "warning", "VISION", `${v.ok ? "Fine" : `${v.issues.length} issue(s)`}: ${v.scene} (${model}, ${Date.now() - t0} ms)`,
       [v.issues.map((i: any) => `${i.kind}: ${i.detail}`).join("; "), line ? `says: "${line}"` : v.say ? `not said again: "${v.say}"` : ""].filter(Boolean).join(" | "));
     learn("look", noteLine(trig.why, v));
+    looksRef.current.push({
+      at: new Date().toISOString(), why: trig.why, station: p.station ?? null, exercise: p.name ?? null,
+      ok: v.ok, scene: v.scene, issues: v.issues, said: line, space: v.space ?? null, model: model || null, ms: Date.now() - t0,
+    });
+    if (v.space?.notes) writeDebugLog("info", "VISION", `Space: ${v.space.notes}`);
     if (line) voice.say({ source: "system", text: line, key: "vision" });
     else if (fallback && !v.ok && !flowRef.current.over) voice.say({ source: "system", text: fallback });
   };
@@ -2114,7 +2121,8 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
           session: { started_at: startedAt, completed_at: completedAt, duration_ms: durationMs, mobility_score: mobilityScore, claude_summary: aiSummary, summary_clinical: aiSummary,
             summary_patient: encodePatientSummary(forPatient),
             ...(feedbackRef.current ? { patient_feedback: feedbackRef.current } : {}),
-            scan_quality: scanResultsRef.current, adaptations: brainRef.current.adaptations, calibration: learnedRef.current },
+            scan_quality: scanResultsRef.current, adaptations: brainRef.current.adaptations, calibration: learnedRef.current,
+            looks: looksRef.current },
           exercises: exerciseRows,
         }),
       });
@@ -2494,7 +2502,7 @@ At most two short natural spoken sentences. No lists.`
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     setupWatchRef.current = new SetupWatch();
     learnedRef.current = [];
-    visionRef.current = new VisionWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null;
+    visionRef.current = new VisionWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null; looksRef.current = [];
     currentReachRef.current = null;
     rebaseWhyRef.current = null;
     scanResultsRef.current = [];

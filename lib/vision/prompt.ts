@@ -5,7 +5,7 @@
 // with (`report_look`). Pure. app/api/coach/look sends it with the picture.
 // ============================================================
 
-import { ISSUES } from "@/lib/vision/look";
+import { AIDS_SEEN, ISSUES, SPACE_CHOICES } from "@/lib/vision/look";
 
 export const LOOK_SYSTEM = `You are the eyes of Leena, a warm physiotherapy coach who guides patients through home exercises by webcam.
 A camera tracks the patient's body points to count repetitions, but it cannot see the room. You get one still picture
@@ -24,6 +24,9 @@ Rules:
 - Answer by calling report_look exactly once.
 - Report only real problems you can see; if the set-up is fine, ok is true with no issues and no line to say.
 - scene: one short factual description of the set-up for the physio (chair, room, light, aids), under 25 words.
+- space: describe the set-up for the physio, every field, choosing "unclear" when you can't tell; notes are two to
+  four plain sentences on how the space suits these exercises (seating, room to move, light, the camera's view, what
+  could help). Describe the space and the set-up, never the person.
 - say: if something needs fixing, ONE line Leena says to the patient, warm and plain, at most 25 words, the most
   important problem first (safety first), telling them what to do. No degrees, no numbers, no medical words.
 - Never comment on the person's appearance, body, age, home or tidiness beyond safety, and never guess who they are.
@@ -49,7 +52,27 @@ export const LOOK_TOOL = {
       },
       scene: { type: "string", description: "The set-up in under 25 words, for the physio." },
       say: { type: "string", description: "One line for Leena to say if something needs fixing; empty when ok." },
+      space: {
+        type: "object",
+        description: "The set-up as you see it, for the physio. Fill every field; 'unclear' when you can't tell.",
+        properties: {
+          room: { type: "string", enum: [...SPACE_CHOICES.room] },
+          seating: { type: "string", enum: [...SPACE_CHOICES.seating], description: "What they sit on (or standing)." },
+          clear_space: { type: "string", enum: [...SPACE_CHOICES.clear_space], description: "Room round them for these movements." },
+          floor: { type: "string", enum: [...SPACE_CHOICES.floor] },
+          lighting: { type: "string", enum: [...SPACE_CHOICES.lighting] },
+          camera_height: { type: "string", enum: [...SPACE_CHOICES.camera_height] },
+          camera_distance: { type: "string", enum: [...SPACE_CHOICES.camera_distance] },
+          camera_tilt: { type: "string", enum: [...SPACE_CHOICES.camera_tilt] },
+          body_in_view: { type: "string", enum: [...SPACE_CHOICES.body_in_view] },
+          clothing: { type: "string", enum: [...SPACE_CHOICES.clothing], description: "Whether clothes let the joints be seen." },
+          aids_seen: { type: "array", items: { type: "string", enum: [...AIDS_SEEN] }, description: "Mobility aids in view." },
+          others: { type: "array", items: { type: "string", enum: ["person", "pet"] }, description: "Anyone else in view." },
+          notes: { type: "string", description: "Two to four sentences for the physio on how the space suits these exercises. Never the person's appearance." },
+        },
+        required: ["room", "seating", "clear_space", "floor", "lighting", "camera_height", "camera_distance", "camera_tilt", "body_in_view", "clothing", "aids_seen", "others", "notes"],
+      },
     },
-    required: ["ok", "issues", "scene", "say"],
+    required: ["ok", "issues", "scene", "say", "space"],
   },
 } as const;

@@ -12,6 +12,7 @@
 // ============================================================
 
 import { cleanLearned, type Learned } from "@/lib/session/learned";
+import { cleanLooks, type LookRecord } from "@/lib/vision/look";
 import { readPatientSummary } from "@/lib/session/patientSummary";
 
 export type CleanSession = {
@@ -31,6 +32,8 @@ export type CleanSession = {
   adaptations?: CleanAdaptation[];
   /** v0.55.0: what Leena learned about the set-up (lib/session/learned.ts), at most 60. */
   calibration?: Learned[];
+  /** v0.67.0: Leena's looks, with the space as Claude saw it (lib/vision/look.ts LookRecord). */
+  looks?: LookRecord[];
 };
 
 export type CleanAdaptation = {
@@ -134,6 +137,7 @@ export function cleanSession(raw: any): CleanSession | null {
     ...(cleanScans(raw?.scan_quality) ? { scan_quality: cleanScans(raw?.scan_quality) } : {}),
     ...(cleanAdaptations(raw?.adaptations) ? { adaptations: cleanAdaptations(raw?.adaptations) } : {}),
     ...(cleanLearned(raw?.calibration) ? { calibration: cleanLearned(raw?.calibration)! } : {}),
+    ...(cleanLooks(raw?.looks) ? { looks: cleanLooks(raw?.looks)! } : {}),
   };
 }
 

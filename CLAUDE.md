@@ -729,6 +729,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `20261214000000_ai_usage_look.sql`, applied). Patients are told on the welcome screen and in the camera line; Coach Lab
   `visionOn` (Coaching cues, default on). Legal-review notes in docs/consent/README.md.
 
+## How Leena saw the space (v0.67.0, the owner: "a Claude AI analysis of the patient's space and surroundings, stored as part of the session summary … we can learn a lot for the future from it"; migration `20261220000000_session_looks.sql`, applied)
+
+- Each look's `report_look` answer now carries `space` (lib/vision/prompt.ts, `LOOK_SYSTEM`): fixed choices
+  (`SPACE_CHOICES` in lib/vision/look.ts: room, seating, clear space, floor, lighting, camera height / distance / tilt,
+  body in view, clothing; "unclear" when it can't tell), `aids_seen` (`AIDS_SEEN`), `others` (person, pet) and 2-4
+  sentences of `notes` for the physio. Never the person's appearance; no diagnosis. `cleanSpace` checks it (unknown
+  choices become "unclear", notes `MAX_NOTES` 500). The route allows 900 output tokens and 12 s (the page waits 14 s).
+- SessionRunner keeps every look as a `LookRecord` (`looksRef`: time, why, station, exercise, ok, scene, issues, what
+  she said, space, model, ms; VISION "Space: …" in the log) and sends them with the results as `looks`
+  (`cleanLooks` in resultsPayload), saved in `session_results.looks`. Text only: the picture is still never stored.
+- Admin: the run's result shows "How Leena saw the space" (`components/admin/LeenaLooks.tsx`): per look, her notes, the
+  choices as chips (amber for `SPACE_WARN`: wheeled or swivel chair, tight space, trip hazards, dim or backlit, camera off),
+  aids, others in view, issues and what she said. Fixed choices so looks can be counted across sessions later.
+
 ## Side bends: standing, alternating, forgiving (v0.58.0, the owner's request; migration `20261215000000_side_bend_alternating.sql`)
 
 - Standing: side bends follow the patient's profile and the stand question like the arm exercises (`choosesPosture` in
