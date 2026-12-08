@@ -183,6 +183,17 @@ and the base of the thumb, index and little finger). No neck joint, no spine poi
   new recording version.
 - **When**: after the Leena track's L1 and measurement steps 1-2 (one movement engine, exercises as data), which make a new
   body part an addition rather than weeks of patches. Then neck, trunk, ankles, hands last as their own mode.
+- **Extra tracking switches on with the exercise** (the owner's decision, 2026-12-08, from MediaPipe's Holistic demo: body,
+  face mesh, hands and fingers together ran at about 11 frames a second): the body model stays the only one always on.
+  As exercises for a body part are built, the model that part needs is loaded and run only while those exercises are on:
+  the hand model (21 points a hand) for hand and finger exercises, the face model (head direction) for neck exercises,
+  each turned off again when the exercise ends; never all at once. Each exercise declares the tracking it needs (with
+  the exercises-as-data step), the session preloads those models when its plan has such exercises (so the switch doesn't
+  stall the camera), and a laptop too slow for them gets told so before the exercise, not mid-rep. The foot points
+  need no extra model (they are in the body model's 33). Things to keep in mind from the demo: a hidden limb is guessed,
+  not dropped (the far leg drawn bent in mid-air), so new points need the same confidence and plausibility checks as
+  the legs; the face mesh adds little side on or looking down; hands must be large in the picture for the fingers to be
+  tracked. Face points are used live only, never stored (as Leena's look pixelates faces).
 
 ## Live physio connect (the owner's decision, 2026-12-04)
 
