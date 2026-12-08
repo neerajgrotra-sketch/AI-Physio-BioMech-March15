@@ -3211,7 +3211,7 @@ At most two short natural spoken sentences. No lists.`
           // v0.71.0: the rest step: each time the arms move, the resting baseline is taken again from when they are still.
           if (rc.stage === "intro" && rc.introStep === "rest" && rc.restRestarts !== restRestartsSeenRef.current) {
             restRestartsSeenRef.current = rc.restRestarts;
-            inferenceLoop.recalibrate(true);
+            inferenceLoop.recalibrate(true, true); // v0.73.1: the arm lengths kept (learned when placed)
           }
           // v0.71.0 (the owner): a picture at the calibration hold goes to the AI, for a second opinion on the lift.
           if (rc.atTop && !calibLookedRef.current && calibKeyRef.current && visionOn() && !flowRef.current.over) {

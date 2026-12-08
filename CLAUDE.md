@@ -333,6 +333,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## Fixes from run A-CE8C439D (v0.73.1, the owner: "calibration of right arm was a fail again … lifting the left arm and there was no correction")
+
+- Seated with the hands on the lap (both arms reading 45-50°), the right arm's check refused a lift that never happened
+  ("both arms", peak 50°), then said nothing when the left arm was lifted, ignored the right arm's lift to 115° and gave
+  up ("I didn't see your right arm lift"). Three causes in `ReachCheck` and one in the loop:
+  - the rest ratcheted down: samples were taken only below the current rest + 20, so a moment with the arms hanging
+    (0-10°) set it low and the lap (47°) never got in again. Now anything under the exercise's start line + 10 counts;
+  - never still, the rest step carried on with those stale samples; now with the last `REST_MS` of the rest step (`restTail`);
+  - after a correction the other arm had to come below its rest + `WRONG_RISE` / 2 before anything counted (`needDown`),
+    which a rest read too low never allowed: the wrong-arm rule and every lift were off. Now the same line as the rule;
+  - every rest-step restart called `recalibrate(true)`, which relearned the arm lengths (0.64 to 0.60 to 0.54), so the
+    reading jumped (49° to 44°) and counted as moving: never still, in both checks. The rest step now keeps them
+    (`recalibrate(true, true)`), and stillness leaves out `REST_TRIM` 2 frames at each end (a glitch frame).
+
 ## Calibration with rules (v0.71.0, run A-8A613FCB, the owner: "if Leena is asking for calibration a certain way and the patient does it differently, why is calibration accepted at all?")
 
 - Why that run broke: the forward calibration took a side lift (3D plane 93°) as "forward", which widened the sideways

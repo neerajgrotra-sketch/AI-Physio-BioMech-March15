@@ -394,4 +394,51 @@ describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
     expect(c.stage).toBe("done");
     expect(c.result().lowered).toBe("not_fully");
   });
+
+  describe("v0.73.1: run A-CE8C439D (seated, hands on the lap at about 47°)", () => {
+    /** The arms hang a moment (0-10°), then rest on the lap (47-49°, the odd glitch frame), through the rest step. */
+    const lapRest = (): Frame[] => [
+      ...hold(47, 1500, { other: 48 }), ...hold(4, 700, { other: 6 }), ...hold(47, 1500, { other: 48 }),
+      ...Array.from({ length: 700 }, (_, k): Frame => ({ m: k % 90 === 45 ? 43.6 : 47 + (k % 3), other: 48 + (k % 4) })),
+    ];
+    const lift = (a: number, b: number, ms: number, other = 48) => ramp(a, b, ms, { other });
+
+    it("takes the rest from the lap, not from the moment the arms hung, and a resting arm is no lift", () => {
+      const c = new ReachCheck({ side: "right", start: 51.8, target: 110, nowMs: 0 });
+      const said = play(c, lapRest());
+      expect(c.result().restStep!.arm).toBeGreaterThan(44);
+      expect(c.result().restStep!.other).toBeGreaterThan(44);
+      expect(c.result().restStep!.still).toBe(true);
+      expect(said.some((l) => l.correction)).toBe(false);
+      expect(c.result().attempts).toEqual([]);
+    });
+
+    it("the left arm lifted is called out; after it comes down the right arm's lift is learned", () => {
+      const c = new ReachCheck({ side: "right", start: 51.8, target: 110, nowMs: 0 });
+      // As in the run: the arms hang a while during the explanation, then the rest step never reads still.
+      const fidget = Array.from({ length: 640 }, (_, k): Frame => ({ m: 42 + (k % 30) / 3, other: 44 + (k % 26) / 3 }));
+      play(c, [...hold(4, 2000, { other: 6 }), ...fidget]);
+      expect(c.result().restStep!.still).toBe(false);
+      const frames: Frame[] = [
+        ...hold(47, 2000), ...ramp(47, 47, 1500, { other: 110 }),               // the left arm instead
+        ...hold(47, 2500, { other: 48 }),                                        // down again
+        ...lift(47, 118, 1200), ...hold(118, 3200, { other: 48 }), ...lift(118, 47, 1200), ...hold(47, 1000, { other: 48 }),
+      ];
+      const said = play(c, frames, 1500, 700 * 33);
+      expect(said.some((l) => l.correction && /left arm/.test(l.text))).toBe(true);
+      expect(c.stage).toBe("done");
+      expect(c.result().skipped).toBeNull();
+      expect(c.result().peak).toBeGreaterThan(110);
+      expect(c.result().attempts.map((a) => a.outcome)).toEqual(["wrong_arm", "ok"]);
+    });
+
+    it("never still: carries on with where the arms are at the end, not what was seen before", () => {
+      const c = new ReachCheck({ side: "right", start: 51.8, target: 110, nowMs: 0 });
+      const fidget = Array.from({ length: 700 }, (_, k): Frame => ({ m: 40 + (k % 30) / 2, other: 42 + (k % 26) / 2 }));
+      play(c, [...hold(47, 1500, { other: 48 }), ...hold(4, 700, { other: 6 }), ...fidget]);
+      expect(c.result().restStep!.still).toBe(false);
+      expect(c.result().restStep!.arm).toBeGreaterThan(40);
+      expect(c.result().restStep!.other).toBeGreaterThan(40);
+    });
+  });
 });

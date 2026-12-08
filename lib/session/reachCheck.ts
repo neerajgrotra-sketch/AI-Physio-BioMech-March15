@@ -195,6 +195,8 @@ export const MEASURE_MS = 700;
  *  twice); after `REST_GIVE_MS` she carries on (recorded as not still). */
 export const REST_MS = 3000;
 export const REST_BAND = 6;
+/** v0.73.1: the frames left out at each end when judging still (a glitch frame or two; a real move lasts longer). */
+export const REST_TRIM = 2;
 export const REST_NAG_MS = 8000;
 export const REST_GIVE_MS = 20000;
 /** The other arm `WRONG_RISE` above where it rested for `WRONG_MS` is the wrong arm (before the lift) or both arms. */
@@ -282,6 +284,7 @@ export class ReachCheck {
   restRestarts = 0;
   private restSince: number | null = null;
   private restWin: { m: number[]; o: number[] } = { m: [], o: [] };
+  private restTail: { t: number; m: number; o: number }[] = [];
   private restNags = 0;
   private restNagAt = 0;
   private restStep: RestStep | null = null;
@@ -357,10 +360,12 @@ export class ReachCheck {
     if (this.stage === "intro") {
       const inStep = nowMs - this.stepAt;
       // Where the arm rests, from the frames before any lift (an arm already well up is left out).
-      if (!this.restStep && metric !== null && metric < this.o.start + 10 && (this.rest === null || metric < this.rest + LIFT_ABOVE_REST)) {
+      // v0.73.1 (run A-CE8C439D): a ceiling that doesn't follow the rest. Measured from the rest alone, a moment with
+      // the arms hanging (0-10°) set the rest low, and the arms back on the lap (47°) were never taken again.
+      if (!this.restStep && metric !== null && (metric < this.o.start + 10 || (this.rest !== null && metric < this.rest + LIFT_ABOVE_REST))) {
         this.restSamples = [...this.restSamples, metric].slice(-40);
       }
-      if (this.otherRestFixed === null && s.other != null && (this.otherRest === null || s.other < this.otherRest + WRONG_RISE)) {
+      if (this.otherRestFixed === null && s.other != null && (s.other < this.o.start + 10 || (this.otherRest !== null && s.other < this.otherRest + WRONG_RISE))) {
         this.otherSamples = [...this.otherSamples, s.other].slice(-40);
       }
       // v0.71.0: the wrong arm, before the lift (copying her with the other arm): said at once, and asked again.
@@ -373,6 +378,9 @@ export class ReachCheck {
       const restKnown = this.rest !== null || nowMs - this.created >= 1000;
       // v0.63.2 (the owner: "I thought I have to follow Leena's pace"): not while she is still explaining. From her
       // demonstration on (copying her) or the ask.
+      // v0.73.1 (run A-CE8C439D): the other arm is "down" when it is no longer up (the same line as the wrong-arm rule).
+      // Half that line, against a rest read too low, was never reached: the check waited for nothing, said nothing when
+      // the left arm was lifted, ignored the right arm's lift to 115° and gave up with "I didn't see your right arm lift".
       if (this.needDown && metric !== null && metric < this.start && this.otherDown(s)) this.needDown = false;
       if ((this.introStep === "demo" || this.introStep === "invite") && !this.needDown && restKnown && metric !== null && metric >= this.start) {
         this.go("up", nowMs); this.liftAt = nowMs;
@@ -564,7 +572,7 @@ export class ReachCheck {
   }
   private otherDown(s: ReachSample): boolean {
     const r = this.otherRest;
-    return this.o.side === "both" || s.other == null || r === null || s.other < r + WRONG_RISE / 2;
+    return this.o.side === "both" || s.other == null || r === null || s.other < r + WRONG_RISE;
   }
 
   /** v0.71.0: a broken rule. Said at once and the lift asked again; after `MAX_FAILS`, the usual settings. */
@@ -594,7 +602,15 @@ export class ReachCheck {
   private restFrame(nowMs: number, metric: number | null, s: ReachSample, canSpeak: boolean, w: ReturnType<typeof words>): string | null {
     const inStep = nowMs - this.stepAt;
     const vals = { m: [...this.restWin.m, metric ?? NaN], o: [...this.restWin.o, s.other ?? NaN] };
-    const spread = (v: number[]) => { const f = v.filter(Number.isFinite); return f.length ? Math.max(...f) - Math.min(...f) : 0; };
+    // v0.73.1: the spread without the odd frame either side (one glitch frame restarted the wait).
+    const spread = (v: number[]) => {
+      const f = v.filter(Number.isFinite).sort((a, b) => a - b);
+      if (!f.length) return 0;
+      const cut = f.length >= 10 ? REST_TRIM : 0;
+      return f[f.length - 1 - cut] - f[cut];
+    };
+    if (metric !== null) this.restTail.push({ t: nowMs, m: metric, o: s.other ?? NaN });
+    while (this.restTail.length && nowMs - this.restTail[0].t > REST_MS) this.restTail.shift();
     if (metric === null || this.restSince === null || spread(vals.m) > REST_BAND || spread(vals.o) > REST_BAND) {
       this.restSince = metric === null ? null : nowMs;
       this.restWin = { m: metric === null ? [] : [metric], o: s.other == null ? [] : [s.other] };
@@ -605,6 +621,13 @@ export class ReachCheck {
       const m = this.restWin.m.filter(Number.isFinite), o = this.restWin.o.filter(Number.isFinite);
       if (still && m.length >= 5) this.restSamples = m.slice(-40);
       if (still && o.length >= 5) { this.otherSamples = o.slice(-40); this.otherRestFixed = median(o); }
+      // v0.73.1 (run A-CE8C439D): never still, she carries on with where the arms are now (the last `REST_MS`), not
+      // with whatever was seen before she asked them to rest.
+      if (!still) {
+        const tm = this.restTail.map((x) => x.m), to = this.restTail.map((x) => x.o).filter(Number.isFinite);
+        if (tm.length >= 5) this.restSamples = tm.slice(-40);
+        if (to.length >= 5) { this.otherSamples = to.slice(-40); this.otherRestFixed = median(to); }
+      }
       this.restStep = { arm: this.rest, other: this.otherRest, still, ms: inStep };
       if (this.o.brief) { this.step("invite", nowMs); this.began = nowMs; return this.said("invite", w.brief); }
       this.step("demo", nowMs);
