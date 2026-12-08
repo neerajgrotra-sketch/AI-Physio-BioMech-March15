@@ -333,6 +333,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## The replay's voice (v0.73.2, the owner: "it starts ok … then voice disappears … when you rewind it comes back")
+
+- `SessionReplay` started each due line with `startLine`, which checked the clock (`atRef`) after the line's audio
+  arrived. `atRef` was only moved on render, so it read a frame behind the tick that found the line due: before the
+  line's start. A line already fetched (the 15 s prefetch) answered at once, read as "not yet" and was skipped; only lines
+  still being fetched (the first ones, the one under a seek) played. The tick now moves `atRef` itself, and
+  `startOffset` (lib/replay/player.ts) starts a line asked for up to `EARLY_MS` 500 ms early from 0. Checked in Chromium
+  on A-CE8C439D's recording with a stand-in speech route: every line played, before and after a jump.
+
 ## Fixes from run A-CE8C439D (v0.73.1, the owner: "calibration of right arm was a fail again … lifting the left arm and there was no correction")
 
 - Seated with the hands on the lap (both arms reading 45-50°), the right arm's check refused a lift that never happened

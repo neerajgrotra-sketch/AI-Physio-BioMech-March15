@@ -69,6 +69,21 @@ export function lineOffset(l: VoiceEntry, t: number): number | null {
   return t >= s && t < endOf(l) ? t - s : null;
 }
 
+/** v0.73.2: how long before its start a line may be started (the clock read a frame early). */
+export const EARLY_MS = 500;
+
+/**
+ * Where to start a line's audio (ms into it) when the player asks at `t`, or null when its moment has passed or is
+ * still well ahead. A line asked for a moment before its start begins at 0: the player's clock is read a frame behind
+ * the tick that found the line due, and a line already fetched answered before the clock moved on, so every prefetched
+ * line read as "not yet" and was skipped (the owner: "the voice disappears… when you rewind it comes back").
+ */
+export function startOffset(l: VoiceEntry, t: number): number | null {
+  const s = startOf(l);
+  if (t < s - EARLY_MS || t >= endOf(l)) return null;
+  return Math.max(0, t - s);
+}
+
 /** The gesture in progress: ms since the latest "no, no" and celebration started (null: none before `t`). */
 export function gestureAt(gestures: GestureEntry[], t: number): { no: number | null; cheer: number | null } {
   let no: number | null = null, cheer: number | null = null;
