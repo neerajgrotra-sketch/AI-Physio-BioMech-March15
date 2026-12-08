@@ -153,9 +153,11 @@ export function SkeletonView({ frame, angles, skeleton = true }: { frame: Decode
  * The capture's video, mirrored as the patient saw themselves, with the body points and angles over it. `at` is the
  * review's time in recording ms; `startedAt` the recording's start (epoch ms), the clock the video's stretches use.
  */
-export function VideoView({ src, meta, startedAt, at, playing, speed, frame, angles, skeleton }: {
+export function VideoView({ src, meta, startedAt, at, playing, speed, frame, angles, skeleton, gapText }: {
   src: string; meta: VideoMeta; startedAt: number; at: number; playing: boolean; speed: number;
   frame: DecodedFrame | undefined; angles: AngleInfo | null; skeleton: boolean;
+  /** What the picture says between filmed stretches (v0.73.0: the therapy player's words). */
+  gapText?: [string, string];
 }) {
   const vRef = useRef<HTMLVideoElement>(null);
   const cRef = useRef<HTMLCanvasElement>(null);
@@ -184,12 +186,12 @@ export function VideoView({ src, meta, startedAt, at, playing, speed, frame, ang
     if (vt == null) {
       ctx.fillStyle = "rgba(15,23,42,0.72)"; ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.fillStyle = "#e2e8f0"; ctx.font = "600 18px ui-sans-serif, system-ui, sans-serif"; ctx.textAlign = "center";
-      ctx.fillText("Between attempts: not filmed", cv.width / 2, cv.height / 2 - 6);
+      ctx.fillText(gapText?.[0] ?? "Between attempts: not filmed", cv.width / 2, cv.height / 2 - 6);
       ctx.fillStyle = "#94a3b8"; ctx.font = "13px ui-sans-serif, system-ui, sans-serif";
-      ctx.fillText("Only the calibration and the attempts are filmed", cv.width / 2, cv.height / 2 + 18);
+      ctx.fillText(gapText?.[1] ?? "Only the calibration and the attempts are filmed", cv.width / 2, cv.height / 2 + 18);
     }
     drawBody(ctx, frame, { x: 0, y: 0, w: cv.width, h: cv.height }, { skeleton, angles, onVideo: vt != null });
-  }, [frame, angles, skeleton, vt]);
+  }, [frame, angles, skeleton, vt, gapText]);
 
   const W = 640, H = Math.round(W * (meta.height && meta.width ? meta.height / meta.width : 10 / 16));
   return (

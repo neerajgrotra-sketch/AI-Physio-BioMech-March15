@@ -98,6 +98,9 @@ recorder running.
   figure (what drew her, 10 times a second) and her "no, no" and celebration. Step 5b, the player: the video with the
   body points and angles, Leena redrawn beside it, her voice replayed (Marin, by text) at the logged moments with
   captions, each layer switchable, markers for each lift and calibration attempt. 5c (optional): one combined file.
+- v0.73.0, step 5b done: "Session replay" on the run's result (components/admin/SessionReplay.tsx, lib/replay/player.ts):
+  the timeline marks reps counted and missed and Leena's corrections (calibration attempts are marked through their
+  corrections; their own times aren't in the recording yet). Still to do from this step: the physio's final summary.
 - The review page plays each exercise's video with the layers switchable: video, body markers, angles (as `BodyView`),
   the rep timeline under it (click a rep to jump), speeds 0.5-2x, frame by frame.
 - The physio writes their final summary for the run (clinical, private) and, if they want, the comment for the patient;
