@@ -31,6 +31,9 @@ export type CoachSettings = {
   // On the camera
   showHandTarget: boolean;
   showElbowMarker: boolean;
+  /** v0.74.0: every measured angle (both sides, the elbow, the counted number) drawn on the camera, for checking the
+   *  readings against an instrument. Off for real patients. */
+  showAnglesLive: boolean;
   // Voice
   voiceRate: number;
   naturalVoice: boolean;
@@ -100,6 +103,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   // the range check still learns the hand position, so turning it on works from rep 1.
   showHandTarget: false,
   showElbowMarker: true,
+  showAnglesLive: false,
   voiceRate: 0.95,
   naturalVoice: true,
   demoNarrationOn: true,
@@ -155,6 +159,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "A glowing circle where the hand gets to with a straight arm at the target; it turns green with a tick when reached." },
   { key: "showElbowMarker", group: "On the camera", kind: "boolean", label: "Show the elbow marker (camera)",
     help: "On the camera picture: a short bar at the height the elbow must reach, with a dot on the patient's elbow (labelled only when the hand circle is off)." },
+  { key: "showAnglesLive", group: "On the camera", kind: "boolean", label: "Show the measured angles (for checking)",
+    help: "For testing and validation only, not for patients: every angle the camera measures is drawn on the picture throughout the session, with its number: both shoulders and the elbow for arm exercises, both knees for knee exercises and sit to stand, the trunk's lean for side bends, and the number the repetitions are counted with. Hold a goniometer or inclinometer on the patient and compare. The elbow says 3D (the camera's depth estimate) or 2D (the flat picture)." },
   { key: "naturalVoice", group: "Voice", kind: "boolean", label: "Natural voice (Marin)",
     help: "A natural human-sounding voice for everything the coach says. Off uses the computer's built-in voice. If the natural voice is slow or unavailable, the built-in voice says the line instead." },
   { key: "voiceRate", group: "Voice", kind: "number", min: 0.7, max: 1.2, step: 0.05, unit: "×", label: "Speaking speed",

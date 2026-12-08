@@ -64,6 +64,7 @@ import CameraViewport, {
   type CameraViewportHandle
 } from "@/components/camera/CameraViewport";
 import PoseCanvasOverlay from "@/components/camera/PoseCanvasOverlay";
+import AngleOverlay from "@/components/session/AngleOverlay";
 import BodyScanOverlay, { SCAN_MS } from "@/components/session/BodyScanOverlay";
 import FeedbackOverlay, { type Feedback } from "@/components/session/FeedbackOverlay";
 import PatientProfileSelector from "@/components/session/PatientProfileSelector";
@@ -4574,6 +4575,11 @@ At most two short natural spoken sentences. No lists.`
                   style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", display: "block", opacity: exerciseOnScreen ? 1 : 0, transition: "opacity 0.5s ease" }}
                 />
                 <BodyScanOverlay frameRef={ghostFrameRef} startedAt={scanAt} durationMs={scanMs} sound={voiceOn} />
+                {/* v0.74.0: every measured angle, all session long, for checking against an instrument (Coach Lab, off for patients). */}
+                {coach.showAnglesLive && (
+                  <AngleOverlay frameRef={ghostFrameRef} getFeatures={inferenceLoop.getFeatures} getWorld3D={inferenceLoop.getWorld3D}
+                    getPrescription={sessionQueue.getActivePrescription} />
+                )}
                 {filmingNow && (
                   // v0.69.0: while the exercise is being filmed (therapy video), so the patient always knows.
                   <div style={{ position: "absolute", top: 10, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 6, background: "rgba(10,12,24,0.66)", color: "#fff", borderRadius: 14, padding: "3px 10px", fontSize: 12, fontWeight: 600, pointerEvents: "none" }}>

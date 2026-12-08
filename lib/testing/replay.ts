@@ -23,6 +23,7 @@ import { RestSettle, applySettled } from "@/lib/engine/restSettle";
 import { applyThresholds, calibrateThresholds, calibrationKindFor, FeatureSpikeFilter } from "@/lib/engine/calibration";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { PoseFrame } from "@/lib/types/pose";
+import { angleValues } from "@/lib/review/angleSet";
 
 export const CALIBRATION_WINDOW_MS = 3000; // same as useInferenceLoop
 
@@ -68,6 +69,9 @@ export function replay(
   const metric: Array<number | null> = [];
   // v0.43.0: each side's own reading (the review screen draws it at each joint; bilateral metrics are the lower one).
   const sides: Array<{ right: number | null; left: number | null }> = [];
+  // v0.74.0: every reading shown for checking against an instrument (lib/review/angleSet.ts), and the elbow's source.
+  const readings: Array<Array<number | null>> = [];
+  const elbow3d: Array<{ right: boolean; left: boolean }> = [];
   const base = p.target.metric.replace(/^(right|left|bilateral)/, "");
   const sideOf = (f: object, s: "right" | "left") => {
     const key = base === "KneeExtensionDeg" ? `kneeAngle${s === "right" ? "Right" : "Left"}` : s + base;
@@ -129,13 +133,16 @@ export function replay(
     for (const e of bendFlow.update(rep, p, out.activeMetricValue)) bends.push({ ...e, t: now });
     metric.push(out.activeMetricValue);
     sides.push({ right: sideOf(f, "right"), left: sideOf(f, "left") });
+    const w3 = opts.world3d && frame.personDetected ? opts.world3d(i) : null;
+    readings.push(frame.personDetected ? angleValues(p.id, f as unknown as Record<string, unknown>, w3) : angleValues(p.id, null));
+    elbow3d.push({ right: w3?.right?.elbowDeg != null, left: w3?.left?.elbowDeg != null });
     if (rep.justCompletedRep) events.push({ t: now, kind: "rep" });
     if (rep.justFailedRep) events.push({ t: now, kind: "fail", reason: rep.lastRepEvaluation.reason });
     if (rep.justCompletedHold) events.push({ t: now, kind: "hold" });
     if (rep.phase === "complete" && completeAt === null) completeAt = now;
   }
 
-  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, bends, settles, metric, sides, prescription: p, view: view.currentView() };
+  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, bends, settles, metric, sides, readings, elbow3d, prescription: p, view: view.currentView() };
 }
 
 /** A timeline of [durationMs, value-or-function-of-progress] segments, sampled at `fps`. */

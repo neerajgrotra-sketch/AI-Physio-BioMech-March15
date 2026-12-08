@@ -333,6 +333,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## Measured angles for checking against an instrument (v0.74.0, the owner: "see these angles through the session so that we can validate the readings against the proper instruments. All exercises and relevant angles")
+
+- `lib/review/angleSet.ts` (pure, `angleSet.test.ts`): `angleRows(slug)` says what each exercise shows, both sides of its
+  joint: arm raises both shoulders as the exercise measures them (forward: `*ArmElevationDeg`; out to the side:
+  `*ShoulderAbductionDeg`) and the elbow of each arm used (BlazePose's 3D `elbowDeg` where there is one, else the 2D
+  `*ElbowAngleDeg`; `rowNotes` marks it 3D / 2D); knees and sit to stand both knees (`kneeAngle*`); side bends the trunk's
+  lean (`sideBendLeftDeg`, "12° left"). `angleValues` reads them (null when not seen, never 0). The number the reps are
+  counted with is shown on its own too (the lower side for both-arms / both-knees; facing the camera a forward raise
+  comes from the elbow's drop, so it can differ from a goniometer's line).
+- `lib/review/angleDraw.ts` `drawReadings`: an arc and number at each joint and a panel (the counted number large, then
+  each reading, `short` labels), placed beside the body (`side-middle`) or top left. Used by:
+  - the live camera: `components/session/AngleOverlay.tsx`, its own canvas at the picture's size, mirrored, every frame of
+    the session for every exercise, behind Coach Lab `showAnglesLive` ("Show the measured angles (for checking)", On the
+    camera, default off: for testing and validation, not patients);
+  - the session replay and the Library review: `replayRecording` returns `readings` and `elbow3d` per frame
+    (`readingsAt`), and BodyView draws them when the Angles layer is on (`AngleInfo.readings`).
+
 ## The replay's voice (v0.73.2, the owner: "it starts ok … then voice disappears … when you rewind it comes back")
 
 - `SessionReplay` started each due line with `startLine`, which checked the clock (`atRef`) after the line's audio
