@@ -998,14 +998,17 @@ export function useInferenceLoop() {
      *  the reps wait until it is taken (the gate's `!calibrated`). False when there is nothing to take again (fixed
      *  thresholds, or not yet calibrated). */
     // v0.71.0: `force` starts it again even while it is being taken (the calibration's rest step: the patient moved).
-    recalibrate: (force = false): boolean => {
+    // v0.73.1 (run A-CE8C439D): `keepArms` keeps the learned arm lengths. The calibration's rest step started again
+    // each time the arms moved, and relearning the lengths each time shifted the reading (49° to 44°), which counted as
+    // moving again: the arms never read as still.
+    recalibrate: (force = false, keepArms = false): boolean => {
       const p = getPrescriptionRef.current();
       if ((!force && !calibrationCompleteRef.current) || !p || calibrationKindFor(p.target.metric) === "none") return false;
       calibrationSamplesRef.current = [];
       calibrationStartMsRef.current = null;
       calibrationCompleteRef.current = false;
       rebasingRef.current = true;
-      flexionViewRef.current.resetArms(); // v0.63.1: the arm lengths too, from where they are now
+      if (!keepArms) flexionViewRef.current.resetArms(); // v0.63.1: the arm lengths too, from where they are now
       return true;
     },
     /** Hold the rep counter before the first rep (the range check). */
