@@ -13,6 +13,7 @@
 
 import { cleanLearned, type Learned } from "@/lib/session/learned";
 import { cleanLooks, type LookRecord } from "@/lib/vision/look";
+import { cleanChecks, type CalibrationCheck } from "@/lib/session/calibrationRecord";
 import { readPatientSummary } from "@/lib/session/patientSummary";
 
 export type CleanSession = {
@@ -34,6 +35,8 @@ export type CleanSession = {
   calibration?: Learned[];
   /** v0.67.0: Leena's looks, with the space as Claude saw it (lib/vision/look.ts LookRecord). */
   looks?: LookRecord[];
+  /** v0.71.0: each arm check, its rules and what was learned (lib/session/calibrationRecord.ts). */
+  calibration_checks?: CalibrationCheck[];
 };
 
 export type CleanAdaptation = {
@@ -138,6 +141,7 @@ export function cleanSession(raw: any): CleanSession | null {
     ...(cleanAdaptations(raw?.adaptations) ? { adaptations: cleanAdaptations(raw?.adaptations) } : {}),
     ...(cleanLearned(raw?.calibration) ? { calibration: cleanLearned(raw?.calibration)! } : {}),
     ...(cleanLooks(raw?.looks) ? { looks: cleanLooks(raw?.looks)! } : {}),
+    ...(cleanChecks(raw?.calibration_checks) ? { calibration_checks: cleanChecks(raw?.calibration_checks)! } : {}),
   };
 }
 

@@ -46,6 +46,7 @@ import { versionLabel } from "@/lib/app/version";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
 import { RestFirst, restFirstApplies } from "@/lib/session/scanHold";
 import { calibrationKindFor, calibrateThresholds, applyThresholds, FeatureSpikeFilter } from "@/lib/engine/calibration";
+import { RestSettle, applySettled, type Settled } from "@/lib/engine/restSettle";
 
 import type { MovementFeatures } from "@/lib/types/movement";
 import type { PoseFrame, PoseLandmarksMap } from "@/lib/types/pose";
@@ -223,6 +224,8 @@ export type CoachingEventCallbacks = {
   onExerciseStarted: (nowMs: number) => void;
   /** v0.58.0: a side bend switched side (alternating) or eased a side's target (lib/exercises/sideBendFlow.ts). */
   onSideBend?: (event: SideBendEvent, nowMs: number) => void;
+  /** v0.71.0: the arm settled at a new resting place after a rep; the finish and start lines moved up to it (lib/engine/restSettle.ts). */
+  onRestSettled?: (event: Settled, nowMs: number) => void;
   feedFrame: (params: {
     phase: string;
     repCount: number;
@@ -320,6 +323,8 @@ export function useInferenceLoop() {
   // before the first rep, nothing counts while it is on.
   const repHoldRef = useRef(false);
   const restFirstRef = useRef<{ slug: string; rule: RestFirst }>({ slug: "", rule: new RestFirst() });
+  // v0.71.0 (run A-8A613FCB): the resting place follows the patient after each rep (lib/engine/restSettle.ts).
+  const restSettleRef = useRef<{ slug: string; rule: RestSettle }>({ slug: "", rule: new RestSettle() });
   // Set by the screen while the patient is away or being repositioned
   // (lib/session/presence.ts): reps stop, at any point of the exercise. A rep
   // in progress is dropped, not failed (the owner's run: stray detections in an
@@ -645,6 +650,14 @@ export function useInferenceLoop() {
             }
 
             repStateRef.current = output.repState;
+
+            // v0.71.0 (run A-8A613FCB): an arm that settles still after a rep, above the finish line, is where the
+            // patient rests now; the lines move up to it, so the reps come back to "ready" (the replay does the same).
+            if (restSettleRef.current.slug !== slugNow) { restSettleRef.current.slug = slugNow; restSettleRef.current.rule.reset(); }
+            if (calibrationKindFor(activeMetric) === "arm" && calibrationCompleteRef.current) {
+              const settled = restSettleRef.current.rule.update(nowMs, output.repState.phase, output.activeMetricValue, activePrescription);
+              if (settled) { applySettled(activePrescription, settled); coachingCallbacks.onRestSettled?.(settled, nowMs); }
+            }
 
             // v0.58.0: side bends (lib/exercises/sideBendFlow.ts): the alternating one switches side once back in
             // the middle after each attempt, and a side's target eases a little after near misses. Changes the
@@ -984,9 +997,10 @@ export function useInferenceLoop() {
     /** v0.55.0: take the resting position again (the patient moved, sat or stood, or came back). Between reps only;
      *  the reps wait until it is taken (the gate's `!calibrated`). False when there is nothing to take again (fixed
      *  thresholds, or not yet calibrated). */
-    recalibrate: (): boolean => {
+    // v0.71.0: `force` starts it again even while it is being taken (the calibration's rest step: the patient moved).
+    recalibrate: (force = false): boolean => {
       const p = getPrescriptionRef.current();
-      if (!calibrationCompleteRef.current || !p || calibrationKindFor(p.target.metric) === "none") return false;
+      if ((!force && !calibrationCompleteRef.current) || !p || calibrationKindFor(p.target.metric) === "none") return false;
       calibrationSamplesRef.current = [];
       calibrationStartMsRef.current = null;
       calibrationCompleteRef.current = false;

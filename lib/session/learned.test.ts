@@ -5,6 +5,7 @@ import type { ReachResult } from "@/lib/session/reachCheck";
 const base: ReachResult = {
   peak: 128.4, peak3d: null, reached: true, skipped: null, small: false, rest: 22.2, offsets: [], bias: null,
   forwardRef: null, straightRef: null, refs: { left: { plane: 40, elbow: 160 } },
+  attempts: [], restStep: null, lowered: null, refsRejected: null,
 };
 
 describe("What Leena learned (v0.55.0)", () => {

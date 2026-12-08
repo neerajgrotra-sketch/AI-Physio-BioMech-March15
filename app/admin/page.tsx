@@ -20,6 +20,7 @@ import { careTeamLine, careTeamOf, filterPatients, initialsOf, isAdminRole, type
 import GoalsPanel from "@/components/admin/GoalsPanel";
 import { patientOverview, sinceWords, upNext } from "@/lib/patient/overview";
 import LeenaLooks from "@/components/admin/LeenaLooks";
+import CalibrationChecks from "@/components/admin/CalibrationChecks";
 import { cleanLooks, type LookRecord } from "@/lib/vision/look";
 import { looksLikeEmail } from "@/lib/portal/portal";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -118,6 +119,7 @@ interface SessionResult {
   adaptations?: Adaptation[] | null; // v0.44.0: what Leena's brain did
   calibration?: Array<{ at: string; station: string | null; kind: "arm" | "rest" | "change"; text: string }> | null; // v0.55.0
   looks?: LookRecord[] | null; // v0.67.0: Leena's looks at the space
+  calibration_checks?: unknown; // v0.71.0: each arm check (lib/session/calibrationRecord.ts)
   exercise_results: ExerciseResult[];
 }
 
@@ -586,6 +588,9 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                   ))}
                 </div>
               )}
+
+              {/* v0.71.0: each calibration, its rules and what was learned, for the physio to verify. */}
+              <CalibrationChecks raw={result.calibration_checks} />
 
               {/* v0.67.0: how Claude saw the patient's space at each look. */}
               <LeenaLooks looks={cleanLooks(result.looks) ?? []} />

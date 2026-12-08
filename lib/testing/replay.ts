@@ -19,6 +19,7 @@ import { applyWorld3DForm, setStraightRef, straightRefNow, type Arm3D } from "@/
 import { decodeFrames, type Recording, type RecEvent } from "@/lib/testing/recording";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
 import { RestFirst, restFirstApplies } from "@/lib/session/scanHold";
+import { RestSettle, applySettled } from "@/lib/engine/restSettle";
 import { applyThresholds, calibrateThresholds, calibrationKindFor, FeatureSpikeFilter } from "@/lib/engine/calibration";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { PoseFrame } from "@/lib/types/pose";
@@ -60,6 +61,8 @@ export function replay(
   let calibrated = false;
   let wasPositioned = false;
   const restFirst = new RestFirst();
+  const restSettle = new RestSettle();
+  const settles: Array<{ t: number; rest: number; finish: number; start: number }> = [];
   const events: ReplayEvent[] = [];
   let completeAt: number | null = null;
   const metric: Array<number | null> = [];
@@ -118,6 +121,11 @@ export function replay(
       out.activeMetricValue, p.startThreshold, restFirstApplies(p.target.metric)) && rep.phase === "ready";
     rep = (frozen(i) || standing) && rep.phase !== "complete" ? dropRepInProgress(rep)
       : gateClosed || restBlock ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false } : out.repState;
+    // v0.71.0, as in the loop: the resting place follows the patient after each rep (lib/engine/restSettle.ts).
+    if (calibrationKindFor(p.target.metric) === "arm" && calibrated) {
+      const st = restSettle.update(now, rep.phase, out.activeMetricValue, p);
+      if (st) { applySettled(p, st); settles.push({ t: now, rest: st.rest, finish: st.finish, start: st.start }); }
+    }
     for (const e of bendFlow.update(rep, p, out.activeMetricValue)) bends.push({ ...e, t: now });
     metric.push(out.activeMetricValue);
     sides.push({ right: sideOf(f, "right"), left: sideOf(f, "left") });
@@ -127,7 +135,7 @@ export function replay(
     if (rep.phase === "complete" && completeAt === null) completeAt = now;
   }
 
-  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, bends, metric, sides, prescription: p, view: view.currentView() };
+  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, bends, settles, metric, sides, prescription: p, view: view.currentView() };
 }
 
 /** A timeline of [durationMs, value-or-function-of-progress] segments, sampled at `fps`. */

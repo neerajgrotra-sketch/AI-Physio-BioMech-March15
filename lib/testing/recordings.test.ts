@@ -57,6 +57,11 @@ describe("recordings replay as they were counted", () => {
 // meant to change with a fix gets its new expectation here, keyed by file name.
 type Refs = { right: number | null; left: number | null };
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }> = {
+  // v0.71.0 (run A-8A613FCB): the arm rested at 45-50° between reps, above the 33° finish line taken with it hanging,
+  // so the reps never came back to "ready" and the other arm's rest was never learned (three false isolation misses).
+  // The resting place now follows the patient (lib/engine/restSettle.ts). With its recorded (side raise) forward
+  // reference every lift counts; with that reference refused, as calibration now does, see WITH_REFS.
+  "A-8A613FCB-0-shoulder_flexion_right.json.gz": { repCount: 6, fails: [], why: "the resting place follows the patient" },
   // v0.63.1 (run A-C6F01AAD, resumed): the arm length is learned again once placed (it was learned up close during the
   // stand question, at the cap, and kept). Its side lifts no longer read "in front"; the replay keeps the short holds
   // (1.3-2.6 s of 3), because live Leena told her to lower her arm in every one. The 156 s lift went overhead.
@@ -122,6 +127,11 @@ const AS_ABDUCTION: Record<string, { from: string; maxReps: number }> = {
 // The same files replayed with each arm's form references from its range check
 // (v0.16.2; recordings from before it have none). Keyed by file name.
 const WITH_REFS: Record<string, { forwardRef: Refs; straightRef: Refs; repCount: number; fails: string[]; why: string }> = {
+  "A-8A613FCB-0-shoulder_flexion_right.json.gz": {
+    forwardRef: { right: null, left: null }, straightRef: { right: 165.4, left: null },
+    repCount: 0, fails: ["failed_hold", "failed_isolation", "failed_form"],
+    why: "v0.71.0: the calibration took a side lift (3D plane 93°) as 'forward', which widened the sideways limit to 100°; refused now, its lifts don't count",
+  },
   "A-30156354-1-shoulder_flexion_left.json.gz": {
     forwardRef: { right: null, left: 65.9 }, straightRef: { right: null, left: 143.6 },
     repCount: 6, fails: ["failed_hold", "failed_hold"],

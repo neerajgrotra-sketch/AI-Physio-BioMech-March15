@@ -19,6 +19,16 @@ export const MAX_TEXT = 200;
 const armName = (side: "right" | "left" | "both", kind: "forward" | "side") =>
   `${side === "both" ? "Both arms" : side === "right" ? "Right arm" : "Left arm"} ${kind === "forward" ? "forward" : "out to the side"}`;
 
+/** v0.71.0: each broken calibration rule, in the physio's words. */
+export const RULE_WORDS = {
+  wrong_arm: "lifted the wrong arm",
+  both_arms: "lifted both arms",
+  sideways: "lifted out to the side instead of forward",
+  in_front: "lifted in front instead of out to the side",
+  bent: "lifted with the elbow bent",
+  unsteady: "never held still at the top",
+} as const;
+
 /** One arm check, in a line. */
 export function armLine(side: "right" | "left" | "both", kind: "forward" | "side", r: ReachResult, target: number | null, again = false): string {
   const name = `${armName(side, kind)}${again ? " (re-check)" : ""}`;
@@ -26,12 +36,16 @@ export function armLine(side: "right" | "left" | "both", kind: "forward" | "side
   if (r.skipped === "no_lift") return `${name}: no lift seen; the usual form settings are used${rest}.`;
   if (r.skipped === "unsteady") return `${name}: never held still at the top (twice); not recorded, the usual form settings are used.`;
   if (r.skipped === "in_front") return `${name}: lifted in front twice; not recorded, the usual form settings are used.`;
+  if (r.skipped) return `${name}: ${RULE_WORDS[r.skipped]} (twice); not recorded, the usual form settings are used${rest}.`;
   const peak = r.peak !== null ? `${Math.round(r.peak)}°` : "?";
   const vs = target !== null && r.peak !== null ? (r.peak >= target ? ` (target ${Math.round(target)}° reached)` : ` (target ${Math.round(target)}°)`) : "";
   const small = r.small ? "; only small lifts, taken as today's range" : "";
   const sides = (["right", "left"] as const).filter((a) => r.refs[a]?.plane != null || r.refs[a]?.elbow != null);
   const refs = sides.length ? "; form references taken" : "; no form references (the usual settings are used)";
-  return `${name}: comfortable range ${peak}${vs}${rest}${small}${refs}.`;
+  const tries = r.attempts.filter((a) => a.outcome !== "ok" && a.outcome !== "small");
+  const fixed = tries.length ? `; asked again after: ${tries.map((a) => RULE_WORDS[a.outcome as keyof typeof RULE_WORDS]).join(", ")}` : "";
+  const rejected = r.refsRejected ? `; ${r.refsRejected}` : "";
+  return `${name}: comfortable range ${peak}${vs}${rest}${small}${refs}${fixed}${rejected}.`;
 }
 
 /** An exercise's resting position (the line the reps start from is set from it). */

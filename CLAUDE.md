@@ -311,6 +311,41 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
 
+## Calibration with rules (v0.71.0, run A-8A613FCB, the owner: "if Leena is asking for calibration a certain way and the patient does it differently, why is calibration accepted at all?")
+
+- Why that run broke: the forward calibration took a side lift (3D plane 93°) as "forward", which widened the sideways
+  limit to 100° (`planeLimitFor`); the resting baseline was taken with the arm hanging (0-6°) but the patient rested at
+  45-50°, above the 33° finish line, so the reps never came back to "ready" and everything that runs between reps stopped
+  (the wrong-arm call, the other arm's rest: three false isolation misses, the lift-path check, the rebase); and the
+  wrong-arm correction at the check's start was dropped behind a system line. The video was not the cause.
+- The check (lib/session/reachCheck.ts) has rules now. A `rest` step first ("rest both arms the way you'll rest them
+  between lifts… keep them still"): both arms within `REST_BAND` for `REST_MS` 3 s and the resting baseline taken
+  (`baselineReady`; every restart `restRestarts` makes SessionRunner call `recalibrate(true)`, so the baseline is taken
+  from the still arms), "keep still" after `REST_NAG_MS`, carried on after `REST_GIVE_MS`. Then each lift must keep the
+  rules, else it is refused at once and asked again (`fail`): the asked arm only (`wrong_arm` before the lift,
+  `both_arms` during it: the other arm `WRONG_RISE` above its rest for `WRONG_MS`; `other` in the sample), forward when
+  asked forward (`sideways`: `forwardVerdict`, the elbow's sideways share and the 3D plane both out to the side through
+  mid-range), out to the side when asked (`in_front`), elbow straight at the top (`bent`), held still (`unsteady`), and
+  lowered back within `LOWER_WITHIN` of rest (asked once, "lower", then recorded as `not_fully`). Corrections are said as
+  source `correction`, urgent, waiting up to 10 s (calibrate.ts), with the "no, no" animation; the rep coach's wrong-arm
+  call no longer runs in the check. After `MAX_FAILS` 2 broken rules: "No problem. I'll use the standard settings…",
+  and nothing is learned (`skipped` = the rule). A forward reference over the path limit is never kept (`plausibleForward`,
+  `refsRejected`). Old timing tests pass `rest: false`.
+- The resting place follows the patient (lib/engine/restSettle.ts `RestSettle`, in useInferenceLoop and the replay,
+  arm exercises): after a judged rep, an arm still within `SETTLE_BAND` for `SETTLE_MS` 1.5 s above the finish line and
+  under `MAX_REST_DEG` 60 moves the finish and start lines up to it (never down, the target kept `MIN_TARGET_GAP` above
+  the start), so the reps come back to "ready". REST log entries; a "rest" line in What Leena learned.
+- A picture at each check's hold (`VisionWatch.calibration`, why "calibration"): the look also returns `pose` (which arm
+  is up in the patient's terms, forward or out to the side, the elbow, the posture; `POSE_CHOICES`, `cleanPose`), a second
+  opinion only (it comes seconds later): `poseAgrees` flags a disagreement for the physio.
+- The record (lib/session/calibrationRecord.ts `CalibrationCheck`, `checkFrom`, `checkLines`, `cleanChecks`): per check the
+  rest step, every lift and its verdict, learned / small / standard / no lift, the range, references kept or refused,
+  lowered, and the AI's view. CALIBRATION log lines; saved as `session_results.calibration_checks` (migration
+  `20261223000000_calibration_checks.sql`, applied); shown on the admin result ("Calibration",
+  components/admin/CalibrationChecks.tsx; LeenaLooks shows the pose).
+- Replays: A-8A613FCB's recording counts 6 with no false misses through the resting place rule, and 0 with its side-lift
+  forward reference refused (recordings.test.ts EXPECT / WITH_REFS); every other recording replays as live.
+
 ## The patient page (v0.70.0, the owner: "too many things going on this patient panel and the panel is too skinny … protocol assignment is most important")
 
 - `PatientProfilePanel` (app/admin/page.tsx) is a full-width page in the Patients section (it was a 600 px drawer with

@@ -5,7 +5,7 @@
 // with (`report_look`). Pure. app/api/coach/look sends it with the picture.
 // ============================================================
 
-import { AIDS_SEEN, ISSUES, SPACE_CHOICES } from "@/lib/vision/look";
+import { AIDS_SEEN, ISSUES, POSE_CHOICES, SPACE_CHOICES } from "@/lib/vision/look";
 
 export const LOOK_SYSTEM = `You are the eyes of Leena, a warm physiotherapy coach who guides patients through home exercises by webcam.
 A camera tracks the patient's body points to count repetitions, but it cannot see the room. You get one still picture
@@ -30,6 +30,10 @@ Rules:
 - say: if something needs fixing, ONE line Leena says to the patient, warm and plain, at most 25 words, the most
   important problem first (safety first), telling them what to do. No degrees, no numbers, no medical words.
 - Never comment on the person's appearance, body, age, home or tidiness beyond safety, and never guess who they are.
+- pose (only when the text says the picture is of the calibration lift): which arm is raised, in the patient's own
+  left and right (the picture is not mirrored: their left side appears on the right of the picture), whether it is
+  raised forward in front of them or out to the side, whether the elbow is straight, and whether they sit or stand.
+  "unclear" when you can't tell. Describe the movement only.
 - Never diagnose or give medical advice. If unsure, say less.`;
 
 export const LOOK_TOOL = {
@@ -71,6 +75,18 @@ export const LOOK_TOOL = {
           notes: { type: "string", description: "Two to four sentences for the physio on how the space suits these exercises. Never the person's appearance." },
         },
         required: ["room", "seating", "clear_space", "floor", "lighting", "camera_height", "camera_distance", "camera_tilt", "body_in_view", "clothing", "aids_seen", "others", "notes"],
+      },
+      pose: {
+        type: "object",
+        description: "Calibration pictures only: what the arms are doing. 'unclear' when you can't tell.",
+        properties: {
+          arm_up: { type: "string", enum: [...POSE_CHOICES.arm_up], description: "Which arm is raised, the patient's own left/right." },
+          direction: { type: "string", enum: [...POSE_CHOICES.direction], description: "Raised forward in front of them, or out to the side." },
+          elbow: { type: "string", enum: [...POSE_CHOICES.elbow] },
+          posture: { type: "string", enum: [...POSE_CHOICES.posture] },
+          notes: { type: "string", description: "One short sentence on the lift, for the physio." },
+        },
+        required: ["arm_up", "direction", "elbow", "posture", "notes"],
       },
     },
     required: ["ok", "issues", "scene", "say", "space"],
