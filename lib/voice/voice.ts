@@ -21,12 +21,8 @@ const preferredVoice = () => {
   return voices.find((v) => v.lang.startsWith("en") && /Natural|Neural|Premium|Samantha|Karen|Daniel/.test(v.name)) ?? null;
 };
 
-/** "reps" is read as "representatives" in a sentence. */
-export function forSpeech(text: string): string {
-  return text
-    .replace(/\breps\b/gi, "repetitions")
-    .replace(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+rep\b/gi, (_, n) => `${n} repetition`);
-}
+import { forSpeech } from "./forSpeech";
+export { forSpeech };
 
 // ── Leena's mouth (v0.29.0, lib/voice/lipSync.ts) ─────────────────────────────
 // `audible` is true only while sound really plays (not while a line's audio is being fetched). The natural

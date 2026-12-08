@@ -311,7 +311,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
 
-## The session replay data (v0.72.0, docs/SESSION_REVIEW.md step 5a, the owner: "without what Leena guided … and without body parts mapping, the video has no meaning")
+## The session replay (v0.72.0-v0.73.0, docs/SESSION_REVIEW.md steps 5a-5b, the owner: "without what Leena guided … and without body parts mapping, the video has no meaning")
 
 - Therapy video films the whole exercise (`filming` in lib/video/therapyVideo.ts: from its start, placing and the
   calibration included, while someone is in view and `AWAY_GRACE_MS` 5 s after; stopped by rests, pauses, the end;
@@ -322,7 +322,16 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   celebration as their start times), `unfold`, `tracksFor`. SessionRunner keeps them for the session (`voiceTrackRef`,
   `guideTrackRef`, reset on restart) and `sendRecordings` puts each exercise's part on its recording as `tracks`
   (times relative to `startedAt`, the video's clock). Only with Coach Lab `recordSessions` on (the recording carries them).
-  Not yet kept: Leena in the positioning panel (LeenaCanvas). The player (step 5b) is next.
+  Not yet kept: Leena in the positioning panel (LeenaCanvas).
+- The player (v0.73.0, step 5b): the run's result shows "Session replay" (`components/admin/SessionVideos.tsx`: one tab
+  per filmed exercise, its recording matched by exercise index and nearest upload time, downloaded when opened) with
+  `components/admin/SessionReplay.tsx`: one clock in recording ms (`lib/replay/player.ts`, pure, tested: `guideAt` eases
+  Leena between samples and hides her in gaps over `GAP_MS`, `lineAt` / `dueLines` / `lineOffset` for the voice,
+  `gestureAt`, `span`, `markers`, `clock`) drives the video with the body points and angles (BodyView `VideoView`,
+  `gapText`), Leena redrawn by `drawExampleCard`, her lines replayed in Marin through /api/tts as the signed-in physio
+  (cached per line, prefetched 15 s ahead; the cost is logged against the physio) with the line as a caption, and a
+  timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
+  lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
 ## Calibration with rules (v0.71.0, run A-8A613FCB, the owner: "if Leena is asking for calibration a certain way and the patient does it differently, why is calibration accepted at all?")
 
