@@ -8,7 +8,8 @@ import { easeLine, switchLine, SIDE_BEND_LINES, type SideBendEvent } from "@/lib
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
 import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
 import { CaptureVideo, uploadCaptureVideo, uploadTherapyVideo, videoSupported } from "@/lib/session/videoCapture";
-import { MAX_THERAPY_SECONDS, filming as therapyFilming, moving as therapyMoving } from "@/lib/video/therapyVideo";
+import { MAX_THERAPY_SECONDS, filming as therapyFilming } from "@/lib/video/therapyVideo";
+import { GuideTrack, tracksFor, VoiceTrack } from "@/lib/replay/sessionTrack";
 import { endReason, END_WORDS, type EndReason } from "@/lib/library/captureVideo";
 import React, {
   useEffect,
@@ -819,7 +820,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // and the patient's consent (sessionVideo). Filmed from the exercise's first movement while placed and in view.
   const therapyVideoRef = useRef<{ v: CaptureVideo; index: number; slug: string | null; title: string | null } | null>(null);
   const therapyDoneRef = useRef<Set<number>>(new Set());
-  const therapyLastMoveRef = useRef<number | null>(null);
+  // v0.72.0: what Leena did and said, added to each exercise's recording for the physio's replay (lib/replay/sessionTrack.ts).
+  const voiceTrackRef = useRef(new VoiceTrack());
+  const guideTrackRef = useRef(new GuideTrack());
+  const gestureSeenRef = useRef({ no: -1, cheer: -1 });
   const therapyOffRef = useRef(false);
   const [filmingNow, setFilmingNow] = useState(false);
   const filmingNowRef = useRef(false);
@@ -827,7 +831,6 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   therapyFinishRef.current = (why: string) => {
     const cur = therapyVideoRef.current;
     therapyVideoRef.current = null;
-    therapyLastMoveRef.current = null;
     if (filmingNowRef.current) { filmingNowRef.current = false; setFilmingNow(false); }
     if (!cur || !prescriptionId) return;
     therapyDoneRef.current.add(cur.index);
@@ -940,6 +943,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   }, []);
   useEffect(() => {
     voice.setLogger((e, src, text, why) => {
+      // v0.72.0: the voice's timeline for the physio's replay (lib/replay/sessionTrack.ts).
+      if (src !== "test") {
+        const vt = voiceTrackRef.current, t = Date.now();
+        if (e === "said") vt.said(t, src, text);
+        else if (e === "sound") vt.sound(t);
+        else if (e === "ended") vt.end(t);
+        else if (e === "cut") vt.end(t, true);
+      }
+      if (e === "sound") return;
       if (e === "said" && src !== "test") ledgerRef.current.noteSaid(text, src, Date.now());
       if (e === "ended") { writeDebugLog("info", "VOICE", `Ended [${src}] ${why ?? ""}: "${text.slice(0, 60)}"`); return; }
       writeDebugLog(e === "said" ? "info" : "warning", "VOICE",
@@ -1222,6 +1234,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const sendRecordings = useCallback(() => {
     if (!prescriptionId) return;
     for (const rec of inferenceLoop.takeRecordings()) {
+      // v0.72.0: Leena's figure and voice during it, on the recording's clock (lib/replay/sessionTrack.ts).
+      const last = rec.frames.length ? rec.frames[rec.frames.length - 1][0] : 0;
+      const g = guideTrackRef.current;
+      rec.tracks = tracksFor(voiceTrackRef.current.all(), g.allSamples(), g.allGestures(), rec.startedAt, rec.startedAt + last);
       void uploadRecording(prescriptionId, rec, (ok, msg) => writeDebugLog(ok ? "info" : "warning", "RECORDING", msg));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2562,7 +2578,7 @@ At most two short natural spoken sentences. No lists.`
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     setupWatchRef.current = new SetupWatch();
     learnedRef.current = [];
-    visionRef.current = new VisionWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null; looksRef.current = []; calibChecksRef.current = []; calibLooksRef.current = new Map(); calibByKeyRef.current = new Map(); calibMetaRef.current = new Map(); calibKeyRef.current = null; therapyFinishRef.current("restarted"); therapyDoneRef.current = new Set(); therapyLastMoveRef.current = null;
+    visionRef.current = new VisionWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null; looksRef.current = []; calibChecksRef.current = []; calibLooksRef.current = new Map(); calibByKeyRef.current = new Map(); calibMetaRef.current = new Map(); calibKeyRef.current = null; therapyFinishRef.current("restarted"); therapyDoneRef.current = new Set(); voiceTrackRef.current.reset(); guideTrackRef.current.reset();
     currentReachRef.current = null;
     rebaseWhyRef.current = null;
     scanResultsRef.current = [];
@@ -3010,11 +3026,10 @@ At most two short natural spoken sentences. No lists.`
         const cur = therapyVideoRef.current;
         if (cur && cur.index !== idx) therapyFinishRef.current("next exercise");
         const ph = ghostPhaseInfRef.current;
-        const rs = reachRef.current?.stage;
-        if (therapyMoving(ph, rs)) therapyLastMoveRef.current = snapNow;
-        const stopped = flowRef.current.phase !== "running" || restScreenRef.current || ph === "complete" || flowRef.current.over;
-        const want = therapyFilming({ phase: ph, reach: rs, lastMoveAt: therapyLastMoveRef.current, now: snapNow,
-          present: flowRef.current.present, placed: !!framingIntelligence.prerequisiteResultRef.current.allMet, stopped });
+        // v0.72.0: the whole exercise, placing and calibration included (the first exercise's placing is phase "placing").
+        const fp = flowRef.current.phase;
+        const stopped = (fp !== "running" && fp !== "placing") || restScreenRef.current || ph === "complete" || flowRef.current.over;
+        const want = therapyFilming({ now: snapNow, present: flowRef.current.present, lastSeenAt: lastSeenMsRef.current, stopped });
         if (!therapyVideoRef.current && want && !therapyDoneRef.current.has(idx) && videoElementRef.current?.videoWidth) {
           if (!videoSupported()) { therapyOffRef.current = true; writeDebugLog("warning", "VIDEO", "This browser can't record video; body points only"); }
           else {
@@ -3696,7 +3711,7 @@ At most two short natural spoken sentences. No lists.`
         const GW = 600, GH = 660;
         if (gc && (gc.width !== GW || gc.height !== GH)) { gc.width = GW; gc.height = GH; }
         gctx?.clearRect(0, 0, GW, GH);
-        if (gctx) drawExampleCard({
+        const guideOpts: Parameters<typeof drawExampleCard>[0] | null = gctx ? {
           ctx: gctx, W: GW, H: GH, full: true,
           // Mirrors the patient's arm during a rep (each arm on its own for both arms).
           armDeg: bendGuide
@@ -3740,8 +3755,20 @@ At most two short natural spoken sentences. No lists.`
           headShake: noGesture.shake,
           cheer: cheerNow,
           blink: blinkAt(now),
-        });
-      } else dispatchGhostDraw({
+        } : null;
+        if (guideOpts) {
+          drawExampleCard(guideOpts);
+          // v0.72.0: what drew her, for the physio's replay (the mouth and blinks are worked out again there).
+          const tNow = Date.now(), gt = guideTrackRef.current, seen = gestureSeenRef.current;
+          gt.sample(tNow, {
+            arm: guideOpts.armDeg ?? 0, armL: guideOpts.armDegLeft, movement: guideOpts.movement ?? "forward",
+            target: guideOpts.targetDeg ?? 0, seated: !!guideOpts.seated, side: guideOpts.side ?? "right",
+            faceLeft: guideOpts.faceLeft, yaw: guideOpts.yawDeg ?? 0, caption: guideOpts.caption ?? null, shown: true,
+          });
+          if (noGesture.lift > 0 && seen.no !== noStartRef.current) { seen.no = noStartRef.current; gt.gesture(Math.round(tNow - (now - noStartRef.current)), "no"); }
+          if (cheerNow && seen.cheer !== cheerStartRef.current) { seen.cheer = cheerStartRef.current; gt.gesture(Math.round(tNow - (now - cheerStartRef.current)), "cheer"); }
+        }
+      } else { guideTrackRef.current.hide(Date.now()); dispatchGhostDraw({
         ctx,
         config,
         lms: lms as any,
@@ -3752,7 +3779,7 @@ At most two short natural spoken sentences. No lists.`
         shoulderWidthPx: ghostSmoothedSW.current,
         torsoLenPx:      ghostSmoothedTorso.current,
         physioTargetDeg,
-      });
+      }); }
 
       // ── 13. ROM score ring (top-left) ─────────────────────────────────────
       // Shown once the exercise has started: the owner relies on the percentage to see compliance at a

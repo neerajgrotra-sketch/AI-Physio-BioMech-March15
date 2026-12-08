@@ -21,6 +21,7 @@
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { LandmarkName, PoseFrame } from "@/lib/types/pose";
 import type { Arm3D } from "@/lib/biomechanics/world3d";
+import type { Tracks } from "@/lib/replay/sessionTrack";
 
 export const RECORDING_VERSION = 1;
 
@@ -57,6 +58,8 @@ export type Recording = {
   live: { events: RecEvent[]; repCount: number };
   /** v0.61.0: the pose model that made it (lib/library/recordingContext.ts POSE_MODELS; absent before: the single one). */
   model?: string;
+  /** v0.72.0: what Leena did and said during it, relative to `startedAt` (lib/replay/sessionTrack.ts; the screen adds it on upload). */
+  tracks?: Tracks;
 };
 
 const NONE = -999;

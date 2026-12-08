@@ -1,26 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { BETWEEN_REPS_MS, consentOf, filming, moving, therapyVideoPath, videosOfRun } from "@/lib/video/therapyVideo";
+import { AWAY_GRACE_MS, consentOf, filming, therapyVideoPath, videosOfRun } from "@/lib/video/therapyVideo";
 
-const base = { phase: "ready", reach: null, lastMoveAt: null, now: 10_000, present: true, placed: true, stopped: false };
+const base = { now: 10_000, present: true, lastSeenAt: 10_000, stopped: false };
 
-describe("when therapy video films", () => {
-  it("not before the first movement", () => {
-    expect(filming(base)).toBe(false);
+describe("when therapy video films (v0.72.0: the whole exercise)", () => {
+  it("from the exercise's start while someone is in view, before any movement", () => {
+    expect(filming(base)).toBe(true);
   });
-  it("during a rep and the calibration lift", () => {
-    expect(filming({ ...base, phase: "holding" })).toBe(true);
-    expect(filming({ ...base, reach: "up" })).toBe(true);
-    expect(moving("lowering", null)).toBe(true);
-    expect(moving("ready", "intro")).toBe(false);
+  it("a short time out of view is kept, then it pauses", () => {
+    expect(filming({ ...base, present: false, lastSeenAt: 10_000 - AWAY_GRACE_MS + 500 })).toBe(true);
+    expect(filming({ ...base, present: false, lastSeenAt: 10_000 - AWAY_GRACE_MS - 1 })).toBe(false);
+    expect(filming({ ...base, present: false, lastSeenAt: null })).toBe(false);
   });
-  it("keeps short gaps between reps, then pauses", () => {
-    expect(filming({ ...base, lastMoveAt: 10_000 - BETWEEN_REPS_MS + 500 })).toBe(true);
-    expect(filming({ ...base, lastMoveAt: 10_000 - BETWEEN_REPS_MS - 1 })).toBe(false);
-  });
-  it("never while away, not placed or stopped", () => {
-    expect(filming({ ...base, phase: "lifting", present: false })).toBe(false);
-    expect(filming({ ...base, phase: "lifting", placed: false })).toBe(false);
-    expect(filming({ ...base, phase: "lifting", stopped: true })).toBe(false);
+  it("never once stopped (complete, resting, paused, ending)", () => {
+    expect(filming({ ...base, stopped: true })).toBe(false);
   });
 });
 

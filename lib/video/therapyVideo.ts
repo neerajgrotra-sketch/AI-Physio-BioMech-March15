@@ -5,10 +5,9 @@
 // has turned on "Film therapy sessions" (Coach Lab `therapyVideo`). The recorder is the Record new one
 // (lib/session/videoCapture.ts CaptureVideo: the camera picture copied to a small canvas, 15 frames a second); what
 // changes is when it films and where the file goes:
-//   - `filming`: from the exercise's first movement (its calibration lift, or its first rep) until it is complete,
-//     while the patient is in view and placed; not the greeting, placing, rests, walk-aways or pauses. The ClipGate
-//     adds `POST_ROLL_MS` after, and short gaps between reps are kept (`BETWEEN_REPS_MS`) so the file reads as one
-//     piece per exercise rather than dozens of clips.
+//   - `filming`: the whole exercise, from its start to its end (since v0.72.0; before, only the movements), while
+//     someone is in view; not the greeting, rests, walk-aways or pauses. Leena's figure and voice are kept beside it
+//     (lib/replay/sessionTrack.ts, in each exercise's recording) for the physio's player.
 //   - one file per exercise, sent when the exercise ends (`app/api/session/therapy-video`, a signed upload straight to
 //     the private bucket), timed on the body-point recording's clock (meta.segments, epoch ms);
 //   - `MAX_THERAPY_SECONDS` at most per exercise (a long set stops filming, the session carries on).
@@ -16,38 +15,30 @@
 // ============================================================
 
 export const THERAPY_BUCKET = "therapy-videos";
-/** At most this much video per exercise (about 6 MB at 360p). */
-export const MAX_THERAPY_SECONDS = 240;
-/** Between reps the camera keeps filming for this long at rest (beyond it, the recorder pauses until the next rep). */
-export const BETWEEN_REPS_MS = 6000;
+/** At most this much video per exercise (about 10 MB at 360p, 18 MB at 480p: under MAX_VIDEO_BYTES). */
+export const MAX_THERAPY_SECONDS = 420;
+/** A patient out of view keeps being filmed this long (a lean out of the picture, a step away); then it pauses. */
+export const AWAY_GRACE_MS = 5000;
 
 export type FilmInput = {
-  /** The rep machine's phase. */
-  phase: string | null | undefined;
-  /** The calibration lift's stage (ReachCheck), if one is running. */
-  reach: string | null | undefined;
-  /** When the last movement ended (a rep or the calibration), epoch ms, or null before the first. */
-  lastMoveAt: number | null;
   now: number;
+  /** Someone is in view (the session's presence). */
   present: boolean;
-  placed: boolean;
+  /** When someone was last in view, epoch ms, or null. */
+  lastSeenAt: number | null;
   /** The exercise is complete, the session paused, ending or resting. */
   stopped: boolean;
 };
 
-const MOVING = new Set(["lifting", "top", "holding", "lowering"]);
-const REACH_MOVING = new Set(["up", "hold", "down"]);
-
-/** Whether the camera should be filming now. */
+/**
+ * v0.72.0 (the owner: the video "has no meaning" without what Leena guided): films the whole exercise, from its
+ * start (the explanation, the demonstration, placing, the calibration) to its end, while someone is in view (and
+ * `AWAY_GRACE_MS` after). Until v0.71 it filmed only the movements, and the physio saw a patient lift with no idea why.
+ */
 export function filming(f: FilmInput): boolean {
-  if (f.stopped || !f.present || !f.placed) return false;
-  if (MOVING.has(f.phase ?? "") || REACH_MOVING.has(f.reach ?? "")) return true;
-  return f.lastMoveAt !== null && f.now - f.lastMoveAt < BETWEEN_REPS_MS;
+  if (f.stopped) return false;
+  return f.present || (f.lastSeenAt !== null && f.now - f.lastSeenAt < AWAY_GRACE_MS);
 }
-
-/** True while a rep or the calibration lift is under way (for `lastMoveAt`). */
-export const moving = (phase: string | null | undefined, reach: string | null | undefined) =>
-  MOVING.has(phase ?? "") || REACH_MOVING.has(reach ?? "");
 
 /** The file's place in the bucket: <clinic>/<session>/<exercise index>-<t>.<ext>. */
 export function therapyVideoPath(clinicId: string, sessionId: string, index: number, t: number, ext: "webm" | "mp4"): string {
