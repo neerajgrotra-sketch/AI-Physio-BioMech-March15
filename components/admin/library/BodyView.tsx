@@ -12,7 +12,8 @@ import { useEffect, useRef } from "react";
 import { C } from "@/components/admin/ui";
 import { REC_LANDMARKS, type DecodedFrame } from "@/lib/testing/recording";
 import { videoTimeAt, type VideoMeta } from "@/lib/library/captureVideo";
-import { angleJoints, angleTone, type JointSpec, type Tone } from "@/lib/library/videoOverlay";
+import { angleJoints, angleTone } from "@/lib/library/videoOverlay";
+import { arc, drawReadings, roundRect, TONE, withMiddles, type Pt, type Readings } from "@/lib/review/angleDraw";
 
 const BONES: Array<[string, string]> = [
   ["left_shoulder", "right_shoulder"], ["left_shoulder", "left_elbow"], ["left_elbow", "left_wrist"],
@@ -21,7 +22,6 @@ const BONES: Array<[string, string]> = [
   ["right_hip", "right_knee"], ["right_knee", "right_ankle"], ["left_ear", "left_eye"], ["right_ear", "right_eye"],
   ["left_eye", "nose"], ["right_eye", "nose"],
 ];
-const TONE: Record<Tone, string> = { below: "#94a3b8", rising: "#fbbf24", target: "#22c55e", none: "#64748b" };
 
 export type AngleInfo = {
   slug: string;
@@ -30,9 +30,9 @@ export type AngleInfo = {
   /** Each side's own reading, when the exercise has sides. */
   sides: { right: number | null; left: number | null } | null;
   lines: { start: number; target: number };
+  /** v0.74.0: every reading for checking against an instrument (both sides, the elbow); drawn instead when given. */
+  readings?: Readings | null;
 };
-
-type Pt = { x: number; y: number; ok: boolean };
 
 /** Draws the body points (mirrored, as the patient saw it) into the box, and the angles if asked. */
 export function drawBody(ctx: CanvasRenderingContext2D, frame: DecodedFrame | undefined, box: { x: number; y: number; w: number; h: number },
@@ -42,11 +42,7 @@ export function drawBody(ctx: CanvasRenderingContext2D, frame: DecodedFrame | un
   for (const [name, l] of Object.entries(frame.frame.landmarks)) {
     if (l) pts.set(name, { x: box.x + (1 - l.x) * box.w, y: box.y + l.y * box.h, ok: (l.score ?? 0) >= 0.35 });
   }
-  const mid = (a: string, b: string, name: string) => {
-    const p = pts.get(a), q = pts.get(b);
-    if (p && q) pts.set(name, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, ok: p.ok && q.ok });
-  };
-  mid("left_hip", "right_hip", "mid_hip"); mid("left_shoulder", "right_shoulder", "mid_shoulder");
+  withMiddles(pts);
   const unit = Math.max(2, box.h / 110);
   if (o.skeleton) {
     ctx.lineCap = "round";
@@ -61,7 +57,8 @@ export function drawBody(ctx: CanvasRenderingContext2D, frame: DecodedFrame | un
       ctx.fillStyle = p.ok ? "#f8fafc" : "#475569"; ctx.beginPath(); ctx.arc(p.x, p.y, unit * 1.2, 0, Math.PI * 2); ctx.fill();
     }
   }
-  if (o.angles) drawAngles(ctx, pts, o.angles, unit, box);
+  if (o.angles?.readings) drawReadings(ctx, pts, o.angles.readings, unit, box);
+  else if (o.angles) drawAngles(ctx, pts, o.angles, unit, box);
   return true;
 }
 
@@ -70,7 +67,7 @@ function drawAngles(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>, a: Angl
   for (const j of joints) {
     const side = j.at.startsWith("left") ? "left" : j.at.startsWith("right") ? "right" : null;
     const v = side && a.sides && joints.length > 1 ? a.sides[side] : a.value;
-    arc(ctx, pts, j, v, angleTone(v, a.lines), unit);
+    arc(ctx, pts, j, v, TONE[angleTone(v, a.lines)], unit);
   }
   // The readout: the engine's number, large, in the top left corner, with the target.
   const tone = angleTone(a.value, a.lines);
@@ -85,47 +82,6 @@ function drawAngles(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>, a: Angl
   ctx.font = `500 ${Math.round(big * 0.38)}px ui-sans-serif, system-ui, sans-serif`;
   ctx.fillStyle = "#cbd5e1";
   ctx.fillText(`measured · target ${Math.round(a.lines.target)}°`, box.x + 8 + big * 0.4, box.y + 8 + big * 1.65);
-}
-
-function arc(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>, j: JointSpec, v: number | null, tone: Tone, unit: number) {
-  const p = pts.get(j.at); if (!p || !p.ok) return;
-  const dir = (name: string): { x: number; y: number } | null => {
-    if (name === "down") return { x: 0, y: 1 };
-    if (name === "up") return { x: 0, y: -1 };
-    const q = pts.get(name); if (!q || !q.ok) return null;
-    const dx = q.x - p.x, dy = q.y - p.y, n = Math.hypot(dx, dy);
-    return n > 1 ? { x: dx / n, y: dy / n } : null;
-  };
-  const f = dir(j.from), t = dir(j.to); if (!f || !t) return;
-  const r = unit * 9;
-  const a1 = Math.atan2(f.y, f.x);
-  let d = Math.atan2(t.y, t.x) - a1;
-  while (d > Math.PI) d -= 2 * Math.PI;
-  while (d < -Math.PI) d += 2 * Math.PI;
-  const col = TONE[tone];
-  // The reference line (straight down or up) when it isn't a body segment.
-  if (j.from === "down" || j.from === "up") {
-    ctx.setLineDash([unit * 1.5, unit * 1.5]); ctx.strokeStyle = "rgba(248,250,252,0.7)"; ctx.lineWidth = unit * 0.6;
-    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + f.x * r * 1.5, p.y + f.y * r * 1.5); ctx.stroke(); ctx.setLineDash([]);
-  }
-  ctx.fillStyle = col + "40"; ctx.strokeStyle = col; ctx.lineWidth = unit * 0.8;
-  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.arc(p.x, p.y, r, a1, a1 + d, d < 0); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.arc(p.x, p.y, r, a1, a1 + d, d < 0); ctx.stroke();
-  if (v == null) return;
-  // The number just outside the arc, along its middle.
-  const am = a1 + d / 2, lx = p.x + Math.cos(am) * r * 1.75, ly = p.y + Math.sin(am) * r * 1.75;
-  const fs = Math.round(unit * 5.5);
-  ctx.font = `700 ${fs}px ui-sans-serif, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  const label = `${Math.round(v)}°`;
-  const w = ctx.measureText(label).width + fs * 0.6;
-  ctx.fillStyle = "rgba(15,23,42,0.8)"; roundRect(ctx, lx - w / 2, ly - fs * 0.7, w, fs * 1.4, fs * 0.3); ctx.fill();
-  ctx.fillStyle = col; ctx.fillText(label, lx, ly + 1);
-  ctx.textBaseline = "alphabetic";
-}
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
 /** The body points alone, on a dark card (no video, or the video switched off). */

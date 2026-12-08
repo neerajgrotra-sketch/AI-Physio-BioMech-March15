@@ -14,6 +14,7 @@
 // Every layer can be switched off. Recordings from before v0.72.0 have no tracks: the video and body points still play.
 // ============================================================
 
+import { readingsAt } from "@/lib/review/angleDraw";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { C } from "@/components/admin/ui";
 import { SkeletonView, VideoView, type AngleInfo } from "@/components/admin/library/BodyView";
@@ -44,7 +45,7 @@ export default function SessionReplay({ rec, video }: { rec: Recording; video: {
     const out = replayRecording(rec);
     const t = frames.map((f) => f.frame.timestamp);
     const p = out.prescription;
-    return { frames, t, metric: out.metric, sides: out.sides, events: out.events,
+    return { frames, t, metric: out.metric, sides: out.sides, readings: out.readings, elbow3d: out.elbow3d, events: out.events,
       lines: { start: p.startThreshold, target: p.targetThreshold } };
   }, [rec]);
   const tracks = rec.tracks;
@@ -134,7 +135,8 @@ export default function SessionReplay({ rec, video }: { rec: Recording; video: {
   }, [analysis, at]);
   const frame = frameAt >= 0 ? analysis.frames[frameAt] : undefined;
   const angles: AngleInfo | null = layers.angles && frameAt >= 0
-    ? { slug: rec.slug, value: analysis.metric[frameAt] ?? null, sides: analysis.sides[frameAt] ?? null, lines: analysis.lines }
+    ? { slug: rec.slug, value: analysis.metric[frameAt] ?? null, sides: analysis.sides[frameAt] ?? null, lines: analysis.lines,
+        readings: readingsAt(rec.slug, analysis, frameAt) }
     : null;
   const line = lineAt(voice, at);
 

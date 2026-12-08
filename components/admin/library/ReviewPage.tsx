@@ -7,6 +7,7 @@
 // physio's own marks: reached, held, faults, a grade and a comment, and a comment on the whole recording. Saved with
 // the physio's own client (RLS: their own physio rows and review only, migration 20261205000000_recording_review.sql).
 
+import { readingsAt } from "@/lib/review/angleDraw";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { C, Btn, Badge, SectionHeader } from "@/components/admin/ui";
@@ -119,7 +120,7 @@ export function ReviewPage({ data, recordingId, onBack, onChanged, showToast, pr
     const lines = { start: p.startThreshold, target: p.targetThreshold, finish: p.finishThreshold ?? p.startThreshold };
     const found = findAttempts(t, out.metric, lines.start, lines.finish);
     const v = verdicts(found, out.events);
-    return { frames, t, metric: out.metric, sides: out.sides, lines, found, per: v.per, extra: v.extra, repCount: out.repCount, liveCount: rec.live.repCount, events: out.events };
+    return { frames, t, metric: out.metric, sides: out.sides, readings: out.readings, elbow3d: out.elbow3d, lines, found, per: v.per, extra: v.extra, repCount: out.repCount, liveCount: rec.live.repCount, events: out.events };
   }, [rec]);
 
   // Starting marks: the physio's own earlier ones, else the script's.
@@ -163,7 +164,8 @@ export function ReviewPage({ data, recordingId, onBack, onChanged, showToast, pr
   }, [analysis, at]);
   const angles = useMemo<AngleInfo | null>(() => {
     if (!analysis || !show.angles || !r) return null;
-    return { slug: r.slug, value: analysis.metric[frameAt] ?? null, sides: analysis.sides[frameAt] ?? null, lines: analysis.lines };
+    return { slug: r.slug, value: analysis.metric[frameAt] ?? null, sides: analysis.sides[frameAt] ?? null, lines: analysis.lines,
+      readings: readingsAt(r.slug, analysis, frameAt) };
   }, [analysis, show.angles, frameAt, r]);
 
   const save = async () => {
