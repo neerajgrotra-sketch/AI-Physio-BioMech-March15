@@ -311,6 +311,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   same rule (`canContinue`: "Finished early yesterday · 2 of 4 done · continue where you left off", else "start again").
 - Next (BACKLOG.md): a protocol made every day automatically.
 
+## The session replay data (v0.72.0, docs/SESSION_REVIEW.md step 5a, the owner: "without what Leena guided … and without body parts mapping, the video has no meaning")
+
+- Therapy video films the whole exercise (`filming` in lib/video/therapyVideo.ts: from its start, placing and the
+  calibration included, while someone is in view and `AWAY_GRACE_MS` 5 s after; stopped by rests, pauses, the end;
+  `MAX_THERAPY_SECONDS` 420, under `MAX_VIDEO_BYTES` at 480p). Until v0.71 it filmed only the movements.
+- `lib/replay/sessionTrack.ts` (pure, tested): `VoiceTrack` (each line said: start, sound (the director's new VoiceLog
+  event "sound"), end or cut; the wording actually said), `GuideTrack` (drawExampleCard's inputs for the guide panel,
+  at most every 100 ms, strings only when they change, `hide` when the panel stops drawing her; "no, no" and the
+  celebration as their start times), `unfold`, `tracksFor`. SessionRunner keeps them for the session (`voiceTrackRef`,
+  `guideTrackRef`, reset on restart) and `sendRecordings` puts each exercise's part on its recording as `tracks`
+  (times relative to `startedAt`, the video's clock). Only with Coach Lab `recordSessions` on (the recording carries them).
+  Not yet kept: Leena in the positioning panel (LeenaCanvas). The player (step 5b) is next.
+
 ## Calibration with rules (v0.71.0, run A-8A613FCB, the owner: "if Leena is asking for calibration a certain way and the patient does it differently, why is calibration accepted at all?")
 
 - Why that run broke: the forward calibration took a side lift (3D plane 93°) as "forward", which widened the sideways

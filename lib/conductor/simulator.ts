@@ -133,7 +133,7 @@ export function simulate(goals: Goal[], patient: PatientScript, o: {
 
   const voice = new SpeechDirector(engine, clock, (event, _source: VoiceSource, text, why) => {
     const kind = kindOf(text);
-    if (event === "said") return; // "started" is logged when the sound begins (below)
+    if (event === "said" || event === "sound") return; // "started" is logged when the sound begins (below)
     if (event === "ended") { who.heard(kind, t, true); events.push({ t, event: "ended", kind, text, arm: armNow }); return; }
     events.push({ t, event, kind, text, arm: armNow, why });
   });

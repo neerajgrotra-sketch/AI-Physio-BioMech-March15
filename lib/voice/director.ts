@@ -70,7 +70,7 @@ export interface VoiceEngine {
   cancel(): void;
 }
 
-export type VoiceLog = (event: "said" | "cut" | "dropped" | "ended", source: VoiceSource, text: string, why?: string) => void;
+export type VoiceLog = (event: "said" | "sound" | "cut" | "dropped" | "ended", source: VoiceSource, text: string, why?: string) => void;
 
 // v0.14.1 (the owner's run A-A8452F67): "hold it there" and the rep's praise
 // were dropped behind a long intro or "and again", so a hold went unannounced
@@ -242,6 +242,7 @@ export class SpeechDirector {
       if (this.current?.token !== token) return;
       this.current.soundAt = this.now();
       this.current.endBy = this.current.soundAt + length(); // the sound has started: the usual watchdog from here
+      this.log("sound", next.source, spoken); // v0.72.0: when it was heard (lib/replay/sessionTrack.ts)
     });
   }
 

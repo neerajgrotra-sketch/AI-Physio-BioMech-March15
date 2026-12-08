@@ -79,7 +79,7 @@ recorder running.
     about 1.5 MB a minute;
   - only while exercising: each exercise from its first rep to its last (the calibration too), not placement, rests,
     the greeting or walk-aways (`ClipGate`, widened from attempts to the exercise); a typical 15-minute session is about
-    6-8 minutes of video, about 10 MB;
+    6-8 minutes of video, about 10 MB; since v0.72.0 the whole exercise from its start (step 5a);
   - one file per exercise, uploaded at the exercise's end straight into private storage with a signed link (no request
     size limit, nothing lost if the browser closes later), timed on the body-point recording's clock so markers and
     picture line up;
@@ -91,6 +91,13 @@ recorder running.
 
 ### Step 5: review with video, and the final summary
 
+- v0.72.0 (the owner, after watching the first therapy videos: "without what Leena guided … and without body parts
+  mapping, it has no meaning"): step 5a records what the player needs. Each exercise is filmed whole (the
+  explanation, demonstration, placing and calibration too; `MAX_THERAPY_SECONDS` 420), and each exercise's recording
+  carries `tracks` (lib/replay/sessionTrack.ts): the voice's lines with when each started, was heard and ended, Leena's
+  figure (what drew her, 10 times a second) and her "no, no" and celebration. Step 5b, the player: the video with the
+  body points and angles, Leena redrawn beside it, her voice replayed (Marin, by text) at the logged moments with
+  captions, each layer switchable, markers for each lift and calibration attempt. 5c (optional): one combined file.
 - The review page plays each exercise's video with the layers switchable: video, body markers, angles (as `BodyView`),
   the rep timeline under it (click a rep to jump), speeds 0.5-2x, frame by frame.
 - The physio writes their final summary for the run (clinical, private) and, if they want, the comment for the patient;
