@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AngleBias, GIVE_UP_MS, REACH_DONE_LINE, guideReachLift, REACH_DOWN_LINE, REACH_HOLD_LINE, ReachCheck } from "@/lib/session/reachCheck";
+import { AngleBias, forwardVerdict, MAX_FAILS, REST_MS, GIVE_UP_MS, REACH_DONE_LINE, guideReachLift, REACH_DOWN_LINE, REACH_HOLD_LINE, ReachCheck } from "@/lib/session/reachCheck";
 
 const S = { off: { dx: 0.1, dy: -1.2 }, straight: true, elev3d: null as number | null };
 /** Runs a metric path (per 33 ms frame); returns the lines said. */
@@ -15,7 +15,7 @@ const seg = (a: number, b: number, ms: number) => Array.from({ length: Math.roun
 
 describe("ReachCheck (the range check before the first rep)", () => {
   it("asks, waits for the top, holds, asks to lower, and records the range", () => {
-    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0, rest: false });
     const said = run(c, [...seg(30, 30, 2000), ...seg(30, 125, 1500), ...seg(125, 125, 3500), ...seg(125, 30, 1500), ...seg(30, 30, 500)], { ...S, elev3d: 0 });
     expect(said[0]).toMatch(/quick calibration.*isn't counted.*right arm/);
     // v0.28.6: asked to hold as the arm settles at the top, then to lower as the hold ends, in that order.
@@ -31,7 +31,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   });
 
   it("the hold is asked for within a second of being steady at the top, and the lowering line is urgent", () => {
-    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0, rest: false });
     let holdAt = -1, downAt = -1, topAt = -1, urgentDown = false;
     const path = [...seg(30, 30, 1000), ...seg(30, 120, 1000), ...seg(120, 120, 4000)];
     path.forEach((m, k) => {
@@ -61,7 +61,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   });
 
   it("v0.44.4: explain, then 'watch me', then the ask, each only once the last line has been said", () => {
-    const c = new ReachCheck({ side: "both", start: 63, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "both", start: 63, target: 110, nowMs: 0, rest: false });
     const said: string[] = [];
     let busyUntil = 0;
     // Each line takes 4 s to say; the check is fed `canSpeak` like the session screen does.
@@ -77,7 +77,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   });
 
   it("v0.44.4 (run A-6853436F): 'slowly down' only while the arm is up; the thanks once it is down", () => {
-    const c = new ReachCheck({ side: "both", start: 63, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "both", start: 63, target: 110, nowMs: 0, rest: false });
     const at: Record<string, number> = {};
     const path = [...seg(39, 39, 1000), ...seg(39, 124, 1000), ...seg(124, 124, 3200), ...seg(124, 120, 600), ...seg(120, 45, 900), ...seg(45, 40, 3000)];
     path.forEach((m, k) => { const l = c.update(k * 33, m, S); if (l && !(l in at)) at[l] = k * 33; });
@@ -88,7 +88,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   });
 
   it("already lowering by themselves: no 'slowly down', just the thanks once down", () => {
-    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0, rest: false });
     // Up, still for a moment (under the hold), then back down by themselves.
     const said = run(c, [...seg(30, 30, 500), ...seg(30, 120, 1000), ...seg(120, 120, 900), ...seg(120, 30, 800), ...seg(30, 30, 500)]);
     expect(said).not.toContain(REACH_DOWN_LINE);
@@ -96,7 +96,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   });
 
   it("below the target: still thanks them (no failure), and says so gently", () => {
-    const c = new ReachCheck({ side: "left", start: 55, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "left", start: 55, target: 110, nowMs: 0, rest: false });
     const said = run(c, [...seg(30, 30, 500), ...seg(30, 95, 1500), ...seg(95, 95, 3500), ...seg(95, 30, 1500)]);
     expect(said[said.length - 1]).toMatch(/a little higher/);
     expect(c.result().reached).toBe(false);
@@ -104,7 +104,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   });
 
   it("v0.63.2: up and straight down again is asked once more, slowly; a second swing records nothing", () => {
-    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0, rest: false });
     const swing = [...seg(30, 115, 1000), ...seg(115, 30, 1000), ...seg(30, 30, 500)];
     const said = run(c, [...seg(30, 30, 500), ...swing]);
     expect(said[said.length - 1]).toMatch(/too? quick|bit quick.*hold it still/);
@@ -117,7 +117,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   });
 
   it("v0.63.2 (run A-C6F01AAD): shaking the arm about is never taken as the range", () => {
-    const c = new ReachCheck({ side: "left", start: 35, target: 100, nowMs: 0, kind: "side", brief: true });
+    const c = new ReachCheck({ side: "left", start: 35, target: 100, nowMs: 0, rest: false, kind: "side", brief: true });
     // Fast swings between 15° and 60-70°, two a second, for 8 s.
     const shake = Array.from({ length: 240 }, (_, k) => 40 + 25 * Math.sin((k * 33 / 1000) * 2 * Math.PI * 2) + (k % 7));
     const said = run(c, [...seg(15, 15, 1200), ...shake, ...seg(15, 15, 3000)]);
@@ -128,7 +128,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   });
 
   it("v0.63.2: a lift while she is still explaining isn't taken; one held after the ask is", () => {
-    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0, rest: false });
     const said: string[] = [];
     // The explanation is still being said (canSpeak false) while the arm goes up and down.
     [...seg(30, 30, 500), ...seg(30, 115, 1500), ...seg(115, 115, 1500), ...seg(115, 30, 1500)].forEach((m, k) => {
@@ -141,7 +141,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   });
 
   it("no lift: reminds once, then carries on without it", () => {
-    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0, rest: false });
     const said = run(c, seg(30, 30, GIVE_UP_MS + 10000));
     expect(said.length).toBe(5);                  // explain, watch me, the ask, a reminder, carry on
     expect(said[3]).toMatch(/Whenever you're ready/);
@@ -150,7 +150,7 @@ describe("ReachCheck (the range check before the first rep)", () => {
   });
 
   it("waits for silence before asking", () => {
-    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0, rest: false });
     expect(c.update(0, 30, S, false)).toBeNull();
     expect(c.update(5000, 30, S, true)).toMatch(/quick calibration/);
   });
@@ -169,15 +169,15 @@ describe("AngleBias", () => {
   });
 
   it("records this arm's forward and straight readings near the top (v0.16.2)", () => {
-    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0, rest: false });
     run(c, [...seg(30, 30, 500), ...seg(30, 125, 1500), ...seg(125, 125, 3500), ...seg(125, 30, 1500), ...seg(30, 30, 500)],
-      { ...S, plane3d: 83, elbow3d: 162 } as typeof S);
-    expect(c.result().forwardRef).toBe(83);
+      { ...S, plane3d: 45, elbow3d: 162 } as typeof S);
+    expect(c.result().forwardRef).toBe(45);
     expect(c.result().straightRef).toBe(162);
   });
 
   it("both arms, out to the side (v0.17.0): its own words, and each arm's readings", () => {
-    const c = new ReachCheck({ side: "both", kind: "side", start: 55, target: 100, nowMs: 0 });
+    const c = new ReachCheck({ side: "both", kind: "side", start: 55, target: 100, nowMs: 0, rest: false });
     const said = run(c, [...seg(30, 30, 7000), ...seg(30, 115, 1500), ...seg(115, 115, 3500), ...seg(115, 30, 1500), ...seg(30, 30, 500)],
       { ...S, off: null, arms: { right: { plane: 95, elbow: 165 }, left: { plane: 88, elbow: 160 } } } as unknown as typeof S);
     expect(said).toContain("Now you. Lift both arms out to the sides, as high as is comfortable, and hold it there.");
@@ -185,7 +185,7 @@ describe("AngleBias", () => {
   });
 
   it("out to the side: a forward lift is asked again, then not recorded (v0.19.1, run A-121F5771)", () => {
-    const c = new ReachCheck({ side: "left", kind: "side", start: 45, target: 100, nowMs: 0 });
+    const c = new ReachCheck({ side: "left", kind: "side", start: 45, target: 100, nowMs: 0, rest: false });
     const lift = [...seg(20, 20, 1500), ...seg(20, 150, 1500), ...seg(150, 150, 3500), ...seg(150, 20, 1500), ...seg(20, 20, 500)];
     const said: string[] = [];
     // The elbow only a third of an upper arm out to the side as the arm passes shoulder height: a forward raise.
@@ -203,7 +203,7 @@ describe("AngleBias", () => {
   });
 
   it("out to the side, done right: recorded", () => {
-    const c = new ReachCheck({ side: "left", kind: "side", start: 45, target: 100, nowMs: 0 });
+    const c = new ReachCheck({ side: "left", kind: "side", start: 45, target: 100, nowMs: 0, rest: false });
     const lift = [...seg(20, 20, 1500), ...seg(20, 150, 1500), ...seg(150, 150, 3500), ...seg(150, 20, 1500), ...seg(20, 20, 500)];
     lift.forEach((m, k) => c.update(k * 33, m, { ...S, abd: { left: { elev: Math.min(m, 100), out: 0.9 } } }));
     expect(c.stage).toBe("done");
@@ -214,7 +214,7 @@ describe("AngleBias", () => {
 
 describe("v0.24.1: when the body scan plays", () => {
   it("atTop: only once the arm is up and steady (not while resting or lifting)", () => {
-    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0 });
+    const c = new ReachCheck({ side: "right", start: 55, target: 110, nowMs: 0, rest: false });
     run(c, seg(30, 30, 2000));
     expect(c.atTop).toBe(false);                         // asked, arm resting
     run(c, seg(30, 120, 900), S, 2000);
@@ -238,7 +238,7 @@ describe("v0.55.0: each arm on its own (station set-up)", () => {
   }
 
   it("the second arm is asked for at once, briefly, without the explanation or the demonstration", () => {
-    const c = new ReachCheck({ side: "left", kind: "side", start: 46, target: 100, nowMs: 0, brief: true });
+    const c = new ReachCheck({ side: "left", kind: "side", start: 46, target: 100, nowMs: 0, rest: false, brief: true });
     const said = talk(c, seg(25, 25, 2000));
     expect(said).toEqual(["Now your left arm. Lift it out to the side, as high as is comfortable, and hold it there."]);
     expect(c.introStep).toBe("invite");
@@ -247,17 +247,17 @@ describe("v0.55.0: each arm on its own (station set-up)", () => {
   it("the lift line comes from where this arm rests, not the exercise arm's start line (run A-E3B09505)", () => {
     // The exercise's start line (46°) came from the other arm. Resting at 20° it still serves (within 35° of the rest);
     // a hand resting on the desk at 55° needs its own line, or it reads as lifted.
-    const c = new ReachCheck({ side: "left", start: 46, target: 110, nowMs: 0, brief: true });
+    const c = new ReachCheck({ side: "left", start: 46, target: 110, nowMs: 0, rest: false, brief: true });
     talk(c, seg(20, 20, 1500));
     expect(c.rest).toBeCloseTo(20, 0);
     expect(c.start).toBe(46);
-    const hi = new ReachCheck({ side: "left", start: 46, target: 110, nowMs: 0, brief: true });
+    const hi = new ReachCheck({ side: "left", start: 46, target: 110, nowMs: 0, rest: false, brief: true });
     talk(hi, seg(55, 55, 1500)); // a hand resting on the desk
     expect(hi.start).toBe(75);   // 55 + 20: the start line from the other arm is too low for this one
   });
 
   it("a small lift is asked for once more, then taken as today's range, said out loud", () => {
-    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0, brief: true });
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0, rest: false, brief: true });
     const small = [...seg(25, 25, 1500), ...seg(25, 58, 600), ...seg(58, 58, 600), ...seg(58, 25, 600), ...seg(25, 25, 3000)];
     const said = talk(c, [...small, ...small]);
     expect(said[1]).toMatch(/^That was only a small lift\. Once more, if you can: lift your right arm forward/);
@@ -270,9 +270,128 @@ describe("v0.55.0: each arm on its own (station set-up)", () => {
   });
 
   it("no lift at all says so, and that the usual settings are used", () => {
-    const c = new ReachCheck({ side: "left", start: 50, target: 110, nowMs: 0, brief: true });
+    const c = new ReachCheck({ side: "left", start: 50, target: 110, nowMs: 0, rest: false, brief: true });
     const said = talk(c, seg(25, 25, GIVE_UP_MS + 3000));
     expect(said[said.length - 1]).toBe("I didn't see your left arm lift, so I'll use the usual settings for now.");
     expect(c.result().skipped).toBe("no_lift");
+  });
+});
+
+describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
+  type Frame = { m: number; other?: number; out?: number | null; plane?: number | null; straight?: boolean; ready?: boolean };
+  /** Feeds frames like the screen; each line takes `sayMs`. Returns the lines with their kind. */
+  function play(c: ReachCheck, frames: Frame[], sayMs = 1500, t0 = 0) {
+    const said: Array<{ text: string; kind: string | null; correction: boolean }> = [];
+    let busy = t0;
+    frames.forEach((f, k) => {
+      const t = t0 + k * 33;
+      const line = c.update(t, f.m, {
+        off: null, straight: f.straight ?? true, elev3d: null, plane3d: f.plane ?? null, other: f.other ?? 20,
+        abd: { right: { elev: f.m, out: f.out ?? null }, left: { elev: f.other ?? 20, out: null } }, baselineReady: f.ready,
+      }, t >= busy);
+      if (line) { said.push({ text: line, kind: c.lastLine, correction: c.correction }); busy = t + sayMs; }
+    });
+    return said;
+  }
+  const hold = (m: number, ms: number, x: Partial<Frame> = {}): Frame[] => Array.from({ length: Math.round(ms / 33) }, () => ({ m, ...x }));
+  const ramp = (a: number, b: number, ms: number, x: Partial<Frame> = {}): Frame[] =>
+    Array.from({ length: Math.round(ms / 33) }, (_, i) => ({ m: a + ((b - a) * i) / Math.round(ms / 33), ...x }));
+  /** Rest still, then through the explanation, the rest step and "watch me", to the point a lift counts. */
+  const toLift = (rest = 20): Frame[] => hold(rest, 2000 + REST_MS + 2500);
+  const goodLift = (x: Partial<Frame> = {}): Frame[] => [...ramp(20, 120, 1200, x), ...hold(120, 3200, x), ...ramp(120, 20, 1200, x), ...hold(20, 800, x)];
+
+  it("asks them to rest and keep still first; the lift waits for it, and the rest is recorded", () => {
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+    const fidget = Array.from({ length: 150 }, (_, k): Frame => ({ m: 20 + (k % 20), other: 20 }));
+    const said = play(c, [...hold(20, 2000), ...fidget, ...hold(22, REST_MS + 1500), ...goodLift()]);
+    expect(said[1].kind).toBe("rest");
+    expect(said[1].text).toMatch(/rest both arms the way you'll rest them between lifts/);
+    expect(said.map((l) => l.text)).toContain("Watch me first.");
+    expect(c.result().restStep).toMatchObject({ still: true });
+    expect(c.result().restStep!.arm).toBeCloseTo(22, 0);
+    expect(c.stage).toBe("done");
+    expect(c.result().attempts.map((a) => a.outcome)).toEqual(["ok"]);
+    expect(c.result().lowered).toBe("fully");
+  });
+
+  it("the rest step waits for the resting baseline, and counts restarts while they move", () => {
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+    play(c, [...hold(20, 2000), ...hold(20, REST_MS + 1000, { ready: false })]);
+    expect(c.introStep).toBe("rest");
+    const before = c.restRestarts;
+    play(c, Array.from({ length: 30 }, (_, k): Frame => ({ m: 20 + (k % 2) * 15, ready: false })), 1500, 6000);
+    expect(c.restRestarts).toBeGreaterThan(before);
+  });
+
+  it("the wrong arm is a correction, said at once, and the lift is asked again", () => {
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+    const wrong = [...hold(20, 300, { other: 20 }), ...ramp(20, 20, 900, { other: 100 })];
+    const said = play(c, [...toLift(), ...wrong]);
+    const last = said[said.length - 1];
+    expect(last.text).toBe("That's your left arm. Rest it down, and lift your right arm, like me.");
+    expect(last.correction).toBe(true);
+    expect(c.result().attempts[0].outcome).toBe("wrong_arm");
+    expect(c.stage).toBe("intro");
+  });
+
+  it("a forward check lifted out to the side is refused at once (both the share and the plane say side)", () => {
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+    const said = play(c, [...toLift(), ...goodLift({ out: 0.9, plane: 92 })]);
+    expect(said.some((l) => /went out to the side/.test(l.text) && l.correction)).toBe(true);
+    expect(c.result().attempts[0].outcome).toBe("sideways");
+    // A forward raise whose share reads high but the plane forward is still forward.
+    expect(forwardVerdict(Array(6).fill({ out: 0.7, plane: 40 }))).toBe("forward");
+    expect(forwardVerdict(Array(6).fill({ out: 0.9, plane: 92 }))).toBe("side");
+    expect(forwardVerdict(Array(6).fill({ out: null, plane: 92 }))).toBe("side");
+  });
+
+  it("a bent elbow at the top is refused", () => {
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+    const said = play(c, [...toLift(), ...goodLift({ straight: false })]);
+    expect(said.some((l) => /Keep your arm straight/.test(l.text))).toBe(true);
+    expect(c.result().attempts[0].outcome).toBe("bent");
+  });
+
+  it(`after ${MAX_FAILS} broken rules: the standard settings, and nothing learned`, () => {
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+    const side = goodLift({ out: 0.9, plane: 92 });
+    const said = play(c, [...toLift(), ...side, ...side, ...hold(20, 1000)]);
+    expect(said[said.length - 1].text).toMatch(/standard settings/);
+    const r = c.result();
+    expect(c.stage).toBe("done");
+    expect(r.skipped).toBe("sideways");
+    expect(r.peak).toBeNull();
+    expect(r.forwardRef).toBeNull();
+    expect(r.refs).toEqual({});
+    expect(r.attempts.map((a) => a.outcome)).toEqual(["sideways", "sideways"]);
+  });
+
+  it("a good lift after a correction is learned, with the refused one kept for the physio", () => {
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+    play(c, [...toLift(), ...goodLift({ straight: false }), ...hold(20, 2000), ...goodLift({ plane: 45 }), ...hold(20, 500)]);
+    const r = c.result();
+    expect(c.stage).toBe("done");
+    expect(r.skipped).toBeNull();
+    expect(r.peak).toBeCloseTo(120, 0);
+    expect(r.attempts.map((a) => a.outcome)).toEqual(["bent", "ok"]);
+  });
+
+  it("never keeps a forward reference that reads out to the side (run A-8A613FCB: 93°)", () => {
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0, rest: false });
+    // Only the plane is known high near the top (not through mid-range, so the lift itself isn't judged sideways).
+    const frames: Frame[] = [...hold(20, 7500), ...ramp(20, 120, 1200), ...hold(120, 3200, { plane: 93 }), ...ramp(120, 20, 1200), ...hold(20, 800)];
+    play(c, frames);
+    const r = c.result();
+    expect(r.forwardRef).toBeNull();
+    expect(r.refs.right?.plane ?? null).toBeNull();
+    expect(r.refsRejected).toMatch(/reads out to the side/);
+  });
+
+  it("not lowered all the way: asked once, then recorded as not fully", () => {
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+    const said = play(c, [...toLift(), ...ramp(20, 120, 1200), ...hold(120, 3200), ...ramp(120, 60, 800), ...hold(60, 16000)]);
+    expect(said.some((l) => l.kind === "lower")).toBe(true);
+    expect(c.stage).toBe("done");
+    expect(c.result().lowered).toBe("not_fully");
   });
 });

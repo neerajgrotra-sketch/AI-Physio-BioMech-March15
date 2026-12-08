@@ -11,6 +11,10 @@
 // when placing has been stuck for `STUCK_MS` with the patient in view ("cant_place", once per station); after
 // `MISSES` failed reps in a row in an exercise ("misses", once per exercise). At most `MAX_LOOKS` a session,
 // `GAP_MS` apart, one at a time.
+// v0.71.0 (the owner: "as part of calibration a picture also taken and given to the AI"): at each arm check's hold
+// ("calibration", once per check), and Claude also reports what the arm is doing (`pose`: which arm is up, forward or
+// out to the side, the elbow, sitting or standing), kept with the calibration record as a second opinion for the
+// physio. It doesn't change the measurement (the answer comes seconds later); a disagreement is shown to the physio.
 //
 // Pure (no DOM): `faceBox` finds the face to pixelate from the body points, `cleanVerdict` checks Claude's answer,
 // `sayFor` picks what Leena says, `lookText` / `noteLine` put it in words. Tested by look.test.ts.
@@ -18,7 +22,7 @@
 
 import type { PoseLandmarksMap } from "@/lib/types/pose";
 
-export type LookWhy = "station" | "poor_scan" | "cant_place" | "misses";
+export type LookWhy = "station" | "poor_scan" | "cant_place" | "misses" | "calibration";
 
 export const MAX_LOOKS = 8;
 export const GAP_MS = 20_000;
@@ -75,7 +79,18 @@ export type Space = { [K in SpaceField]: (typeof SPACE_CHOICES)[K][number] } & {
 export const AIDS_SEEN = ["walker", "cane", "crutches", "wheelchair", "grab_rail", "table_for_support", "other"] as const;
 export const MAX_NOTES = 500;
 
-export type Verdict = { ok: boolean; issues: Issue[]; scene: string; say: string | null; space?: Space | null };
+/** v0.71.0: what the arm is doing in a calibration picture, as Claude sees it. The patient's own left and right. */
+export const POSE_CHOICES = {
+  arm_up: ["right", "left", "both", "none", "unclear"],
+  direction: ["forward", "out_to_side", "between", "unclear"],
+  elbow: ["straight", "bent", "unclear"],
+  posture: ["seated", "standing", "unclear"],
+} as const;
+export type PoseField = keyof typeof POSE_CHOICES;
+export type Pose = { [K in PoseField]: (typeof POSE_CHOICES)[K][number] } & { notes: string };
+export const MAX_POSE_NOTES = 200;
+
+export type Verdict = { ok: boolean; issues: Issue[]; scene: string; say: string | null; space?: Space | null; pose?: Pose | null };
 
 /** One look, as saved with the session (`session_results.looks`) and shown to the physio. */
 export type LookRecord = {
@@ -88,6 +103,8 @@ export type LookRecord = {
   issues: Issue[];
   said: string | null;     // what Leena said because of it (null: nothing)
   space: Space | null;
+  /** v0.71.0: calibration looks only. */
+  pose?: Pose | null;
   model: string | null;
   ms: number | null;
 };
@@ -136,6 +153,10 @@ export class VisionWatch {
   placed(t: number, station: string): LookTrigger | null {
     this.stuckSince = null;
     return this.may(t, "station", station) ? this.take(t, "station", station) : null;
+  }
+  /** v0.71.0: an arm check is at its hold (once per check: `key` names it). */
+  calibration(t: number, key: string, detail?: string): LookTrigger | null {
+    return this.may(t, "calibration", key) ? this.take(t, "calibration", key, detail) : null;
   }
   /** A scan came out poor. */
   poorScan(t: number, station: string, advice?: string): LookTrigger | null {
@@ -209,7 +230,41 @@ export function cleanVerdict(v: unknown): Verdict | null {
   let say: string | null = clip(o.say, MAX_SAY) || null;
   if (say && DEGREES.test(say)) say = null;
   const isOk = typeof o.ok === "boolean" ? o.ok && issues.length === 0 : issues.length === 0;
-  return { ok: isOk, issues, scene: clip(o.scene, MAX_SCENE), say, space: cleanSpace(o.space) };
+  return { ok: isOk, issues, scene: clip(o.scene, MAX_SCENE), say, space: cleanSpace(o.space), pose: cleanPose(o.pose) };
+}
+
+/** v0.71.0: the calibration pose, checked: each field one of its choices (else "unclear"). Null if missing. */
+export function cleanPose(v: unknown): Pose | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(POSE_CHOICES) as PoseField[]) {
+    const allowed = POSE_CHOICES[k] as readonly string[];
+    out[k] = typeof o[k] === "string" && allowed.includes(o[k] as string) ? o[k] : "unclear";
+  }
+  out.notes = clip(o.notes, MAX_POSE_NOTES);
+  return out as Pose;
+}
+
+/**
+ * v0.71.0: does Claude's view of the calibration lift agree with what was asked? null when it can't tell.
+ * `side` is the arm asked for, `kind` forward or out to the side.
+ */
+export function poseAgrees(pose: Pose | null | undefined, side: "right" | "left" | "both", kind: "forward" | "side"): boolean | null {
+  if (!pose) return null;
+  const arm = pose.arm_up === "unclear" ? null : pose.arm_up === side;
+  const dir = pose.direction === "unclear" || pose.direction === "between" ? null
+    : pose.direction === (kind === "forward" ? "forward" : "out_to_side");
+  const elbow = pose.elbow === "unclear" ? null : pose.elbow === "straight";
+  const known = [arm, dir, elbow].filter((x): x is boolean => x !== null);
+  return known.length ? known.every(Boolean) : null;
+}
+
+/** v0.71.0: the pose in words for the physio and the log. */
+export function poseLine(pose: Pose): string {
+  const arm = pose.arm_up === "none" ? "no arm up" : pose.arm_up === "unclear" ? "arm unclear" : pose.arm_up === "both" ? "both arms up" : `${pose.arm_up} arm up`;
+  return [arm, pose.direction === "unclear" ? "" : choiceWords(pose.direction), pose.elbow === "unclear" ? "" : `elbow ${pose.elbow}`,
+    pose.posture === "unclear" ? "" : pose.posture].filter(Boolean).join(", ") + (pose.notes ? `. ${pose.notes}` : "");
 }
 
 /** The space description, checked: each field one of its choices (else "unclear"), notes short. Null if missing. */
@@ -228,7 +283,7 @@ export function cleanSpace(v: unknown): Space | null {
   return out as Space;
 }
 
-const LOOK_WHYS: LookWhy[] = ["station", "poor_scan", "cant_place", "misses"];
+const LOOK_WHYS: LookWhy[] = ["station", "poor_scan", "cant_place", "misses", "calibration"];
 /** The looks saved with a session's results, checked (the browser sends them). */
 export function cleanLooks(raw: unknown): LookRecord[] | undefined {
   if (!Array.isArray(raw) || !raw.length) return undefined;
@@ -238,11 +293,12 @@ export function cleanLooks(raw: unknown): LookRecord[] | undefined {
     const o = r as Record<string, unknown>;
     const at = typeof o.at === "string" && !Number.isNaN(Date.parse(o.at)) ? new Date(o.at).toISOString() : null;
     if (!at || !LOOK_WHYS.includes(o.why as LookWhy)) continue;
-    const v = cleanVerdict({ ok: o.ok, issues: o.issues, scene: o.scene, say: null, space: o.space });
+    const v = cleanVerdict({ ok: o.ok, issues: o.issues, scene: o.scene, say: null, space: o.space, pose: o.pose });
     if (!v) continue;
     out.push({
       at, why: o.why as LookWhy, station: clip(o.station, 60) || null, exercise: clip(o.exercise, 80) || null,
       ok: v.ok, scene: v.scene, issues: v.issues, said: clip(o.said, MAX_SAY) || null, space: v.space ?? null,
+      ...(v.pose ? { pose: v.pose } : {}),
       model: clip(o.model, 60) || null, ms: typeof o.ms === "number" && Number.isFinite(o.ms) ? Math.round(o.ms) : null,
     });
   }
@@ -301,11 +357,13 @@ const WHY_WORDS: Record<LookWhy, string> = {
   poor_scan: "the scan was poor",
   cant_place: "placing was taking a long time",
   misses: "several reps in a row did not count",
+  calibration: "the calibration lift, at its hold",
 };
 
 /** One line for What Leena learned / the log. */
 export function noteLine(why: LookWhy, v: Verdict): string {
   const issues = v.issues.length ? ` Issues: ${v.issues.map((i) => i.detail || i.kind.replace(/_/g, " ")).join("; ")}.` : "";
+  if (why === "calibration" && v.pose) return `Look (${WHY_WORDS[why]}): ${poseLine(v.pose)}.${issues}`.replace(/\.\./g, ".").slice(0, 200);
   return `Look (${WHY_WORDS[why]}): ${v.scene || (v.ok ? "set-up fine" : "see issues")}.${issues}`.replace(/\.\./g, ".").slice(0, 200);
 }
 
@@ -320,6 +378,7 @@ export function lookText(a: LookAsk): string {
     a.standing ? "They will stand up during these exercises." : "They stay seated for these exercises.",
     a.aids?.length ? `Aids from their profile: ${a.aids.join(", ")}.` : "",
     a.detail ? `What the measurements show: ${clip(a.detail, 300)}.` : "",
+    a.why === "calibration" ? "This picture was taken while the patient holds the calibration lift: fill pose with what the arms are doing." : "",
     "The picture is the raw camera frame, not mirrored: the patient's left side appears on the right of the picture. Their face is pixelated on purpose.",
   ];
   return lines.filter(Boolean).join("\n");

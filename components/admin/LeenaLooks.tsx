@@ -9,13 +9,14 @@
 // ============================================================
 
 import { C } from "@/components/admin/ui";
-import { SPACE_WARN, choiceWords, type LookRecord, type SpaceField } from "@/lib/vision/look";
+import { SPACE_WARN, choiceWords, poseLine, type LookRecord, type SpaceField } from "@/lib/vision/look";
 
 const WHY: Record<string, string> = {
   station: "New position",
   poor_scan: "Poor scan",
   cant_place: "Placing took long",
   misses: "Reps not counting",
+  calibration: "Calibration lift",
 };
 const FIELDS: { key: SpaceField; label: string }[] = [
   { key: "room", label: "Room" },
@@ -46,6 +47,7 @@ export default function LeenaLooks({ looks }: { looks: LookRecord[] }) {
               {new Date(l.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {WHY[l.why] ?? l.why}{l.exercise ? ` · ${l.exercise}` : ""}
             </span>
           </div>
+          {l.pose && <div style={{ fontSize: 13, color: C.text, marginTop: 6 }}><b>The lift as Claude saw it:</b> {poseLine(l.pose)}</div>}
           {(l.space?.notes || l.scene) && <div style={{ fontSize: 13, color: C.text, lineHeight: 1.55, marginTop: 6 }}>{l.space?.notes || l.scene}</div>}
           {l.space && (
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap" as const, marginTop: 8 }}>

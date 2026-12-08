@@ -5,7 +5,7 @@ import { COOPERATIVE, simulate, type PatientScript, type SimResult } from "./sim
 
 // The whole quick check, played with the real conductor and voice against patients who behave differently.
 const START = 50, TARGET = 110;
-const goal = () => new CalibrateGoal(new ReachCheck({ side: "right", kind: "forward", start: START, target: TARGET, nowMs: 0 }));
+const goal = () => new CalibrateGoal(new ReachCheck({ side: "right", kind: "forward", start: START, target: TARGET, nowMs: 0, rest: false }));
 
 const started = (r: SimResult, kind: string) => r.events.filter((e) => e.event === "started" && e.kind === kind);
 const firstAbove = (r: SimResult, v: number) => r.arm.find((a) => a.v >= v)?.t ?? Infinity;

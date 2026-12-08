@@ -45,7 +45,7 @@ export async function POST(req: Request) {
     const response = await getClient().messages.create(
       {
         model: MODEL,
-        max_tokens: 900, // v0.67.0: the space description too
+        max_tokens: 1100, // v0.67.0: the space description too; v0.71.0: the calibration pose
         system: LOOK_SYSTEM,
         tools: [LOOK_TOOL as unknown as Anthropic.Tool],
         tool_choice: { type: "auto", disable_parallel_tool_use: true },

@@ -45,7 +45,8 @@ export class CalibrateGoal implements Goal {
   caption(): string {
     const rc = this.check;
     if (rc.stage === "intro") {
-      return rc.introStep === "demo" ? "Calibration · watch me first"
+      return rc.introStep === "rest" ? "Calibration · arms resting, keep still"
+        : rc.introStep === "demo" ? "Calibration · watch me first"
         : rc.introStep === "invite" ? "Your turn · lift and hold"
         : "Calibration · not counted";
     }
@@ -70,10 +71,17 @@ export class CalibrateGoal implements Goal {
       down: wellUp,
       done: undefined,
       retry: undefined,
+      // v0.71.0: the rest step, and the broken rules. A correction is said as one (it cuts lower lines) and waits up
+      // to 10 s rather than expiring (run A-8A613FCB: "That's your left arm" was dropped behind a system line).
+      rest: undefined,
+      still: () => rc.stage === "intro" && rc.introStep === "rest",
+      correction: undefined,
+      lower: (s) => rc.stage === "down" && s.arm.metric !== null && s.arm.metric >= (rc.rest ?? 0) + 10,
     };
+    const correction = kind === "correction";
     return {
-      text, source: "reach", kind, urgent: urgent || undefined, validWhile: validWhile[kind],
-      maxWaitMs: kind === "done" || kind === "giveup" ? 6000 : undefined,
+      text, source: correction ? "correction" : "reach", kind, urgent: urgent || undefined, validWhile: validWhile[kind],
+      maxWaitMs: correction ? 10000 : kind === "done" || kind === "giveup" ? 6000 : undefined,
     };
   }
 }

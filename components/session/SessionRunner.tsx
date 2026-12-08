@@ -31,7 +31,7 @@ import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ScanPlan, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
-import { VisionWatch, sayFor, noteLine, lookText, type IssueKind, type LookRecord, type LookTrigger } from "@/lib/vision/look";
+import { VisionWatch, sayFor, noteLine, lookText, poseAgrees, poseLine, type IssueKind, type LookRecord, type LookTrigger } from "@/lib/vision/look";
 import { grabFrame } from "@/lib/vision/frameGrab";
 import { STANDING_EXERCISES } from "@/lib/patient/mobility";
 import { armLine, restLine, changeLine as learnedChangeLine, type Learned, type LearnedKind } from "@/lib/session/learned";
@@ -45,7 +45,10 @@ import { Conductor } from "@/lib/conductor/conductor";
 import { CalibrateGoal } from "@/lib/conductor/goals/calibrate";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
-import { getEffectiveActiveMetricValue, pathSidewaysNow, abdFrontNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef } from "@/lib/interpreter/movementInterpreter";
+import { getEffectiveActiveMetricValue, pathSidewaysNow, abdFrontNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef, maxPlaneNow } from "@/lib/interpreter/movementInterpreter";
+import { pathLimit } from "@/lib/interpreter/liftPath";
+import { checkFrom, checkLines, type CalibrationCheck, type CheckLook } from "@/lib/session/calibrationRecord";
+import type { Settled } from "@/lib/engine/restSettle";
 import { setStraightRef } from "@/lib/biomechanics/world3d";
 import { setHoldSlipMs } from "@/lib/interpreter/repStateMachine";
 import { versionLabel, APP_VERSION, APP_COMMIT, APP_BRANCH } from "@/lib/app/version";
@@ -866,6 +869,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const [scanMs, setScanMs] = useState(SCAN_MS);
   const scanClearRef = useRef<number | null>(null);
   const reachScanRef = useRef(false); // the current quick check has started its scan
+  // v0.71.0: the calibration record (lib/session/calibrationRecord.ts), the AI's look at each check's hold, and the
+  // rest step's restarts (each one takes the resting baseline again).
+  const calibChecksRef = useRef<CalibrationCheck[]>([]);
+  const calibLooksRef = useRef<Map<string, CheckLook>>(new Map());
+  const calibByKeyRef = useRef<Map<string, CalibrationCheck>>(new Map());
+  const calibKeyRef = useRef<string | null>(null);
+  const calibMetaRef = useRef<Map<string, { side: "right" | "left" | "both"; kind: "forward" | "side" }>>(new Map());
+  const calibLookedRef = useRef(false);
+  const restRestartsSeenRef = useRef(0);
   const scanTimeRef = useRef<{ at: number; ms: number } | null>(null); // for the animation loop (state would be stale there)
   const startScan = useCallback((ms: number, why: string, group: ScanGroup, speak = false) => {
     writeDebugLog("info", "SESSION", `Body scan: ${why}`);
@@ -1463,6 +1475,13 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const coachingCallbacksRef = useRef(coachingCallbacks);
   // v0.58.0: side bends. A switch is said once the patient is back in the middle; an eased target is encouraged
   // ("lean a little bit more…") and kept for the physio as an adaptation.
+  // v0.71.0 (run A-8A613FCB): the arm settled at a new resting place after a rep (lib/engine/restSettle.ts).
+  const restSettledRef = useRef<(ev: Settled) => void>(() => {});
+  restSettledRef.current = (ev) => {
+    const p = sessionQueue.getActivePrescription();
+    writeDebugLog("info", "REST", `Arm settled at ${ev.rest.toFixed(0)}° after a rep: finish ${ev.was.finish.toFixed(0)}° -> ${ev.finish.toFixed(0)}°, start ${ev.was.start.toFixed(0)}° -> ${ev.start.toFixed(0)}°`);
+    if (p) learn("rest", restLine(p.name, ev.rest, "the arm rested higher between reps"));
+  };
   const sideBendRef = useRef<(ev: SideBendEvent, nowMs: number) => void>(() => {});
   sideBendRef.current = (ev, nowMs) => {
     const p = sessionQueue.getActivePrescription();
@@ -1490,6 +1509,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     onRepFailed: (reason: string, nowMs: number) => coachingCallbacksRef.current.onRepFailed(reason, nowMs),
     // v0.58.0 (lib/exercises/sideBendFlow.ts): the alternating side bend switched side, or a side's target eased.
     onSideBend: (ev: SideBendEvent, nowMs: number) => sideBendRef.current(ev, nowMs),
+    onRestSettled: (ev: Settled) => restSettledRef.current(ev),
     onHoldStarted: (ms: number, nowMs: number) => coachingCallbacksRef.current.onHoldStarted(ms, nowMs),
     onExerciseStarted: (nowMs: number) => {
       // Suppress coaching intro during framing phase — greeting already covered
@@ -1926,7 +1946,18 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     looksRef.current.push({
       at: new Date().toISOString(), why: trig.why, station: p.station ?? null, exercise: p.name ?? null,
       ok: v.ok, scene: v.scene, issues: v.issues, said: line, space: v.space ?? null, model: model || null, ms: Date.now() - t0,
+      ...(v.pose ? { pose: v.pose } : {}),
     });
+    // v0.71.0: the calibration picture: what the AI saw the arm do, kept with that check's record for the physio.
+    if (trig.why === "calibration" && v.pose) {
+      const meta = calibMetaRef.current.get(trig.key);
+      const look: CheckLook = { at: new Date().toISOString(), pose: v.pose, agrees: meta ? poseAgrees(v.pose, meta.side, meta.kind) : null };
+      calibLooksRef.current.set(trig.key, look);
+      const done = calibByKeyRef.current.get(trig.key);
+      if (done) done.look = look;
+      writeDebugLog(look.agrees === false ? "warning" : "info", "CALIBRATION",
+        `AI picture: ${poseLine(v.pose)}${look.agrees === false ? " (disagrees with what was asked: the physio should check this calibration)" : look.agrees ? " (agrees)" : ""}`);
+    }
     if (v.space?.notes) writeDebugLog("info", "VISION", `Space: ${v.space.notes}`);
     if (line) voice.say({ source: "system", text: line, key: "vision" });
     else if (fallback && !v.ok && !flowRef.current.over) voice.say({ source: "system", text: fallback });
@@ -2151,7 +2182,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
             summary_patient: encodePatientSummary(forPatient),
             ...(feedbackRef.current ? { patient_feedback: feedbackRef.current } : {}),
             scan_quality: scanResultsRef.current, adaptations: brainRef.current.adaptations, calibration: learnedRef.current,
-            looks: looksRef.current },
+            looks: looksRef.current, calibration_checks: calibChecksRef.current },
           exercises: exerciseRows,
         }),
       });
@@ -2531,7 +2562,7 @@ At most two short natural spoken sentences. No lists.`
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     setupWatchRef.current = new SetupWatch();
     learnedRef.current = [];
-    visionRef.current = new VisionWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null; looksRef.current = []; therapyFinishRef.current("restarted"); therapyDoneRef.current = new Set(); therapyLastMoveRef.current = null;
+    visionRef.current = new VisionWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null; looksRef.current = []; calibChecksRef.current = []; calibLooksRef.current = new Map(); calibByKeyRef.current = new Map(); calibMetaRef.current = new Map(); calibKeyRef.current = null; therapyFinishRef.current("restarted"); therapyDoneRef.current = new Set(); therapyLastMoveRef.current = null;
     currentReachRef.current = null;
     rebaseWhyRef.current = null;
     scanResultsRef.current = [];
@@ -3084,7 +3115,10 @@ At most two short natural spoken sentences. No lists.`
           reachScanRef.current = false;
           currentReachRef.current = { plan, index, again };
           reachRef.current = new ReachCheck({ side: plan.side, kind: plan.kind, start: pR.startThreshold ?? 50, target: pR.targetThreshold ?? 110,
-            nowMs: snapNow, brief: index > 0 || again });
+            nowMs: snapNow, brief: index > 0 || again, pathLimit: pathLimit(maxPlaneNow()) });
+          calibKeyRef.current = `${index}:${again ? "again" : "first"}:${snapNow}`;
+          calibLookedRef.current = false;
+          restRestartsSeenRef.current = 0;
           calibGoalRef.current = new CalibrateGoal(reachRef.current);
           conductorRef.current.open(calibGoalRef.current);
           scanPlanRef.current.markReached(index);
@@ -3116,13 +3150,8 @@ At most two short natural spoken sentences. No lists.`
           // The wrong arm during the range check (the owner's run A-19D3F7EA:
           // nothing was said). The rep coach watches the other arm here too,
           // and only its wrong-arm call is spoken; the check waits meanwhile.
-          const wrongLine = sdR ? repCoachRef.current.update({
-            nowMs: snapNow, phase: "ready", metric: ghostActiveMetricRef.current, target: pR?.targetThreshold ?? 110,
-            repCount: 0, repTarget: pR?.repTarget ?? 0, elbowBent: null, wrongPlane: null, wrongPath: false, side: sdR,
-            oppositeMetric: oppositeOf(feats, kindR, sdR),
-            startThreshold: pR?.startThreshold,
-          }) : null;
-          if (wrongLine && repCoachRef.current.lastKind === "wrongArm") { voice.say({ source: "correction", text: wrongLine }); noStartRef.current = performance.now(); }
+          // v0.71.0: the check itself watches the other arm now (reachCheck.ts rules: the wrong arm, both arms), and says
+          // it as a correction that is never dropped; the rep coach's call held the check and could expire.
           // Both arms on a one-arm exercise (the session's one check). v0.35.1 (run A-039231F2: the owner lifted only the
           // right arm, the exercise's arm, and the check, reading the lower arm, never saw a lift and was skipped):
           // the higher of the two arms counts.
@@ -3141,17 +3170,43 @@ At most two short natural spoken sentences. No lists.`
           // was chosen for and is checked again as it starts playing (`stillValid`); the hold line and "slowly down"
           // are said at once, over the rest of the check's own explanation (`cutOwn`). The wrong arm holds it.
           const move = conductorRef.current.tick({
-            t: snapNow, voice: { busy: voice.busy() }, held: !!sdR && repCoachRef.current.wrongArmNow,
+            t: snapNow, voice: { busy: voice.busy() }, held: false,
             arm: { metric: reachMetric, sample: { off: sdR && kindR === "forward" ? handOffset(frame, sdR) : null, straight, elev3d,
               plane3d: w3?.planeDeg ?? null, elbow3d: w3?.elbowDeg ?? null, arms: sdR ? undefined : arms,
-              abd: kindR === "side" ? {
+              // v0.71.0: forward checks too (the sideways rule reads the elbow's sideways share).
+              abd: {
                 right: { elev: feats?.rightArmElevationDeg ?? null, out: feats?.rightArmOutShare ?? null },
                 left: { elev: feats?.leftArmElevationDeg ?? null, out: feats?.leftArmOutShare ?? null },
-              } : undefined } },
+              },
+              other: sdR ? oppositeOf(feats, kindR, sdR) : null,
+              baselineReady: inferenceLoop.isCalibrated() } },
           });
           const said = move?.say;
-          if (said) voice.say({ source: said.source, text: said.text, maxWaitMs: said.maxWaitMs, interrupt: said.urgent,
-            cutOwn: said.urgent, stillWanted: conductorRef.current.stillValid(said) });
+          if (said) {
+            voice.say({ source: said.source, text: said.text, maxWaitMs: said.maxWaitMs, interrupt: said.urgent,
+              cutOwn: said.urgent, stillWanted: conductorRef.current.stillValid(said) });
+            if (said.kind === "correction") {
+              noStartRef.current = performance.now(); // "no, no": she wags the other arm and shakes her head
+              const last = rc.result().attempts.slice(-1)[0];
+              writeDebugLog("warning", "CALIBRATION", `Lift ${last?.n ?? "?"} refused (${last?.outcome ?? "?"}${last?.peak != null ? `, peak ${last.peak.toFixed(0)}°` : ""}): "${said.text}"`);
+            } else if (said.kind === "giveup" || said.kind === "rest" || said.kind === "still") {
+              writeDebugLog("info", "CALIBRATION", `${said.kind}: "${said.text}"`);
+            }
+          }
+          // v0.71.0: the rest step: each time the arms move, the resting baseline is taken again from when they are still.
+          if (rc.stage === "intro" && rc.introStep === "rest" && rc.restRestarts !== restRestartsSeenRef.current) {
+            restRestartsSeenRef.current = rc.restRestarts;
+            inferenceLoop.recalibrate(true);
+          }
+          // v0.71.0 (the owner): a picture at the calibration hold goes to the AI, for a second opinion on the lift.
+          if (rc.atTop && !calibLookedRef.current && calibKeyRef.current && visionOn() && !flowRef.current.over) {
+            calibLookedRef.current = true;
+            const key = calibKeyRef.current;
+            calibMetaRef.current.set(key, { side: sideR, kind: kindR });
+            const trig = visionRef.current.calibration(Date.now(), key,
+              `asked to lift ${sideR === "both" ? "both arms" : `the ${sideR} arm`} ${kindR === "forward" ? "forward, in front of them" : "out to the side"} and hold it; the body points read ${reachMetric?.toFixed(0) ?? "?"}° up`);
+            if (trig) void lookForRef.current(trig, (frame as any)?.landmarks);
+          }
           // The body scan runs while the arm is up and held (steady + hold), and completes when it comes down.
           if (coachRef.current.bodyScanOn) {
             if (rc.atTop && !reachScanRef.current) { reachScanRef.current = true; startScan(STEADY_MS + HOLD_MS, `quick check hold (${sideR} ${kindR})`, "upper"); scanPlanRef.current.markScanned(scanKeyOf(pR.id ?? "", pR.station) ?? "upper"); }
@@ -3198,6 +3253,17 @@ At most two short natural spoken sentences. No lists.`
               `Range ${sideR} (${kindR}): ${r.skipped ? `skipped (${r.skipped === "in_front" ? "lifted in front twice" : r.skipped === "unsteady" ? "never held still" : "no lift"})` : `peak=${r.peak?.toFixed(1)}° (3d ${r.peak3d?.toFixed(1) ?? "?"}°) target=${pR?.targetThreshold}° reached=${r.reached}`}` +
               ` | hand samples=${r.offsets.length} bias=${r.bias?.toFixed(1) ?? "?"} | refs: ${refText || "none"}`);
             learn("arm", armLine(sideR, kindR, r, pR?.targetThreshold ?? null, currentReachRef.current?.again ?? false));
+            // v0.71.0: the calibration record for the physio: every lift and what it was judged, what was learned.
+            {
+              const check = checkFrom(r, { at: new Date().toISOString(), station: pR.station ?? null, side: sideR, kind: kindR,
+                again: currentReachRef.current?.again ?? false, target: pR.targetThreshold ?? null });
+              const key = calibKeyRef.current;
+              if (key) { check.look = calibLooksRef.current.get(key) ?? null; calibByKeyRef.current.set(key, check); }
+              calibChecksRef.current.push(check);
+              if (r.refsRejected) writeDebugLog("warning", "CALIBRATION", `Reference refused: ${r.refsRejected}`);
+              checkLines(check).forEach((l, i) => writeDebugLog(i === 0 ? (check.outcome === "standard" ? "warning" : "success") : "info", "CALIBRATION", l));
+              calibKeyRef.current = null;
+            }
             // v0.35.1 (run A-039231F2: a skipped check left the upper body unscanned, so the next exercise
             // calibrated again): a skipped check still counts as the upper body's calibration, scanned at rest.
             const keyU = scanKeyOf(pR.id ?? "", pR.station) ?? "upper";
