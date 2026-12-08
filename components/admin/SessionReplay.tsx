@@ -24,7 +24,7 @@ import { replayRecording } from "@/lib/testing/replay";
 import { REASON_WORDS } from "@/lib/library/review";
 import type { VideoMeta } from "@/lib/library/captureVideo";
 import { forSpeech } from "@/lib/voice/forSpeech";
-import { clock, dueLines, gestureAt, guideAt, lineAt, lineOffset, markers, prepareGuide, span, type Marker } from "@/lib/replay/player";
+import { clock, dueLines, gestureAt, guideAt, lineAt, markers, prepareGuide, span, startOffset, type Marker } from "@/lib/replay/player";
 import type { VoiceEntry } from "@/lib/replay/sessionTrack";
 
 const GAP_TEXT: [string, string] = ["Not filmed here", "The patient was out of view, or resting"];
@@ -82,8 +82,9 @@ export default function SessionReplay({ rec, video }: { rec: Recording; video: {
     stopAudio();
     void audioFor(line.text).then((url) => {
       if (!url) return;
-      const off = lineOffset(line, atRef.current);
-      if (off === null || (audioRef.current && audioRef.current.line !== line)) return; // the moment passed while it was fetched
+      // v0.73.2: a moment early still starts it (from 0); only a moment that passed while it was fetched skips it.
+      const off = startOffset(line, atRef.current);
+      if (off === null || (audioRef.current && audioRef.current.line !== line)) return;
       const a = new Audio(url);
       a.playbackRate = Math.max(0.5, Math.min(2, rate));
       a.currentTime = Math.max(0, off / 1000);
@@ -103,6 +104,7 @@ export default function SessionReplay({ rec, video }: { rec: Recording; video: {
       const prev = atRef.current;
       const next = Math.min(range.to, prev + (now - last) * speed);
       last = now;
+      atRef.current = next; // v0.73.2: the clock moves now, not at the next render (lines due now start from it)
       if (layers.sound) for (const l of dueLines(voice, prev, next)) startLine(l, speed);
       // Prefetch what's coming in the next 15 s.
       for (const l of dueLines(voice, next, next + 15000)) void audioFor(l.text);

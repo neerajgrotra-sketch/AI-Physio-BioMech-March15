@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, dueLines, gestureAt, guideAt, lineAt, lineOffset, markers, prepareGuide, span, GAP_MS } from "./player";
+import { clock, dueLines, gestureAt, guideAt, lineAt, lineOffset, markers, prepareGuide, span, startOffset, EARLY_MS, GAP_MS } from "./player";
 import type { GuideEntry, VoiceEntry } from "./sessionTrack";
 
 const guide: GuideEntry[] = [
@@ -46,6 +46,13 @@ describe("the voice", () => {
     expect(dueLines(voice, 1100, 1300)).toEqual([]);
     expect(lineOffset(voice[0], 300)).toBe(500);
     expect(lineOffset(voice[0], 1200)).toBeNull();
+  });
+  it("startOffset starts a line asked for a moment early from 0 (v0.73.2: prefetched lines were skipped)", () => {
+    const l = voice[2]; // sound at 1800
+    expect(startOffset(l, 1783)).toBe(0);           // the clock a frame behind
+    expect(startOffset(l, 1800 - EARLY_MS - 1)).toBeNull();
+    expect(startOffset(l, 2000)).toBe(200);
+    expect(startOffset(l, 2600)).toBeNull();        // ended
   });
 });
 
