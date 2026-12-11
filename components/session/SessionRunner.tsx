@@ -1112,7 +1112,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           prompt: 'Reply with this exact JSON: {"status":"ok"}',
-          system: "You are a test endpoint. Always respond with valid JSON only."
+          system: "You are a test endpoint. Always respond with valid JSON only.",
+          // v0.75.1: the route answers only a real session or a signed-in user; this runs before aiSessionId is set.
+          ...(prescriptionId ? { sessionId: prescriptionId } : {}),
         })
       });
       if (!response.ok) {

@@ -13,13 +13,15 @@
 //   { prompt: string, system?: string, maxTokens?: number, fast?: boolean, sessionId?: string }
 //   { messages: [{ role, content }], system?: string, maxTokens?: number, fast?: boolean, sessionId?: string }
 // Each call's tokens and cost go to ai_usage (v0.44.3, lib/server/usageLog.ts).
+// v0.75.1: only a real session id or a signed-in user may call it (lib/server/callerGate.ts, as /api/tts and the
+// brain), at most RATE_LIMIT calls an hour each, and prompts of at most MAX_PROMPT_CHARS. It was open to anyone.
 // Returns { text, ms, model } (and `content: [{ type: "text", text }]` for
 // older callers that read the raw Messages shape).
 // ============================================================
 
 import Anthropic from "@anthropic-ai/sdk";
 import { NextRequest, NextResponse } from "next/server";
-import { callerOf } from "@/lib/server/callerGate";
+import { callerOf, underLimit } from "@/lib/server/callerGate";
 import { logUsage } from "@/lib/server/usageLog";
 
 const MODEL = process.env.COACH_MODEL || "claude-opus-5-5";
@@ -28,6 +30,10 @@ const MODEL = process.env.COACH_MODEL || "claude-opus-5-5";
 // already on the next rep). COACH_FAST_MODEL overrides.
 const FAST_MODEL = process.env.COACH_FAST_MODEL || "claude-haiku-5-5";
 const DEFAULT_MAX_TOKENS = 1000;
+/** Calls an hour per session or signed-in user (a long protocol makes well under 150). */
+const RATE_LIMIT = 300;
+/** The longest prompt taken (system and messages together); the end-of-session summary is the largest, ~20,000. */
+const MAX_PROMPT_CHARS = 120_000;
 const DEFAULT_SYSTEM = "You are a physiotherapy coaching assistant. Always respond with valid JSON only.";
 
 let client: Anthropic | null = null;
@@ -67,10 +73,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "prompt (or messages starting with a user turn) is required." }, { status: 400 });
   }
 
+  const chars = (body.system?.length ?? 0) + messages.reduce((n, m) => n + (typeof m.content === "string" ? m.content.length : 0), 0);
+  if (chars > MAX_PROMPT_CHARS) {
+    return NextResponse.json({ error: "Prompt too long." }, { status: 413 });
+  }
+
+  // Who is asking: a real session link, or a signed-in clinic user; the tokens are logged against them.
+  const who = await callerOf(body.sessionId).catch(() => null);
+  if (!who) return NextResponse.json({ error: "Not allowed." }, { status: 401 });
+  if (!underLimit("coach", who, RATE_LIMIT)) return NextResponse.json({ error: "Too many requests." }, { status: 429 });
+
   const started = Date.now();
   const model = body.fast ? FAST_MODEL : MODEL;
-  // Who the tokens are logged against; looked up while Claude answers. Not a gate (yet): see CLAUDE.md, Known gaps.
-  const caller = callerOf(body.sessionId).catch(() => null);
+  const caller = Promise.resolve(who);
   try {
     const response = await getClient().beta.messages.create({
       model,
