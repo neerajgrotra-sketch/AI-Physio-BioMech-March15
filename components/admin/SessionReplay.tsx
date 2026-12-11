@@ -141,14 +141,51 @@ export default function SessionReplay({ rec, video }: { rec: Recording; video: {
     : null;
   const line = lineAt(voice, at);
 
+  // ── Expanded (v0.76.2, the owner: "the recording video … is very hard for the physio to see"): the same player over
+  // the whole window, the picture as big as the screen's height allows; Esc closes, Space plays / pauses, ← / → jump
+  // 5 s. The player isn't rebuilt, so it carries on where it was. ──
+  const [big, setBig] = useState(false);
+  const keyRef = useRef({ seek, at, range, playing });
+  keyRef.current = { seek, at, range, playing };
+  useEffect(() => {
+    if (!big) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") { if (e.key === "Escape") setBig(false); return; }
+      const k = keyRef.current;
+      if (e.key === "Escape") setBig(false);
+      else if (e.key === " ") { e.preventDefault(); if (k.at >= k.range.to) k.seek(k.range.from); setPlaying((p) => !p); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); k.seek(k.at - 5000); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); k.seek(k.at + 5000); }
+    };
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = overflow; };
+  }, [big]);
+  const aspect = video?.meta.width && video.meta.height ? video.meta.width / video.meta.height : 16 / 10;
+  const shell: React.CSSProperties = big
+    ? { position: "fixed", inset: 0, zIndex: 1000, background: C.bg, padding: "14px 18px", overflowY: "auto", display: "flex", flexDirection: "column" }
+    : {};
+
   return (
-    <div>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 1fr) minmax(300px, 1.6fr)", gap: 12, alignItems: "start" }}>
-        <LeenaPanel on={layers.leena && !!tracks} guide={guide} gestures={gestures} at={at} speaking={!!line} noTracks={!tracks} />
-        <div>
+    <div style={shell} role={big ? "dialog" : undefined} aria-modal={big || undefined} aria-label={big ? "Session replay, expanded" : undefined}>
+      {big && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 12 }}>
+          <span style={{ fontSize: 12, color: C.textMuted }}>Space plays or pauses · ← → jump 5 seconds · Esc closes</span>
+          <button onClick={() => setBig(false)}
+            style={{ padding: "6px 14px", borderRadius: 8, border: `1px solid ${C.border}`, background: C.surface, color: C.text, fontWeight: 600, cursor: "pointer" }}>
+            ✕ Close
+          </button>
+        </div>
+      )}
+      <div style={{ display: "grid", gridTemplateColumns: big ? (layers.leena ? "minmax(150px, 0.45fr) minmax(0, 3fr)" : "minmax(0, 1fr)") : "minmax(220px, 1fr) minmax(300px, 1.6fr)", gap: 12, alignItems: "start" }}>
+        {(!big || layers.leena) && <LeenaPanel on={layers.leena && !!tracks} guide={guide} gestures={gestures} at={at} speaking={!!line} noTracks={!tracks} />}
+        <div onDoubleClick={() => setBig((b) => !b)} title={big ? "Double-click to close" : "Double-click to expand"}
+          style={big ? { width: "100%", maxWidth: `calc((100vh - 250px) * ${aspect.toFixed(4)})`, margin: "0 auto" } : undefined}>
           {video && layers.video
             ? <VideoView src={video.url} meta={video.meta} startedAt={rec.startedAt} at={at} playing={playing} speed={speed}
-                frame={frame} angles={angles} skeleton={layers.skeleton} gapText={GAP_TEXT} />
+                frame={frame} angles={angles} skeleton={layers.skeleton} gapText={GAP_TEXT} res={big ? 1280 : 640} />
             : <SkeletonView frame={frame} angles={angles} skeleton={layers.skeleton} />}
         </div>
       </div>
@@ -179,6 +216,10 @@ export default function SessionReplay({ rec, video }: { rec: Recording; video: {
         <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} style={{ fontSize: 12, padding: "4px 6px", borderRadius: 6, border: `1px solid ${C.border}` }} aria-label="Speed">
           {SPEEDS.map((s) => <option key={s} value={s}>{s}×</option>)}
         </select>
+        <button onClick={() => setBig((b) => !b)} title={big ? "Back to the normal size (Esc)" : "Show the replay over the whole window"}
+          style={{ fontSize: 12, padding: "5px 10px", borderRadius: 6, border: `1px solid ${C.border}`, background: big ? C.surface : C.blueDim, color: C.text, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" as const }}>
+          {big ? "✕ Close" : "⤢ Expand"}
+        </button>
       </div>
 
       {/* Layers */}

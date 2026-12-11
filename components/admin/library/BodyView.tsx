@@ -109,11 +109,13 @@ export function SkeletonView({ frame, angles, skeleton = true }: { frame: Decode
  * The capture's video, mirrored as the patient saw themselves, with the body points and angles over it. `at` is the
  * review's time in recording ms; `startedAt` the recording's start (epoch ms), the clock the video's stretches use.
  */
-export function VideoView({ src, meta, startedAt, at, playing, speed, frame, angles, skeleton, gapText }: {
+export function VideoView({ src, meta, startedAt, at, playing, speed, frame, angles, skeleton, gapText, res = 640 }: {
   src: string; meta: VideoMeta; startedAt: number; at: number; playing: boolean; speed: number;
   frame: DecodedFrame | undefined; angles: AngleInfo | null; skeleton: boolean;
   /** What the picture says between filmed stretches (v0.73.0: the therapy player's words). */
   gapText?: [string, string];
+  /** The overlay's width in pixels (v0.76.2: 1280 when the replay is expanded, so the angles stay sharp). */
+  res?: number;
 }) {
   const vRef = useRef<HTMLVideoElement>(null);
   const cRef = useRef<HTMLCanvasElement>(null);
@@ -141,15 +143,16 @@ export function VideoView({ src, meta, startedAt, at, playing, speed, frame, ang
     ctx.clearRect(0, 0, cv.width, cv.height);
     if (vt == null) {
       ctx.fillStyle = "rgba(15,23,42,0.72)"; ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.fillStyle = "#e2e8f0"; ctx.font = "600 18px ui-sans-serif, system-ui, sans-serif"; ctx.textAlign = "center";
-      ctx.fillText(gapText?.[0] ?? "Between attempts: not filmed", cv.width / 2, cv.height / 2 - 6);
-      ctx.fillStyle = "#94a3b8"; ctx.font = "13px ui-sans-serif, system-ui, sans-serif";
-      ctx.fillText(gapText?.[1] ?? "Only the calibration and the attempts are filmed", cv.width / 2, cv.height / 2 + 18);
+      const k = cv.width / 640;
+      ctx.fillStyle = "#e2e8f0"; ctx.font = `600 ${Math.round(18 * k)}px ui-sans-serif, system-ui, sans-serif`; ctx.textAlign = "center";
+      ctx.fillText(gapText?.[0] ?? "Between attempts: not filmed", cv.width / 2, cv.height / 2 - 6 * k);
+      ctx.fillStyle = "#94a3b8"; ctx.font = `${Math.round(13 * k)}px ui-sans-serif, system-ui, sans-serif`;
+      ctx.fillText(gapText?.[1] ?? "Only the calibration and the attempts are filmed", cv.width / 2, cv.height / 2 + 18 * k);
     }
     drawBody(ctx, frame, { x: 0, y: 0, w: cv.width, h: cv.height }, { skeleton, angles, onVideo: vt != null });
-  }, [frame, angles, skeleton, vt, gapText]);
+  }, [frame, angles, skeleton, vt, gapText, res]);
 
-  const W = 640, H = Math.round(W * (meta.height && meta.width ? meta.height / meta.width : 10 / 16));
+  const W = res, H = Math.round(W * (meta.height && meta.width ? meta.height / meta.width : 10 / 16));
   return (
     <div style={{ position: "relative", width: "100%", aspectRatio: `${W} / ${H}`, borderRadius: 10, overflow: "hidden", border: `1px solid ${C.border}`, background: "#000" }}>
       <video ref={vRef} src={src} muted playsInline preload="auto"
