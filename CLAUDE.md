@@ -333,6 +333,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## The coach's lines beside the angles (v0.75.0, the physio: "are we also able to show the target … to verify how the coach is firing against the measurements?")
+
+- With Coach Lab `showAnglesLive` on, live and in the replay / Library review, the counted joints' arcs carry ticks at
+  the lines in force, on the measured scale (`ticks`, `arcGeom`, `tickAngle` in lib/review/angleDraw.ts and
+  coachReadout.ts): target bold green, start and finish faint, stretch dashed blue, ceiling red (a side bend's ticks go
+  to the side being leaned to, `bendSideOf`). The panel adds (`coachRows`): the start / target / finish numbers, stretch
+  and ceiling, the rep stage with the hold timer ("Holding 1.4 / 2.0 s · rep 3 of 6", `heldMs`), the last judged rep
+  ("✓ Rep 3 counted · peak 97°" / "✕ Missed: out to the side · peak 82°", `verdictLine`, `reasonWordsFor`) and, for
+  `CHANGE_SHOW_MS` 10 s, any move of the lines ("Moved: start 38° → 47°", `LineWatch`: calibration, the resting place,
+  an eased target).
+- `VerdictWatch` (lib/review/coachReadout.ts, pure, tested) keeps each attempt's peak and verdict, in useInferenceLoop
+  (`verdictRef`, `getCoachState`, passed to AngleOverlay) and in the replay (`coach` per frame, `verdicts`,
+  `lineNotes`, read by `readingsAt`). Display only: the counting is unchanged.
+
 ## Measured angles for checking against an instrument (v0.74.0, the owner: "see these angles through the session so that we can validate the readings against the proper instruments. All exercises and relevant angles")
 
 - `lib/review/angleSet.ts` (pure, `angleSet.test.ts`): `angleRows(slug)` says what each exercise shows, both sides of its

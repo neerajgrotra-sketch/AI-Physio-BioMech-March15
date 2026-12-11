@@ -24,6 +24,7 @@ import { applyThresholds, calibrateThresholds, calibrationKindFor, FeatureSpikeF
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { PoseFrame } from "@/lib/types/pose";
 import { angleValues } from "@/lib/review/angleSet";
+import { bendSideOf, heldMs, LineWatch, VerdictWatch, type Lines, type RepVerdict } from "@/lib/review/coachReadout";
 
 export const CALIBRATION_WINDOW_MS = 3000; // same as useInferenceLoop
 
@@ -72,6 +73,12 @@ export function replay(
   // v0.74.0: every reading shown for checking against an instrument (lib/review/angleSet.ts), and the elbow's source.
   const readings: Array<Array<number | null>> = [];
   const elbow3d: Array<{ right: boolean; left: boolean }> = [];
+  // v0.75.0: what the coach worked to at each frame (lib/review/coachReadout.ts): the lines, the stage and the hold,
+  // each verdict with its peak, and each move of the lines.
+  const coach: Array<{ lines: Lines; phase: string; held: number | null; reps: number; bend: "left" | "right" | null }> = [];
+  const verdictWatch = new VerdictWatch();
+  const lineWatch = new LineWatch();
+  const verdicts: RepVerdict[] = [];
   const base = p.target.metric.replace(/^(right|left|bilateral)/, "");
   const sideOf = (f: object, s: "right" | "left") => {
     const key = base === "KneeExtensionDeg" ? `kneeAngle${s === "right" ? "Right" : "Left"}` : s + base;
@@ -136,13 +143,18 @@ export function replay(
     const w3 = opts.world3d && frame.personDetected ? opts.world3d(i) : null;
     readings.push(frame.personDetected ? angleValues(p.id, f as unknown as Record<string, unknown>, w3) : angleValues(p.id, null));
     elbow3d.push({ right: w3?.right?.elbowDeg != null, left: w3?.left?.elbowDeg != null });
+    const lines = { start: p.startThreshold, target: p.targetThreshold, finish: p.finishThreshold };
+    lineWatch.update(now, lines);
+    coach.push({ lines, phase: rep.phase, held: heldMs(rep, now), reps: rep.repCount, bend: bendSideOf(p.target.metric) });
+    const verdict = verdictWatch.update(now, rep.phase, out.activeMetricValue, rep);
+    if (verdict) verdicts.push(verdict);
     if (rep.justCompletedRep) events.push({ t: now, kind: "rep" });
     if (rep.justFailedRep) events.push({ t: now, kind: "fail", reason: rep.lastRepEvaluation.reason });
     if (rep.justCompletedHold) events.push({ t: now, kind: "hold" });
     if (rep.phase === "complete" && completeAt === null) completeAt = now;
   }
 
-  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, bends, settles, metric, sides, readings, elbow3d, prescription: p, view: view.currentView() };
+  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, bends, settles, metric, sides, readings, elbow3d, coach, verdicts, lineNotes: lineWatch.all(), prescription: p, view: view.currentView() };
 }
 
 /** A timeline of [durationMs, value-or-function-of-progress] segments, sampled at `fps`. */

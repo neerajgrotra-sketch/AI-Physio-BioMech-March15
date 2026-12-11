@@ -4578,7 +4578,7 @@ At most two short natural spoken sentences. No lists.`
                 {/* v0.74.0: every measured angle, all session long, for checking against an instrument (Coach Lab, off for patients). */}
                 {coach.showAnglesLive && (
                   <AngleOverlay frameRef={ghostFrameRef} getFeatures={inferenceLoop.getFeatures} getWorld3D={inferenceLoop.getWorld3D}
-                    getPrescription={sessionQueue.getActivePrescription} />
+                    getPrescription={sessionQueue.getActivePrescription} getCoachState={inferenceLoop.getCoachState} />
                 )}
                 {filmingNow && (
                   // v0.69.0: while the exercise is being filmed (therapy video), so the patient always knows.

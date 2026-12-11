@@ -120,7 +120,8 @@ export function ReviewPage({ data, recordingId, onBack, onChanged, showToast, pr
     const lines = { start: p.startThreshold, target: p.targetThreshold, finish: p.finishThreshold ?? p.startThreshold };
     const found = findAttempts(t, out.metric, lines.start, lines.finish);
     const v = verdicts(found, out.events);
-    return { frames, t, metric: out.metric, sides: out.sides, readings: out.readings, elbow3d: out.elbow3d, lines, found, per: v.per, extra: v.extra, repCount: out.repCount, liveCount: rec.live.repCount, events: out.events };
+    return { frames, t, metric: out.metric, sides: out.sides, readings: out.readings, elbow3d: out.elbow3d, coach: out.coach, verdicts: out.verdicts, lineNotes: out.lineNotes,
+      plan: { repTarget: p.repTarget, holdMs: p.hold?.required ? p.hold.durationMs : null, stretch: p.brief?.stretch ?? null, ceiling: p.brief?.ceiling ?? null }, lines, found, per: v.per, extra: v.extra, repCount: out.repCount, liveCount: rec.live.repCount, events: out.events };
   }, [rec]);
 
   // Starting marks: the physio's own earlier ones, else the script's.

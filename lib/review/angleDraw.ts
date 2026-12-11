@@ -9,6 +9,7 @@
 
 import { angleTone, type JointSpec, type Tone } from "@/lib/library/videoOverlay";
 import { angleRows, readout, rowNotes, type AngleRow } from "@/lib/review/angleSet";
+import { coachRows, reasonWordsFor, recentNotes, tickAngle, type CoachInfo, type Lines, type RepVerdict } from "@/lib/review/coachReadout";
 
 export type Pt = { x: number; y: number; ok: boolean };
 export const TONE: Record<Tone, string> = { below: "#94a3b8", rising: "#fbbf24", target: "#22c55e", none: "#64748b" };
@@ -29,9 +30,10 @@ export function withMiddles(pts: Map<string, Pt>): Map<string, Pt> {
   return pts;
 }
 
-/** One arc at a joint with its number (`label` overrides the plain degrees). */
-export function arc(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>, j: JointSpec, v: number | null, col: string, unit: number, label?: string) {
-  const p = pts.get(j.at); if (!p || !p.ok) return;
+/** Where a joint's arc is: the joint, the reference direction's angle `a1` and the limb `d` away (signed, canvas
+ *  radians), and its radius. Null when the joint or either arm isn't seen. */
+export function arcGeom(pts: Map<string, Pt>, j: JointSpec, unit: number): { p: Pt; a1: number; d: number; r: number; f: { x: number; y: number } } | null {
+  const p = pts.get(j.at); if (!p || !p.ok) return null;
   const dir = (name: string): { x: number; y: number } | null => {
     if (name === "down") return { x: 0, y: 1 };
     if (name === "up") return { x: 0, y: -1 };
@@ -39,12 +41,18 @@ export function arc(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>, j: Join
     const dx = q.x - p.x, dy = q.y - p.y, n = Math.hypot(dx, dy);
     return n > 1 ? { x: dx / n, y: dy / n } : null;
   };
-  const f = dir(j.from), t = dir(j.to); if (!f || !t) return;
-  const r = unit * 9;
+  const f = dir(j.from), t = dir(j.to); if (!f || !t) return null;
   const a1 = Math.atan2(f.y, f.x);
   let d = Math.atan2(t.y, t.x) - a1;
   while (d > Math.PI) d -= 2 * Math.PI;
   while (d < -Math.PI) d += 2 * Math.PI;
+  return { p, a1, d, r: unit * 9, f };
+}
+
+/** One arc at a joint with its number (`label` overrides the plain degrees). */
+export function arc(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>, j: JointSpec, v: number | null, col: string, unit: number, label?: string) {
+  const g = arcGeom(pts, j, unit); if (!g) return;
+  const { p, a1, d, r, f } = g;
   // The reference line (straight down or up) when it isn't a body segment.
   if (j.from === "down" || j.from === "up") {
     ctx.setLineDash([unit * 1.5, unit * 1.5]); ctx.strokeStyle = "rgba(248,250,252,0.7)"; ctx.lineWidth = unit * 0.6;
@@ -65,6 +73,37 @@ export function arc(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>, j: Join
   ctx.textBaseline = "alphabetic";
 }
 
+const TICK = {
+  target: { col: "#22c55e", width: 1.1, dash: [] as number[], from: 0.55, to: 1.45 },
+  start: { col: "rgba(226,232,240,0.85)", width: 0.6, dash: [1, 1], from: 0.7, to: 1.25 },
+  finish: { col: "rgba(148,163,184,0.85)", width: 0.6, dash: [1, 1], from: 0.7, to: 1.25 },
+  stretch: { col: "#60a5fa", width: 0.7, dash: [1.5, 1], from: 0.6, to: 1.35 },
+  ceiling: { col: "#f87171", width: 1, dash: [], from: 0.55, to: 1.45 },
+};
+
+/** The coach's lines drawn as ticks on a joint's arc, at the measured scale (so a limb drawn short of the target
+ *  tick has not reached it by the app's measure). `fallback`: the direction to use when the limb lies on the reference
+ *  line; `force` uses it always (the trunk: the side being leaned to). */
+export function ticks(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>, j: JointSpec, unit: number,
+  c: { lines: Lines; stretch: number | null; ceiling: number | null }, fallback: 1 | -1, force = false) {
+  const g = arcGeom(pts, j, unit); if (!g) return;
+  const d = force ? 0 : g.d;
+  const draw = (value: number, k: keyof typeof TICK) => {
+    const s = TICK[k];
+    const a = tickAngle(g.a1, d, value, fallback);
+    ctx.setLineDash(s.dash.map((x) => x * unit)); ctx.strokeStyle = s.col; ctx.lineWidth = unit * s.width;
+    ctx.beginPath();
+    ctx.moveTo(g.p.x + Math.cos(a) * g.r * s.from, g.p.y + Math.sin(a) * g.r * s.from);
+    ctx.lineTo(g.p.x + Math.cos(a) * g.r * s.to, g.p.y + Math.sin(a) * g.r * s.to);
+    ctx.stroke();
+  };
+  draw(c.lines.finish, "finish"); draw(c.lines.start, "start");
+  if (c.stretch != null) draw(c.stretch, "stretch");
+  if (c.ceiling != null) draw(c.ceiling, "ceiling");
+  draw(c.lines.target, "target");
+  ctx.setLineDash([]);
+}
+
 export type Readings = {
   rows: AngleRow[];
   values: Array<number | null>;
@@ -73,6 +112,13 @@ export type Readings = {
   lines: { start: number; target: number } | null;
   /** Per row, a short note after the number ("3D" / "2D" for an elbow). */
   notes?: Array<string | null>;
+  /** v0.75.0: what the coach works to now (the lines, the stage, the last verdict), drawn as ticks on the counted
+   *  joints and as rows in the panel. */
+  coach?: CoachInfo | null;
+  /** The exercise, for the fault's words and the side a side bend leans to. */
+  slug?: string;
+  /** A side bend's side being leaned to now (the target is for it). */
+  bendSide?: "left" | "right" | null;
 };
 
 /** The arcs at every joint and the panel of readings. `corner`: where the panel sits ("side-middle": half way down,
@@ -84,6 +130,12 @@ export function drawReadings(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>
     const v = r.values[i] ?? null;
     const col = row.counted && row.kind !== "trunk" ? toneOf(v) : row.kind === "trunk" ? toneOf(v === null ? null : Math.abs(v)) : OTHER;
     arc(ctx, pts, row, v, col, unit, v === null ? undefined : readout(row, v));
+    if (r.coach && row.counted) {
+      // From straight down, the patient's right arm goes to the screen's right (mirrored): the angle decreases.
+      const trunk = row.kind === "trunk";
+      const fb: 1 | -1 = trunk ? (r.bendSide === "left" ? -1 : 1) : row.side === "left" ? 1 : -1;
+      ticks(ctx, pts, row, unit, r.coach, fb, trunk);
+    }
   });
   // The panel: the counted number large, then each reading.
   const fs = Math.round(Math.max(10, box.h / 34));
@@ -96,8 +148,13 @@ export function drawReadings(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>
     wLabel = Math.max(wLabel, ctx.measureText(row.short).width);
     wVal = Math.max(wVal, ctx.measureText(readout(row, r.values[i] ?? null) + (r.notes?.[i] ? `  ${r.notes[i]}` : "")).width);
   });
-  const w = Math.max(wLabel + wVal + fs * 1.2, big * 3.6) + pad * 2;
-  const h = pad * 2 + big * 1.05 + fs * 1.3 + r.rows.length * lineH;
+  const cRows = r.coach ? coachRows(r.coach, reasonWordsFor(r.slug ?? "")) : [];
+  const cfs = Math.round(fs * 0.85), cLineH = cfs * 1.45;
+  ctx.font = `600 ${cfs}px ui-sans-serif, system-ui, sans-serif`;
+  const wCoach = cRows.reduce((m, c) => Math.max(m, ctx.measureText(c.text).width), 0);
+  const w = Math.max(wLabel + wVal + fs * 1.2, big * 3.6, wCoach) + pad * 2;
+  const coachH = cRows.length ? fs * 0.6 + cRows.length * cLineH : 0;
+  const h = pad * 2 + big * 1.05 + fs * 1.3 + r.rows.length * lineH + coachH;
   const seen = [...pts.values()].filter((p) => p.ok);
   const bodyX = seen.length ? seen.reduce((a, p) => a + p.x, 0) / seen.length : box.x;
   const right = corner === "side-middle" && bodyX < box.x + box.w / 2;
@@ -128,13 +185,46 @@ export function drawReadings(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>
     ctx.fillStyle = row.counted ? toneOf(row.kind === "trunk" && v !== null ? Math.abs(v) : v) : OTHER;
     ctx.fillText(readout(row, v), x + w - pad - nw, ly);
   });
+  // The coach's rows under a thin rule.
+  if (cRows.length) {
+    const top = y + pad + big * 1.05 + fs * 1.3 + r.rows.length * lineH + fs * 0.3;
+    ctx.strokeStyle = "rgba(148,163,184,0.35)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x + pad, top); ctx.lineTo(x + w - pad, top); ctx.stroke();
+    const COL = { lines: "#e2e8f0", extra: "#93c5fd", stage: "#fbbf24", ok: "#22c55e", bad: "#f87171", change: "#c4b5fd" } as const;
+    ctx.textAlign = "left";
+    cRows.forEach((c, i) => {
+      ctx.font = `${c.tone === "ok" || c.tone === "bad" || c.tone === "stage" ? 700 : 500} ${cfs}px ui-sans-serif, system-ui, sans-serif`;
+      ctx.fillStyle = c.tone === "stage" && !/^Holding|^Hold paused/.test(c.text) ? "#cbd5e1" : COL[c.tone];
+      ctx.fillText(c.text, x + pad, top + (i + 1) * cLineH - cfs * 0.2);
+    });
+  }
   ctx.textAlign = "left";
 }
 
-/** The readings for frame i of a replay (`replayRecording`'s `readings`, `elbow3d` and `metric`). */
-export function readingsAt(slug: string, a: { readings: Array<Array<number | null>>; elbow3d: Array<{ right: boolean; left: boolean }>;
-  metric: Array<number | null>; lines: { start: number; target: number } }, i: number): Readings | null {
+/** The readings for frame i of a replay (`replayRecording`'s `readings`, `elbow3d`, `metric`, and since v0.75.0 its
+ *  `coach`, `verdicts` and `lineNotes` with the prescription's rep target, hold, stretch and ceiling). */
+export function readingsAt(slug: string, a: {
+  readings: Array<Array<number | null>>; elbow3d: Array<{ right: boolean; left: boolean }>; metric: Array<number | null>;
+  lines: { start: number; target: number }; t?: number[];
+  coach?: Array<{ lines: Lines; phase: string; held: number | null; reps: number; bend?: "left" | "right" | null }>;
+  verdicts?: RepVerdict[]; lineNotes?: Array<{ t: number; text: string }>;
+  plan?: { repTarget: number; holdMs: number | null; stretch: number | null; ceiling: number | null };
+}, i: number): Readings | null {
   const rows = angleRows(slug);
   if (!rows.length) return null;
-  return { rows, values: a.readings[i] ?? rows.map(() => null), metric: a.metric[i] ?? null, lines: a.lines, notes: rowNotes(rows, a.elbow3d[i]) };
+  const c = a.coach?.[i];
+  const t = a.t?.[i];
+  let coach: CoachInfo | null = null;
+  if (c && a.plan && t !== undefined) {
+    const last = [...(a.verdicts ?? [])].reverse().find((v) => v.t <= t) ?? null;
+    coach = {
+      phase: c.phase, repCount: c.reps, repTarget: a.plan.repTarget, lines: c.lines, stretch: a.plan.stretch, ceiling: a.plan.ceiling,
+      held: c.held, holdNeed: a.plan.holdMs, last, changes: recentNotes(a.lineNotes ?? [], t),
+    };
+  }
+  return {
+    rows, values: a.readings[i] ?? rows.map(() => null), metric: a.metric[i] ?? null,
+    lines: c ? { start: c.lines.start, target: c.lines.target } : a.lines, notes: rowNotes(rows, a.elbow3d[i]),
+    coach, slug, bendSide: c?.bend ?? null,
+  };
 }
