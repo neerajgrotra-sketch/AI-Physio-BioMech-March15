@@ -65,6 +65,7 @@ import CameraViewport, {
 } from "@/components/camera/CameraViewport";
 import PoseCanvasOverlay from "@/components/camera/PoseCanvasOverlay";
 import AngleOverlay from "@/components/session/AngleOverlay";
+import AngleCheck from "@/components/session/AngleCheck";
 import BodyScanOverlay, { SCAN_MS } from "@/components/session/BodyScanOverlay";
 import FeedbackOverlay, { type Feedback } from "@/components/session/FeedbackOverlay";
 import PatientProfileSelector from "@/components/session/PatientProfileSelector";
@@ -4579,6 +4580,13 @@ At most two short natural spoken sentences. No lists.`
                 {coach.showAnglesLive && (
                   <AngleOverlay frameRef={ghostFrameRef} getFeatures={inferenceLoop.getFeatures} getWorld3D={inferenceLoop.getWorld3D}
                     getPrescription={sessionQueue.getActivePrescription} getCoachState={inferenceLoop.getCoachState} />
+                )}
+                {/* v0.76.0: keep the readings now and type the instrument's, to measure the app's error (lib/review/angleChecks.ts). */}
+                {coach.showAnglesLive && prescriptionId && (
+                  <AngleCheck sessionId={prescriptionId} frameRef={ghostFrameRef} getFeatures={inferenceLoop.getFeatures}
+                    getWorld3D={inferenceLoop.getWorld3D} getPrescription={sessionQueue.getActivePrescription}
+                    getView={inferenceLoop.getFacingView} getCoachState={inferenceLoop.getCoachState}
+                    onLog={(line) => writeDebugLog("info", "CHECK", line)} />
                 )}
                 {filmingNow && (
                   // v0.69.0: while the exercise is being filmed (therapy video), so the patient always knows.
