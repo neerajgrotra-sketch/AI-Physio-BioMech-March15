@@ -333,6 +333,14 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## The replay, expanded (v0.76.2, the owner: "the recording video … there is no way to expand it, so it is very hard for the physio to see")
+
+- `SessionReplay` has "⤢ Expand" beside the speed (or double-click the picture): the same player (not rebuilt, so it
+  carries on where it was) over the whole window (`big`: fixed, the page's scroll locked), the picture as wide as the
+  screen's height allows (`calc((100vh - 250px) * aspect)`), Leena smaller beside it, and the overlay drawn at 1280 px
+  (`VideoView` `res`) so the angles stay sharp. Esc or ✕ Close; Space plays / pauses, ← / → jump 5 s (only while
+  expanded). The plain video shown when the body points can't load keeps the browser's own full-screen button.
+
 ## Checks against an instrument (v0.76.0, the owner's go: measure the camera's error against a goniometer; migration `20261224000000_angle_checks.sql`)
 
 - With Coach Lab `showAnglesLive` on, every session (captures too) has "📏 Check" at the camera's bottom left, or the C
