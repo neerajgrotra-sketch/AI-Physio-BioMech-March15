@@ -54,6 +54,9 @@ export type SayRequest = {
   interrupt?: boolean;
   /** Longest it may wait to be said, ms (default per source). */
   maxWaitMs?: number;
+  /** v0.76.1: its sound must start within this many ms of being asked for, else it is stopped (default per source,
+   *  `START_BY`). Counts the queue AND the time the engine takes to make the audio. */
+  startByMs?: number;
   /** Cut this part's own line being said (`interrupt` alone only cuts lower parts). v0.45.0. */
   cutOwn?: boolean;
   /** Asked again right before speaking; false drops it (e.g. the patient has started moving). */
@@ -64,9 +67,14 @@ export type SayRequest = {
   onDone?: (said: boolean) => void;
 };
 
+/** v0.76.1: how long the engine may take before the sound starts, and what to call if it can't make it. */
+export type StartLimit = { withinMs: number; onLate: (waitedMs: number) => void };
+
 export interface VoiceEngine {
-  /** onStart, where the engine knows it: when sound actually began (online voices start late). */
-  speak(text: string, onEnd: () => void, onStart?: () => void): void;
+  /** onStart, where the engine knows it: when sound actually began (online voices start late). `limit`: an engine
+   *  that has to make the audio first (the natural voice) skips the line, calling `limit.onLate`, if the sound can't
+   *  start within `withinMs`; one that speaks at once may ignore it. */
+  speak(text: string, onEnd: () => void, onStart?: () => void, limit?: StartLimit): void;
   cancel(): void;
 }
 
@@ -86,6 +94,17 @@ export const PRIORITY: Record<VoiceSource, number> = {
 export const MAX_WAIT: Record<VoiceSource, number> = {
   test: 3000, system: 5000, correction: 1500, greeting: 15000, position: 3000, reach: 6000, intro: 15000, // intro: v0.25.2, it expired behind the quick check's closing lines
   rep: 2500, hold: 1500, count: 700, coach: 1500, ai: 4000, guide: 600, celebrate: 8000, wrapup: 6000,
+};
+
+/**
+ * v0.76.1 (the architecture review): a line's sound must START within this long of it being asked for (ms), or it is
+ * stopped. MAX_WAIT only covered the queue; once a line had left it, a natural-voice line whose audio wasn't made yet
+ * could wait up to 7-14 s (naturalEngine.ts `giveUpAfter`) and then be heard after its moment ("That's out to the
+ * side" with the arm already down). Infinity: no deadline (the greeting, intros, the finale: late is better than never).
+ */
+export const START_BY: Record<VoiceSource, number> = {
+  test: Infinity, system: Infinity, greeting: Infinity, intro: Infinity, celebrate: Infinity, wrapup: Infinity,
+  correction: 3000, hold: 2500, count: 1500, rep: 4000, coach: 3500, guide: 2000, position: 8000, reach: 8000, ai: 9000,
 };
 
 /** The same line from the same part is not said again within this (ms). */
@@ -238,12 +257,25 @@ export class SpeechDirector {
     this.current = { req: next, prio: next.prio, endBy: t + FETCH_GRACE_MS + length(), token, at: t, soundAt: null };
     this.lastSaid.set(`${next.source}|${next.key ?? next.text}`, t);
     this.log("said", next.source, spoken);
+    // v0.76.1: what is left of the line's start deadline (counted from when it was asked for) goes to the engine.
+    const startBy = next.at + this.startByOf(next);
+    const limit: StartLimit | undefined = Number.isFinite(startBy) ? {
+      withinMs: Math.max(0, startBy - t),
+      onLate: (waited) => {
+        if (this.current?.token !== token) return;
+        const c = this.current;
+        this.current = null;
+        this.quietSince = this.now() - GAP_MS;
+        this.finish(c.req, false, "cut", `too late to start (${Math.round(this.now() - next.at)} ms after asked, audio not ready after ${Math.round(waited)} ms)`);
+        this.tick();
+      },
+    } : undefined;
     this.engine.speak(spoken, () => this.ended(token), () => {
       if (this.current?.token !== token) return;
       this.current.soundAt = this.now();
       this.current.endBy = this.current.soundAt + length(); // the sound has started: the usual watchdog from here
       this.log("sound", next.source, spoken); // v0.72.0: when it was heard (lib/replay/sessionTrack.ts)
-    });
+    }, limit);
   }
 
   private ended(token: number) {
@@ -272,6 +304,14 @@ export class SpeechDirector {
       this.quietSince = this.now();
       this.finish(c.req, false, "cut", why);
     }
+  }
+
+  /** A line allowed to wait longer in the queue (`maxWaitMs`, e.g. the calibration's corrections, 10 s) keeps that
+   *  allowance plus the usual time to make its audio. */
+  private startByOf(r: SayRequest): number {
+    if (r.startByMs !== undefined) return r.startByMs;
+    const base = START_BY[r.source];
+    return r.maxWaitMs !== undefined && Number.isFinite(base) ? Math.max(base, r.maxWaitMs + (base - MAX_WAIT[r.source])) : base;
   }
 
   private drop(r: SayRequest, why: string, logIt = true): false {
