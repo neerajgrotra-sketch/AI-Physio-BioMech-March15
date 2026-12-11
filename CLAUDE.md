@@ -617,6 +617,16 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (score `SHOW_MIN_SCORE` 0.5, inside the picture) for the session skeleton (`drawLive`) and `PoseCanvasOverlay`.
 - Seen, not changed: the right hand held a phone, so the right arm rested at 39-43° and read as the wrong arm lifting.
 
+## Lines heard on time (v0.76.1, the architecture review: a correction could be heard after its moment)
+
+- `MAX_WAIT` only covered the queue. Once a line left it, the natural voice could wait 7-14 s for audio not made yet
+  (`giveUpAfter`) and play it late. Now each line also has a start deadline counted from when it was asked for
+  (`START_BY` in lib/voice/director.ts: correction 3 s, hold 2.5 s, count 1.5 s, rep 4 s, coach 3.5 s, guide 2 s,
+  position and reach 8 s, ai 9 s; none for test, system, greeting, intro, celebrate, wrapup; a line given a longer
+  `maxWaitMs` keeps it plus the usual time to make its audio; `startByMs` overrides). The director passes what is left
+  to the engine (`StartLimit`); `NaturalEngine` skips a line whose audio isn't ready in time (`onLate`, logged
+  "cut … too late to start") and never plays it later; a cached line plays at once; the browser voice ignores it.
+
 ## /api/coach is gated (v0.75.1)
 
 - It was open to anyone. Now, like /api/tts, the brain and the look: a real session id (`sessionId` in the body; the

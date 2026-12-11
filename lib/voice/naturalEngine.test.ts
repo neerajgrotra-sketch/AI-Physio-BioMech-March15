@@ -84,4 +84,30 @@ describe("NaturalEngine (the natural voice)", () => {
     expect(played).toContain("blob:Hold it there.");
     expect(asked.length).toBeGreaterThan(PRELOAD_AT_ONCE + 1);
   });
+
+  it("v0.76.1: a line with a start limit is skipped when its audio isn't ready in time, and never played late", async () => {
+    vi.useFakeTimers();
+    let resolve!: (v: string) => void;
+    const { e, said, played } = setup(() => new Promise((r) => { resolve = r; }));
+    const ended = vi.fn(), late = vi.fn();
+    e.speak("That's out to the side.", ended, undefined, { withinMs: 2000, onLate: late });
+    vi.advanceTimersByTime(1900);
+    expect(late).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+    expect(late).toHaveBeenCalledTimes(1);
+    expect(ended).not.toHaveBeenCalled();
+    resolve("blob:late"); await vi.runAllTimersAsync();
+    expect(played).toEqual([]);
+    expect(said).toEqual([]);
+    vi.useRealTimers();
+  });
+
+  it("v0.76.1: a cached line plays at once whatever its limit", async () => {
+    const { e, played } = setup(async (t) => `blob:${t}`);
+    e.preload(["Hold it there."]); await flush();
+    const late = vi.fn();
+    e.speak("Hold it there.", () => {}, undefined, { withinMs: 0, onLate: late }); await flush();
+    expect(played).toEqual(["blob:Hold it there."]);
+    expect(late).not.toHaveBeenCalled();
+  });
 });

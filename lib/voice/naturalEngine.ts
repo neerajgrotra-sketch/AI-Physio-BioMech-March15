@@ -16,11 +16,13 @@
 //     coaching lines are said again while they still apply.
 //   - cancel() stops the audio, and a line still being fetched is not played
 //     when it arrives.
+//   - v0.76.1: a line with a start limit (the director's `START_BY`: corrections, holds, counts, cues) whose audio
+//     isn't ready in time is skipped (`limit.onLate`) and never played late; a cached line plays at once.
 // The browser parts (fetch, Audio) are passed in, so the logic is tested
 // without a browser (naturalEngine.test.ts).
 // ============================================================
 
-import type { VoiceEngine } from "./director";
+import type { StartLimit, VoiceEngine } from "./director";
 
 export const FETCH_TIMEOUT_MS = 3500; // a preload is aborted after 4 times this
 /** v0.42.4: how long a slow line is waited for before it is skipped (never handed to the robotic voice). Long lines
@@ -86,18 +88,21 @@ export class NaturalEngine implements VoiceEngine {
     return p;
   }
 
-  speak(text: string, onEnd: () => void, onStart?: () => void): void {
+  speak(text: string, onEnd: () => void, onStart?: () => void, limit?: StartLimit): void {
     if (!this.d.enabled()) { this.d.fallback.speak(text, onEnd, onStart); return; }
     const token = ++this.token;
     const asked = Date.now();
     const cached = this.cache.has(text);
     let settled = false;
+    const late = limit !== undefined && limit.withinMs < giveUpAfter(text);
     const timer = setTimeout(() => {
       if (settled || token !== this.token) return;
       settled = true;
-      this.d.log?.(`natural voice slow (no audio after ${Date.now() - asked} ms): line skipped`);
+      const waited = Date.now() - asked;
+      if (late) { this.d.log?.(`natural voice: audio not ready within ${limit!.withinMs} ms, line skipped (too late)`); limit!.onLate(waited); return; }
+      this.d.log?.(`natural voice slow (no audio after ${waited} ms): line skipped`);
       onEnd();
-    }, giveUpAfter(text));
+    }, late ? limit!.withinMs : giveUpAfter(text));
     this.audioFor(text).then((url) => {
       clearTimeout(timer);
       const took = Date.now() - asked;
@@ -105,6 +110,7 @@ export class NaturalEngine implements VoiceEngine {
       if (settled || token !== this.token) return; // cancelled, or given up on
       settled = true;
       if (!url) {
+        if (limit && took > limit.withinMs) { this.d.log?.("natural voice failed, too late for the browser voice: line skipped"); limit.onLate(took); return; }
         this.d.log?.("natural voice failed: browser voice");
         this.d.fallback.speak(text, onEnd, onStart);
         return;

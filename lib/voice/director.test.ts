@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SpeechDirector, GAP_MS, FETCH_GRACE_MS, type VoiceEngine } from "./director";
+import { SpeechDirector, GAP_MS, FETCH_GRACE_MS, START_BY, type StartLimit, type VoiceEngine } from "./director";
 import { LineVariety, LINE_VARIANTS, allVariantLines } from "./lineVariants";
 
 function rig(stage: Parameters<SpeechDirector["setStage"]>[0] = "exercise") {
@@ -197,4 +197,56 @@ describe("LineVariety", () => {
     for (const l of lines) expect(l.length).toBeLessThan(120);
     for (const [k, alts] of Object.entries(LINE_VARIANTS)) expect(alts).not.toContain(k);
   });
+
+describe("start deadlines (v0.76.1)", () => {
+  function lateRig() {
+    let t = 0;
+    const log: string[] = [];
+    const limits: Array<{ text: string; limit?: StartLimit }> = [];
+    const engine: VoiceEngine = { speak: (text, _end, _start, limit) => { limits.push({ text, limit }); }, cancel: () => {} };
+    const d = new SpeechDirector(engine, () => t, (e, s, text, why) => log.push(`${e} ${s} ${text}${why ? ` (${why})` : ""}`));
+    d.setStage("exercise");
+    return { d, log, limits, set: (ms: number) => { t = ms; } };
+  }
+
+  it("gives the engine what is left of a timed line's deadline, counted from when it was asked", () => {
+    const r = lateRig();
+    r.d.say({ source: "correction", text: "That's out to the side." });
+    expect(r.limits[0].limit?.withinMs).toBe(START_BY.correction);
+  });
+
+  it("gives no deadline to lines that are better late than never", () => {
+    const r = lateRig();
+    r.d.say({ source: "intro", text: "Now the right arm raise." });
+    expect(r.limits[0].limit).toBeUndefined();
+  });
+
+  it("a line skipped as too late is logged as cut, not said, and the next line goes", () => {
+    const r = lateRig();
+    let done: boolean | null = null;
+    r.d.say({ source: "coach", text: "A little higher.", onDone: (s) => { done = s; } });
+    r.d.say({ source: "ai", text: "Nice and steady." });
+    r.set(START_BY.coach + 10);
+    r.limits[0].limit!.onLate(START_BY.coach);
+    expect(done).toBe(false);
+    expect(r.log.some((l) => l.startsWith("cut coach A little higher. (too late to start"))).toBe(true);
+    r.d.tick();
+    expect(r.limits.map((x) => x.text)).toContain("Nice and steady.");
+  });
+
+  it("a line that waited in the queue has less time left", () => {
+    const r = lateRig();
+    let end!: () => void;
+    const engine: VoiceEngine = { speak: (text, e, _s, limit) => { r.limits.push({ text, limit }); end = e; }, cancel: () => {} };
+    let t = 0;
+    const d = new SpeechDirector(engine, () => t, () => {});
+    d.setStage("exercise");
+    d.say({ source: "intro", text: "Now the right arm raise." });
+    t = 1000;
+    d.say({ source: "coach", text: "And again." });
+    t = 1200; end(); t = 1200 + GAP_MS + 1; d.tick();
+    const coach = r.limits.find((x) => x.text === "And again.")!;
+    expect(coach.limit!.withinMs).toBe(START_BY.coach - (1200 + GAP_MS + 1 - 1000));
+  });
+});
 });
