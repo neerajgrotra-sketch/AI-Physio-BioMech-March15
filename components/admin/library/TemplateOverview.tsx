@@ -23,6 +23,7 @@ import { attemptOf, labelsFor, scoreRecording, type StoredLabel } from "@/lib/li
 import { downloadRecording } from "@/components/admin/library/recordingFile";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
 import type { TemplateRow } from "@/components/admin/library/TemplatesView";
+import { InstrumentChecks } from "@/components/admin/library/InstrumentChecks";
 
 export type Plan = {
   id?: string; goal_people: number; profiles: ProfileCol[]; readiness: Readiness;
@@ -271,6 +272,9 @@ export function TemplateOverview({ data, template, rows, showToast, preload }: {
           </div>
         )}
       </div>
+
+      {/* v0.76.0: the app's angles against a goniometer or inclinometer (angle_checks). */}
+      <InstrumentChecks slug={template.slug} showToast={showToast} preload={preload ? [] : undefined} />
     </div>
   );
 }

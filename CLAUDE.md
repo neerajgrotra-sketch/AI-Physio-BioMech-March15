@@ -333,6 +333,21 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## Checks against an instrument (v0.76.0, the owner's go: measure the camera's error against a goniometer; migration `20261224000000_angle_checks.sql`)
+
+- With Coach Lab `showAnglesLive` on, every session (captures too) has "📏 Check" at the camera's bottom left, or the C
+  key (`components/session/AngleCheck.tsx`): it keeps the app's readings at that moment (`snapshotOf` in
+  lib/review/angleChecks.ts, pure, tested: every joint the exercise shows, the counted number, the view, posture, rep
+  stage and the 17 body points; no picture) while the session carries on; a card asks which joint (the counted one
+  first), the instrument's reading and which instrument (goniometer, inclinometer, other; remembered in localStorage),
+  and a note. Enter saves through `app/api/session/angle-check` (service role, the session id is the key, only while the
+  clinic has the setting on, 200 an hour; `cleanCheck`) into `angle_checks` (RLS: the clinic's staff read and delete),
+  and the card says the difference. CHECK log entries.
+- The Movement Library's template Overview shows "Checked against an instrument" (`components/admin/library/
+  InstrumentChecks.tsx`): per joint, then per camera view and posture, the bias (mean app − instrument), mean error,
+  95% limits of agreement (bias ± 1.96 SD), within 5° and 10° (`summarise`, `agreementOf`), each check (delete a
+  mistaken one) and a CSV (`toCsv`). A side bend's lean is compared as a size.
+
 ## The coach's lines beside the angles (v0.75.0, the physio: "are we also able to show the target … to verify how the coach is firing against the measurements?")
 
 - With Coach Lab `showAnglesLive` on, live and in the replay / Library review, the counted joints' arcs carry ticks at
