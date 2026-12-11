@@ -51,7 +51,7 @@ export function viewText(v: BrainView): string {
   if (v.profile) lines.push("", "PATIENT PROFILE (from the physio):", v.profile);
   lines.push("", "WHAT YOU MAY DO NOW:");
   lines.push(v.guard.eased ? "  - ease: already used this exercise" :
-    `  - ease: target no lower than ${f.target ?? "n/a (no target to ease)"}, reps no fewer than ${f.reps}` +
+    `  - ease: target ${f.target === null ? "n/a (no target to ease)" : v.limits.target !== null && f.target >= v.limits.target ? "may NOT be lowered (the clinic's setting)" : `no lower than ${f.target}`}, reps no fewer than ${f.reps}` +
     (v.limits.holdMs > 0 ? `, hold no shorter than ${(f.holdMs / 1000).toFixed(1)} s` : ""));
   lines.push(v.limits.tried * 2 < v.limits.repTarget ? "  - move_on: not yet (fewer than half the reps tried)" : "  - move_on: allowed if carrying on would not help");
   if (v.guard.demos >= 2) lines.push("  - demonstrate_again: shown enough");

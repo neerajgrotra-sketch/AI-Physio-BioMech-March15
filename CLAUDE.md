@@ -333,6 +333,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## How low Leena may take a target (v0.78.0, the owner: "give me this as a setting in the coach panel")
+
+- Coach Lab `easeFloorPct` ("Leena may lower a target to no less than", Coaching cues, 75-100 %, default 75 = the side
+  bends' floor until now; 100 = never). Carried on each exercise as `FormSettings.easeFloorPct` (`easeFloorOf`,
+  `mayLower`). It limits both ways a target is lowered: the brain's ease (`ExerciseLimits.floorPct`, `easeFloor` takes
+  the higher of a fifth of the way back and the floor; at 100 an ease of the target is refused, "the clinic doesn't let
+  Leena lower targets", and the brain is told so in `viewText`; reps and the hold can still be eased) and side bends that
+  stop short (`easedTarget`'s `floorShare`, none at 100). Recordings keep it in `settings`.
+
 ## Each exercise's own form settings, and what each rep was judged against (v0.77.0, the architecture review's items 2 and 3)
 
 - The sideways allowance, the hold slip, the resting place's settle time and each arm's quick-check references

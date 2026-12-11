@@ -49,6 +49,8 @@ export type CoachSettings = {
   wrongArmSeconds: number;
   otherArmAllowanceDeg: number;
   restSettleSeconds: number;
+  /** v0.78.0: the lowest target Leena may ease to, % of the target; 100 = never lowers it. */
+  easeFloorPct: number;
   // Holding at the target
   sidewaysAllowanceDeg: number;
   holdSlipSeconds: number;
@@ -114,6 +116,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   wrongArmSeconds: 0.4,
   otherArmAllowanceDeg: 35,
   restSettleSeconds: 3,
+  easeFloorPct: 75,
   sidewaysAllowanceDeg: 75,
   holdSlipSeconds: 1,
   stallSeconds: 1.5,
@@ -171,6 +174,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "The camera sees everyone in the picture and Leena locks on to the patient once they are in place, by where they are and their size, so a caregiver or someone walking past is never counted. When she can't tell who the patient is (someone right beside them), the repetitions pause and she says she'll wait until it's just them. Off: the earlier one-person tracking; a sudden jump to someone else still pauses the repetitions." },
   { key: "brainOn", group: "Coaching cues", kind: "boolean", label: "Leena decides what to do (AI)",
     help: "Between repetitions, when something starts (tiring, two misses in a row, the same fault again, stopping short, not trying for a while), Leena's AI chooses one move: a specific tip, a rest, showing it again, easing the exercise a little within safe limits (never above your target, at most a fifth of the way back to the start, at most 2 fewer reps, once per exercise), or moving on. Everything she changes is listed on the session result. Off: the earlier remarks between reps." },
+  { key: "easeFloorPct", group: "Coaching cues", kind: "number", min: 75, max: 100, step: 5, unit: "%", label: "Leena may lower a target to no less than",
+    help: "When a patient keeps stopping just short, Leena may lower the target a little for the rest of that exercise: her AI (at most a fifth of the way back to the start, once per exercise) and side bends that stop close. This is the lowest she may go, as a share of the target. 100% = she never lowers a target; near misses are simply recorded as missed. Every change she makes is listed on the session result. Fewer reps or a shorter hold are separate (her AI only)." },
   { key: "demoNarrationOn", group: "Voice", kind: "boolean", label: "Talk through the demonstration",
     help: "\"Watch me first… up to here… and slowly down… your turn.\"" },
   { key: "sidewaysAllowanceDeg", group: "Holding at the target", kind: "number", min: 45, max: 90, step: 5, unit: "°", label: "Arm may drift out to the side by",

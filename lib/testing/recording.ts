@@ -56,6 +56,7 @@ export type Recording = {
     // v0.77.0: the abduction references and the resting place's settle time (absent before: none and the default)
     sideRef?: { right: number | null; left: number | null };
     restSettleMs?: number;
+    easeFloorPct?: number; // v0.78.0
   };
   frames: number[][];
   live: { events: RecEvent[]; repCount: number };
