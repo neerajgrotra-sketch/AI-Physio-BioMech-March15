@@ -8,7 +8,7 @@ import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
 import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 import { frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody } from "@/lib/testing/poses";
 import { hold, ramp, replay, timeline } from "@/lib/testing/replay";
-import { setMaxPlaneDeg, MAX_PLANE_DEG_FLEXION } from "@/lib/interpreter/movementInterpreter";
+import { makeForm } from "@/lib/interpreter/formSettings";
 import type { PoseFrame } from "@/lib/types/pose";
 
 // slug: [rom_start, rom_norm, rom_acceptable_min, default_hold_ms], as live.
@@ -412,21 +412,16 @@ describe("forward or out to the side: the path up decides (liftPath.ts), and the
   });
 
   it("the owner's report: a side raise that reads under the top limit near overhead still fails (Gentle, 85°)", () => {
-    setMaxPlaneDeg(85);
-    try {
-      const pts = path([
-        [3500, hold(5), hold(88)],
-        [1000, ramp(5, 120), hold(88)],              // a side raise
-        [p.hold.durationMs + 600, hold(120), hold(80)], // at the top it reads 80°: under Gentle's 85
-        [1000, ramp(120, 5), hold(88)],
-        [800, hold(5), hold(88)],
-      ]);
-      const r = replay(p, frames(pts));
-      expect(r.repCount).toBe(0);
-      expect(r.events.find((e) => e.kind === "fail")?.reason).toBe("failed_form");
-    } finally {
-      setMaxPlaneDeg(MAX_PLANE_DEG_FLEXION);
-    }
+    const pts = path([
+      [3500, hold(5), hold(88)],
+      [1000, ramp(5, 120), hold(88)],              // a side raise
+      [p.hold.durationMs + 600, hold(120), hold(80)], // at the top it reads 80°: under Gentle's 85
+      [1000, ramp(120, 5), hold(88)],
+      [800, hold(5), hold(88)],
+    ]);
+    const r = replay({ ...p, form: makeForm({ maxPlaneDeg: 85 }) }, frames(pts));
+    expect(r.repCount).toBe(0);
+    expect(r.events.find((e) => e.kind === "fail")?.reason).toBe("failed_form");
   });
 
   it("a forward raise a little outward on the way up (40°), wider at the top (70°), counts", () => {

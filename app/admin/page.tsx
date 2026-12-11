@@ -51,6 +51,7 @@ import { AID_OPTIONS, armPosture, choosesPosture, cleanMobility, exerciseCheck, 
 import { ceilingFor, cleanPrecautions, isActive, MAX_PRECAUTION_NOTE, MAX_PRECAUTIONS, MIN_CEILING, precautionLine, PRECAUTION_MOVEMENTS, PRECAUTION_SIDES, type Precaution, type PrecautionMovement, type PrecautionSide } from "@/lib/brief/precautions";
 import { alsoSeen, cleanWatch, defaultWatch, SAY_MAX, tallyLine, watchFor, watchItems, watchTally } from "@/lib/brief/watchFor";
 import { cleanCommunication, communicationSummary, COMMUNICATION_OPTIONS, type Communication } from "@/lib/brief/communication";
+import { linesWords, type RepLines } from "@/lib/interpreter/formSettings";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -126,6 +127,7 @@ interface SessionResult {
 interface RepTimelineEntry {
   rep: number; outcome: "success" | "failed"; failureReason: string | null;
   peakRomDeg: number | null; holdMs: number | null; timestampMs: number;
+  lines?: RepLines; // v0.77.0: what the rep was judged against
 }
 
 interface ExerciseResult {
@@ -743,7 +745,7 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                               <table style={{ width: "100%", borderCollapse: "collapse" as const, fontSize: 12 }}>
                                 <thead>
                                   <tr style={{ borderBottom: `1px solid ${C.border}` }}>
-                                    {["Rep", "Outcome", "Peak ROM", "vs Target", "Hold", "Note"].map(h => (
+                                    {["Rep", "Outcome", "Peak ROM", "vs Target", "Hold", "Note", "Judged against"].map(h => (
                                       <th key={h} style={{ padding: "5px 10px", textAlign: "left" as const, fontSize: 10, fontWeight: 700, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em", whiteSpace: "nowrap" as const }}>{h}</th>
                                     ))}
                                   </tr>
@@ -751,8 +753,10 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                                 <tbody>
                                   {repTimeline.map((rep, ri) => {
                                     const isSuccess = rep.outcome === "success";
-                                    const vsTarget = rep.peakRomDeg !== null && ex.target_metric_degrees !== null
-                                      ? rep.peakRomDeg - ex.target_metric_degrees : null;
+                                    // v0.77.0: against the target in force for that rep, where it was kept
+                                    const repTarget = rep.lines?.target ?? ex.target_metric_degrees;
+                                    const vsTarget = rep.peakRomDeg !== null && repTarget !== null
+                                      ? rep.peakRomDeg - repTarget : null;
                                     return (
                                       <tr key={ri} style={{ borderBottom: `1px solid ${C.border}20` }}>
                                         <td style={{ padding: "6px 10px", color: C.textMuted, fontWeight: 600 }}>{rep.rep}</td>
@@ -766,6 +770,9 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                                         </td>
                                         <td style={{ padding: "6px 10px", color: C.textMuted, fontSize: 11 }}>
                                           {!isSuccess && rep.failureReason ? rep.failureReason.replace(/_/g, " ") : ""}
+                                        </td>
+                                        <td style={{ padding: "6px 10px", color: C.textDim, fontSize: 11 }}>
+                                          {rep.lines ? linesWords(rep.lines) : "—"}
                                         </td>
                                       </tr>
                                     );

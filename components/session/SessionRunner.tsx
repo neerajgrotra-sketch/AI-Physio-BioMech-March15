@@ -46,12 +46,11 @@ import { Conductor } from "@/lib/conductor/conductor";
 import { CalibrateGoal } from "@/lib/conductor/goals/calibrate";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
-import { getEffectiveActiveMetricValue, pathSidewaysNow, abdFrontNow, setMaxPlaneDeg, planeLimitFor, setForwardRef, setSideRef, maxPlaneNow } from "@/lib/interpreter/movementInterpreter";
+import { getEffectiveActiveMetricValue, pathSidewaysNow, abdFrontNow, planeLimitFor } from "@/lib/interpreter/movementInterpreter";
+import { makeForm, formOf, repLines, linesWords, type ArmRefs, type RepLines } from "@/lib/interpreter/formSettings";
 import { pathLimit } from "@/lib/interpreter/liftPath";
 import { checkFrom, checkLines, type CalibrationCheck, type CheckLook } from "@/lib/session/calibrationRecord";
 import type { Settled } from "@/lib/engine/restSettle";
-import { setStraightRef } from "@/lib/biomechanics/world3d";
-import { setHoldSlipMs } from "@/lib/interpreter/repStateMachine";
 import { versionLabel, APP_VERSION, APP_COMMIT, APP_BRANCH } from "@/lib/app/version";
 import { assignmentCode } from "@/lib/app/assignment";
 import { exerciseSeconds } from "@/lib/app/sessionDuration";
@@ -59,7 +58,6 @@ import { liftCaption, targetPhrase, heightPhrase } from "@/lib/coaching/plainHei
 import { resumePlan, whenWords, awayState, type AwayState, type SessionProgress } from "@/lib/session/resume";
 import { resolveCoachSettings, orbitYaw } from "@/lib/coach/coachSettings";
 import { effectiveTolerances } from "@/lib/coach/patientTolerances";
-import { setRestSettleMs } from "@/lib/interpreter/restEstimate";
 import CameraViewport, {
   type CameraViewportHandle
 } from "@/components/camera/CameraViewport";
@@ -670,7 +668,6 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       wrongArmPersistMs: coach.wrongArmSeconds * 1000,
       restTauMs: coach.restSettleSeconds * 1000,
     });
-    setRestSettleMs(coach.restSettleSeconds * 1000);
   }, [coach]);
   const narratorRef = useRef(new DemoNarrator()); // the guide talks while demonstrating
   // Where this patient's hand is when a rep reaches the target (wrist offset
@@ -1183,6 +1180,25 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     () => (runIndexes ? runIndexes.map((i) => fullQueue[i]).filter(Boolean) : fullQueue),
     [fullQueue, runIndexes]
   );
+  // v0.77.0 (the architecture review): each exercise carries its form settings (lib/interpreter/formSettings.ts): its
+  // tolerances (the patient's, else the clinic's), the clinic's resting-place settle time, and each arm's references
+  // learned by this session's quick checks. They were module settings that one part could change under another.
+  const formRefsRef = useRef<{ forwardRef: ArmRefs; sideRef: ArmRefs; straightRef: ArmRefs }>({
+    forwardRef: { right: null, left: null }, sideRef: { right: null, left: null }, straightRef: { right: null, left: null } });
+  const applyForms = () => {
+    const c = coachRef.current, r = formRefsRef.current;
+    for (const q of combinedQueueRef.current) {
+      const t = effectiveTolerances(q.prescription.tolerances, c);
+      q.prescription.form = makeForm({ maxPlaneDeg: t.sidewaysAllowanceDeg, holdSlipMs: t.holdSlipSeconds * 1000,
+        restSettleMs: c.restSettleSeconds * 1000, forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
+    }
+  };
+  const clearFormRefs = () => {
+    formRefsRef.current = { forwardRef: { right: null, left: null }, sideRef: { right: null, left: null }, straightRef: { right: null, left: null } };
+    applyForms();
+  };
+  const combinedQueueRef = useRef(combinedQueue);
+  combinedQueueRef.current = combinedQueue;
   // v0.55.0: the arm checks, one arm at a time (both arms only for a session of both-arms raises).
   const reachChecks = useMemo(() => reachChecksFor(combinedQueue.map((q) => ({ slug: q.prescription.id ?? "", side: q.prescription.side }))), [combinedQueue]);
   reachChecksRef.current = reachChecks;
@@ -1294,6 +1310,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   type RepTimelineEntry = {
     rep: number; outcome: "success" | "failed"; failureReason: string | null;
     peakRomDeg: number | null; holdMs: number | null; timestampMs: number;
+      lines?: RepLines; // v0.77.0: what it was judged against (lib/interpreter/formSettings.ts repLines)
   };
   const exerciseRepTimelineRef = useRef<Record<number, RepTimelineEntry[]>>({});
   const readinessEvaluator = useCallback((frame: any, features: any, prescription: any) => {
@@ -1351,7 +1368,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         peakRomDeg: peakMetric !== null ? Math.round(peakMetric * 10) / 10 : null,
         holdMs: holdDurationMs,
         timestampMs: nowMs,
+        lines: repLines(prescription),
       });
+      writeDebugLog("info", "REP", `Rep ${(exerciseCtx?.repCount ?? 0) + 1} counted, judged against ${linesWords(repLines(prescription))}`);
 
       // coachingBrain.onRepCompleted expects 0-indexed repCount (pre-increment).
       // Pass exerciseCtx captured BEFORE recordRepOutcome increments it.
@@ -1409,7 +1428,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         peakRomDeg: inferenceLoop.activeMetricValue !== null ? Math.round(inferenceLoop.activeMetricValue * 10) / 10 : null,
         holdMs: null,
         timestampMs: nowMs,
+        lines: repLines(prescription),
       });
+      writeDebugLog("info", "REP", `Rep ${exerciseCtx.repCount + 1} missed (${failureReason}), judged against ${linesWords(repLines(prescription))}`);
     },
     onHoldStarted: (holdRequiredMs: number, nowMs: number) => {
       const prescription = sessionQueue.getActivePrescription();
@@ -2425,7 +2446,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     brainRef.current = new BrainGate();
     brainBackAtRef.current = null;
     pbSaidRef.current = new Set();
-    for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setSideRef(sd, null); setStraightRef(sd, null); }
+    clearFormRefs();
     deferredIntroRef.current = false;
     scanHoldRef.current = false;
     const started = sessionQueue.beginSession(combinedQueue);
@@ -2595,7 +2616,7 @@ At most two short natural spoken sentences. No lists.`
     brainRef.current = new BrainGate();
     brainBackAtRef.current = null;
     pbSaidRef.current = new Set();
-    for (const sd of ["right", "left"] as const) { setForwardRef(sd, null); setSideRef(sd, null); setStraightRef(sd, null); }
+    clearFormRefs();
     deferredIntroRef.current = false;
     scanHoldRef.current = false;
     ghostReadyStartRef.current = performance.now();
@@ -3134,7 +3155,7 @@ At most two short natural spoken sentences. No lists.`
           reachScanRef.current = false;
           currentReachRef.current = { plan, index, again };
           reachRef.current = new ReachCheck({ side: plan.side, kind: plan.kind, start: pR.startThreshold ?? 50, target: pR.targetThreshold ?? 110,
-            nowMs: snapNow, brief: index > 0 || again, pathLimit: pathLimit(maxPlaneNow()) });
+            nowMs: snapNow, brief: index > 0 || again, pathLimit: pathLimit(formOf(pR).maxPlaneDeg) });
           calibKeyRef.current = `${index}:${again ? "again" : "first"}:${snapNow}`;
           calibLookedRef.current = false;
           restRestartsSeenRef.current = 0;
@@ -3251,9 +3272,10 @@ At most two short natural spoken sentences. No lists.`
             for (const a of ["right", "left"] as const) {
               const f = r.refs[a];
               if (!f) continue;
-              if (kindR === "forward") setForwardRef(a, f.plane); else setSideRef(a, f.plane);
-              setStraightRef(a, f.elbow);
+              if (kindR === "forward") formRefsRef.current.forwardRef[a] = f.plane; else formRefsRef.current.sideRef[a] = f.plane;
+              formRefsRef.current.straightRef[a] = f.elbow;
             }
+            applyForms(); // v0.77.0: every exercise, the one running included, judges against them from now on
             // v0.31.0: one check serves every exercise of that movement in the session.
             if (r.peak !== null && !r.skipped) {
               // v0.55.0: each arm's range goes to that arm's exercises (a both-arms exercise keeps the lower arm's).
@@ -3329,7 +3351,7 @@ At most two short natural spoken sentences. No lists.`
           elbowBent: flexion || abduction ? (feats?.[sd === "left" ? "leftElbowBent" : "rightElbowBent"] ?? null) : null,
           // Abduction: judged on the way up (liftPath.ts), not frame by frame:
           // near overhead both movements look alike.
-          wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd) : null,
+          wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd, formOf(sessionQueue.getActivePrescription())) : null,
           wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
           side: p?.side === "both" ? "both" : sd,
           movement: abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : (ghostSlugRef.current ?? "").startsWith("standing_side_bend") ? "bend" : "forward",
@@ -3630,7 +3652,7 @@ At most two short natural spoken sentences. No lists.`
         const holdLeft = ghostHoldRemRef.current;
         const wrongArm = repCoachRef.current.wrongArmNow;
         const wrongPathNow = activeRep && (frontFlexion ? pathSidewaysNow() : abdFrontNow());
-        const wrongPlaneNow = wrongPathNow || (frontFlexion && activeRep && plane !== null && plane !== undefined && plane > planeLimitFor(sideNow === "left" ? "left" : "right"));
+        const wrongPlaneNow = wrongPathNow || (frontFlexion && activeRep && plane !== null && plane !== undefined && plane > planeLimitFor(sideNow === "left" ? "left" : "right", formOf(sessionQueue.getActivePrescription())));
         // Label the arm to use: before the first rep, and loudly on the wrong arm.
         // v0.55.0: during an arm check, the arm being checked (it may not be the exercise's).
         const labelSide = reaching && currentReachRef.current ? currentReachRef.current.plan.side : sideNow;
@@ -4002,11 +4024,8 @@ At most two short natural spoken sentences. No lists.`
   const currentPrescription = sessionQueue.currentPrescription;
   // This exercise's tolerances: the patient's (set when assigned), else the
   // clinic's Coach Lab defaults. Applied whenever the exercise changes.
-  useEffect(() => {
-    const t = effectiveTolerances(currentPrescription?.tolerances, coach);
-    setMaxPlaneDeg(t.sidewaysAllowanceDeg);
-    setHoldSlipMs(t.holdSlipSeconds * 1000);
-  }, [currentPrescription?.id, currentPrescription?.tolerances, coach]);
+  // v0.77.0: they go on the exercise itself (`form`), with the references learned this session; see applyForms.
+  useEffect(() => { applyForms(); }, [combinedQueue, coach]); // eslint-disable-line react-hooks/exhaustive-deps
   const currentQueueItem = sessionQueue.currentQueueItem;
   const { framingPanelState } = framingIntelligence;
   const { panelState: coachingPanelState } = coachingBrain;

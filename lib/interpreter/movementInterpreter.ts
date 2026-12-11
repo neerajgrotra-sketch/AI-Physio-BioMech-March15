@@ -1,5 +1,6 @@
 import { nextPath, pathVerdict, nextAbdPath, abdVerdict, emptyAbdPath } from "@/lib/interpreter/liftPath";
-import { nextRest, nextResettle, restSharePerFrame } from "@/lib/interpreter/restEstimate";
+import { nextRest, nextResettle, restShareFor } from "@/lib/interpreter/restEstimate";
+import { DEFAULT_FORM, formOf, planeLimit, inFrontOf, type FormSettings } from "@/lib/interpreter/formSettings";
 import { bothKnees } from "@/lib/biomechanics/legReach";
 import { updateRepState } from "@/lib/interpreter/repStateMachine";
 import type { MovementFeatures } from "@/lib/types/movement";
@@ -179,56 +180,18 @@ function getIsolationOk(
   return opposite <= Math.max(limit, (oppositeRest ?? 0) + limit);
 }
 
-// A forward raise may drift this far toward the side (0 = straight in
-// front, 90 = straight out); beyond it the arm is going out to the side (a
-// different exercise, abduction). In the owner's first 3D run, forward
-// raises read 30-38° and sideways ones 80-90°; 60 sits clearly between
-// (45 wrongly failed two forward reps).
-// 0 = straight in front, 90 = straight out to the side. 75 accepts the slightly
-// outward lift many patients have (was 60: the owner's run had holds wavering
-// at 55-75° on genuine forward raises). Set from the Coach Lab (setMaxPlaneDeg).
-export const MAX_PLANE_DEG_FLEXION = 75;
+// v0.77.0: how forgiving the form checks are, and each arm's references from the quick check, are the
+// exercise's own (`prescription.form`, lib/interpreter/formSettings.ts), not module settings.
+export { MAX_PLANE_DEG_FLEXION, NOMINAL_FORWARD_DEG, FORWARD_SHIFT_MAX, ABDUCTION_MIN_PLANE, ABDUCTION_FRONT_MARGIN } from "@/lib/interpreter/formSettings";
 export const LEAN_ABOVE_REST = 12;
-let maxPlaneDeg = MAX_PLANE_DEG_FLEXION;
-export function setMaxPlaneDeg(deg: number): void { maxPlaneDeg = Math.max(30, Math.min(90, deg)); }
-export const maxPlaneNow = () => maxPlaneDeg;
-
-// v0.16.2: "forward" as this patient's camera sees each arm today. BlazePose's
-// 3D estimate of the shoulder line swings with how the patient sits, so a
-// forward raise read 61-66° one run and 83° (right) / 28° (left) the next
-// (runs A-30156354, A-19D3F7EA). The range check ("lift it forward") gives
-// each arm's forward reading; where it is above the usual (NOMINAL_FORWARD),
-// the sideways limit moves up by the difference, by FORWARD_SHIFT_MAX at most,
-// so a real side raise still fails. Set by the screen after the range check.
-export const NOMINAL_FORWARD_DEG = 40;
-export const FORWARD_SHIFT_MAX = 25;
-const forwardRef: Record<"right" | "left", number | null> = { right: null, left: null };
-export function setForwardRef(side: "right" | "left", deg: number | null): void { forwardRef[side] = deg; }
-export const forwardRefNow = () => ({ ...forwardRef });
-/** The sideways limit for one arm: the allowance, moved up by its forward reading today. */
-export function planeLimitFor(side: "right" | "left"): number {
-  const ref = forwardRef[side];
-  const shift = ref === null ? 0 : Math.max(0, Math.min(FORWARD_SHIFT_MAX, ref - NOMINAL_FORWARD_DEG));
-  return maxPlaneDeg + shift;
-}
-// v0.17.0, abduction: the arm should go out to the side. A plane reading well
-// under this arm's sideways reading from its range check ("lift it out to the
-// side") means it is drifting in front; without a range check, under
-// ABDUCTION_MIN_PLANE. Coaching only for now (no rep fails on it) until real
-// recordings show how sideways reads.
-export const ABDUCTION_MIN_PLANE = 45;
-export const ABDUCTION_FRONT_MARGIN = 40;
-const sideRef: Record<"right" | "left", number | null> = { right: null, left: null };
-export function setSideRef(side: "right" | "left", deg: number | null): void { sideRef[side] = deg; }
-export const sideRefNow = () => ({ ...sideRef });
-export function abductionInFront(side: "right" | "left", plane: number | null): boolean | null {
-  if (plane === null) return null;
-  const ref = sideRef[side];
-  const limit = ref === null ? ABDUCTION_MIN_PLANE : Math.min(ABDUCTION_MIN_PLANE + 20, Math.max(25, ref - ABDUCTION_FRONT_MARGIN));
-  return plane < limit;
-}
-const planeLimitForRx = (p: ExercisePrescription) =>
-  p.side === "right" ? planeLimitFor("right") : p.side === "left" ? planeLimitFor("left") : Math.min(planeLimitFor("right"), planeLimitFor("left"));
+/** The sideways limit for one arm under these settings (the defaults when none are given). */
+export const planeLimitFor = (side: "right" | "left", form: FormSettings = DEFAULT_FORM): number => planeLimit(form, side);
+/** Abduction drifting in front, for one arm under these settings. */
+export const abductionInFront = (side: "right" | "left", plane: number | null, form: FormSettings = DEFAULT_FORM) => inFrontOf(form, side, plane);
+const planeLimitForRx = (p: ExercisePrescription) => {
+  const f = formOf(p);
+  return p.side === "right" ? planeLimit(f, "right") : p.side === "left" ? planeLimit(f, "left") : Math.min(planeLimit(f, "right"), planeLimit(f, "left"));
+};
 
 /**
  * Forward raises facing the camera: what is wrong with the arm's form now,
@@ -269,7 +232,7 @@ function getFormIssue(features: MovementFeatures, prescription: ExercisePrescrip
     prescription.side === "right" ? ["right"] : prescription.side === "left" ? ["left"] : ["right", "left"];
   const plane = (s: string) => (s === "right" ? features.rightArmPlaneDeg : features.leftArmPlaneDeg);
   const bent = (s: string) => (s === "right" ? features.rightElbowBent : features.leftElbowBent);
-  if (sides.some((s) => { const p = plane(s); return p !== null && p !== undefined && p > planeLimitFor(s as "right" | "left"); })) return "plane";
+  if (sides.some((s) => { const p = plane(s); return p !== null && p !== undefined && p > planeLimit(formOf(prescription), s as "right" | "left"); })) return "plane";
   if (sides.some((s) => bent(s) === true)) return "elbow";
   return null;
 }
@@ -377,7 +340,7 @@ function interpretRaiseHoldLower(
   const maxTorsoLeanDeg = prescription.qualityLimits?.maxTorsoLeanDeg;
   let leanRest = currentRepState.leanRest ?? null;
   if (features.torsoLeanDeg !== null && currentRepState.phase === "ready") {
-    leanRest = leanRest === null ? features.torsoLeanDeg : leanRest + (features.torsoLeanDeg - leanRest) * restSharePerFrame();
+    leanRest = leanRest === null ? features.torsoLeanDeg : leanRest + (features.torsoLeanDeg - leanRest) * restShareFor(1000 / 30, formOf(prescription).restSettleMs);
   }
   const leanLimit = maxTorsoLeanDeg === undefined ? undefined : Math.max(maxTorsoLeanDeg, (leanRest ?? 0) + LEAN_ABOVE_REST);
   const balanceOk =
@@ -393,7 +356,7 @@ function interpretRaiseHoldLower(
   const dtMs = currentRepState.lastTimestampMs !== undefined ? frameContext.timestampMs - currentRepState.lastTimestampMs : 0;
   if (oppositeRest === null) oppositeRest = opp;
   else if (currentRepState.phase === "ready") {
-    oppositeRest = nextRest(oppositeRest, opp, restSharePerFrame());
+    oppositeRest = nextRest(oppositeRest, opp, restShareFor(1000 / 30, formOf(prescription).restSettleMs));
     const rs = nextResettle(oppositeResettle, oppositeRest, opp, dtMs);
     oppositeResettle = rs.c;
     if (rs.adopt !== null) oppositeRest = rs.adopt;

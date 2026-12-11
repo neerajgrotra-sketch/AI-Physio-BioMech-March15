@@ -18,6 +18,8 @@
 // Pure. Tested by world3d.test.ts.
 // ============================================================
 
+import { DEFAULT_FORM, bentLimit, type FormSettings } from "@/lib/interpreter/formSettings";
+
 export type V3 = { x: number; y: number; z: number; score?: number };
 
 // BlazePose's 33-point indices.
@@ -74,24 +76,11 @@ export function arm3D(kp: V3[] | undefined | null, side: "right" | "left", minSc
   return { elevDeg, planeDeg, elbowDeg };
 }
 
-// A straight arm's elbow reads above this (interior angle).
-// (135: a natural, relaxed arm reads 160-175; the forearm hanging from a
-// lifted elbow reads well under 120.)
-export const STRAIGHT_ELBOW_DEG = 135;
-// v0.16.2: the same arm held straight reads 133-140° one run and 150-170° the
-// next (run A-30156354's left arm: 3 straight reps failed at 132-134°). The
-// range check gives each arm's straight reading today; "bent" is then more
-// than BENT_BELOW_REF under it, never stricter than 135 and never looser than
-// BENT_FLOOR (a forearm hanging from a lifted elbow reads 80-110°).
-export const BENT_BELOW_REF = 25;
-export const BENT_FLOOR = 115;
-const straightRef: Record<"right" | "left", number | null> = { right: null, left: null };
-export function setStraightRef(side: "right" | "left", deg: number | null): void { straightRef[side] = deg; }
-export const straightRefNow = () => ({ ...straightRef });
-export function bentBelow(side: "right" | "left"): number {
-  const ref = straightRef[side];
-  return ref === null ? STRAIGHT_ELBOW_DEG : Math.max(BENT_FLOOR, Math.min(STRAIGHT_ELBOW_DEG, ref - BENT_BELOW_REF));
-}
+// v0.77.0: the straight-arm limits and each arm's straight reading are the exercise's own
+// (`prescription.form`, lib/interpreter/formSettings.ts).
+export { STRAIGHT_ELBOW_DEG, BENT_BELOW_REF, BENT_FLOOR } from "@/lib/interpreter/formSettings";
+/** Under this 3D elbow angle the arm counts as bent (the defaults when no settings are given). */
+export const bentBelow = (side: "right" | "left", form: FormSettings = DEFAULT_FORM): number => bentLimit(form, side);
 
 /**
  * Overwrites the form fields (plane, bent elbow) on the features with the
@@ -104,7 +93,8 @@ export function applyWorld3DForm(
     rightElbowBent: boolean | null; leftElbowBent: boolean | null;
   },
   w: { right: Arm3D | null; left: Arm3D | null },
-  facing: "front" | "side" | null
+  facing: "front" | "side" | null,
+  form: FormSettings = DEFAULT_FORM
 ): void {
   if (facing !== "front") return;
   const one = (a: Arm3D | null, side: "right" | "left") => {
@@ -112,10 +102,10 @@ export function applyWorld3DForm(
     const inRange = a.elevDeg >= 30 && a.elevDeg <= 150;
     if (side === "right") {
       f.rightArmPlaneDeg = a.planeDeg;
-      if (a.elbowDeg !== null) f.rightElbowBent = inRange ? a.elbowDeg < bentBelow("right") : null;
+      if (a.elbowDeg !== null) f.rightElbowBent = inRange ? a.elbowDeg < bentLimit(form, "right") : null;
     } else {
       f.leftArmPlaneDeg = a.planeDeg;
-      if (a.elbowDeg !== null) f.leftElbowBent = inRange ? a.elbowDeg < bentBelow("left") : null;
+      if (a.elbowDeg !== null) f.leftElbowBent = inRange ? a.elbowDeg < bentLimit(form, "left") : null;
     }
   };
   one(w.right, "right");
