@@ -45,7 +45,8 @@ export default function SessionReplay({ rec, video }: { rec: Recording; video: {
     const out = replayRecording(rec);
     const t = frames.map((f) => f.frame.timestamp);
     const p = out.prescription;
-    return { frames, t, metric: out.metric, sides: out.sides, readings: out.readings, elbow3d: out.elbow3d, events: out.events,
+    return { frames, t, metric: out.metric, sides: out.sides, readings: out.readings, elbow3d: out.elbow3d, coach: out.coach, verdicts: out.verdicts, lineNotes: out.lineNotes,
+      plan: { repTarget: p.repTarget, holdMs: p.hold?.required ? p.hold.durationMs : null, stretch: p.brief?.stretch ?? null, ceiling: p.brief?.ceiling ?? null }, events: out.events,
       lines: { start: p.startThreshold, target: p.targetThreshold } };
   }, [rec]);
   const tracks = rec.tracks;

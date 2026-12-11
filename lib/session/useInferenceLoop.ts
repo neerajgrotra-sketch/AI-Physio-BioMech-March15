@@ -23,6 +23,7 @@
 // - liveObservation (what the camera sees panel)
 // ============================================================
 
+import { VerdictWatch } from "@/lib/review/coachReadout";
 import { SideBendFlow, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
 import { useRef, useState, useCallback } from "react";
@@ -274,6 +275,7 @@ export function useInferenceLoop() {
   const exerciseCompleteFiredRef = useRef(false);  // prevent repeated complete events
 
   const repStateRef = useRef<RuntimeRepState>(createInitialRepState());
+  const verdictRef = useRef<{ for: ExercisePrescription | null; watch: VerdictWatch }>({ for: null, watch: new VerdictWatch() });
   const featureHistoryRef = useRef(new FeatureHistory(5));
 
   // Track previous phase to detect transitions
@@ -650,6 +652,9 @@ export function useInferenceLoop() {
             }
 
             repStateRef.current = output.repState;
+            // v0.75.0: each attempt's peak and verdict, for the coach readout beside the angles (lib/review/coachReadout.ts).
+            if (verdictRef.current.for !== activePrescription) { verdictRef.current.for = activePrescription; verdictRef.current.watch.reset(); }
+            verdictRef.current.watch.update(nowMs, output.repState.phase, output.activeMetricValue, output.repState);
 
             // v0.71.0 (run A-8A613FCB): an arm that settles still after a rep, above the finish line, is where the
             // patient rests now; the lines move up to it, so the reps come back to "ready" (the replay does the same).
@@ -992,6 +997,8 @@ export function useInferenceLoop() {
     getWorld3D: () => world3dRef.current,
     /** The latest features (use this outside renders, not `features`). */
     getFeatures: () => featuresRef.current,
+    /** v0.75.0: the rep counter now and the last verdict with its peak (the coach readout beside the angles). */
+    getCoachState: () => ({ rep: repStateRef.current, last: verdictRef.current.for ? verdictRef.current.watch.last : null }),
     /** The resting baseline has been taken for this exercise (thresholds are set). */
     isCalibrated: () => calibrationCompleteRef.current,
     /** v0.55.0: take the resting position again (the patient moved, sat or stood, or came back). Between reps only;
