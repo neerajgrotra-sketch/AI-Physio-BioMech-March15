@@ -609,10 +609,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (score `SHOW_MIN_SCORE` 0.5, inside the picture) for the session skeleton (`drawLive`) and `PoseCanvasOverlay`.
 - Seen, not changed: the right hand held a phone, so the right arm rested at 39-43° and read as the wrong arm lifting.
 
+## /api/coach is gated (v0.75.1)
+
+- It was open to anyone. Now, like /api/tts, the brain and the look: a real session id (`sessionId` in the body; the
+  session page's fetch wrapper adds it, and the AI status check sends it itself) or a signed-in user (`callerOf`), else
+  401; at most `RATE_LIMIT` 300 calls an hour each (`underLimit`, per server instance), else 429; prompts over
+  `MAX_PROMPT_CHARS` 120,000 (system and messages) 413. Every caller already falls back to fixed lines on an error.
+
 ## Known gaps (not yet fixed)
 
-- `/api/coach` is open to anyone (patients use it without logging in), so it can run up the Claude bill. It needs the
-  check `/api/tts` got in v0.20.0 (a real session id or a signed-in user, and a rate limit).
 - `SessionRunner.tsx` (~4,000 lines) and `useInferenceLoop.ts` (~980) are too big; split them when you touch them.
 
 ## The session's one voice (v0.14.0, the rebuild's step 2)
@@ -1127,7 +1132,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   $0.10 / $0.50, cache reads 0.05-0.1x, writes 1.25x input), unknown models priced as Opus. OpenAI's speech model reports
   no usage, so speech is an ESTIMATE: 15 characters a second at $0.015 a minute (`TTS_USD_PER_MINUTE` overrides).
   Update the table when prices or models change; old rows keep the cost they were logged with.
-- `/api/coach` takes `sessionId` (attribution only, not yet a gate: Known gaps); SessionRunner's fetch wrapper adds the
+- `/api/coach` takes `sessionId` (since v0.75.1 also the gate, below); SessionRunner's fetch wrapper adds the
   session id (`aiSessionId`) to every `/api/coach*` body that lacks one. Calls with no session and no signed-in user
   are not logged.
 - The admin session result shows "AI use for this assignment" (every run of it): cost, tokens in and out, voice
