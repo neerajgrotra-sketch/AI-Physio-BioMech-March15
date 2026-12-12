@@ -44,6 +44,7 @@ import { SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lighting
 import { SCAN, ScanGoal } from "@/lib/conductor/goals/scan";
 import { FALL, FALL_LINES, FallGoal } from "@/lib/conductor/goals/fall";
 import { FallWatch, fallLine } from "@/lib/safety/fallWatch";
+import { StopSignalWatch } from "@/lib/safety/stopSignal";
 import FallCheckCard from "@/components/session/FallCheckCard";
 import { EMPTY_SAMPLE } from "@/lib/conductor/state";
 import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, reachLines } from "@/lib/session/reachCheck";
@@ -742,6 +743,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // v0.82.0 (S4, the owner's decision 4): a possible fall (lib/safety/fallWatch.ts) opens the fall check
   // (lib/conductor/goals/fall.ts): Leena asks if they're all right, the reps wait, the screen shows FallCheckCard.
   const fallWatchRef = useRef(new FallWatch());
+  // v0.82.1: the stop signal, log only (lib/safety/stopSignal.ts): crossed arms are logged, nothing is done yet.
+  const stopWatchRef = useRef(new StopSignalWatch());
+  const stopHeldRef = useRef(0);
   const fallGoalRef = useRef<FallGoal | null>(null);
   const fallClickRef = useRef(false);
   const [fallRaise, setFallRaise] = useState<number | null>(null);
@@ -2485,7 +2489,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     clearFormRefs();
     deferredIntroRef.current = false;
     scanGoalRef.current = null;
-    fallWatchRef.current.reset(); fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null);
+    fallWatchRef.current.reset(); stopWatchRef.current.reset(); stopHeldRef.current = 0; fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null);
     const started = sessionQueue.beginSession(combinedQueue);
     if (!started) { writeDebugLog("error", "SESSION", "beginSession returned false"); return; }
     // Progress: continuing keeps what was finished earlier today.
@@ -2656,7 +2660,7 @@ At most two short natural spoken sentences. No lists.`
     clearFormRefs();
     deferredIntroRef.current = false;
     scanGoalRef.current = null;
-    fallWatchRef.current.reset(); fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null);
+    fallWatchRef.current.reset(); stopWatchRef.current.reset(); stopHeldRef.current = 0; fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null);
     ghostReadyStartRef.current = performance.now();
     ghostTransitionRef.current = { active: false, startMs: 0, fromGhostT: 0 };
     ghostLogRef.current = [];
@@ -2832,6 +2836,17 @@ At most two short natural spoken sentences. No lists.`
                 detail: { note: `${fallLine(ev)}; Leena paused and asked if they were all right` } });
               setFallRaise(0);
             }
+          }
+          // v0.82.1: the stop signal's assessment: crossed arms held are logged (STOP), and any crossing of 0.5 s or
+          // more when it ends, so testers' runs show what it would have done. Leena does nothing with it yet.
+          {
+            const now = Date.now();
+            const sw = stopWatchRef.current;
+            const sev = sw.update((frame as any) ?? null, now);
+            if (sev) writeDebugLog("info", "STOP", `Arms crossed, held ${((now - sev.since) / 1000).toFixed(1)} s: the stop signal would fire (log only)`);
+            const held = sw.heldMs(now);
+            if (held === 0 && stopHeldRef.current >= 500) writeDebugLog("info", "STOP", `Arms crossed for ${(stopHeldRef.current / 1000).toFixed(1)} s`);
+            stopHeldRef.current = held;
           }
           const g = fallGoalRef.current;
           if (g && conductorRef.current.current === FALL) {

@@ -158,6 +158,23 @@ and hold. It is a Safety situation in the Playbook (docs/LEENA.md, part 4, step 
    it; if so, require chest height.
 2. **Hits**: record a short Library capture script ("cross your arms and hold" at different moments, seated and
    standing, facing the camera and turned slightly) with three or four people. Measure how many are caught, and how fast.
+
+**Assessment so far (v0.82.1, 2026-12-12)**
+- The detector is `lib/safety/stopSignal.ts` (`crossRead`, `StopSignalWatch`): facing the camera, each wrist at least
+  `PAST_MID` 0.2 shoulder widths past the body's middle onto the other side (by the anatomical labels, so mirroring
+  doesn't matter), both wrists at chest height (0.15 above to 1.25 shoulder widths below the shoulders, so not the lap),
+  both elbows below the shoulders, wrists seen at a looser 0.3; held 1.5 s.
+- Step 1, false alarms: **none**. Over 43 real recordings (192,242 frames, every exercise in therapy and captures), it
+  never fired; the longest crossed stretch was 0.6 s (A-D6252B9C, arms crossed low at the bottom of the picture, seated
+  close: perhaps arms really folded for a moment, which is the resting worry above). Every other recording stayed at
+  least 0.06 shoulder widths short of crossing. `stopSignal.test.ts` keeps this as a test.
+- Step 2, hits: not yet. Record a Free movement capture (any template, Record new) crossing the arms and holding about
+  3 s, five or six times, at different moments, seated and standing, facing and turned slightly; write down how many.
+  Pull it and rename it with `stop` in the name (for example `A-…-0-stop-seated.json.gz`): the test reports how many
+  were caught and the longest hold seen. A known risk to look for: BlazePose swapping left and right wrists as they
+  cross, which would read as uncrossed.
+- Meanwhile every session logs it (STOP lines: "the stop signal would fire (log only)", and any crossing of 0.5 s or
+  more), so testers' runs show what it would have done. Nothing happens on screen or in the voice.
 3. **People**: ask two or three older testers to try it. Is it natural? Do they remember it? Is a painful shoulder a
    problem?
 
