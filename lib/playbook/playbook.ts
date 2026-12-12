@@ -62,6 +62,8 @@ export type PlaybookSnapshot = {
   peopleAsk?: string | null;
   /** v0.82.0: the fall check is open (lib/conductor/goals/fall.ts): she is asking after a possible fall. */
   fall?: boolean;
+  /** v0.83.0: the stop check is open (lib/conductor/goals/stop.ts): crossed arms, she is asking if they want to stop. */
+  stop?: boolean;
 };
 
 /** A step: due on the snapshot and the time in the situation; run once, or again every `every` ms while still due. */
@@ -107,6 +109,9 @@ export const SITUATIONS: SituationDef[] = [
   // in charge, so the brain and every lower ladder keep quiet meanwhile.
   { id: "possible_fall", group: "safety", priority: 98, stages: [], startMs: 0, endMs: 0,
     detect: (s) => !!s.fall, words: "a possible fall: asking if they're all right" },
+  // v0.83.0 (S4): the stop signal. The stop check (a conductor goal) asks and listens; the Playbook logs it, in charge.
+  { id: "stop_signal", group: "safety", priority: 97, stages: [], startMs: 0, endMs: 0,
+    detect: (s) => !!s.stop, words: "arms crossed: asking if they want to stop" },
   { id: "tab_hidden", group: "system", priority: 90, stages: [], startMs: 0, endMs: 0,
     detect: (s) => s.hidden, words: "the page was hidden (another tab or app)" },
   // Walking away (v0.50.0, was the away watcher's effect in SessionRunner): unseen for the pause time while the watch

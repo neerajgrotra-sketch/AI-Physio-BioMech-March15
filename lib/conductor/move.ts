@@ -36,7 +36,9 @@ export type MoveEvent =
   | { kind: "setup_log"; tag: string; text: string }
   | { kind: "setup_restart" }
   /** v0.82.0, the fall check: a line for the log. */
-  | { kind: "fall_log"; text: string };
+  | { kind: "fall_log"; text: string }
+  /** v0.83.0, the stop signal: a line for the log. */
+  | { kind: "stop_log"; text: string };
 
 export type CoachMove = {
   say?: CoachLine;

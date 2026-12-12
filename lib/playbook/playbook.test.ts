@@ -222,4 +222,12 @@ describe("not_just_you (v0.61.0, the person lock)", () => {
     expect(log.some((l) => l.includes("start possible_fall"))).toBe(true);
     expect(mayCoach(pb.inCharge)).toBe(false);
   });
+
+  it("the stop signal is in charge under a possible fall, and stops the brain", () => {
+    const a = play([[0, { stop: true, issue: "too_far" }]], 500);
+    expect(a.pb.inCharge).toBe("stop_signal");
+    expect(mayCoach(a.pb.inCharge)).toBe(false);
+    const b = play([[0, { stop: true, fall: true }]], 500);
+    expect(b.pb.inCharge).toBe("possible_fall");
+  });
 });

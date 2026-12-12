@@ -43,9 +43,11 @@ import { REST_FIRST_LINE, REST_FIRST_SAY_MS, SCAN_STILL_AGAIN_LINE, SCAN_STILL_L
 import { SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lightingOf, scanLine, type ScanSummary } from "@/lib/session/scanQuality";
 import { SCAN, ScanGoal } from "@/lib/conductor/goals/scan";
 import { FALL, FALL_LINES, FallGoal } from "@/lib/conductor/goals/fall";
+import { STOP, STOP_LINES, STOP_TELL_LINE, StopGoal, type StopChoice } from "@/lib/conductor/goals/stop";
 import { FallWatch, fallLine } from "@/lib/safety/fallWatch";
 import { StopSignalWatch } from "@/lib/safety/stopSignal";
 import FallCheckCard from "@/components/session/FallCheckCard";
+import StopCheckCard from "@/components/session/StopCheckCard";
 import { EMPTY_SAMPLE } from "@/lib/conductor/state";
 import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, reachLines } from "@/lib/session/reachCheck";
 import { Conductor } from "@/lib/conductor/conductor";
@@ -291,6 +293,7 @@ const COMMON_LINES = [
   "Turn sideways, so your right side faces the screen.", "Turn sideways, so your left side faces the screen.", "Turn to face the screen.",
   "Hold… 2… 1.", "Hold… 3… 2… 1.", "Hold… 4… 3… 2… 1.", "Hold… 5… 4… 3… 2… 1.", "2… 1.", "3… 2… 1.", "4… 3… 2… 1.", "5… 4… 3… 2… 1.",
   ...FALL_LINES, // v0.82.0: ready before they are needed
+  ...STOP_LINES, STOP_TELL_LINE, // v0.83.0
 ];
 
 function getExerciseRequirement(id: string | undefined): string {
@@ -746,6 +749,12 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // v0.82.1: the stop signal, log only (lib/safety/stopSignal.ts): crossed arms are logged, nothing is done yet.
   const stopWatchRef = useRef(new StopSignalWatch());
   const stopHeldRef = useRef(0);
+  // v0.83.0: the stop signal, live (Coach Lab stopSignalOn): the stop check (lib/conductor/goals/stop.ts) asks if they
+  // want to stop; StopCheckCard in the coach panel. Ending waits for "we'll stop here" to be said (stopEndAtRef).
+  const stopGoalRef = useRef<StopGoal | null>(null);
+  const stopClickRef = useRef<StopChoice | null>(null);
+  const stopEndAtRef = useRef<number | null>(null);
+  const [stopConfirm, setStopConfirm] = useState<number | null>(null);
   const fallGoalRef = useRef<FallGoal | null>(null);
   const fallClickRef = useRef(false);
   const [fallRaise, setFallRaise] = useState<number | null>(null);
@@ -1254,9 +1263,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       // v0.56.0: Leena's look (said once, as the camera comes on).
       + (coach.visionOn && !capture ? " I'll also take a quick look at your set-up." : "")
       // v0.69.0: filmed for their physio (they consented); said once, as the camera comes on.
-      + (sessionVideo && !capture ? " As you agreed, I'll record a video of your exercises for your physio." : "");
+      + (sessionVideo && !capture ? " As you agreed, I'll record a video of your exercises for your physio." : "")
+      // v0.83.0: the stop signal, told once as the camera comes on.
+      + (coach.stopSignalOn && !capture ? " " + STOP_TELL_LINE : "");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combinedQueue, coach.visionOn, sessionVideo]);
+  }, [combinedQueue, coach.visionOn, sessionVideo, coach.stopSignalOn]);
   useEffect(() => {
     if (prescriptionId && coach.naturalVoice) preloadLines([openerLine, cameraLine]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1792,6 +1803,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     scanGoalRef.current = null;
     conductorRef.current.clear("reset");
     if (fallGoalRef.current) conductorRef.current.open(fallGoalRef.current); // a fall check outlives the exercise
+    if (stopGoalRef.current) conductorRef.current.open(stopGoalRef.current); // so does the stop check
     inferenceLoop.setRepHold(false);
           ghostReadyStartRef.current = performance.now();
           setGhostPhase("demo"); setGhostDemoProgress(0); setGhostHoldMs(0);
@@ -2390,7 +2402,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     } else if (step === "back") {
       writeDebugLog("info", "SESSION", "Patient back: carrying on");
       coachingBrain.setVoiceEnabled(uiRef.current.voiceOn);
-      if (flowRef.current.mayWelcomeBack() && !uiRef.current.summary && !fallGoalRef.current) say("Welcome back. Let's carry on.");
+      if (flowRef.current.mayWelcomeBack() && !uiRef.current.summary && !fallGoalRef.current && !stopGoalRef.current) say("Welcome back. Let's carry on.");
     } else if (step === "end") {
       writeDebugLog("warning", "SESSION", "Patient away 90 s: saving and ending (paused)");
       endRef.current(true, { status: "paused", reason: "walked_away" });
@@ -2489,7 +2501,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     clearFormRefs();
     deferredIntroRef.current = false;
     scanGoalRef.current = null;
-    fallWatchRef.current.reset(); stopWatchRef.current.reset(); stopHeldRef.current = 0; fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null);
+    fallWatchRef.current.reset(); stopWatchRef.current.reset(); stopHeldRef.current = 0; fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null); stopGoalRef.current = null; stopClickRef.current = null; stopEndAtRef.current = null; setStopConfirm(null);
     const started = sessionQueue.beginSession(combinedQueue);
     if (!started) { writeDebugLog("error", "SESSION", "beginSession returned false"); return; }
     // Progress: continuing keeps what was finished earlier today.
@@ -2660,7 +2672,7 @@ At most two short natural spoken sentences. No lists.`
     clearFormRefs();
     deferredIntroRef.current = false;
     scanGoalRef.current = null;
-    fallWatchRef.current.reset(); stopWatchRef.current.reset(); stopHeldRef.current = 0; fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null);
+    fallWatchRef.current.reset(); stopWatchRef.current.reset(); stopHeldRef.current = 0; fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null); stopGoalRef.current = null; stopClickRef.current = null; stopEndAtRef.current = null; setStopConfirm(null);
     ghostReadyStartRef.current = performance.now();
     ghostTransitionRef.current = { active: false, startMs: 0, fromGhostT: 0 };
     ghostLogRef.current = [];
@@ -2726,8 +2738,10 @@ At most two short natural spoken sentences. No lists.`
           const evs = playbookRef.current.update({
             // Watched while running; once away, a phase change on the way (placing again) doesn't end it (as before).
             watchAway: ui.started && (flowRef.current.watchesAway() || playbookRef.current.isActive("walked_away")) && !ui.isPaused && !ui.summary && !restScreenRef.current
-              && !fallGoalRef.current, // v0.82.0: never saved and closed while she is asking about a fall
+              && !fallGoalRef.current // v0.82.0: never saved and closed while she is asking about a fall
+              && !stopGoalRef.current, // v0.83.0: nor while asking if they want to stop
             fall: !!fallGoalRef.current,
+            stop: !!stopGoalRef.current,
             unseenMs, awayTimes: { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds },
             gateHolding: inferenceLoop.gateHolding(),
             // The coaching moments, read only where the brain could ask (between reps in an exercise).
@@ -2755,7 +2769,7 @@ At most two short natural spoken sentences. No lists.`
           for (const e of evs) {
             if (e.type !== "step") continue;
             // v0.82.0: while she asks about a possible fall, nothing else is said.
-            if (fallGoalRef.current && e.id !== "walked_away") continue;
+            if ((fallGoalRef.current || stopGoalRef.current) && e.id !== "walked_away") continue;
             if (e.id === "walked_away") awayStep(e.step);
             // v0.61.0: the person lock isn't sure who the patient is; the reps are frozen meanwhile (the loop).
             // v0.79.0: or asking them to raise a hand (peopleLine), greeting a caregiver the profile mentions.
@@ -2843,10 +2857,57 @@ At most two short natural spoken sentences. No lists.`
             const now = Date.now();
             const sw = stopWatchRef.current;
             const sev = sw.update((frame as any) ?? null, now);
-            if (sev) writeDebugLog("info", "STOP", `Arms crossed, held ${((now - sev.since) / 1000).toFixed(1)} s: the stop signal would fire (log only)`);
+            // v0.83.0: with the Coach Lab's stop signal on (never in a capture: crossing on purpose is what those record),
+            // it pauses at once and the stop check asks. Not over the fall check, nor a second time while one is open.
+            const live = coachRef.current.stopSignalOn && !capture && !fallGoalRef.current && !stopGoalRef.current && stopEndAtRef.current === null;
+            if (sev && live) {
+              writeDebugLog("warning", "STOP", `Arms crossed, held ${((now - sev.since) / 1000).toFixed(1)} s: paused, asking if they want to stop`);
+              const sg = new StopGoal();
+              stopGoalRef.current = sg;
+              stopClickRef.current = null;
+              conductorRef.current.open(sg);
+              coachingBrain.setVoiceEnabled(false);
+              const ex = ledgerRef.current.current;
+              brainRef.current.adaptations.push({ at: new Date().toISOString(), exercise: sessionQueue.getActivePrescription()?.id ?? "",
+                index: ex?.index ?? 0, situations: ["stop_signal"], action: "flag_for_physio",
+                detail: { note: "the patient crossed their arms (the stop signal); Leena paused and asked if they wanted to stop" } });
+              setStopConfirm(0);
+            } else if (sev) writeDebugLog("info", "STOP", `Arms crossed, held ${((now - sev.since) / 1000).toFixed(1)} s: the stop signal would fire (log only)`);
             const held = sw.heldMs(now);
             if (held === 0 && stopHeldRef.current >= 500) writeDebugLog("info", "STOP", `Arms crossed for ${(stopHeldRef.current / 1000).toFixed(1)} s`);
             stopHeldRef.current = held;
+          }
+          // v0.83.0: the stop check, while it is in charge (the fall check goes first).
+          const sg = stopGoalRef.current;
+          if (sg && conductorRef.current.current === STOP) {
+            const move = conductorRef.current.tick({
+              t: Date.now(), voice: { busy: voice.busy() }, held: false, arm: { metric: null, sample: EMPTY_SAMPLE },
+              stop: { frame: (frame as any) ?? null, click: stopClickRef.current },
+            });
+            for (const e of move?.events ?? []) if (e.kind === "stop_log") writeDebugLog("info", "STOP", e.text);
+            const said = move?.say;
+            if (said) voice.say({ source: said.source, text: said.text, key: said.key, interrupt: said.urgent, cutOwn: said.urgent });
+            setStopConfirm((r) => (r === null || Math.abs(r - sg.view.confirm) < 0.05 ? r : sg.view.confirm));
+          }
+          if (sg && !conductorRef.current.has(STOP)) {
+            const a = sg.answer;
+            const last = brainRef.current.adaptations.slice().reverse().find((x) => x.situations.includes("stop_signal"));
+            if (last && a) last.detail = { ...last.detail, note: `${last.detail?.note ?? ""}; they chose to ${a.choice === "end" ? "stop (saved to finish later)" : "carry on"} (${a.by === "arms" ? a.choice === "end" ? "arms kept crossed" : "arms down" : "the button"}) after ${Math.round((a.at - sg.view.since) / 1000)} s` };
+            stopGoalRef.current = null;
+            stopClickRef.current = null;
+            setStopConfirm(null);
+            stopWatchRef.current.reset();
+            if (a?.choice === "end") stopEndAtRef.current = Date.now();
+            else coachingBrain.setVoiceEnabled(uiRef.current.voiceOn);
+          }
+          // Ending: once "we'll stop here" has been said (or 8 s), saved to finish later.
+          if (stopEndAtRef.current !== null) {
+            const since = Date.now() - stopEndAtRef.current;
+            if ((since > 800 && !voice.busy()) || since > 8000) {
+              stopEndAtRef.current = null;
+              writeDebugLog("warning", "SESSION", "Stop signal: saving and ending (paused)");
+              endRef.current(true, { status: "paused", reason: "stop_signal" });
+            }
           }
           const g = fallGoalRef.current;
           if (g && conductorRef.current.current === FALL) {
@@ -2983,8 +3044,8 @@ At most two short natural spoken sentences. No lists.`
         }
         // Present or not, placed or not: the flow knows, and says why reps stand still (lib/conductor/flow.ts freeze).
         flowRef.current.seen(present);
-        const fz = fallGoalRef.current ? "safety" : flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHeld() || stationScanDue()) ? "scan" : null);
-        const why = fz === "safety" ? "possible fall: asking if they're all right" : fz === "away" ? "patient out of view" : fz === "reposition" ? "repositioning" : fz === "scan" ? "scanning" : null;
+        const fz = fallGoalRef.current || stopGoalRef.current || stopEndAtRef.current !== null ? "safety" : flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHeld() || stationScanDue()) ? "scan" : null);
+        const why = fz === "safety" ? (fallGoalRef.current ? "possible fall: asking if they're all right" : "arms crossed: asking if they want to stop") : fz === "away" ? "patient out of view" : fz === "reposition" ? "repositioning" : fz === "scan" ? "scanning" : null;
         inferenceLoop.setFrozen(fz);
         if (why !== frozenLoggedRef.current) {
           writeDebugLog("info", "SESSION", why ? `Reps paused: ${why}` : "Reps carry on");
@@ -3288,7 +3349,7 @@ At most two short natural spoken sentences. No lists.`
         const sdR = sideR === "both" ? null : sideR;
         const rc = reachRef.current;
         // v0.82.0: the quick check waits while the fall check (higher) has the conductor.
-        if (rc && pR && conductorRef.current.current !== FALL) {
+        if (rc && pR && conductorRef.current.current !== FALL && conductorRef.current.current !== STOP) {
           const feats = inferenceLoop.getFeatures();
           const armSide = sdR ?? "right";
           const straight = feats?.[armSide === "left" ? "leftElbowBent" : "rightElbowBent"] !== true;
@@ -4361,6 +4422,8 @@ At most two short natural spoken sentences. No lists.`
         }}>
           {/* v0.82.0: after a possible fall, the coach asks if they're all right. */}
           {fallRaise !== null && <FallCheckCard raise={fallRaise} isMobile={isMobile} onOkay={() => { fallClickRef.current = true; }} />}
+          {/* v0.83.0: arms crossed: the coach asks if they want to stop (under the fall check if both are open). */}
+          {stopConfirm !== null && fallRaise === null && <StopCheckCard confirm={stopConfirm} isMobile={isMobile} onAnswer={(c) => { stopClickRef.current = c; }} />}
           {/* Walked away: the coach says so, counts down, and offers "I'm back". */}
           {(away.kind === "paused" || away.kind === "countdown") && (
             <div role="alert" style={{

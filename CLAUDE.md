@@ -360,7 +360,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Not yet tried with a real fall (no recording of one): the thresholds are from simulated bodies and the real
   recordings' false alarms. Next in S4: the stop signal (after its assessment, BACKLOG.md), lighting all session.
 
-## The stop signal: assessment, log only (v0.82.1, BACKLOG.md "A stop signal", the owner's idea)
+## The stop signal (v0.82.1 assessment, v0.83.0 live behind a switch; BACKLOG.md "A stop signal", the owner's idea)
 
 - `lib/safety/stopSignal.ts` (pure, `stopSignal.test.ts`): `crossRead` (facing the camera, each wrist `PAST_MID` 0.2
   shoulder widths past the middle onto the other side by the anatomical labels, both at chest height `BAND_TOP` 0.15
@@ -368,8 +368,16 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `StopSignalWatch` (held `HOLD_MS` 1.5 s, gaps `GAP_MS` forgiven, fires once per crossing).
 - It never fires on the real recordings (the test; 0 of 43, longest crossed 0.6 s). Recordings with `stop` in the name are
   deliberate crossings (hits), reported by the test (lib/testing/recordings/README.md).
-- SessionRunner logs it only (`stopWatchRef`, beside the fall watch; STOP lines when it would fire and for any crossing of
-  0.5 s or more). Nothing is shown or said. The pause and confirm come only after the hits are measured.
+- SessionRunner logs it (`stopWatchRef`, beside the fall watch; STOP lines when it fires and for any crossing of 0.5 s or
+  more). With Coach Lab `stopSignalOn` ("Cross your arms to stop (being tested)", Coaching cues, default OFF until the
+  hits are measured; never in captures) it is live (v0.83.0): `StopGoal` (`lib/conductor/goals/stop.ts`, `STOP`,
+  priority 90, under the fall check; `stop.test.ts` through the simulator) pauses at once (reps frozen "safety", the
+  brain's voice off, the walk-away watch and other Playbook lines stopped, `stop_signal` safety 97 in charge) and asks
+  `STOP_ASK_LINE`; once heard, arms kept crossed `CONFIRM_MS` 3 s end the session (`STOP_END_LINE`, then saved as paused,
+  `pause_reason` "stop_signal", after the line is said: `stopEndAtRef`), arms down (seen) `UNCROSS_MS` 1 s carry on;
+  `components/session/StopCheckCard.tsx` shows the question, the crossed arms filling, Carry on / End session (Enter,
+  Escape); asked again every 20 s. The camera line tells the patient (`STOP_TELL_LINE`). A `flag_for_physio`
+  adaptation records it and the choice. Facing the camera only.
 
 ## The set-up on the conductor: the first look, the stand question, the first placement (v0.81.0, docs/LEENA.md S3 PR 3)
 
