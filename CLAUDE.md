@@ -333,6 +333,26 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## Knowing the patient among others (v0.79.0, the owner: "what happens if a support worker sits by their side … leaves and comes back? How can Leena maintain the session?")
+
+- The patient's build (`lib/people/bodySignature.ts`, pure, tested): from BlazePose's 3D points, proportions that don't
+  change with turning, distance or standing (shoulder width, upper arm, thigh, hip width against the torso; forearm
+  against the upper arm), the median of many frames (`BodySignature`, `LEARN_MIN` 30, a newcomer's `CHECK_MIN` 10),
+  compared as a mean log ratio (`sigDiff`; different over `SIG_DIFF` 0.14, the same under `SIG_SAME` 0.08, else unknown).
+  No face or picture. First guesses: every check logs "build difference" on PEOPLE lines, to tune from real runs.
+- `PersonLock` (lib/people/personLock.ts) learns it while sure (`update(…, worlds)`, the poses' keypoints3D) and checks
+  anyone taken after a gap (back in the chair, or a lone person steady in view; `checkBuild`, at most `CHECK_MAX_MS`):
+  clearly someone else is never taken (`stranger`; a care worker sitting in the patient's chair); unknown (no 3D, not yet
+  learned) is taken as before.
+- A raised hand settles it (`handsUp` from handRaise.ts, held `RAISE_MS`): Leena asks (`asking`) when unsure for
+  `ASK_AFTER_MS` 10 s, when a stranger is where the patient should be, and when others are in view the moment the patient
+  is placed (`confirm`: reps wait; she carries on with her pick after `CONFIRM_GIVE_MS` 20 s or once they're alone). The
+  person with a hand up becomes the patient (`chosen`, the build learned afresh) and she says `CHOSEN_LINE`. The words are
+  `peopleLine` (name, and the profile's caregiver: "Hello to your helper too…", "Could they move back a little…"); the
+  Playbook's `not_just_you` restarts its ladder when the ask starts (`peopleAsk` as its key).
+- `NUM_POSES` 3 (was 2), so a third person can't push the patient out of the tracking.
+- Not yet tried with real people; a person on a TV or poster in view at placement would bring the confirm question.
+
 ## How low Leena may take a target (v0.78.0, the owner: "give me this as a setting in the coach panel")
 
 - Coach Lab `easeFloorPct` ("Leena may lower a target to no less than", Coaching cues, 75-100 %, default 75 = the side
@@ -933,8 +953,8 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 ## The person lock (v0.61.0, docs/LEENA.md S5, the owner's decision 3: "keep following the patient, and pause only when unsure")
 
 - Tracking (`lib/pose/multiPoseDetector.ts`): MediaPipe's Pose Landmarker (`@mediapipe/tasks-vision` `TASKS_VERSION`
-  1.2.3, the wasm from jsdelivr, the `pose_landmarker_full` model from Google's storage; VIDEO mode, `NUM_POSES` 2:
-  the patient and one other). The same BlazePose body model as before, turned into the old detector's shape (`toPose`:
+  1.2.3, the wasm from jsdelivr, the `pose_landmarker_full` model from Google's storage; VIDEO mode, `NUM_POSES` 3 since v0.79.0 (was 2):
+  the patient and others). The same BlazePose body model as before, turned into the old detector's shape (`toPose`:
   pixels, visibility as the score, keypoints3D from the world landmarks), so nothing downstream changed. GPU first,
   CPU if the GPU won't start or drops the person every other frame (`FlickerWatch`, seen in headless Chromium).
   `createPoseSource` (createPoseDetector.ts) falls back to the single-person detector if it can't load, or when Coach

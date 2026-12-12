@@ -205,6 +205,12 @@ describe("not_just_you (v0.61.0, the person lock)", () => {
     expect(log.some((l) => /^40500 end not_just_you/.test(l))).toBe(true);
     expect(pb.inCharge).toBeNull();
   });
+  it("v0.79.0: asking for a raised hand starts the ladder again with the ask", () => {
+    const { log } = play([[0, { peopleUnsure: true }], [10000, { peopleUnsure: true, peopleAsk: "unsure" }]], 12000);
+    const steps = log.filter((l) => l.includes("not_just_you"));
+    expect(steps.some((l) => /^10000 .*now unsure/.test(l))).toBe(true);
+    expect(steps.filter((l) => /step not_just_you say/.test(l) || /say/.test(l) && l.includes("step")).length).toBeGreaterThanOrEqual(2);
+  });
   it("a moment's doubt says nothing", () => {
     const { log } = play([[0, { peopleUnsure: true }], [600, { peopleUnsure: false }]], 3000);
     expect(log.filter((l) => l.includes("not_just_you"))).toEqual([]);

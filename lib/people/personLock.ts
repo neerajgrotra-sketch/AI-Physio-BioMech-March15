@@ -16,10 +16,22 @@
 //     freeze (the loop) and Leena says she'll wait until it's just them (the Playbook's `not_just_you`).
 //   - A lone person who doesn't fit, steady for `STEADY_MS`, becomes the patient (`relocked`): they moved, or came back
 //     somewhere else. With others in view she waits.
+//
+// v0.79.0 (the owner: "how can Leena ensure to maintain the session?"):
+//   - The patient's build (lib/people/bodySignature.ts), learned from the 3D body while the lock is sure. Someone taken
+//     as the patient after a gap (back in the chair, or a lone person steady in view) is checked against it first;
+//     clearly someone else (a care worker sitting in the patient's chair) is never taken (`stranger`).
+//   - A raised hand settles it: when she can't tell (`ASK_AFTER_MS` unsure, a stranger in the patient's place, or other
+//     people in view the moment the patient is placed: `confirm`), Leena asks the patient to raise a hand (`asking`),
+//     and whoever holds a hand up for `RAISE_MS` becomes the patient (`chosen`), their build learned afresh. Placed with
+//     others in view, she carries on with her pick after `CONFIRM_GIVE_MS` if no hand comes (`confirmed`).
 // Pure, no DOM: personLock.test.ts. Body points are picture fractions (x across, y down), as the loop's frames.
 // ============================================================
 
 import type { PoseLandmarksMap } from "@/lib/types/pose";
+import type { V3 } from "@/lib/biomechanics/world3d";
+import { handsUp, RAISE_MS, GAP_MS as RAISE_GAP_MS } from "@/lib/session/handRaise";
+import { BodySignature, compare, sampleOf, CHECK_MIN, LEARN_MIN } from "./bodySignature";
 
 export const SEEN = 0.5;        // a body point counts from this score
 export const JUMP = 0.5;        // frame to frame: the shoulders' middle moves less than this many sizes
@@ -31,12 +43,19 @@ export const MARGIN = 0.35;     // the best fit must beat the next by this much 
 export const STEADY_MS = 1500;  // a lone person who doesn't fit becomes the patient after this, steady
 export const MIN_SIZE = 0.06;   // sizes never count as smaller than this (picture heights)
 export const HOME_MS = 3000;    // where the patient usually is: an average over about this long
+export const ASK_AFTER_MS = 10000;    // unsure this long: ask the patient to raise a hand
+export const CONFIRM_GIVE_MS = 20000; // placed with others in view and no hand raised: carry on with the pick
+export const CHECK_MAX_MS = 1500;     // a return that can't be checked (no 3D) is taken after at most this
 
 /** One person's body: the shoulders' middle (picture fractions) and a size (picture heights). */
 export type Body = { x: number; y: number; size: number };
 
 export type LockState = "free" | "patient" | "unsure" | "none";
-export type LockEvent = "locked" | "unsure" | "sure" | "relocked" | "back" | "others" | "alone";
+export type LockEvent = "locked" | "unsure" | "sure" | "relocked" | "back" | "others" | "alone"
+  | "ask" | "chosen" | "stranger" | "confirmed";
+/** Why Leena asks for a raised hand: others in view when the patient was placed, unsure for a while, or someone not
+ *  built like the patient where the patient should be. */
+export type AskWhy = "confirm" | "unsure" | "stranger";
 export type LockResult = {
   /** Which pose is the patient (an index into the candidates), or null when nobody is in view. */
   index: number | null;
@@ -45,6 +64,10 @@ export type LockResult = {
   others: number;
   /** What changed this frame, for the log. */
   events: LockEvent[];
+  /** v0.79.0: asking the patient to raise a hand, and why; null when not. */
+  asking: AskWhy | null;
+  /** The build difference of a check this frame (bodySignature.ts), for the log. */
+  diff?: number | null;
 };
 
 const seen = (p?: { score?: number }) => !!p && (p.score ?? 1) >= SEEN;
@@ -70,25 +93,44 @@ export function gapOf(b: Body, ref: Body, aspect: number): { dist: number; ratio
   return { dist, ratio, cost: dist + 2 * Math.log(ratio) };
 }
 
+const near = (a: Body, b: Body, aspect: number) => { const g = gapOf(a, b, aspect); return g.dist < JUMP && g.ratio < SIZE_JUMP; };
+
+type Raiser = { body: Body; since: number; lastUp: number };
+/** Someone being checked against the patient's build before being taken as the patient. */
+type Check = { body: Body; since: number; sig: BodySignature };
+type Verdict = "same" | "different" | "unknown" | "wait";
+
 export class PersonLock {
   private locked = false;
   private last: Body | null = null;   // where the patient was last seen (surely)
   private lastAt = -Infinity;
   private state: LockState = "none";
   private others = 0;
-  private stray: { body: Body; since: number } | null = null; // a lone person who doesn't fit, and since when
   // Where the patient usually is (a slow average while sure). Someone walking right in front of the patient can merge
   // with them for a moment, and `last` follows that; coming back, the patient is matched against home too.
   private home: Body | null = null;
+  private sig = new BodySignature();       // the patient's build
+  private check: Check | null = null;      // a return or a lone person being checked (and, for a lone one, kept steady)
+  private stranger: Body | null = null;    // someone found not to be the patient (not taken while they stay there)
+  private unsureSince: number | null = null;
+  private ask: { why: AskWhy; since: number } | null = null;
+  private raisers: Raiser[] = [];
+  private lastDiff: number | null = null;
 
   get isLocked() { return this.locked; }
   get current() { return this.state; }
+  get asking() { return this.ask?.why ?? null; }
 
   /** Forget everything (a new session). */
-  reset() { this.locked = false; this.last = null; this.lastAt = -Infinity; this.state = "none"; this.others = 0; this.stray = null; this.home = null; }
+  reset() {
+    this.locked = false; this.last = null; this.lastAt = -Infinity; this.state = "none"; this.others = 0; this.home = null;
+    this.sig.clear(); this.check = null; this.stranger = null; this.unsureSince = null; this.ask = null; this.raisers = [];
+  }
 
-  update(t: number, people: PoseLandmarksMap[], aspect: number, placed: boolean): LockResult {
+  /** `worlds`: each pose's keypoints3D (BlazePose's 33 points in metres), for the build; optional. */
+  update(t: number, people: PoseLandmarksMap[], aspect: number, placed: boolean, worlds?: (V3[] | undefined)[]): LockResult {
     const events: LockEvent[] = [];
+    let diff: number | null | undefined;
     const bodies = people.map((lm) => bodyOf(lm, aspect));
     const readable = bodies.map((b, i) => (b ? i : -1)).filter((i) => i >= 0);
     const finish = (index: number | null, state: LockState): LockResult => {
@@ -97,12 +139,19 @@ export class PersonLock {
       if (this.locked && others === 0 && this.others > 0) events.push("alone");
       this.others = others;
       if (state === "unsure" && this.state !== "unsure") events.push("unsure");
-      if (state === "patient" && this.state === "unsure" && !events.includes("relocked") && !events.includes("back")) events.push("sure");
+      if (state === "patient" && this.state === "unsure" && !events.some((e) => e === "relocked" || e === "back" || e === "chosen" || e === "confirmed")) events.push("sure");
+      if (state === "unsure") { if (this.unsureSince === null) this.unsureSince = t; } else this.unsureSince = null;
+      if (state === "patient") this.ask = null;
+      // Unsure for a while with nobody being checked: ask for a hand.
+      if (state === "unsure" && !this.ask && !this.check && this.unsureSince !== null && t - this.unsureSince >= ASK_AFTER_MS) {
+        this.ask = { why: "unsure", since: t }; events.push("ask");
+      }
       this.state = state;
-      return { index, state, others, events };
+      return { index, state, others, events, asking: this.ask?.why ?? null, ...(diff !== undefined ? { diff } : {}) };
     };
 
-    if (!people.length) { this.stray = null; return finish(null, "none"); }
+    // Nobody in view: the person found not to be the patient has gone too.
+    if (!people.length) { this.check = null; this.raisers = []; this.stranger = null; return finish(null, "none"); }
     // Nobody readable (shoulders unseen): keep the old behaviour, the first pose, nothing learned.
     if (!readable.length) return finish(0, this.locked ? (this.state === "unsure" ? "unsure" : "patient") : "free");
 
@@ -111,25 +160,44 @@ export class PersonLock {
       if (state === "patient") {
         const h = this.home, k = fresh || !h ? 1 : Math.min(1, Math.max(0, t - this.lastAt) / HOME_MS);
         this.home = h ? { x: h.x + (b.x - h.x) * k, y: h.y + (b.y - h.y) * k, size: h.size + (b.size - h.size) * k } : b;
+        this.sig.add(sampleOf(worlds?.[i]));
+        this.check = null; this.stranger = null;
       }
-      this.last = b; this.lastAt = t; this.stray = null;
+      this.last = b; this.lastAt = t;
       return finish(i, state);
     };
 
     if (!this.locked) {
       let pick = -1;
       if (this.last && t - this.lastAt <= GAP_MS) {
-        const near = readable.map((i) => ({ i, g: gapOf(bodies[i]!, this.last!, aspect) }))
+        const close = readable.map((i) => ({ i, g: gapOf(bodies[i]!, this.last!, aspect) }))
           .filter((c) => c.g.dist < JUMP && c.g.ratio < SIZE_JUMP).sort((a, b) => a.g.cost - b.g.cost);
-        if (near.length) pick = near[0].i;
+        if (close.length) pick = close[0].i;
       }
       if (pick < 0) pick = readable.slice().sort((a, b) =>
         bodies[b]!.size - bodies[a]!.size || Math.abs(bodies[a]!.x - 0.5) - Math.abs(bodies[b]!.x - 0.5))[0];
-      if (placed) { this.locked = true; events.push("locked"); return take(pick, "patient", true); }
-      return take(pick, "free");
+      if (!placed) return take(pick, "free");
+      this.locked = true; events.push("locked");
+      // Others in view the moment the patient is placed: was the pick right? Ask for a hand; count nothing meanwhile.
+      if (readable.length > 1) {
+        this.ask = { why: "confirm", since: t }; events.push("ask");
+        this.sig.add(sampleOf(worlds?.[pick]));
+        return take(pick, "unsure", true);
+      }
+      return take(pick, "patient", true);
     }
 
-    // Locked: who fits where the patient was last seen?
+    // A raised hand, while asking, settles who the patient is.
+    if (this.ask) {
+      const chosen = this.raisedHand(t, readable, bodies, people, aspect);
+      if (chosen !== null) {
+        this.sig.clear(); this.home = null; this.raisers = [];
+        events.push("chosen");
+        return take(chosen, "patient", true);
+      }
+    } else this.raisers = [];
+
+    // Who fits where the patient was last seen?
     const fresh = t - this.lastAt <= GAP_MS;
     const maxDist = fresh ? JUMP : MATCH, maxRatio = fresh ? SIZE_JUMP : SIZE_MATCH;
     const fitsOf = (ref: Body | null, dMax: number, rMax: number) => ref
@@ -140,30 +208,108 @@ export class PersonLock {
     for (const c of [...fitsOf(this.last, maxDist, maxRatio), ...fitsOf(this.home, MATCH, SIZE_MATCH)])
       if (!best.has(c.i) || best.get(c.i)!.g.cost > c.g.cost) best.set(c.i, c);
     const fits = [...best.values()].sort((a, b) => a.g.cost - b.g.cost);
-    if (fits.length === 1 || (fits.length > 1 && fits[1].g.cost - fits[0].g.cost >= MARGIN)) {
-      if (this.state === "none") events.push("back"); // the patient back in view (from unsure it is "sure")
-      return take(fits[0].i, "patient");
+    const clear = fits.length === 1 || (fits.length > 1 && fits[1].g.cost - fits[0].g.cost >= MARGIN);
+
+    // Placed with others in view, waiting for a hand: follow the pick and count nothing, until a hand, until they're
+    // alone, or until CONFIRM_GIVE_MS.
+    if (this.ask?.why === "confirm" && clear) {
+      const i = fits[0].i;
+      if (readable.length === 1) return take(i, "patient");
+      if (t - this.ask.since >= CONFIRM_GIVE_MS) { events.push("confirmed"); return take(i, "patient"); }
+      this.sig.add(sampleOf(worlds?.[i]));
+      return take(i, "unsure");
+    }
+
+    if (clear) {
+      const i = fits[0].i;
+      // A continuation: the patient.
+      if (fresh && !this.check && this.state !== "none" && !(this.state === "unsure" && this.ask?.why === "stranger")) return take(i, "patient");
+      // Where the stranger is: only someone built like the patient is taken (the patient may have swapped back in).
+      if (this.stranger && near(bodies[i]!, this.stranger, aspect)) return this.nearStranger(t, i, bodies[i]!, sampleOf(worlds?.[i]), aspect, take, finish);
+      // A return (after a gap, or from nobody in view): check the build first, when it is known.
+      const v = this.checkBuild(t, bodies[i]!, sampleOf(worlds?.[i]), aspect);
+      if (v === "wait") return finish(i, "unsure");
+      if (v === "different") { diff = this.lastDiff; return this.strangerFound(t, i, events, finish); }
+      if (this.lastDiff !== null) diff = this.lastDiff;
+      if (this.state === "none") events.push("back");
+      return take(i, "patient");
     }
     if (fits.length > 1) {
       // Two people where the patient is: follow the closer fit on screen, but count nothing until it's clear.
-      this.stray = null;
+      this.check = null;
       return finish(fits[0].i, "unsure");
     }
-    // Nobody fits. A lone person steady for STEADY_MS becomes the patient; with others in view, wait.
+    // Nobody fits. A lone person steady for STEADY_MS, and not clearly someone else, becomes the patient; with others
+    // in view, wait.
     if (readable.length === 1) {
       const i = readable[0], b = bodies[i]!;
-      if (this.stray && gapOf(b, this.stray.body, aspect).dist < JUMP && gapOf(b, this.stray.body, aspect).ratio < SIZE_JUMP) {
-        this.stray.body = b;
-        if (t - this.stray.since >= STEADY_MS) { events.push("relocked"); return take(i, "patient", true); }
-      } else this.stray = { body: b, since: t };
+      if (this.stranger && gapOf(b, this.stranger, aspect).dist < MATCH) return this.nearStranger(t, i, b, sampleOf(worlds?.[i]), aspect, take, finish);
+      const v = this.checkBuild(t, b, sampleOf(worlds?.[i]), aspect);
+      if (v === "different") { diff = this.lastDiff; return this.strangerFound(t, i, events, finish); }
+      if (t - this.check!.since >= STEADY_MS && v !== "wait") {
+        if (this.lastDiff !== null) diff = this.lastDiff;
+        events.push("relocked");
+        return take(i, "patient", true);
+      }
       return finish(i, "unsure");
     }
-    this.stray = null;
+    this.check = null;
     // Several people, none where the patient was: the nearest to where the patient was last seen, frozen.
     const nearest = this.last
       ? readable.slice().sort((a, b) => gapOf(bodies[a]!, this.last!, aspect).cost - gapOf(bodies[b]!, this.last!, aspect).cost)[0]
       : readable[0];
     return finish(nearest, "unsure");
+  }
+
+  /**
+   * A newcomer's build against the patient's, over a few frames: "same" / "different" once known; "unknown" when the
+   * build can't tell (the patient's not learned yet, no 3D, too few features, or in between), which is taken as before;
+   * "wait" while gathering. Someone who moves away (JUMP) starts the check again.
+   */
+  private checkBuild(t: number, b: Body, s: ReturnType<typeof sampleOf>, aspect: number): Verdict {
+    if (!this.check || !near(b, this.check.body, aspect)) this.check = { body: b, since: t, sig: new BodySignature() };
+    const k = this.check;
+    k.body = b;
+    k.sig.add(s);
+    const r = compare(this.sig, k.sig);
+    this.lastDiff = r.diff;
+    if (r.verdict !== "unknown") return r.verdict;
+    if (this.sig.count < LEARN_MIN || t - k.since >= CHECK_MAX_MS || k.sig.count >= CHECK_MIN) return "unknown";
+    return "wait";
+  }
+
+  /** Someone where the stranger was: still checked, and taken only on a clear "same". */
+  private nearStranger(t: number, i: number, b: Body, s: ReturnType<typeof sampleOf>, aspect: number,
+    take: (i: number, s: LockState) => LockResult, finish: (i: number | null, s: LockState) => LockResult): LockResult {
+    this.stranger = b;
+    const v = this.checkBuild(t, b, s, aspect);
+    if (v === "same") { this.ask = null; return take(i, "patient"); }
+    if (v === "different") this.check = null; // checked again from fresh frames
+    return finish(i, "unsure");
+  }
+
+  private strangerFound(t: number, i: number, events: LockEvent[], finish: (i: number | null, s: LockState) => LockResult): LockResult {
+    this.stranger = this.check?.body ?? null;
+    this.check = null;
+    events.push("stranger");
+    if (!this.ask) { this.ask = { why: "stranger", since: t }; events.push("ask"); }
+    return finish(i, "unsure");
+  }
+
+  /** The person holding a hand up for RAISE_MS (blips under the hand raise's GAP_MS forgiven), or null. */
+  private raisedHand(t: number, readable: number[], bodies: (Body | null)[], people: PoseLandmarksMap[], aspect: number): number | null {
+    const used = new Set<Raiser>();
+    let pick: number | null = null;
+    for (const i of readable) {
+      if (handsUp({ timestamp: t, landmarks: people[i], personDetected: true, sourceWidth: aspect, sourceHeight: 1 }) === 0) continue;
+      const b = bodies[i]!;
+      let r = this.raisers.find((x) => !used.has(x) && gapOf(b, x.body, aspect).dist < JUMP && t - x.lastUp <= RAISE_GAP_MS);
+      if (!r) { r = { body: b, since: t, lastUp: t }; this.raisers.push(r); }
+      r.body = b; r.lastUp = t; used.add(r);
+      if (t - r.since >= RAISE_MS && pick === null) pick = i;
+    }
+    this.raisers = this.raisers.filter((r) => t - r.lastUp <= RAISE_GAP_MS);
+    return pick;
   }
 }
 
@@ -177,10 +323,37 @@ export function lockLine(r: LockResult): string {
     back: "the patient back where they were",
     others: "someone else in view",
     alone: "only the patient in view again",
+    ask: `asking the patient to raise a hand (${r.asking ?? "?"})`,
+    chosen: "a raised hand: that person is the patient (build learned again)",
+    stranger: "not built like the patient: not taken as the patient",
+    confirmed: "no hand raised: carrying on with the person placed",
   };
-  return `${r.events.map((e) => what[e]).join("; ")} (people in view: ${r.others + (r.index === null ? 0 : 1)})`;
+  const d = r.diff === undefined ? "" : `, build difference ${r.diff === null ? "unknown" : r.diff.toFixed(3)}`;
+  return `${r.events.map((e) => what[e]).join("; ")} (people in view: ${r.others + (r.index === null ? 0 : 1)}${d})`;
 }
 
 /** What Leena says while unsure (the Playbook's `not_just_you`), and its short repeat. */
 export const NOT_JUST_YOU_LINE = "I can see someone else close to you. I'll wait until I can tell it's just you, then we'll carry on.";
 export const NOT_JUST_YOU_RETRY = "I'll wait until it's just you in the picture.";
+
+/**
+ * v0.79.0: the words for the `not_just_you` situation: waiting (unsure, not asking), or asking for a hand. `helper`: the
+ * patient's profile says a caregiver is with them, so the second person is greeted, not treated as a stranger.
+ */
+export function peopleLine(o: { name?: string | null; helper?: boolean; asking: AskWhy | null; retry: boolean }): string {
+  const n = o.name?.trim();
+  const you = n ? `${n}, please` : "Please";
+  if (!o.asking) {
+    if (o.helper) return o.retry ? "I'll wait until I can see just you." : "Your helper is quite close to you. Could they move back a little, so I can see just you?";
+    return o.retry ? NOT_JUST_YOU_RETRY : NOT_JUST_YOU_LINE;
+  }
+  if (o.retry) return "Just raise one hand for a moment, so I know which one is you.";
+  if (o.asking === "confirm") {
+    const lead = o.helper ? "Hello to your helper too." : "I can see more than one person.";
+    return `${lead} ${you} raise one hand for a moment, so I know which one is you.`;
+  }
+  return `${you} raise one hand for a moment, so I know it's you.`;
+}
+
+/** Said when a raised hand settles it. */
+export const CHOSEN_LINE = "Thank you, got you. Let's carry on.";

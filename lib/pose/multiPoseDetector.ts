@@ -14,7 +14,7 @@ export const TASKS_VERSION = "1.2.3"; // keep equal to package.json's @mediapipe
 export const WASM_PATH = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${TASKS_VERSION}/wasm`;
 export const MODEL_PATH =
   "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
-export const NUM_POSES = 2; // the patient and one other person
+export const NUM_POSES = 3; // the patient and two others (v0.79.0: was 2; a third person could push the patient out)
 
 /** What the inference loop calls: every person seen in the frame, best first. */
 export type PoseSource = {

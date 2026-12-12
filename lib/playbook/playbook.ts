@@ -58,6 +58,8 @@ export type PlaybookSnapshot = {
   coaching?: string[];
   /** v0.61.0: the person lock isn't sure which person is the patient (lib/people/personLock.ts); reps are frozen. */
   peopleUnsure?: boolean;
+  /** v0.79.0: the person lock is asking the patient to raise a hand (why), or null. */
+  peopleAsk?: string | null;
 };
 
 /** A step: due on the snapshot and the time in the situation; run once, or again every `every` ms while still due. */
@@ -121,6 +123,8 @@ export const SITUATIONS: SituationDef[] = [
   { id: "not_just_you", group: "people", priority: 74, stages: ["exercise", "reach", "positioning"], startMs: 1000, endMs: 500,
     detect: (s) => !!s.peopleUnsure && (s.phase === "running" || s.phase === "placing") && s.seen,
     words: "not sure which person is the patient (someone else close by, or the tracking jumped)",
+    // v0.79.0: asking for a raised hand starts the ladder again with the ask.
+    key: (s) => s.peopleAsk ?? "wait",
     ladder: [
       { id: "say", due: () => true },
       { id: "retry", due: () => true, after: { step: "say", ms: 15000 }, every: 15000 },
