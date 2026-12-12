@@ -123,6 +123,8 @@ export function simulate(goals: Goal[], patient: PatientScript, o: {
   /** v0.80.0: the camera's view for the scan goal (body points and lighting), and whether the patient is placed. */
   scan?: (t: number) => SessionState["scan"];
   placed?: (t: number) => boolean;
+  /** v0.81.0: the camera's view for the set-up goal (`busy`: the voice is speaking now). */
+  setup?: (t: number, busy: boolean) => SessionState["setup"];
 } = {}): SimResult {
   let t = 0;
   const clock = () => t;
@@ -152,7 +154,7 @@ export function simulate(goals: Goal[], patient: PatientScript, o: {
     events.push({ t, event: "chosen", kind: line.kind ?? "?", text: line.text, arm: armNow });
     const wanted = conductor.stillValid(line);
     voice.say({
-      source: line.source, text: line.text, interrupt: line.urgent, cutOwn: line.urgent, maxWaitMs: line.maxWaitMs,
+      source: line.source, text: line.text, key: line.key, interrupt: line.urgent, cutOwn: line.urgent, maxWaitMs: line.maxWaitMs,
       stillWanted: wanted,
     });
   };
@@ -177,7 +179,7 @@ export function simulate(goals: Goal[], patient: PatientScript, o: {
     o.onTick?.(t, voice);
     const s: SessionState = {
       t, voice: { busy: voice.busy() }, arm: { metric: armNow, sample: EMPTY_SAMPLE }, held: o.held?.(t) ?? false,
-      placed: o.placed?.(t), scan: o.scan?.(t),
+      placed: o.placed?.(t), scan: o.scan?.(t), setup: o.setup?.(t, voice.busy()),
     };
     const move = conductor.tick(s);
     move?.events?.forEach((ev) => moves.push({ t, ev }));

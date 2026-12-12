@@ -333,6 +333,28 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## The set-up on the conductor: the first look, the stand question, the first placement (v0.81.0, docs/LEENA.md S3 PR 3)
+
+- `SetupGoal` (`lib/conductor/goals/setup.ts`, `SETUP`, priority 70, pure, tested in `goals/setup.test.ts` through the
+  simulator) runs the session's opening: FirstLook ("I can't see you yet", "move back a bit", then `seenLine` when there
+  is no stand question), the stand question (StandInvite: the ask once the camera has settled, its repeat every
+  `ASK_RETRY_MS` 8 s while the voice is quiet, "step back" while too close, then the ask again; a raised hand counts
+  only once the ask has been heard, `ASK_HEARD_*`; a click fills the same ring), then waits for the positioning tracker
+  to lock. `holdReps` throughout. `view` (stage looking / asking / placing, the panel's `issue`, the rep gate's
+  `failure`, the raise ring, `clickDone`) is what the screen shows meanwhile. Events: `setup_log` (LOOK / STAND log
+  lines) and `setup_restart` (the tracker starts over once she has said what she sees). `SessionState.setup` is its
+  input (`SetupInput`: the frame, seen, too close, the legs, the tracker's result, the set-up's posture, the click);
+  `CoachLine.key` carries the voice's key.
+- `useFramingIntelligence` takes the session's conductor (4th argument; SessionRunner passes `conductorRef.current`),
+  opens the goal in `configureStandInvite` (reopened if a reset cleared it), ticks the conductor while `SETUP` is in
+  charge and carries out its lines and events. After the goal (placed once), the invite's done state still runs in the
+  hook every frame (standing up praised, sitting down after choosing to stand), as does the posture time per exercise.
+  Its own ask-heard, hand-raise and voice calls for the look and the question are gone.
+- The Playbook still watches the `question` situation (log, in charge), but SessionRunner no longer speaks its ladder:
+  the goal says the ask and its repeats. `not_placed` keeps the placement ladder (where to move), as do re-placements
+  later in the session (the tracker and the ladder, not a goal).
+- Next: S4 (safety: a fall, the stop signal), and splitting SessionRunner as more of it moves onto the conductor.
+
 ## The station scan on the conductor (v0.80.0, docs/LEENA.md S3 PR 2, the owner: "start" on moving the scans and placement into the conductor)
 
 - The spoken body scan (each station's first placement with no arm quick check covering it: knees, sit to stand, a
@@ -349,7 +371,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   frame, the lighting every 300 ms, the measured joint), and on the goal closing opens the reps' intro as before.
   `scanHoldRef` / `scanStillRef` are gone (`scanHeld()` = the goal is open); `startScan` is now the quick check's silent
   scan only, `showScan` the animation. The simulator takes `scan`, `placed` and returns `moves`.
-- Next: placement and the stand question as goals.
+- Next: placement and the stand question as goals (done in v0.81.0, below).
 
 ## Knowing the patient among others (v0.79.0, the owner: "what happens if a support worker sits by their side … leaves and comes back? How can Leena maintain the session?")
 

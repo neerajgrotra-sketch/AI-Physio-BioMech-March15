@@ -13,6 +13,9 @@ import { useRef, useState, useCallback } from "react";
 import { voice } from "@/lib/voice/voice";
 import { SessionFlow } from "@/lib/conductor/flow";
 import { placeFrame } from "@/lib/conductor/placement";
+import { Conductor } from "@/lib/conductor/conductor";
+import { EMPTY_SAMPLE } from "@/lib/conductor/state";
+import { SETUP, SetupGoal, type SetupView } from "@/lib/conductor/goals/setup";
 
 import { FramingMonitor } from "@/lib/framing/framingMonitor";
 import {
@@ -22,9 +25,6 @@ import {
 } from "@/lib/positioning/positionCoach";
 
 /** v0.45.1: the stand question is heard once the voice has been quiet this long after it started (not before MIN_MS). */
-const ASK_HEARD_MIN_MS = 1000;
-const ASK_HEARD_QUIET_MS = 600;
-const ASK_HEARD_MAX_MS = 15000;
 
 // setupFamily / FACING_ISSUES live in positionCoach.ts; the per-frame placement step in lib/conductor/placement.ts.
 
@@ -56,10 +56,9 @@ export type PositionGuide = {
   videoHeight: number;
 };
 import type { PrerequisiteResult } from "@/lib/framing/framingMonitor";
-import { PostureWatch, StandInvite, LINES as STAND_LINES, CLOSE_RETRY, legsOf, type StandMode, type Posture } from "@/lib/session/standInvite";
-import { FirstLook, LOOK_LINES, seenLine, tooCloseIn } from "@/lib/session/firstLook";
-import { DWELL_MS, type TapButton } from "@/lib/session/handTap";
-import { HandRaise } from "@/lib/session/handRaise";
+import { PostureWatch, StandInvite, legsOf, type StandMode, type Posture } from "@/lib/session/standInvite";
+import { FirstLook, tooCloseIn } from "@/lib/session/firstLook";
+import { type TapButton } from "@/lib/session/handTap";
 import { FramingEvaluator } from "@/lib/framing/framingEvaluator";
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import type { FramingPanelState } from "@/lib/framing/framingTypes";
@@ -144,13 +143,21 @@ function estimateCoverageFromFrame(
 
 type DebugLogger = (level: string, category: string, message: string, detail?: string) => void;
 
-export function useFramingIntelligence(patientProfile: PatientProfile, debugLogger?: DebugLogger, flowIn?: SessionFlow) {
+export function useFramingIntelligence(patientProfile: PatientProfile, debugLogger?: DebugLogger, flowIn?: SessionFlow,
+  conductorIn?: Conductor) {
   // The session's one picture of where it is (lib/conductor/flow.ts): placement, for which set-up, checked for which
   // exercise, the hands out of the picture. The screen passes its own; a stand-alone use gets one of its own.
   const ownFlowRef = useRef<SessionFlow | null>(null);
   const flow = flowIn ?? (ownFlowRef.current ??= new SessionFlow());
   const flowRef = useRef(flow);
   flowRef.current = flow;
+  // v0.81.0: the session's conductor (lib/conductor): the first look, the stand question and the first placement are
+  // its set-up goal (goals/setup.ts). The screen passes its own; a stand-alone use gets one of its own.
+  const ownConductorRef = useRef<Conductor | null>(null);
+  const conductor = conductorIn ?? (ownConductorRef.current ??= new Conductor());
+  const conductorRef = useRef(conductor);
+  conductorRef.current = conductor;
+  const setupGoalRef = useRef<SetupGoal | null>(null);
   const monitorRef   = useRef(new FramingMonitor(2000));
   const evaluatorRef = useRef(new FramingEvaluator());
 
@@ -192,12 +199,6 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // v0.22.1: every exercise's set-up, so the first placement suits the whole protocol (planSetup).
   // The set-ups placement plans for (v0.22.1), by the session plan's station (v0.54.0): "" when there is no plan.
   const planRef = useRef<Map<string, PositionSetup[]>>(new Map());
-  // v0.35.0 (the owner: the on-screen buttons tested poorly): a raised hand answers the stand question.
-  const handRaiseRef = useRef(new HandRaise(true));
-  // v0.45.1 (run A-F5D18BAB: "we'll do them seated" 1.5 s into the question): a raise counts only once the question has
-  // been said (the voice quiet ASK_HEARD_QUIET_MS after it started), or ASK_HEARD_MAX_MS at the latest.
-  const askHeardRef = useRef<{ at: number; quietSince: number | null } | null>(null);
-  const raiseLogRef = useRef({ at: 0, up: 0 }); // v0.35.1: what the camera saw of a raised hand, for the log
   const sitTappedRef = useRef<number | null>(null); // when the I'll sit button was clicked (its ring then fills)
   const postureTimeRef = useRef<Record<string, { seated: number; standing: number; last: number | null }>>({});
   const positionGuideKeyRef = useRef<string>("");
@@ -398,78 +399,46 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     let { tracked } = placeFrame(flowRef.current, positionTrackerRef.current, frame, setup, prescription.id, nowMs);
 
     const sitButton: PositionGuide["sitButton"] = undefined; // v0.35.0: no on-screen button (a raised hand instead)
-    let raise: PositionGuide["raise"];
-    let standPending = false;
-    // v0.32.0: Leena looks first. Until she has seen the patient and how they sit or stand, nothing else happens.
     const look = lookRef.current;
     const seenNow = !!frame?.personDetected && tracked.issue?.id !== "no_person";
     // v0.53.5 (run A-D6252B9C): standing read from knees at or just past the bottom edge too.
     const legsNow = legsOf(features.posture, frame as unknown as Parameters<typeof legsOf>[1]);
-    legsRef.current.update(nowMs, seenNow ? { legs: legsNow, hipY: features.hipCenterY, torso: features.torsoLength } : { legs: "unknown", hipY: null, torso: null });
-    let lookPending = false;
-    if (look && look.state !== "done") {
-      const step = look.update(nowMs, { legs: legsNow, hipY: features.hipCenterY, torso: features.torsoLength }, seenNow,
-        seenNow && tooCloseIn(frame as unknown as Parameters<typeof tooCloseIn>[0]));
-      if (step.event) debugLog("LOOK", step.event);
-      if (step.say) voice.say({ source: "position", text: step.say.text, key: step.say.key });
-      lookPending = step.pending;
-      if (!lookPending) {
-        positionTrackerRef.current.reset(); // placement (and holding still) starts after she has said what she sees
-        if (invite) invite.settled(); // the invite asks straight away, starting with "There you are."
-        else voice.say({ source: "system", text: seenLine(look.posture, setup.posture), key: "look_seen" });
+    const postureNow = { legs: legsNow, hipY: features.hipCenterY, torso: features.torsoLength };
+    legsRef.current.update(nowMs, seenNow ? postureNow : { legs: "unknown", hipY: null, torso: null });
+    const tooClose = seenNow && tooCloseIn(frame as unknown as Parameters<typeof tooCloseIn>[0]);
+    // v0.81.0: the first look, the stand question and the first placement are the conductor's set-up goal
+    // (lib/conductor/goals/setup.ts): it says the lines and says what holds the rep gate meanwhile.
+    let view: SetupView | null = null;
+    const goal = setupGoalRef.current;
+    if (goal && !goal.done()) {
+      const c = conductorRef.current;
+      if (!c.has(SETUP)) c.open(goal);
+      if (c.current === SETUP) {
+        const move = c.tick({
+          t: nowMs, voice: { busy: voice.busy() }, arm: { metric: null, sample: EMPTY_SAMPLE }, held: false,
+          setup: { frame, seen: seenNow, tooClose, posture: postureNow, tracked, want: setup.posture, click: sitTappedRef.current },
+        });
+        for (const ev of move?.events ?? []) {
+          if (ev.kind === "setup_log") debugLog(ev.tag, ev.text);
+          else if (ev.kind === "setup_restart") positionTrackerRef.current.reset();
+        }
+        if (move?.say) voice.say({ source: move.say.source, text: move.say.text, key: move.say.key, interrupt: move.say.urgent });
       }
-    }
-    if (lookPending) {
-      tracked = { ...tracked, state: "adjusting", progress: 0,
-        issue: look!.close
-          ? { id: "look_close", say: LOOK_LINES.closePanel, retry: "", arrow: "back" }
-          : { id: "looking", say: look!.state === "seeing" ? LOOK_LINES.looking : LOOK_LINES.findingYou, retry: "", arrow: null } };
+      view = goal.done() ? null : goal.view;
+      if (view?.clickDone) sitTappedRef.current = null;
     } else if (invite) {
-      const asking = invite.state === "asking";
-      if (!asking) askHeardRef.current = null;
-      else {
-        const a = (askHeardRef.current ??= { at: nowMs, quietSince: null });
-        if (voice.busy()) a.quietSince = null; else a.quietSince ??= nowMs;
-      }
-      const ah = askHeardRef.current;
-      const heard = !!ah && (nowMs - ah.at >= ASK_HEARD_MAX_MS ||
-        (nowMs - ah.at >= ASK_HEARD_MIN_MS && ah.quietSince !== null && nowMs - ah.quietSince >= ASK_HEARD_QUIET_MS));
-      const r = asking ? handRaiseRef.current.update(nowMs, frame, heard) : { progress: 0, raised: false, up: 0 };
-      const hand = { progress: r.progress, pressed: r.raised };
-      // v0.35.1 (run A-039231F2 left no trace of whether a raised hand was seen): log hands going up and down.
-      if (asking && r.up !== raiseLogRef.current.up && nowMs - raiseLogRef.current.at > 700) {
-        raiseLogRef.current = { at: nowMs, up: r.up };
-        debugLog("STAND", r.up ? `hand up seen (${r.up}), ring ${Math.round(r.progress * 100)}%` : "hands down");
-      }
-      // v0.23.1 (the owner's testers): a click fills the ring too, and counts only when it is full.
-      const clickP = asking && sitTappedRef.current !== null ? Math.min(1, (nowMs - sitTappedRef.current) / DWELL_MS) : 0;
-      const tap = { progress: Math.max(hand.progress, clickP), pressed: hand.pressed || clickP >= 1 };
-      if (!asking || clickP >= 1) sitTappedRef.current = null;
-      const step = invite.update(nowMs,
-        { legs: legsNow, hipY: features.hipCenterY, torso: features.torsoLength },
-        // v0.25.1 (the owner: placed, then asked to stand and placed again): asked as soon as the patient is
-        // seen, before positioning, so they are placed once, in the posture they chose.
-        !!frame?.personDetected && tracked.issue?.id !== "no_person", tap.pressed,
-        // v0.53.4 (run A-D68334D1): too close to see how they sit or stand: she asks them to step back, and the
-        // time to accept sitting doesn't run meanwhile.
-        seenNow && tooCloseIn(frame as unknown as Parameters<typeof tooCloseIn>[0]));
-      if (step.event) {
-        debugLog("STAND", `${step.event}${invite.choice ? ` (choice: ${invite.choice})` : ""}, posture ${invite.watch.get() ?? "?"}`);
-        if (tap.pressed) debugLog("STAND", hand.pressed ? "hand raised: staying seated" : "stay seated clicked");
-      }
-      // "system", so "Perfect, let's begin" waits for it (it used to come first).
+      // After the question: nothing is enforced; standing up is praised, sitting down after choosing to stand is a new
+      // choice (StandInvite's done state).
+      sitTappedRef.current = null;
+      const step = invite.update(nowMs, postureNow, seenNow, false, tooClose);
+      if (step.event) debugLog("STAND", `${step.event}${invite.choice ? ` (choice: ${invite.choice})` : ""}, posture ${invite.watch.get() ?? "?"}`);
       if (step.say) voice.say({ source: "system", text: step.say.text, key: step.say.key });
-      standPending = step.pending;
-      if (standPending && invite.state === "asking") raise = { progress: tap.progress, label: "Raise a hand to stay seated" };
-      if (standPending) {
-        const settling = invite.state === "waiting";
-        tracked = { ...tracked, state: "adjusting", progress: 0,
-          issue: settling
-            ? { id: "stand_wait", say: "One moment…", retry: "", arrow: null }
-            : invite.close
-            ? { id: "stand_close", say: STAND_LINES.close, retry: CLOSE_RETRY, arrow: "back" }
-            : { id: "stand_choice", say: invite.mode === "firm" ? "Please stand up, or raise a hand to stay seated." : "Stand up if you can, or raise a hand to stay seated.", retry: invite.retry, arrow: "stand" } };
-      }
+    }
+    const lookPending = view?.stage === "looking";
+    const standPending = view?.stage === "asking";
+    const raise: PositionGuide["raise"] = view?.raise;
+    if (view?.issue) tracked = { ...tracked, state: "adjusting", progress: 0, issue: view.issue };
+    if (invite) {
       // Seated / standing time per exercise, once chosen and placed (for the physio's result).
       const pt = (postureTimeRef.current[prescription.id] ??= { seated: 0, standing: 0, last: null });
       const now = invite.watch.get();
@@ -477,18 +446,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       pt.last = nowMs;
     }
 
-    // While the camera settles (v0.25.2) nothing is said: an empty message is never spoken.
-    const settlingNow = standPending && standRef.current?.state === "waiting";
-    const prereqResult: PrerequisiteResult = lookPending
-      ? { allMet: false, failures: [{ id: "looking", patientMessage: "", retryMessage: "", clinicalNote: "first look: waiting to see the patient" }] }
-      : standPending
-      ? { allMet: false, failures: [settlingNow
-          ? { id: "stand_wait", patientMessage: "", retryMessage: "", clinicalNote: "stand invite: camera settling" }
-          : standRef.current!.close
-          // v0.53.5 (run A-D6252B9C): the panel said "step back" but the voice kept asking to stand: the placement
-          // ladder speaks this failure, so it must be the step-back one too.
-          ? { id: "stand_close", patientMessage: STAND_LINES.close, retryMessage: CLOSE_RETRY, clinicalNote: "stand invite: too close to see the posture" }
-          : { id: "stand_choice", patientMessage: standRef.current!.ask, retryMessage: standRef.current!.retry, clinicalNote: "stand invite: waiting to stand or for I'll sit" }] }
+    // While she looks or asks, the goal's failure holds the gate (an empty message is never spoken).
+    const prereqResult: PrerequisiteResult = view?.failure
+      ? { allMet: false, failures: [view.failure] }
       : {
       allMet: tracked.state === "locked",
       failures: tracked.issue
@@ -626,7 +586,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     lookRef.current = new FirstLook();
     legsRef.current = new PostureWatch(1200, true);
     void side; // the hand buttons' side; a raised hand needs none
-    handRaiseRef.current.reset();
+    // v0.81.0: the set-up goal, opened on the conductor (it holds the first look and the stand question).
+    setupGoalRef.current = new SetupGoal(lookRef.current, standRef.current);
+    conductorRef.current.open(setupGoalRef.current);
     postureTimeRef.current = {};
     if (mode) debugLog("STAND", `will ask to stand (${mode})`);
   }, []);
