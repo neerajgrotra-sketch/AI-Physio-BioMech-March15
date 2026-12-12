@@ -1,3 +1,4 @@
+import { cleanSavedPlans, type SavedPlan } from "@/lib/coach/exercisePlan";
 import { cleanLines } from "@/lib/interpreter/formSettings";
 // ============================================================
 // lib/session/resultsPayload.ts
@@ -38,6 +39,8 @@ export type CleanSession = {
   looks?: LookRecord[];
   /** v0.71.0: each arm check, its rules and what was learned (lib/session/calibrationRecord.ts). */
   calibration_checks?: CalibrationCheck[];
+  /** v0.85.0 (docs/COACH_PLAN.md C2): today's plan for each exercise, made before Begin (lib/coach/exercisePlan.ts). */
+  coach_plans?: SavedPlan[];
 };
 
 export type CleanAdaptation = {
@@ -143,6 +146,7 @@ export function cleanSession(raw: any): CleanSession | null {
     ...(cleanLearned(raw?.calibration) ? { calibration: cleanLearned(raw?.calibration)! } : {}),
     ...(cleanLooks(raw?.looks) ? { looks: cleanLooks(raw?.looks)! } : {}),
     ...(cleanChecks(raw?.calibration_checks) ? { calibration_checks: cleanChecks(raw?.calibration_checks)! } : {}),
+    ...(cleanSavedPlans(raw?.coach_plans) ? { coach_plans: cleanSavedPlans(raw?.coach_plans)! } : {}),
   };
 }
 
