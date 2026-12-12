@@ -115,6 +115,8 @@ export class ScanQuality {
 
 /** What Leena says around a scan that isn't part of the arm quick check (the legs, or scanning again). */
 export const SCAN_START_LINE = "Now a quick calibration, so I can follow how you move. Just hold still for a moment.";
+/** v0.80.0: asking again after a poor scan (the voice won't repeat the same system line within 20 s). */
+export const SCAN_AGAIN_LINE = "Thank you. Let's try that again. Please hold still for a moment.";
 export const SCAN_DONE_LINE = "Got it, I can see you clearly.";
 
 /** One line for the log and the admin result. */

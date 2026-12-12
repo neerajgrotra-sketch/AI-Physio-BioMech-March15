@@ -8,6 +8,7 @@
 
 import type { VoiceSource } from "@/lib/voice/director";
 import type { SessionState } from "./state";
+import type { ScanSummary } from "@/lib/session/scanQuality";
 
 export type CoachLine = {
   text: string;
@@ -25,10 +26,16 @@ export type CoachLine = {
   kind?: string;
 };
 
+/** What happened in a goal that the screen acts on (draw the scan, record what it found). v0.80.0. */
+export type MoveEvent =
+  | { kind: "scan_start"; ms: number; why: string }
+  | { kind: "scan_end"; summary: ScanSummary; next: "done" | "retry" };
+
 export type CoachMove = {
   say?: CoachLine;
   /** Leena's demonstrating arm: 0 at rest .. 1 at the target. */
   guideLift?: number;
   caption?: string;
   holdReps?: boolean;
+  events?: MoveEvent[];
 };

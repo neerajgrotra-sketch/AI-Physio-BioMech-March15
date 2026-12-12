@@ -333,6 +333,24 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## The station scan on the conductor (v0.80.0, docs/LEENA.md S3 PR 2, the owner: "start" on moving the scans and placement into the conductor)
+
+- The spoken body scan (each station's first placement with no arm quick check covering it: knees, sit to stand, a
+  re-check) is the conductor's second goal, `ScanGoal` (`lib/conductor/goals/scan.ts`, `SCAN`, priority 55, pure, tested
+  in `goals/scan.test.ts` through the simulator): `ask` (`SCAN_START_LINE`, urgent; `SCAN_AGAIN_LINE` on a second scan,
+  since the voice won't repeat a system line within 20 s) -> the scan starts once that line has been said (at the latest
+  `ASK_MAX_MS` 9 s; it used to start with the line, 3 s inside a ~5.7 s sentence, so "Got it" followed "hold still") ->
+  `SCAN_MS` of frames into ScanQuality -> the joint moving `STILL_DEG` restarts it (`SCAN_STILL_LINE`, then
+  `SCAN_STILL_AGAIN_LINE`) -> good / fair: `SCAN_DONE_LINE`; poor with a retry left (`retryPoor`, ScanPlan): the advice,
+  or the screen's look (`lookFor`), then `RETRY_MS` 7 s and placed again, then the ask again; poor with none: taken.
+  `holdReps` throughout; `CoachMove.events` (`scan_start`, `scan_end`) tell the screen when to draw the scan and what
+  it found. `SessionState` gained `placed` and `scan` (the frame and the lighting).
+- SessionRunner opens it in the station scan effect (`scanGoalRef`), ticks the conductor while `SCAN` is in charge (the
+  frame, the lighting every 300 ms, the measured joint), and on the goal closing opens the reps' intro as before.
+  `scanHoldRef` / `scanStillRef` are gone (`scanHeld()` = the goal is open); `startScan` is now the quick check's silent
+  scan only, `showScan` the animation. The simulator takes `scan`, `placed` and returns `moves`.
+- Next: placement and the stand question as goals.
+
 ## Knowing the patient among others (v0.79.0, the owner: "what happens if a support worker sits by their side … leaves and comes back? How can Leena maintain the session?")
 
 - The patient's build (`lib/people/bodySignature.ts`, pure, tested): from BlazePose's 3D points, proportions that don't
