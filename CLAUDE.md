@@ -314,6 +314,21 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   model, what Leena knew; the review; and per exercise Before (the plan), During (verdict, focus counts, eases, the
   timeline) and After (the review), with Review now / Review again. Words only: counting and limits are unchanged.
 
+## The coaching scoreboard (v0.87.0, docs/COACH_PLAN.md C5; migration `20261228000000_coach_agreement.sql`, applied)
+
+- `lib/coach/scoreboard.ts` (pure, `scoreboard.test.ts`): per exercise (`specKeyOf`, every side together), from the runs:
+  cue to fix (planTrack's new `tried` / `fixed2`: of the cue windows a rep followed, the fault gone within `FIX_WITHIN`
+  2 reps), clean reps (counted of tried, exercise_results), completion (counted up to the prescription, of prescribed),
+  how it felt (`patient_feedback`) and physio agreement; each with what it is out of. Split with Leena's plan against
+  without one (the exercise had a plan in that run), by coaching spec version (`SavedPlan.specVersion`), per fault, and
+  by week (`WEEKS` 8, Mondays UTC).
+- Physio agreement (`lib/coach/agreement.ts`, pure): on a run's full cycle (CoachPlans) each planned exercise has
+  "Do you agree with how Leena coached this?" Agree / Partly / Disagree and a note, saved as
+  `session_results.coach_agreement` (`{ exercises: { "<index>": mark } }`) with the physio's own client (the clinic's
+  update policy); agree counts 1, partly ½, disagree 0.
+- The page: Tools -> Coaching scoreboard (`components/admin/CoachScoreboard.tsx`, the physio's client, the last 120 days,
+  up to 1,000 runs). Until a spec is approved only the "without a plan" column fills in.
+
 ## Leena's inputs and situations (docs/LEENA.md, 2026-12-04, the owner's request)
 
 - The design for the Session Brief (one compiled set of inputs from template, clinic, patient and assignment, with a

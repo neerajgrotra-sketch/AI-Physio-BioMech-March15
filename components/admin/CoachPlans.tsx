@@ -11,10 +11,14 @@
 //   During: the live verdict, each focus fault seen / cued / fixed after a cue, the eases against the plan's order and
 //           the timeline (lib/coach/planTrack.ts);
 //   After:  the review's outcome, what worked, what to change and the next plan's first focus (lib/coach/planReview.ts).
+// Under them the physio says whether they agree with how Leena coached it (v0.87.0, C5: lib/coach/agreement.ts), saved
+// on the run with their own client and counted by the coaching scoreboard.
 // ============================================================
 
 import { useState } from "react";
 import { Badge, Btn, C } from "@/components/admin/ui";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { AGREE_WORDS, MAX_AGREE_NOTE, readAgreement, withMark, type AgreeChoice, type AgreeMark, type Agreement } from "@/lib/coach/agreement";
 import { EASE_WORDS, cleanSavedPlans, type SavedPlan } from "@/lib/coach/exercisePlan";
 import { readCycle, type PlanCycle } from "@/lib/coach/planCycle";
 import { VERDICT_WORDS, type ExerciseTrack, type Verdict } from "@/lib/coach/planTrack";
@@ -98,12 +102,58 @@ function After({ review, pending }: { review: ExerciseReview | null; pending: bo
   );
 }
 
-export default function CoachPlans({ raw, cycleRaw, resultId }: { raw: unknown; cycleRaw?: unknown; resultId?: string }) {
+const AGREE_COLOR: Record<AgreeChoice, string> = { agree: C.green, partly: C.orange, disagree: C.red };
+
+function Agree({ mark, onSave }: { mark: AgreeMark | null; onSave: (choice: AgreeChoice | null, note: string) => Promise<string | null> }) {
+  const [note, setNote] = useState(mark?.note ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const save = async (choice: AgreeChoice | null) => {
+    setBusy(true); setErr(null);
+    setErr(await onSave(choice, choice ? note : ""));
+    if (!choice) setNote("");
+    setBusy(false);
+  };
+  return (
+    <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 13 }}>
+      <span style={{ color: C.textMuted }}>Do you agree with how Leena coached this?</span>
+      {(Object.keys(AGREE_WORDS) as AgreeChoice[]).map((c) => {
+        const on = mark?.choice === c;
+        return (
+          <button key={c} disabled={busy} onClick={() => save(on ? null : c)}
+            style={{ padding: "4px 10px", borderRadius: 999, border: `1px solid ${on ? AGREE_COLOR[c] : C.border}`, background: on ? AGREE_COLOR[c] : C.surface,
+              color: on ? "#fff" : C.text, fontSize: 12, fontWeight: on ? 700 : 500, cursor: busy ? "wait" : "pointer", fontFamily: "inherit" }}>
+            {AGREE_WORDS[c]}
+          </button>
+        );
+      })}
+      <input value={note} maxLength={MAX_AGREE_NOTE} placeholder="Why (optional)" onChange={(e) => setNote(e.target.value)}
+        onBlur={() => { if (mark && note.trim() !== mark.note) save(mark.choice); }}
+        style={{ flex: "1 1 200px", minWidth: 160, padding: "5px 8px", border: `1px solid ${C.border}`, borderRadius: 6, fontSize: 12, fontFamily: "inherit", color: C.text, background: C.surface }} />
+      {mark?.at && <span style={{ fontSize: 11, color: C.textDim }}>saved {new Date(mark.at).toLocaleDateString()}</span>}
+      {err && <span style={{ fontSize: 12, color: C.red }}>{err}</span>}
+    </div>
+  );
+}
+
+export default function CoachPlans({ raw, cycleRaw, agreementRaw, resultId }: { raw: unknown; cycleRaw?: unknown; agreementRaw?: unknown; resultId?: string }) {
   const plans = cleanSavedPlans(raw);
   const [cycle, setCycle] = useState<PlanCycle | null>(() => readCycle(cycleRaw));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [agreement, setAgreement] = useState<Agreement>(() => readAgreement(agreementRaw));
   if (!plans) return null;
+
+  const saveMark = async (index: number, choice: AgreeChoice | null, note: string): Promise<string | null> => {
+    if (!resultId) return "Not saved: no run.";
+    const supabase = getSupabaseClient();
+    const { data: u } = await supabase.auth.getUser();
+    const next = withMark(agreement, index, choice ? { choice, note, by: u.user?.id ?? null, at: new Date().toISOString() } : null);
+    const { error } = await supabase.from("session_results").update({ coach_agreement: next }).eq("id", resultId);
+    if (error) return error.message;
+    setAgreement(next);
+    return null;
+  };
   const review: PlanReview | null = cycle?.review ?? null;
   const built = cycle?.built ?? null;
 
@@ -160,6 +210,7 @@ export default function CoachPlans({ raw, cycleRaw, resultId }: { raw: unknown; 
               <During track={track} />
               <After review={rev} pending={!review} />
             </div>
+            {resultId && <Agree mark={agreement.exercises[String(p.index ?? i)] ?? null} onSave={(c, n) => saveMark(p.index ?? i, c, n)} />}
           </div>
         );
       })}
