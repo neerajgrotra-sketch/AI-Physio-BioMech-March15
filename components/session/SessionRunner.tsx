@@ -66,6 +66,7 @@ import { liftCaption, targetPhrase, heightPhrase } from "@/lib/coaching/plainHei
 import { resumePlan, whenWords, awayState, type AwayState, type SessionProgress } from "@/lib/session/resume";
 import { resolveCoachSettings, orbitYaw } from "@/lib/coach/coachSettings";
 import { specLine } from "@/lib/coach/coachingSpec";
+import { planLine, type SavedPlan } from "@/lib/coach/exercisePlan";
 import { effectiveTolerances } from "@/lib/coach/patientTolerances";
 import CameraViewport, {
   type CameraViewportHandle
@@ -1236,6 +1237,41 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   };
   const combinedQueueRef = useRef(combinedQueue);
   combinedQueueRef.current = combinedQueue;
+  // v0.85.0 (docs/COACH_PLAN.md C2): today's plan for each exercise with an approved coaching spec, asked for once
+  // while the patient reads the welcome screen (app/api/coach/plan). It lands on the exercise's Brief (`brief.plan`,
+  // shared by every copy of the prescription), so the intro says its aim and every prompt gets it; an exercise
+  // started before it arrives runs as before. Kept for the results (`coach_plans`) and logged as PLAN-AI.
+  const plansRef = useRef<SavedPlan[]>([]);
+  const planLogRef = useRef<string[]>([]);
+  const plansAskedRef = useRef(false);
+  useEffect(() => {
+    if (plansAskedRef.current || capture || !prescriptionId) return;
+    const items = fullQueue.map((q) => q.prescription.brief ?? null);
+    if (!items.some((b) => b?.spec)) return;
+    plansAskedRef.current = true;
+    const names = fullQueue.map((q) => q.displayName ?? q.prescription.name);
+    const slugs = fullQueue.map((q) => q.prescription.id ?? "");
+    const log = (line: string) => {
+      if (sessionStartedAtMsRef.current) writeDebugLog("info", "PLAN-AI", line);
+      else planLogRef.current.push(line);
+    };
+    fetch("/api/coach/plan", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: prescriptionId, exercises: items, names, history: historyFacts(patientHistory, slugs),
+        goal: brief?.patient?.goal ?? null, profile: patientProfile.clinicalNotes ?? null }),
+    }).then((r) => r.json()).then((res: { plans?: { index: number; plan: any }[]; model?: string; ms?: number; error?: string }) => {
+      const got = Array.isArray(res?.plans) ? res.plans : [];
+      for (const { index, plan } of got) {
+        const b = fullQueue[index]?.prescription.brief;
+        if (!b || !plan) continue;
+        b.plan = plan;
+        plansRef.current.push({ ...plan, slug: b.slug, name: names[index] ?? b.name, specVersion: b.specVersion ?? null });
+        log(planLine(names[index] ?? b.name, plan));
+      }
+      log(got.length ? `${got.length} plan(s) from ${res.model ?? "?"} in ${res.ms ?? "?"} ms` : `No plans (${res?.error ?? "none passed the checks"}): exercises run as before`);
+    }).catch((e) => log(`No plans (${String(e?.message ?? e)}): exercises run as before`));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullQueue, capture, prescriptionId]);
   // v0.55.0: the arm checks, one arm at a time (both arms only for a session of both-arms raises).
   const reachChecks = useMemo(() => reachChecksFor(combinedQueue.map((q) => ({ slug: q.prescription.id ?? "", side: q.prescription.side }))), [combinedQueue]);
   reachChecksRef.current = reachChecks;
@@ -2276,7 +2312,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
             summary_patient: encodePatientSummary(forPatient),
             ...(feedbackRef.current ? { patient_feedback: feedbackRef.current } : {}),
             scan_quality: scanResultsRef.current, adaptations: brainRef.current.adaptations, calibration: learnedRef.current,
-            looks: looksRef.current, calibration_checks: calibChecksRef.current },
+            looks: looksRef.current, calibration_checks: calibChecksRef.current, coach_plans: plansRef.current },
           exercises: exerciseRows,
         }),
       });
@@ -2450,6 +2486,8 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     for (const e of brief?.exercises ?? []) {
       writeDebugLog("info", "SPEC", e.spec ? `${e.name}: ${specLine(e.spec, e.specVersion ?? 1)}` : `${e.name}: no approved coaching spec`);
     }
+    for (const l of planLogRef.current) writeDebugLog("info", "PLAN-AI", l);
+    planLogRef.current = [];
     // Fetch the lines every session says, and each exercise's own coaching lines, ahead of time,
     // so the natural voice plays them without a wait (v0.20.0).
     {

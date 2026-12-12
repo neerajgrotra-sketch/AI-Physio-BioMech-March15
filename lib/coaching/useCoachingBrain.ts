@@ -38,6 +38,7 @@
 
 import { noteLine } from "@/lib/brief/brief";
 import { watchLine } from "@/lib/brief/watchFor";
+import { aimLine } from "@/lib/coach/planFacts";
 import { countdownLine } from "@/lib/voice/countdown";
 import { useRef, useState, useCallback } from "react";
 
@@ -905,7 +906,9 @@ export function useCoachingBrain() {
     repCountAtLastCompletionRef.current = 0;
     exerciseStartedAtMsRef.current = params.nowMs;
     introNote = params.prescription.brief?.note ?? null;
-    introWatch = watchLine(params.prescription.brief?.watch ?? []);
+    // v0.85.0 (C2): with today's plan, its aim is said in place of "I'll keep an eye on…".
+    const plan = params.prescription.brief?.plan;
+    introWatch = plan ? aimLine(plan) : watchLine(params.prescription.brief?.watch ?? []);
     // The intro is being written: the guide's narration waits for it.
     voice.reserve("intro", API_TIMEOUT_MS + 500);
     triggerCoachingDecision({

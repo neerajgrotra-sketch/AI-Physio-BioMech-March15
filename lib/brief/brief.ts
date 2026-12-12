@@ -14,6 +14,7 @@
 import { heightPhrase } from "@/lib/coaching/plainHeight";
 import { cleanWatch, watchFacts, watchItems } from "@/lib/brief/watchFor";
 import { specFacts, type CoachingSpec } from "@/lib/coach/coachingSpec";
+import { planFacts, type ExercisePlan } from "@/lib/coach/planFacts";
 import { cleanCommunication, communicationFacts, communicationSummary, type Communication } from "@/lib/brief/communication";
 
 export type BriefExercise = {
@@ -38,6 +39,9 @@ export type BriefExercise = {
    *  (coachingSpec.ts forSlug), and its version. Attached by app/session/page.tsx; never in captures. */
   spec?: CoachingSpec | null;
   specVersion?: number | null;
+  /** v0.85.0 (C2): today's plan for this exercise, made by Claude before Begin (lib/coach/exercisePlan.ts). Set in the
+   *  browser when it arrives; null when there is none. */
+  plan?: ExercisePlan | null;
 };
 
 export type SessionBrief = {
@@ -151,6 +155,7 @@ export function exerciseFacts(e: BriefExercise | null | undefined): string[] {
   if (e.note) out.push(`The physio's note for this exercise (already said to the patient; follow it in your coaching): "${e.note}".`);
   out.push(...watchFacts(e.watch ?? []));
   out.push(...specFacts(e.spec));
+  out.push(...planFacts(e.plan));
   if (e.ceiling != null) out.push(`PRECAUTION from the physio${e.precaution ? ` (${e.precaution})` : ""}: the patient must not go higher than ${ceilingWords(e.slug, e.ceiling)}. Never encourage them higher than that; if they go past it, tell them that's high enough.`);
   if (e.stretch !== null) out.push(`Stretch target set by the physio: ${stretchWords(e.slug, e.stretch)}. Once the patient is reaching the target comfortably, you may encourage them toward it, only if it's comfortable, never past it, and never call missing it a failure.`);
   return out;

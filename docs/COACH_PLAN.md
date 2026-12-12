@@ -218,8 +218,9 @@ test runs before rolling it out. One PR per step.
   (`coaching_specs`, the Library's Coaching tab, Draft with Claude, approval; approved specs reach every coaching prompt).
   Still to do: a physio checks and approves the forward arm raise's draft. The phase tables are dropped in T1.
   Decide the phase tables' fate here.
-- [ ] **C2. The exercise plan before Begin.** `/api/coach/plan` (gated like /api/coach), the plan's format and checks
-  (pure, tested), made on load, used in the intro and logged; the simulator plays a session with and without it.
+- [x] **C2. The exercise plan before Begin.** `/api/coach/plan` (gated like /api/coach), the plan's format and checks
+  (pure, tested), made on load, used in the intro and logged (v0.85.0). Still to do: the simulator playing a session
+  with and without a plan waits for C3, when the brain acts on it (today the plan changes words only).
 - [ ] **C3. The brain works to the plan.** The plan and a running account of cues and their effects in `viewText`; the
   order of corrections from the plan.
 - [ ] **C4. The review after each exercise.** Saved on the run, shown to the physio, read by the next plan.

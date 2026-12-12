@@ -20,6 +20,7 @@ import { careTeamLine, careTeamOf, filterPatients, initialsOf, isAdminRole, type
 import GoalsPanel from "@/components/admin/GoalsPanel";
 import { patientOverview, sinceWords, upNext } from "@/lib/patient/overview";
 import LeenaLooks from "@/components/admin/LeenaLooks";
+import CoachPlans from "@/components/admin/CoachPlans";
 import CalibrationChecks from "@/components/admin/CalibrationChecks";
 import { cleanLooks, type LookRecord } from "@/lib/vision/look";
 import { looksLikeEmail } from "@/lib/portal/portal";
@@ -121,6 +122,7 @@ interface SessionResult {
   calibration?: Array<{ at: string; station: string | null; kind: "arm" | "rest" | "change"; text: string }> | null; // v0.55.0
   looks?: LookRecord[] | null; // v0.67.0: Leena's looks at the space
   calibration_checks?: unknown; // v0.71.0: each arm check (lib/session/calibrationRecord.ts)
+  coach_plans?: unknown; // v0.85.0: Leena's plan per exercise (lib/coach/exercisePlan.ts)
   exercise_results: ExerciseResult[];
 }
 
@@ -554,6 +556,9 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                   <div><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Exercises</div><div style={{ fontSize: 13, color: C.text, marginTop: 2 }}>{result.exercise_results.length}</div></div>
                 </div>
               </div>
+              {/* v0.85.0 (C2): the plan made before Begin, then what she decided during the session. */}
+              <CoachPlans raw={result.coach_plans} />
+
               {Array.isArray(result.adaptations) && result.adaptations.length > 0 && (() => {
                 // v0.44.0: what Leena decided during the session (lib/brain), by exercise; refusals are her guardrails at work.
                 const done = result.adaptations.filter((x) => x.action !== "refused");

@@ -269,9 +269,27 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Sessions: app/session/page.tsx attaches the clinic's APPROVED spec to each exercise's Brief (`BriefExercise.spec`,
   `specVersion`; never in captures), and `exerciseFacts` puts `specFacts` into every coaching prompt and the brain for
   that exercise. SPEC log lines at Begin say which version coached each exercise. Words only: counting and the physio's
-  limits are unchanged. Next: C2, the plan made from it before Begin.
+  limits are unchanged. C2 (v0.85.0, below) makes a plan from it before Begin.
 - `exercise_phases` / `phase_coaching_scripts` (unused) are superseded by the spec and are dropped in T1; the templates'
   `coaching_persona` / `coaching_focus` (all "encouraging" / "balanced", read by nothing) too.
+
+## Today's plan for each exercise (v0.85.0, docs/COACH_PLAN.md C2; migration `20261226000000_coach_plans.sql`, applied)
+
+- `lib/coach/exercisePlan.ts` (pure, `exercisePlan.test.ts`; types and `planFacts` / `aimLine` in `planFacts.ts`, which
+  brief.ts imports): `ExercisePlan` (`aim` said to the patient, at most 16 words, no degrees; `focus` 1-2 of the spec's
+  faults with the cue to start with; `ease` order from `EASE_STEPS` demonstrate / hold / reps / target; `success`;
+  `why` for the physio). `cleanPlan` checks one against the spec (null without a usable aim; faults not in the spec
+  dropped; a bad cue falls back to the spec's), `planItems` (only exercises with an approved spec), `planRequestText`,
+  `plansFrom` (by index), `cleanSavedPlans`.
+- `app/api/coach/plan`: gated like /api/coach (session id or signed-in user), 20 an hour, `COACH_PLAN_MODEL` else
+  `COACH_MODEL`, one `write_plans` tool call, 25 s; specs re-checked with `cleanSpec`; ai_usage route "plan".
+- SessionRunner asks once on the welcome screen (not captures, only when some exercise has a spec) with the Briefs,
+  names, `historyFacts`, the goal and the clinical notes; each plan is set on the exercise's Brief (`brief.plan`, the
+  same object every copy of the prescription holds), so `exerciseFacts` gives it to every prompt and the brain, and
+  useCoachingBrain says `aimLine` after the intro in place of the watch line. PLAN-AI log lines (kept until Begin
+  clears the log); saved as `session_results.coach_plans`; the admin result shows "Leena's plan for each exercise"
+  (`components/admin/CoachPlans.tsx`). An exercise that starts before the answer, or with no plan, runs as before.
+  Words only: counting, targets and the guardrails are unchanged. Next: C3, the brain working to it.
 
 ## Leena's inputs and situations (docs/LEENA.md, 2026-12-04, the owner's request)
 
