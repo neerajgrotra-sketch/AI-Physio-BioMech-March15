@@ -360,6 +360,17 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Not yet tried with a real fall (no recording of one): the thresholds are from simulated bodies and the real
   recordings' false alarms. Next in S4: the stop signal (after its assessment, BACKLOG.md), lighting all session.
 
+## The stop signal: assessment, log only (v0.82.1, BACKLOG.md "A stop signal", the owner's idea)
+
+- `lib/safety/stopSignal.ts` (pure, `stopSignal.test.ts`): `crossRead` (facing the camera, each wrist `PAST_MID` 0.2
+  shoulder widths past the middle onto the other side by the anatomical labels, both at chest height `BAND_TOP` 0.15
+  above to `BAND_BOTTOM` 1.25 below the shoulders, elbows `ELBOW_BELOW` under them, wrists seen at `WRIST_SCORE` 0.3),
+  `StopSignalWatch` (held `HOLD_MS` 1.5 s, gaps `GAP_MS` forgiven, fires once per crossing).
+- It never fires on the real recordings (the test; 0 of 43, longest crossed 0.6 s). Recordings with `stop` in the name are
+  deliberate crossings (hits), reported by the test (lib/testing/recordings/README.md).
+- SessionRunner logs it only (`stopWatchRef`, beside the fall watch; STOP lines when it would fire and for any crossing of
+  0.5 s or more). Nothing is shown or said. The pause and confirm come only after the hits are measured.
+
 ## The set-up on the conductor: the first look, the stand question, the first placement (v0.81.0, docs/LEENA.md S3 PR 3)
 
 - `SetupGoal` (`lib/conductor/goals/setup.ts`, `SETUP`, priority 70, pure, tested in `goals/setup.test.ts` through the

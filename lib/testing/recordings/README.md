@@ -43,3 +43,9 @@ shoulder_hitch, other):
 ```
 
 Run it with `npx vitest run lib/testing/scoreboard.test.ts`; the report is printed.
+
+## Stop signal hits (BACKLOG.md "A stop signal")
+
+A Free movement capture where the arms are crossed on purpose is renamed with `stop` in its name (for example
+`A-1234ABCD-0-stop-seated.json.gz`). `lib/safety/stopSignal.test.ts` leaves it out of the false-alarm check and reports
+how many crossings it caught and the longest crossed stretch. Never committed either.
