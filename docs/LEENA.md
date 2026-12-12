@@ -15,6 +15,9 @@ This document is the design that answers that request. It has five parts:
 
 No behaviour changes with this document.
 
+The third level, acting like a coach, continues in `docs/COACH_PLAN.md` (2026-12-12): a coaching spec per exercise,
+a plan made before each exercise, a review after it, and a scoreboard.
+
 ## The three levels, and how each is measured
 
 | Level | The question | Measured by (per session, from the logs) |

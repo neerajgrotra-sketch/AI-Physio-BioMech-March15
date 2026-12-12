@@ -237,6 +237,14 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (talking only with a live physio, BACKLOG.md). Start with the next unchecked step, tick it off in the same PR, and
   hold new exercises and coach features outside the track.
 
+## Leena as a coach with a plan (docs/COACH_PLAN.md, 2026-12-12, the owner's request)
+
+- The assessment (reliable, not yet intelligent) and the plan: a coaching spec per template (Claude drafts, a physio
+  approves), an exercise plan made by Claude before Begin from the spec, assignment, Brief and history, the brain
+  working to it, a review after each exercise, a coaching scoreboard, and measurement alongside (an effort gesture,
+  shoulder hiking, goniometer checks). Steps C1-C6, starting with the right arm forward raise. Reps are never counted
+  differently because of a plan.
+
 ## Leena's inputs and situations (docs/LEENA.md, 2026-12-04, the owner's request)
 
 - The design for the Session Brief (one compiled set of inputs from template, clinic, patient and assignment, with a
