@@ -25,6 +25,9 @@ export type FormSettings = {
   straightRef: ArmRefs;
   /** How fast the other arm's resting place follows it (the isolation check). */
   restSettleMs: number;
+  /** v0.78.0: Leena (the AI's ease, a side bend that stops short) may lower the target to no less than this share
+   *  (%) of the target in force; 100 = she never lowers it. Coach Lab `easeFloorPct`. */
+  easeFloorPct: number;
 };
 
 // 0 = straight in front, 90 = straight out to the side. 75 accepts the slightly outward lift many patients have (was
@@ -46,6 +49,8 @@ export const BENT_FLOOR = 115;
 export const ABDUCTION_MIN_PLANE = 45;
 export const ABDUCTION_FRONT_MARGIN = 40;
 export const REST_SETTLE_MS = 3000;
+// v0.78.0: the lowest target Leena may ease to, % of the target (75: the side bends' floor until now).
+export const EASE_FLOOR_PCT = 75;
 
 const noRefs = (): ArmRefs => ({ right: null, left: null });
 
@@ -56,6 +61,7 @@ export const DEFAULT_FORM: FormSettings = Object.freeze({
   sideRef: Object.freeze(noRefs()) as ArmRefs,
   straightRef: Object.freeze(noRefs()) as ArmRefs,
   restSettleMs: REST_SETTLE_MS,
+  easeFloorPct: EASE_FLOOR_PCT,
 }) as FormSettings;
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -73,6 +79,7 @@ export function makeForm(p: Partial<FormSettings> = {}): FormSettings {
     sideRef: refsOf(p.sideRef),
     straightRef: refsOf(p.straightRef),
     restSettleMs: Math.max(100, num(p.restSettleMs) ?? REST_SETTLE_MS),
+    easeFloorPct: Math.max(50, Math.min(100, num(p.easeFloorPct) ?? EASE_FLOOR_PCT)),
   };
 }
 
@@ -91,6 +98,10 @@ export function bentLimit(form: FormSettings, side: Arm): number {
   const ref = form.straightRef[side];
   return ref === null ? STRAIGHT_ELBOW_DEG : Math.max(BENT_FLOOR, Math.min(STRAIGHT_ELBOW_DEG, ref - BENT_BELOW_REF));
 }
+
+/** The lowest a target may be eased to under these settings (equal to the target: no lowering). */
+export const easeFloorOf = (form: FormSettings, target: number) => target * Math.min(100, form.easeFloorPct) / 100;
+export const mayLower = (form: FormSettings) => form.easeFloorPct < 100;
 
 /** Abduction drifting in front: the plane well under this arm's sideways reading, else under ABDUCTION_MIN_PLANE. */
 export function inFrontOf(form: FormSettings, side: Arm, plane: number | null): boolean | null {
@@ -183,5 +194,5 @@ export function cleanLines(v: unknown): RepLines | null {
 /** The settings as a recording keeps them, and back (lib/testing/recording.ts `settings`). */
 export const settingsOf = (f: FormSettings) => ({
   maxPlaneDeg: f.maxPlaneDeg, holdSlipMs: f.holdSlipMs,
-  forwardRef: { ...f.forwardRef }, straightRef: { ...f.straightRef }, sideRef: { ...f.sideRef }, restSettleMs: f.restSettleMs,
+  forwardRef: { ...f.forwardRef }, straightRef: { ...f.straightRef }, sideRef: { ...f.sideRef }, restSettleMs: f.restSettleMs, easeFloorPct: f.easeFloorPct,
 });

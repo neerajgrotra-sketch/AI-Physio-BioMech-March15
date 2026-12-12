@@ -1190,7 +1190,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     for (const q of combinedQueueRef.current) {
       const t = effectiveTolerances(q.prescription.tolerances, c);
       q.prescription.form = makeForm({ maxPlaneDeg: t.sidewaysAllowanceDeg, holdSlipMs: t.holdSlipSeconds * 1000,
-        restSettleMs: c.restSettleSeconds * 1000, forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
+        restSettleMs: c.restSettleSeconds * 1000, easeFloorPct: c.easeFloorPct, forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
     }
   };
   const clearFormRefs = () => {
@@ -1863,6 +1863,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       repTarget: p.repTarget, holdMs: p.hold?.required ? p.hold.durationMs : 0,
       counted: ex.reps.filter((r) => r.ok).length, tried: ex.reps.length,
       ceiling: p.brief?.ceiling ?? null,
+      floorPct: formOf(p).easeFloorPct,
     };
   };
   const askBrain = async (fresh: Situation[], index: number, slug: string) => {

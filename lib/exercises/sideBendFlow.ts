@@ -15,6 +15,7 @@
 // it as an adaptation for the physio.
 // ============================================================
 
+import { formOf } from "@/lib/interpreter/formSettings";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { RuntimeRepState } from "@/lib/engine/runtimeTypes";
 
@@ -39,10 +40,10 @@ export type SideBendEvent =
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** Where an attempt that stopped short at `peak` puts the target, or null to leave it. */
-export function easedTarget(target: number, base: number, start: number, peak: number): number | null {
-  if (!(peak < target)) return null;
+export function easedTarget(target: number, base: number, start: number, peak: number, floorShare = FLOOR): number | null {
+  if (!(peak < target) || floorShare >= 1) return null; // v0.78.0: the clinic may not allow lowering at all
   if (peak < start + REAL_TRY * (target - start)) return null; // a half-hearted lean: encourage, don't ease
-  const floor = Math.max(FLOOR * base, start + 2);
+  const floor = Math.max(floorShare * base, start + 2);
   const to = r1(Math.max(floor, target - EASE_SHARE * (target - peak)));
   return target - to >= MIN_STEP ? to : null;
 }
@@ -91,7 +92,7 @@ export class SideBendFlow {
     if (rep.justFailedRep && rep.lastRepEvaluation.reason === "failed_height" && this.peak !== null
         && this.eases[side] < MAX_EASES) {
       const from = p.targetThreshold;
-      const to = easedTarget(from, this.base[side], p.startThreshold, this.peak);
+      const to = easedTarget(from, this.base[side], p.startThreshold, this.peak, formOf(p).easeFloorPct / 100);
       if (to !== null) {
         this.eases[side] += 1;
         this.target[side] = to;

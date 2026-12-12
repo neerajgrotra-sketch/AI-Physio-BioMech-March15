@@ -76,3 +76,27 @@ describe("what a rep was judged against (v0.77.0)", () => {
       .toEqual({ start: 1, target: 2, finish: 3, holdMs: null, sideways: { right: 80 } });
   });
 });
+
+describe("how low Leena may take a target (v0.78.0)", () => {
+  it("the side bends follow the clinic's floor; 100% never lowers", async () => {
+    const { easedTarget } = await import("@/lib/exercises/sideBendFlow");
+    expect(easedTarget(20, 20, 7, 14)).toBe(17);            // the default 75%: half way toward the peak
+    expect(easedTarget(20, 20, 7, 14, 0.9)).toBe(18);       // held at 90% of the target
+    expect(easedTarget(20, 20, 7, 14, 1)).toBeNull();       // the clinic doesn't allow lowering
+  });
+  it("the AI's ease is clipped at the floor, and refused at 100%", async () => {
+    const { check, easeFloor, freshGuard } = await import("@/lib/brain/guardrails");
+    const L = { target: 90, start: 40, repTarget: 8, holdMs: 2000, counted: 3, tried: 5 };
+    expect(easeFloor({ ...L, floorPct: 75 }).target).toBe(80);   // a fifth of the way back is above 75%
+    expect(easeFloor({ ...L, floorPct: 95 }).target).toBe(86);   // 95% of 90 (85.5) is the tighter limit
+    const off = check({ action: { type: "ease", target: 85 } }, { ...L, floorPct: 100 }, freshGuard(), 0);
+    expect(off.decision).toBeNull();
+    expect(off.refused.join(" ")).toMatch(/doesn't let Leena lower/);
+    // reps and the hold can still be eased with targets locked
+    expect(check({ action: { type: "ease", reps: 6 } }, { ...L, floorPct: 100 }, freshGuard(), 0).decision?.action).toEqual({ type: "ease", reps: 6 });
+  });
+  it("makeForm keeps it between 50% and 100%", () => {
+    expect(makeForm({ easeFloorPct: 120 }).easeFloorPct).toBe(100);
+    expect(makeForm({}).easeFloorPct).toBe(75);
+  });
+});

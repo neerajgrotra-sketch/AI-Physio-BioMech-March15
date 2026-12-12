@@ -40,6 +40,8 @@ export type ExerciseLimits = {
   tried: number;
   /** v0.48.0: the physio's precaution ceiling (metric units), when one applies. Nothing above it, ever. */
   ceiling?: number | null;
+  /** v0.78.0: the clinic's lowest target, % of the target (Coach Lab `easeFloorPct`; 100 = never lower it). */
+  floorPct?: number;
 };
 
 export type GuardState = {
@@ -64,8 +66,9 @@ export const MAX_FLAGS = 3;
 
 /** What an ease may change to, so the brain is told its limits up front. */
 export function easeFloor(l: ExerciseLimits) {
+  const pct = Math.min(100, l.floorPct ?? 0);
   const targetFloor = l.target !== null && l.start !== null && l.target > l.start
-    ? l.target - EASE_SHARE * (l.target - l.start) : null;
+    ? Math.max(l.target - EASE_SHARE * (l.target - l.start), (l.target * pct) / 100) : null;
   return {
     target: targetFloor === null ? null : Math.round(targetFloor),
     reps: Math.max(l.repTarget - MAX_FEWER_REPS, l.counted + 1, 1),
@@ -107,6 +110,7 @@ export function check(d: BrainDecision, l: ExerciseLimits, g: GuardState, now: n
       if (a.target != null) {
         if (l.target === null || f.target === null) refused.push("ease target: this exercise has no target to ease");
         else if (a.target > l.target) refused.push("ease target: above the physio's target");
+        else if (f.target >= l.target) refused.push("ease target: the clinic doesn't let Leena lower targets");
         else if (a.target < f.target) { refused.push(`ease target: below the floor ${f.target}, clipped`); out.target = f.target; }
         else if (a.target < l.target) out.target = Math.round(a.target);
       }
