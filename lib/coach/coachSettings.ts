@@ -44,6 +44,8 @@ export type CoachSettings = {
   visionOn: boolean;
   /** v0.61.0: track several people and follow only the patient (lib/people/personLock.ts). */
   multiPerson: boolean;
+  /** v0.83.0: crossed arms held pause the session and Leena asks if they want to stop (lib/conductor/goals/stop.ts). */
+  stopSignalOn: boolean;
   // Watching the other arm
   wrongArmRiseDeg: number;
   wrongArmSeconds: number;
@@ -112,6 +114,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   brainOn: true,
   visionOn: true,
   multiPerson: true,
+  stopSignalOn: false,
   wrongArmRiseDeg: 30,
   wrongArmSeconds: 0.4,
   otherArmAllowanceDeg: 35,
@@ -172,6 +175,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "At each new position, and when something isn't working (a poor scan, placing taking long, several missed reps in a row), Leena sends one small still picture to the AI, with the face blurred, and it checks the chair, space, light, camera angle and clothing. She says one line if something needs fixing. Pictures are never stored: only what the AI said is kept for you. Patients are told on the welcome screen." },
   { key: "multiPerson", group: "Coaching cues", kind: "boolean", label: "Follow only the patient when others are in view",
     help: "The camera sees everyone in the picture and Leena locks on to the patient once they are in place, by where they are and their size, so a caregiver or someone walking past is never counted. She also learns the patient's build (body proportions, never the face), so someone else sitting in their chair isn't taken for them. When she can't tell who the patient is (someone right beside them, or others in view as they are placed), the repetitions pause and she asks the patient to raise a hand; a caregiver on the patient's profile is greeted. Off: the earlier one-person tracking; a sudden jump to someone else still pauses the repetitions." },
+  { key: "stopSignalOn", group: "Coaching cues", kind: "boolean", label: "Cross your arms to stop (being tested)",
+    help: "The patient can stop without talking: arms crossed over the chest and held for a moment pause the session at once, and Leena asks \"Do you want to stop?\". Kept crossed for 3 more seconds ends it (saved to finish later); arms down, or Carry on, carries on. Leena tells the patient about it as the camera comes on. It works facing the camera only. Off by default while it is tested: it never went off by accident in our recorded sessions, but how reliably it catches a real crossing is still being measured. Off, crossings are only written in the session log." },
   { key: "brainOn", group: "Coaching cues", kind: "boolean", label: "Leena decides what to do (AI)",
     help: "Between repetitions, when something starts (tiring, two misses in a row, the same fault again, stopping short, not trying for a while), Leena's AI chooses one move: a specific tip, a rest, showing it again, easing the exercise a little within safe limits (never above your target, at most a fifth of the way back to the start, at most 2 fewer reps, once per exercise), or moving on. Everything she changes is listed on the session result. Off: the earlier remarks between reps." },
   { key: "easeFloorPct", group: "Coaching cues", kind: "number", min: 75, max: 100, step: 5, unit: "%", label: "Leena may lower a target to no less than",

@@ -1,10 +1,10 @@
 // ============================================================
 // lib/safety/stopSignal.ts
 // ============================================================
-// The stop signal, ASSESSMENT ONLY (docs/LEENA.md S4, BACKLOG.md "Stop signal"): arms crossed over the chest, held,
-// as a way for a patient to say "stop" without talking. Nothing in the session acts on it yet: first it must never go
-// off on real sessions (stopSignal.test.ts runs it over every pulled recording), then it must catch real crossed arms
-// (a Library capture), then testers. Only then a pause and a confirm.
+// The stop signal (docs/LEENA.md S4, BACKLOG.md "A stop signal"): arms crossed over the chest, held, as a way for a
+// patient to say "stop" without talking. It must never go off on real sessions (stopSignal.test.ts runs it over every
+// pulled recording), and catch real crossed arms (a Library capture). Live since v0.83.0 behind Coach Lab
+// `stopSignalOn` (off by default): it pauses and the stop check confirms (lib/conductor/goals/stop.ts); off, log only.
 //
 // Crossed (one frame, facing the camera): both shoulders and elbows seen, both wrists seen (looser: a crossed wrist is
 // half hidden), all inside the picture; each wrist past the body's middle onto the OTHER side by `PAST_MID` shoulder

@@ -127,6 +127,8 @@ export function simulate(goals: Goal[], patient: PatientScript, o: {
   setup?: (t: number, busy: boolean) => SessionState["setup"];
   /** v0.82.0: the fall check's input. */
   fall?: (t: number) => SessionState["fall"];
+  /** v0.83.0: the stop check's input. */
+  stop?: (t: number) => SessionState["stop"];
 } = {}): SimResult {
   let t = 0;
   const clock = () => t;
@@ -181,7 +183,7 @@ export function simulate(goals: Goal[], patient: PatientScript, o: {
     o.onTick?.(t, voice);
     const s: SessionState = {
       t, voice: { busy: voice.busy() }, arm: { metric: armNow, sample: EMPTY_SAMPLE }, held: o.held?.(t) ?? false,
-      placed: o.placed?.(t), scan: o.scan?.(t), setup: o.setup?.(t, voice.busy()), fall: o.fall?.(t),
+      placed: o.placed?.(t), scan: o.scan?.(t), setup: o.setup?.(t, voice.busy()), fall: o.fall?.(t), stop: o.stop?.(t),
     };
     const move = conductor.tick(s);
     move?.events?.forEach((ev) => moves.push({ t, ev }));

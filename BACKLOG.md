@@ -175,6 +175,9 @@ and hold. It is a Safety situation in the Playbook (docs/LEENA.md, part 4, step 
   cross, which would read as uncrossed.
 - Meanwhile every session logs it (STOP lines: "the stop signal would fire (log only)", and any crossing of 0.5 s or
   more), so testers' runs show what it would have done. Nothing happens on screen or in the voice.
+- v0.83.0 (the owner: "Build"): the pause and confirm are built, behind Coach Lab "Cross your arms to stop (being
+  tested)", off by default until the hits are measured (`lib/conductor/goals/stop.ts`, StopCheckCard). Not built yet
+  from the list above: a signal for side-on exercises, and an always-visible Pause button (Pause in the header exists).
 3. **People**: ask two or three older testers to try it. Is it natural? Do they remember it? Is a painful shoulder a
    problem?
 
