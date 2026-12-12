@@ -330,7 +330,7 @@ export function useInferenceLoop() {
   // (lib/session/presence.ts): reps stop, at any point of the exercise. A rep
   // in progress is dropped, not failed (the owner's run: stray detections in an
   // empty room started holds and read out "rep failed").
-  const frozenRef = useRef<null | "away" | "reposition" | "scan">(null);
+  const frozenRef = useRef<null | "away" | "reposition" | "scan" | "safety">(null);
   // v0.53.2 (run A-27B2B914): a knee exercise done standing doesn't count (lib/interpreter/seatedGuard.ts).
   const seatedGuardRef = useRef<{ slug: string; guard: SeatedGuard } | null>(null);
   const sideBendRef = useRef<SideBendFlow | null>(null);
@@ -1038,7 +1038,7 @@ export function useInferenceLoop() {
       return out;
     },
     /** Stop reps (any phase) while the patient is away or being repositioned. */
-    setFrozen: (why: null | "away" | "reposition" | "scan") => { frozenRef.current = why; },
+    setFrozen: (why: null | "away" | "reposition" | "scan" | "safety") => { frozenRef.current = why; },
     /** v0.61.0: track several people (MediaPipe's Pose Landmarker) and follow only the patient; read when tracking
      *  starts (Coach Lab `multiPerson`). Off: the single-person detector, with the person lock as a jump guard. */
     setMultiPerson: (on: boolean) => { multiPersonRef.current = on; },
