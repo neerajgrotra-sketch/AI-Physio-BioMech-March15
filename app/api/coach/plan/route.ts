@@ -15,7 +15,7 @@ import { NextResponse } from "next/server";
 import { callerOf, underLimit } from "@/lib/server/callerGate";
 import { logUsage } from "@/lib/server/usageLog";
 import { cleanSpec } from "@/lib/coach/coachingSpec";
-import { PLAN_SYSTEM, PLAN_TOOL, planItems, planRequestText, plansFrom } from "@/lib/coach/exercisePlan";
+import { PLAN_SYSTEM, PLAN_TOOL, planBasis, planItems, planRequestText, plansFrom } from "@/lib/coach/exercisePlan";
 import type { BriefExercise } from "@/lib/brief/brief";
 
 export const maxDuration = 30;
@@ -52,11 +52,13 @@ export async function POST(req: Request) {
   });
   const items = planItems(briefs, strList(body?.names, MAX_EXERCISES, 120));
   if (!items.length) return NextResponse.json({ plans: [] });
-  const text = planRequestText(items, {
-    history: strList(body?.history, 30, 300),
+  const facts = {
+    history: strList(body?.history, 40, 300),
     goal: typeof body?.goal === "string" ? body.goal.slice(0, 400) : null,
     profile: typeof body?.profile === "string" ? body.profile.slice(0, 1200) : null,
-  });
+  };
+  const text = planRequestText(items, facts);
+  const basis = planBasis(items, facts); // v0.86.0: what each plan was built from, for the physio's full-cycle view
 
   try {
     const response = await getClient().beta.messages.create(
@@ -74,7 +76,7 @@ export async function POST(req: Request) {
     await logUsage({ caller, route: "plan", model: response.model, usage: response.usage as any, ms: Date.now() - started });
     const use = (response.content as any[]).find((b) => b.type === "tool_use");
     const plans = use ? plansFrom(use.input, items) : new Map();
-    return NextResponse.json({ plans: Array.from(plans, ([index, plan]) => ({ index, plan })), model: response.model, ms: Date.now() - started });
+    return NextResponse.json({ plans: Array.from(plans, ([index, plan]) => ({ index, plan })), basis, model: response.model, ms: Date.now() - started });
   } catch (error) {
     const timedOut = error instanceof Anthropic.APIConnectionTimeoutError;
     return NextResponse.json(

@@ -123,6 +123,7 @@ interface SessionResult {
   looks?: LookRecord[] | null; // v0.67.0: Leena's looks at the space
   calibration_checks?: unknown; // v0.71.0: each arm check (lib/session/calibrationRecord.ts)
   coach_plans?: unknown; // v0.85.0: Leena's plan per exercise (lib/coach/exercisePlan.ts)
+  plan_cycle?: unknown; // v0.86.0: built, track, review (lib/coach/planCycle.ts)
   exercise_results: ExerciseResult[];
 }
 
@@ -556,8 +557,8 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                   <div><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Exercises</div><div style={{ fontSize: 13, color: C.text, marginTop: 2 }}>{result.exercise_results.length}</div></div>
                 </div>
               </div>
-              {/* v0.85.0 (C2): the plan made before Begin, then what she decided during the session. */}
-              <CoachPlans raw={result.coach_plans} />
+              {/* v0.85.0-v0.86.0 (C2-C4): the plan's full cycle (before, during, after), then what she decided during the session. */}
+              <CoachPlans key={result.id} raw={result.coach_plans} cycleRaw={result.plan_cycle} resultId={result.id} />
 
               {Array.isArray(result.adaptations) && result.adaptations.length > 0 && (() => {
                 // v0.44.0: what Leena decided during the session (lib/brain), by exercise; refusals are her guardrails at work.
