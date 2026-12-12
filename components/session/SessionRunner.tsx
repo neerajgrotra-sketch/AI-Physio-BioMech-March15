@@ -115,7 +115,7 @@ import { ceilingReading, HIGH_ENOUGH_LINES, overCeiling } from "@/lib/brief/prec
 import { hearingTip, rateFactor } from "@/lib/brief/communication";
 import { eventLine, mayCoach, Playbook, summaryLine } from "@/lib/playbook/playbook";
 import { placementLine } from "@/lib/playbook/placementLines";
-import { NOT_JUST_YOU_LINE, NOT_JUST_YOU_RETRY } from "@/lib/people/personLock";
+import { peopleLine, CHOSEN_LINE } from "@/lib/people/personLock";
 import { situationsOf, type Situation } from "@/lib/brain/situations";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
 import { uploadRecording } from "@/lib/session/recordingUpload";
@@ -716,6 +716,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const flowRef = useRef(new SessionFlow((w) => writeDebugLog("info", "FLOW", w)));
   // v0.49.0 (S3, docs/LEENA.md Part 4): the Situation Playbook watches every situation (log only for now).
   const playbookRef = useRef(new Playbook());
+  const chosenSaidRef = useRef(0); // v0.79.0: the last raised-hand choice thanked
   const closePlaybook = (why: string) => {
     for (const e of playbookRef.current.close(Date.now())) writeDebugLog("info", "SITUATION", eventLine(e));
     writeDebugLog("info", "SITUATION", `summary (${why}): ${summaryLine(playbookRef.current.summary())}`);
@@ -2702,15 +2703,21 @@ At most two short natural spoken sentences. No lists.`
             wrongMove: pathSidewaysNow() || abdFrontNow() || repCoachRef.current.wrongWayNow,
             overCeiling: ceilingRepRef.current.over,
             peopleUnsure: inferenceLoop.people().state === "unsure",
+            peopleAsk: inferenceLoop.people().asking,
           });
           for (const e of evs) writeDebugLog("info", "SITUATION", eventLine(e));
           for (const line of inferenceLoop.takePeopleLog()) writeDebugLog("info", "PEOPLE", line);
+          // v0.79.0: a raised hand chose the patient: thank them.
+          { const at = inferenceLoop.people().chosenAt; if (at && at !== chosenSaidRef.current) { chosenSaidRef.current = at; voice.say({ source: "system", key: "people", text: CHOSEN_LINE, interrupt: true }); } }
           deriveAway(playbookRef.current.isActive("walked_away"), unseenMs / 1000);
           for (const e of evs) {
             if (e.type !== "step") continue;
             if (e.id === "walked_away") awayStep(e.step);
             // v0.61.0: the person lock isn't sure who the patient is; the reps are frozen meanwhile (the loop).
-            else if (e.id === "not_just_you") voice.say({ source: "system", key: "people", text: e.step === "say" ? NOT_JUST_YOU_LINE : NOT_JUST_YOU_RETRY });
+            // v0.79.0: or asking them to raise a hand (peopleLine), greeting a caregiver the profile mentions.
+            else if (e.id === "not_just_you") voice.say({ source: "system", key: "people", text: peopleLine({
+              name: patientName ? patientName.split(" ")[0] : null, helper: !!brief?.patient.caregiver,
+              asking: inferenceLoop.people().asking, retry: e.step !== "say" }) });
             // v0.51.0 (S3 step 3): the placement ladder (was the rep loop's gate voice): the problem's message, then its
             // short repeat every 8 s; the problem's id as the line's key, so the positioning voices don't repeat it.
             else if (e.id === "not_placed" || e.id === "question") {
