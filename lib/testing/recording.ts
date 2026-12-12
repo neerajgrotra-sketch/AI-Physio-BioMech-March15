@@ -53,6 +53,9 @@ export type Recording = {
     // v0.16.2: each arm's form references from the range check (absent in older recordings)
     forwardRef?: { right: number | null; left: number | null };
     straightRef?: { right: number | null; left: number | null };
+    // v0.77.0: the abduction references and the resting place's settle time (absent before: none and the default)
+    sideRef?: { right: number | null; left: number | null };
+    restSettleMs?: number;
   };
   frames: number[][];
   live: { events: RecEvent[]; repCount: number };

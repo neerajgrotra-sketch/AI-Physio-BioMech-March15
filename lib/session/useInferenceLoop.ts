@@ -38,11 +38,10 @@ import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechani
 import { smoothMovementFeatures } from "@/lib/biomechanics/smoothMovementFeatures";
 import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
 import { applyWorld3DForm, arm3D, type Arm3D, type V3 } from "@/lib/biomechanics/world3d";
-import { createInitialRepState, dropRepInProgress, holdSlipNow } from "@/lib/interpreter/repStateMachine";
+import { createInitialRepState, dropRepInProgress } from "@/lib/interpreter/repStateMachine";
 import { Recorder, type Recording } from "@/lib/testing/recording";
 import { POSE_MODELS } from "@/lib/library/recordingContext";
-import { maxPlaneNow, forwardRefNow } from "@/lib/interpreter/movementInterpreter";
-import { straightRefNow } from "@/lib/biomechanics/world3d";
+import { formOf, settingsOf } from "@/lib/interpreter/formSettings";
 import { versionLabel } from "@/lib/app/version";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
 import { RestFirst, restFirstApplies } from "@/lib/session/scanHold";
@@ -540,7 +539,7 @@ export function useInferenceLoop() {
               // Form checks from BlazePose's 3D estimate where it has one
               // (lib/biomechanics/world3d.ts). The replay has no 3D input,
               // so the tests exercise the 2D form path.
-              applyWorld3DForm(smoothedFeatures, world3dRef.current, flexionViewRef.current.currentView());
+              applyWorld3DForm(smoothedFeatures, world3dRef.current, flexionViewRef.current.currentView(), formOf(activePrescription));
             }
 
             featuresRef.current = smoothedFeatures;
@@ -681,13 +680,13 @@ export function useInferenceLoop() {
                 closeRecording();
                 recorderRef.current = new Recorder({
                   app: versionLabel(), sessionId: recordCtxRef.current.sessionId, index: recordCtxRef.current.index(),
-                  prescription: activePrescription, settings: { maxPlaneDeg: maxPlaneNow(), holdSlipMs: holdSlipNow() }, nowMs,
+                  prescription: activePrescription, settings: settingsOf(formOf(activePrescription)), nowMs,
                   model: detectorRef.current?.kind === "multi" ? POSE_MODELS.multi : POSE_MODELS.single,
                 });
               }
               const rec = recorderRef.current;
               if (rec.frameCount < MAX_REC_FRAMES) {
-                rec.settings({ maxPlaneDeg: maxPlaneNow(), holdSlipMs: holdSlipNow(), forwardRef: forwardRefNow(), straightRef: straightRefNow() });
+                rec.settings(settingsOf(formOf(activePrescription)));
                 rec.frame(nowMs, normalized, world3dRef.current, {
                   positioned, repHold: repHoldRef.current, frozen: frozenRef.current !== null || peopleUnsure,
                 });

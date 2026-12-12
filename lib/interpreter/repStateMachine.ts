@@ -1,4 +1,5 @@
 import type { MovementPhase, ExercisePrescription } from "@/lib/types/exercise";
+import { formOf } from "@/lib/interpreter/formSettings";
 import type { RepEvaluation, RuntimeRepState } from "@/lib/engine/runtimeTypes";
 
 function buildRepEvaluation(
@@ -70,10 +71,8 @@ export const HOLD_DIP_GRACE_MS = 300;
 // held instead of starting again (the owner's run A-57EDFCAD: the sideways
 // reading wavered around the limit and one hold restarted six times). Set
 // from the Coach Lab (setHoldSlipMs).
-export const HOLD_SLIP_GRACE_MS = 1000;
-let holdSlipMs = HOLD_SLIP_GRACE_MS;
-export function setHoldSlipMs(ms: number): void { holdSlipMs = Math.max(100, ms); }
-export const holdSlipNow = () => holdSlipMs;
+// v0.77.0: the exercise's own (`prescription.form.holdSlipMs`, lib/interpreter/formSettings.ts).
+export { HOLD_SLIP_GRACE_MS } from "@/lib/interpreter/formSettings";
 
 /**
  * While the patient is away or being repositioned (useInferenceLoop
@@ -276,7 +275,7 @@ export function updateRepState(
 
       if (!formOk && value >= prescription.targetThreshold - tolerance) {
         if (formBadSinceMs === null) formBadSinceMs = nowMs;
-        if (nowMs - formBadSinceMs >= holdSlipMs) {
+        if (nowMs - formBadSinceMs >= formOf(prescription).holdSlipMs) {
           phase = "top";           // the hold pauses, and resumes once the form is right again
           heldBeforeSlipMs = enteredTopAtMs !== null ? Math.max(0, formBadSinceMs - enteredTopAtMs) : 0;
           enteredTopAtMs = nowMs - heldBeforeSlipMs;

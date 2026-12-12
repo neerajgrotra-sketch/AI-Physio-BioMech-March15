@@ -180,6 +180,10 @@ export type ExercisePrescription = {
   clinicalName?: string;
   /** This patient's tolerances for the exercise, set when assigned (lib/coach/patientTolerances.ts). */
   tolerances?: Record<string, number> | null;
+  /** v0.77.0: how forgiving the form checks are and each arm's form references, this exercise's own
+   *  (lib/interpreter/formSettings.ts). Set by the session when the exercise starts and when a check learns new
+   *  references; by the replay from the recording. Absent: the defaults. */
+  form?: import("@/lib/interpreter/formSettings").FormSettings | null;
   category: ExerciseCategory;
   template: ExerciseTemplate;
   runtimeStatus: ExerciseRuntimeStatus;

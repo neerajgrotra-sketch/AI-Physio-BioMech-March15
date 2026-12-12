@@ -1,3 +1,4 @@
+import { cleanLines } from "@/lib/interpreter/formSettings";
 // ============================================================
 // lib/session/resultsPayload.ts
 // ============================================================
@@ -146,7 +147,15 @@ export function cleanSession(raw: any): CleanSession | null {
 }
 
 export function cleanExercise(raw: any, i: number): CleanExercise {
-  const timeline = Array.isArray(raw?.movement_timeline) ? raw.movement_timeline.slice(0, 200) : null;
+  // v0.77.0: each rep may carry the lines it was judged against, checked here (cleanLines).
+  const timeline = Array.isArray(raw?.movement_timeline)
+    ? raw.movement_timeline.slice(0, 200).map((e: any) => {
+        if (!e || typeof e !== "object" || !("lines" in e)) return e;
+        const { lines, ...rest } = e;
+        const c = cleanLines(lines);
+        return c ? { ...rest, lines: c } : rest;
+      })
+    : null;
   return {
     slug: typeof raw?.slug === "string" && /^[a-z0-9_]{1,80}$/.test(raw.slug) ? raw.slug : null,
     sequence_order: int(raw?.sequence_order ?? i, 0, 200),

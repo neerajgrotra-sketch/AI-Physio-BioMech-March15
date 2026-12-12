@@ -32,13 +32,7 @@ export const restShareFor = (dtMs: number, tauMs: number = REST_TAU_MS) => Math.
 /** The share per frame at about 30 frames a second (for per-frame callers). */
 export const REST_SHARE_PER_FRAME = restShareFor(1000 / 30);
 
-// The settle time per-frame callers use (the isolation check). The session
-// sets it from the Coach Lab settings (setRestSettleMs); tests use the default.
-let perFrameShare = REST_SHARE_PER_FRAME;
-export function setRestSettleMs(tauMs: number): void {
-  perFrameShare = restShareFor(1000 / 30, Math.max(100, tauMs));
-}
-export const restSharePerFrame = () => perFrameShare;
+// v0.77.0: the isolation check's settle time is the exercise's own (`prescription.form.restSettleMs`).
 
 // ------------------------------------------------------------
 // A new resting place (v0.19.1, run A-121F5771)

@@ -333,6 +333,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## Each exercise's own form settings, and what each rep was judged against (v0.77.0, the architecture review's items 2 and 3)
+
+- The sideways allowance, the hold slip, the resting place's settle time and each arm's quick-check references
+  (forward, out to the side, straight) were module globals (`setMaxPlaneDeg`, `setHoldSlipMs`, `setForwardRef`,
+  `setSideRef`, `setStraightRef`, `setRestSettleMs`), changeable under a running exercise and saved / put back by the
+  replay. Now `ExercisePrescription.form` (`lib/interpreter/formSettings.ts`, pure: `FormSettings`, `makeForm`,
+  `formOf`, `planeLimit`, `bentLimit`, `inFrontOf`, `DEFAULT_FORM`; the constants moved there and are re-exported).
+  SessionRunner `applyForms` sets every queue item's form from its tolerances, the Coach Lab and `formRefsRef` (the
+  references learned this session) when the queue or the clinic settings change and after each quick check;
+  `clearFormRefs` on Begin and Restart. The interpreter, the rep machine, `applyWorld3DForm` and the recorder read the
+  prescription's; `replayRecording` builds it from the recording's `settings` (which now also keep `sideRef` and
+  `restSettleMs`). Behaviour unchanged: every recording replays as before. `pathSidewaysNow` / `abdFrontNow` are still
+  per-frame module outputs.
+- Each rep on `exercise_results.movement_timeline` carries `lines` (`repLines`: start, target, finish, hold, and for arm
+  raises each arm's sideways and bent-elbow limits and the slip; `cleanLines` in resultsPayload), with a REP log line.
+  The admin's per-rep table shows "Judged against" (`linesWords`) and compares each peak with that rep's own target.
+
 ## The replay, expanded (v0.76.2, the owner: "the recording video … there is no way to expand it, so it is very hard for the physio to see")
 
 - `SessionReplay` has "⤢ Expand" beside the speed (or double-click the picture): the same player (not rebuilt, so it

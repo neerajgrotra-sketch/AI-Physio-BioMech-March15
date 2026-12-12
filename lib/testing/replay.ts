@@ -13,9 +13,9 @@ import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechani
 import { smoothMovementFeatures } from "@/lib/biomechanics/smoothMovementFeatures";
 import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
 import { FeatureHistory } from "@/lib/pose/poseFrameHistory";
-import { createInitialRepState, dropRepInProgress, setHoldSlipMs, holdSlipNow } from "@/lib/interpreter/repStateMachine";
-import { setMaxPlaneDeg, maxPlaneNow, setForwardRef, forwardRefNow } from "@/lib/interpreter/movementInterpreter";
-import { applyWorld3DForm, setStraightRef, straightRefNow, type Arm3D } from "@/lib/biomechanics/world3d";
+import { createInitialRepState, dropRepInProgress } from "@/lib/interpreter/repStateMachine";
+import { formOf, makeForm } from "@/lib/interpreter/formSettings";
+import { applyWorld3DForm, type Arm3D } from "@/lib/biomechanics/world3d";
 import { decodeFrames, type Recording, type RecEvent } from "@/lib/testing/recording";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
 import { RestFirst, restFirstApplies } from "@/lib/session/scanHold";
@@ -93,7 +93,7 @@ export function replay(
     const f = frame.personDetected ? smoothMovementFeatures(history.getAll()) : emptyMovementFeatures();
     if (frame.personDetected) {
       view.apply(f);
-      if (opts.world3d) applyWorld3DForm(f, opts.world3d(i), view.currentView());
+      if (opts.world3d) applyWorld3DForm(f, opts.world3d(i), view.currentView(), formOf(prescription));
     }
 
     // v0.63.1, as in the loop: placed (again) -> the arm lengths are learned again.
@@ -185,29 +185,20 @@ export function replayRecording(rec: Recording, opts: {
   straightRef?: { right: number | null; left: number | null };
 } = {}) {
   const d = decodeFrames(rec);
-  const before = { plane: maxPlaneNow(), slip: holdSlipNow(), fwd: forwardRefNow(), str: straightRefNow() };
-  setMaxPlaneDeg(rec.settings.maxPlaneDeg);
-  setHoldSlipMs(rec.settings.holdSlipMs);
-  const refs = (o: { right: number | null; left: number | null } | undefined, set: (s: "right" | "left", v: number | null) => void) => {
-    set("right", o?.right ?? null); set("left", o?.left ?? null);
-  };
-  refs(opts.forwardRef ?? rec.settings.forwardRef, setForwardRef);
-  refs(opts.straightRef ?? rec.settings.straightRef, setStraightRef);
-  try {
-    const out = replay(rec.prescription, d.map((x) => x.frame), {
-      positioned: (i) => d[i].positioned,
-      repHold: (i) => d[i].repHold,
-      frozen: (i) => d[i].frozen,
-      world3d: (i) => d[i].world3d,
-    });
-    const events: RecEvent[] = out.events
-      .filter((e) => e.kind !== "hold")
-      .map((e) => ({ t: e.t, kind: e.kind as "rep" | "fail", ...(e.kind === "fail" ? { reason: e.reason ?? null } : {}) }));
-    return { ...out, events };
-  } finally {
-    setMaxPlaneDeg(before.plane);
-    setHoldSlipMs(before.slip);
-    refs(before.fwd, setForwardRef);
-    refs(before.str, setStraightRef);
-  }
+  // v0.77.0: the exercise carries the settings it ran with (no module settings to set and put back).
+  const prescription = { ...rec.prescription, form: makeForm({
+    ...rec.settings,
+    forwardRef: opts.forwardRef ?? rec.settings.forwardRef,
+    straightRef: opts.straightRef ?? rec.settings.straightRef,
+  }) };
+  const out = replay(prescription, d.map((x) => x.frame), {
+    positioned: (i) => d[i].positioned,
+    repHold: (i) => d[i].repHold,
+    frozen: (i) => d[i].frozen,
+    world3d: (i) => d[i].world3d,
+  });
+  const events: RecEvent[] = out.events
+    .filter((e) => e.kind !== "hold")
+    .map((e) => ({ t: e.t, kind: e.kind as "rep" | "fail", ...(e.kind === "fail" ? { reason: e.reason ?? null } : {}) }));
+  return { ...out, events };
 }
