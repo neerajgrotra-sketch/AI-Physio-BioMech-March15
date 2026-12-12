@@ -17,6 +17,7 @@ import { isScript, type CaptureInfo } from '@/lib/library/captureScripts';
 import { resolveCoachSettings } from '@/lib/coach/coachSettings';
 import { getServiceClient } from '@/lib/supabase/serviceClient';
 import { compileBrief, type BriefInput } from '@/lib/brief/brief';
+import { cleanSpec, forSlug, specKeyOf } from '@/lib/coach/coachingSpec';
 import SessionPageClient from './SessionPageClient';
 
 // v0.44.6: always fresh (the patient's history, the session's status, the Coach Lab settings); see serviceClient.ts.
@@ -425,6 +426,20 @@ export default async function SessionPage({ searchParams }: PageProps) {
     communication: capture ? null : communication,
     caregiver: !capture && !!mobility.aids?.includes('caregiver'),
   });
+  // The clinic's approved coaching specs (v0.84.0, docs/COACH_PLAN.md C1), one per exercise, this side's faults only.
+  if (clinicId && !capture) {
+    const keys = Array.from(new Set(brief.exercises.map((b) => specKeyOf(b.slug)).filter((k): k is string => !!k)));
+    if (keys.length) {
+      const { data: specs } = await supabase.from('coaching_specs').select('exercise_key, spec, version')
+        .eq('clinic_id', clinicId).eq('status', 'approved').in('exercise_key', keys);
+      for (const b of brief.exercises) {
+        const row = (specs ?? []).find((r: { exercise_key: string }) => r.exercise_key === specKeyOf(b.slug)) as { spec: unknown; version: number } | undefined;
+        if (!row) continue;
+        const { spec, ok } = cleanSpec(row.spec);
+        if (ok) { b.spec = forSlug(spec, b.slug); b.specVersion = row.version; }
+      }
+    }
+  }
   brief.exercises.forEach((b, i) => { if (mapped[i]) mapped[i].brief = b; });
   // Rest after an exercise (the assignment's rest_after_ms) joins the rests between blocks; the longer one wins.
   brief.exercises.forEach((b, i) => {

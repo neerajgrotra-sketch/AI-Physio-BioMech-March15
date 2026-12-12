@@ -249,6 +249,30 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   assigning; filters (purpose, effort, position, equipment, level, conditions, stage, camera: measured / partly /
   coached only). Today's slugs stay as measurement variants. Step T1 comes first, after the physios review the lists.
 
+## The coaching spec (v0.84.0, docs/COACH_PLAN.md C1; migration `20261225000000_coaching_specs.sql`, applied)
+
+- `lib/coach/coachingSpec.ts` (pure, `coachingSpec.test.ts`): `CoachingSpec` (objectives clinical and in the patient's
+  words, `why`, `phases` start / lift / top / hold / lower, `faults` most important first, each a "what to watch for" id
+  (measured where that item is, `measuredFault`) or `custom_…` (watched in words), with `why` and a ladder of up to 3
+  `cues`; `easier`, `harder`, `stopIf`, `notes` for the physio only). `cleanSpec` tidies and lists `problems` (missing
+  parts, a cue with degrees or over 16 words); `forSlug` drops faults not fitting a side; `specFacts` is the spec in the
+  AI's words; `specKeyOf` maps today's slugs to one exercise per movement (all sides share a spec; after T1 the
+  exercise id).
+- `coaching_specs` (one per clinic and exercise; RLS the clinic's active staff): `status` draft / approved; a trigger
+  raises `version` on any spec change and sends an approved spec back to draft; each approved version is copied to
+  `coaching_spec_versions`.
+- The Library: a template's Coaching tab (`components/admin/library/CoachingSpecPanel.tsx`): start from Leena's draft
+  (`lib/coach/starterSpecs.ts`, the forward arm raise, written by Claude while building C1), ✨ Draft with Claude
+  (`app/api/library/spec/draft`: signed-in staff, 20 an hour, `COACH_SPEC_MODEL` else `COACH_MODEL`, one `write_spec`
+  tool call, `lib/coach/specPrompt.ts`; nothing saved until the physio saves; ai_usage route "spec"), edit, Save
+  draft, Approve for sessions (blocked while there are problems).
+- Sessions: app/session/page.tsx attaches the clinic's APPROVED spec to each exercise's Brief (`BriefExercise.spec`,
+  `specVersion`; never in captures), and `exerciseFacts` puts `specFacts` into every coaching prompt and the brain for
+  that exercise. SPEC log lines at Begin say which version coached each exercise. Words only: counting and the physio's
+  limits are unchanged. Next: C2, the plan made from it before Begin.
+- `exercise_phases` / `phase_coaching_scripts` (unused) are superseded by the spec and are dropped in T1; the templates'
+  `coaching_persona` / `coaching_focus` (all "encouraging" / "balanced", read by nothing) too.
+
 ## Leena's inputs and situations (docs/LEENA.md, 2026-12-04, the owner's request)
 
 - The design for the Session Brief (one compiled set of inputs from template, clinic, patient and assignment, with a

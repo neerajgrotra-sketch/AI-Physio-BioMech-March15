@@ -93,3 +93,17 @@ describe("the Brief, S2 (precautions, communication)", () => {
     expect(k.gaps.map((g) => g.what)).not.toContain("No communication needs set");
   });
 });
+
+describe("the coaching spec in the Brief (v0.84.0, docs/COACH_PLAN.md C1)", () => {
+  it("an approved spec goes to the AI with the exercise's facts", async () => {
+    const { STARTER_SPECS } = await import("@/lib/coach/starterSpecs");
+    const { forSlug } = await import("@/lib/coach/coachingSpec");
+    const b = compileBrief({ exercises: [{ slug: "shoulder_flexion_right", name: "Right Arm Raise" }] });
+    expect(exerciseFacts(b.exercises[0]).join(" ")).not.toMatch(/COACHING SPEC/);
+    b.exercises[0].spec = forSlug(STARTER_SPECS.shoulder_flexion, "shoulder_flexion_right");
+    const facts = exerciseFacts(b.exercises[0]).join("\n");
+    expect(facts).toMatch(/COACHING SPEC/);
+    expect(facts).toMatch(/Fault 1 \(most important\), Drifting out to the side/);
+    expect(facts).not.toMatch(/Arms uneven/);
+  });
+});

@@ -65,6 +65,7 @@ import { exerciseSeconds } from "@/lib/app/sessionDuration";
 import { liftCaption, targetPhrase, heightPhrase } from "@/lib/coaching/plainHeight";
 import { resumePlan, whenWords, awayState, type AwayState, type SessionProgress } from "@/lib/session/resume";
 import { resolveCoachSettings, orbitYaw } from "@/lib/coach/coachSettings";
+import { specLine } from "@/lib/coach/coachingSpec";
 import { effectiveTolerances } from "@/lib/coach/patientTolerances";
 import CameraViewport, {
   type CameraViewportHandle
@@ -2445,6 +2446,10 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     globalDebugLog = []; // clear buffer from any previous session
     writeDebugLog("info", "SESSION", `Beginning — ${combinedQueue.length} exercise(s), patient: ${patientProfile.type}`, `app ${versionLabel()}`);
     if (planLines?.length) writeDebugLog("info", "PLAN", planLines[0], planLines.slice(1).join(" | "));
+    // The coaching specs that coach this session (v0.84.0, docs/COACH_PLAN.md C1): approved by the clinic, given to the AI.
+    for (const e of brief?.exercises ?? []) {
+      writeDebugLog("info", "SPEC", e.spec ? `${e.name}: ${specLine(e.spec, e.specVersion ?? 1)}` : `${e.name}: no approved coaching spec`);
+    }
     // Fetch the lines every session says, and each exercise's own coaching lines, ahead of time,
     // so the natural voice plays them without a wait (v0.20.0).
     {

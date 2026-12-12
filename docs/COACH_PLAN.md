@@ -213,8 +213,10 @@ test runs before rolling it out. One PR per step.
   migrated with the side moved to assignment (old slugs kept as measurement variants); the Exercise Library browsed by
   region and filters, with search; Assign Protocol picks the exercise, then the side and position. Only after the
   physios have reviewed the lists in Part 4.
-- [ ] **C1. The coaching spec.** A spec format (pure, tested), stored per exercise (migration), the active forward arm
-  raise's spec drafted by Claude and checked by a physio, shown and editable in the Exercise Library.
+- [x] **C1. The coaching spec.** A spec format (pure, tested), stored per exercise (migration), the active forward arm
+  raise's spec drafted by Claude and checked by a physio, shown and editable in the Exercise Library. Built in v0.84.0
+  (`coaching_specs`, the Library's Coaching tab, Draft with Claude, approval; approved specs reach every coaching prompt).
+  Still to do: a physio checks and approves the forward arm raise's draft. The phase tables are dropped in T1.
   Decide the phase tables' fate here.
 - [ ] **C2. The exercise plan before Begin.** `/api/coach/plan` (gated like /api/coach), the plan's format and checks
   (pure, tested), made on load, used in the intro and logged; the simulator plays a session with and without it.
