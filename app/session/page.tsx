@@ -17,6 +17,7 @@ import { isScript, type CaptureInfo } from '@/lib/library/captureScripts';
 import { resolveCoachSettings } from '@/lib/coach/coachSettings';
 import { getServiceClient } from '@/lib/supabase/serviceClient';
 import { compileBrief, type BriefInput } from '@/lib/brief/brief';
+import { readReview, reviewFacts } from '@/lib/coach/planReview';
 import { cleanSpec, forSlug, specKeyOf } from '@/lib/coach/coachingSpec';
 import SessionPageClient from './SessionPageClient';
 
@@ -439,6 +440,13 @@ export default async function SessionPage({ searchParams }: PageProps) {
         if (ok) { b.spec = forSlug(spec, b.slug); b.specVersion = row.version; }
       }
     }
+  }
+  // v0.86.0 (C4): the last run's review of its plans goes into today's plan request.
+  if (patientId && !capture && brief.exercises.some((b) => b.spec)) {
+    const { data: last } = await supabase.from('session_results').select('plan_cycle').eq('patient_id', patientId)
+      .not('plan_cycle', 'is', null).order('started_at', { ascending: false }).limit(1).maybeSingle();
+    const facts = reviewFacts(readReview((last as { plan_cycle?: { review?: unknown } } | null)?.plan_cycle?.review));
+    if (facts.length) brief.lastReview = facts;
   }
   brief.exercises.forEach((b, i) => { if (mapped[i]) mapped[i].brief = b; });
   // Rest after an exercise (the assignment's rest_after_ms) joins the rests between blocks; the longer one wins.

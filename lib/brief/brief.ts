@@ -48,6 +48,8 @@ export type SessionBrief = {
   patient: { firstName: string | null; goal: string | null; communication?: Communication; caregiver?: boolean };
   session: { objective: string | null; context: string | null; minutes: number | null };
   exercises: BriefExercise[];
+  /** v0.86.0 (C4): how the last session's plans went (planReview.ts reviewFacts), read by today's plan request. */
+  lastReview?: string[];
 };
 
 export const MAX_GOAL = 400; // v0.66.0: the profile goals and the goals set in patient_goals

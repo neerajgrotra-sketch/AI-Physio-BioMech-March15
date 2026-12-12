@@ -289,7 +289,30 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   useCoachingBrain says `aimLine` after the intro in place of the watch line. PLAN-AI log lines (kept until Begin
   clears the log); saved as `session_results.coach_plans`; the admin result shows "Leena's plan for each exercise"
   (`components/admin/CoachPlans.tsx`). An exercise that starts before the answer, or with no plan, runs as before.
-  Words only: counting, targets and the guardrails are unchanged. Next: C3, the brain working to it.
+  Words only: counting, targets and the guardrails are unchanged. C3 and C4 (v0.86.0, below) close the cycle.
+
+## The plan's full cycle (v0.86.0, docs/COACH_PLAN.md C3-C4; migration `20261227000000_plan_cycle.sql`, applied; the owner: "see it the full cycle")
+
+- Before: the plan request returns `basis` (`planBasis` in exercisePlan.ts: what Leena knew, the session's goal, profile
+  and history, and per exercise the spec version and its facts); SessionRunner keeps it with the model and time
+  (`planBuiltRef`, `PlanBuilt`). The last session's review (`reviewFacts`, loaded in app/session/page.tsx into
+  `brief.lastReview`) joins the history the plan is made from.
+- During: `PlanTracker` (lib/coach/planTrack.ts, pure, tested; `planTrackRef`, new each session) follows each planned
+  exercise: every rep (a focus fault is seen when the rep's failure reason is in its WATCH `detect`), every line said (a
+  cue = the plan's or a spec cue, or a correcting line within `FOLLOW_MS` 6 s of a faulty rep), fixed (a clean rep after
+  a cue), the brain's demonstrations and eases against the plan's `ease` order (`asPlanned`), and a verdict (off track
+  after `MISS_RUN` 3 misses in a row or the first focus still there after `OFF_AFTER_CUES` 2 cues; working while a
+  focus fault shows; else on track), with a timeline of events. `brainLines()` goes into the brain's view ("TODAY'S PLAN
+  AND HOW IT IS GOING"), and BRAIN_SYSTEM asks it to work to the plan's order, cues and next easing step. PLAN-AI log
+  lines at each exercise's start and end. Saved as `session_results.plan_cycle` (`{ built, track }`, `cleanCycle`).
+- After: once the results are saved, the page posts `/api/coach/plan/review` (the session's own id, or a signed-in
+  staff member of the clinic, 30 an hour; `COACH_REVIEW_MODEL` else `COACH_MODEL`; one `write_review` tool call, 30 s;
+  else `fallbackReview` from the numbers; ai_usage route "plan_review"): overall outcome (met / partly / not met / not
+  reached), a summary, next time, and per exercise what worked, what to change and the next focus
+  (lib/coach/planReview.ts, pure, tested). Saved into `plan_cycle.review`; also after an early end or stop.
+- The admin result's "Leena's plan: the full cycle" (`components/admin/CoachPlans.tsx`): when it was built, by what
+  model, what Leena knew; the review; and per exercise Before (the plan), During (verdict, focus counts, eases, the
+  timeline) and After (the review), with Review now / Review again. Words only: counting and limits are unchanged.
 
 ## Leena's inputs and situations (docs/LEENA.md, 2026-12-04, the owner's request)
 

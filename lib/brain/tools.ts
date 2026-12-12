@@ -40,6 +40,7 @@ export const BRAIN_SYSTEM = [
   "Rules: patient comfort and safety first. Never push past comfort, never ask for more than the physio's target, never ask them to lift less than they comfortably can. Never mention degrees or numbers of degrees; use plain words (\"to shoulder height\").",
   "Do not repeat what was recently said. Speak like a person: contractions, everyday words, under 25 words.",
   "Easing is limited (see WHAT YOU MAY DO NOW); a move outside the limits is refused. There are no rests in the middle of a set: rests come between exercises, as the physio set them in the protocol.",
+  "When there is TODAY'S PLAN, work to it: correct its first fault before its second, start with its cue (then a different wording if that cue has not fixed it), and if you ease, take the plan's next easing step unless the moment clearly calls for another.",
 ].join("\n");
 
 const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);

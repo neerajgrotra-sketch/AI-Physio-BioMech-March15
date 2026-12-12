@@ -24,7 +24,7 @@ export type ClaudeUsage = {
 
 export type UsageEntry = {
   caller: string | null;
-  route: "coach" | "decide" | "tts" | "look" | "spec" | "plan";
+  route: "coach" | "decide" | "tts" | "look" | "spec" | "plan" | "plan_review";
   model?: string | null;
   usage?: ClaudeUsage;
   chars?: number;

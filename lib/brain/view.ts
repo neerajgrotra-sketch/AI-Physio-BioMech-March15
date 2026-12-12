@@ -22,6 +22,8 @@ export type BrainView = {
   guard: GuardState;
   next: string | null;       // the next exercise's name
   profile: string | null;    // mobilitySummary, clinical notes
+  /** v0.86.0 (C3): today's plan for this exercise and how it is going (PlanTracker.brainLines); empty without one. */
+  plan?: string[];
 };
 
 const SITUATION_WORDS: Record<Situation["kind"], string> = {
@@ -48,6 +50,7 @@ export function viewText(v: BrainView): string {
       ? v.situations.map((s) => `  - ${SITUATION_WORDS[s.kind]} (${s.detail}${s.reason ? `; ${explainFailure(s.reason, v.slug)}` : ""})`)
       : ["  - nothing in particular"]),
   ];
+  if (v.plan?.length) lines.push("", "TODAY'S PLAN AND HOW IT IS GOING (work to it: correct in its order, ease in its order, use its cues first):", ...v.plan);
   if (v.profile) lines.push("", "PATIENT PROFILE (from the physio):", v.profile);
   lines.push("", "WHAT YOU MAY DO NOW:");
   lines.push(v.guard.eased ? "  - ease: already used this exercise" :

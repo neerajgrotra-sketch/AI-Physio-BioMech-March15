@@ -137,6 +137,27 @@ export function planRequestText(items: PlanItem[], session: { history: string[];
   return lines.join("\n");
 }
 
+/** What each plan was built from, for the physio's full-cycle view: the session's facts, and per exercise the facts
+ *  given about it (the physio's settings, the spec's version). Same words as the request. */
+export type PlanBasis = { session: string[]; exercises: { index: number; lines: string[] }[] };
+
+export function planBasis(items: PlanItem[], session: { history: string[]; goal?: string | null; profile?: string | null }): PlanBasis {
+  const s: string[] = [];
+  if (session.goal) s.push(`Goal: ${session.goal}`);
+  if (session.profile) s.push(`Profile: ${session.profile}`);
+  s.push(...session.history);
+  return {
+    session: s.slice(0, 40).map((x) => x.slice(0, 300)),
+    exercises: items.map((it) => {
+      const { spec: _s, plan: _p, ...rest } = it.brief;
+      return { index: it.index, lines: [
+        `Coaching spec v${it.brief.specVersion ?? "?"}: ${it.spec.faults.map((f) => f.label).join(", ")}`,
+        ...exerciseFacts({ ...rest, spec: null }),
+      ].slice(0, 20).map((x) => x.slice(0, 400)) };
+    }),
+  };
+}
+
 /** Matches Claude's answer to the exercises, checking each plan. */
 export function plansFrom(raw: unknown, items: PlanItem[]): Map<number, ExercisePlan> {
   const out = new Map<number, ExercisePlan>();
@@ -151,7 +172,7 @@ export function plansFrom(raw: unknown, items: PlanItem[]): Map<number, Exercise
 }
 
 /** Plans as saved with the run (session_results.coach_plans): a list, cleaned again on the server. */
-export type SavedPlan = ExercisePlan & { slug: string; name: string; specVersion: number | null };
+export type SavedPlan = ExercisePlan & { slug: string; name: string; specVersion: number | null; index?: number };
 
 export function cleanSavedPlans(raw: unknown): SavedPlan[] | null {
   if (!Array.isArray(raw)) return null;
@@ -164,7 +185,7 @@ export function cleanSavedPlans(raw: unknown): SavedPlan[] | null {
       .filter((f: PlanFocus) => f.faultId && f.cue);
     const ease = (Array.isArray(p.ease) ? p.ease : []).filter((s: unknown): s is EaseStep => EASE_STEPS.includes(s as EaseStep));
     out.push({ slug, name, aim, focus, ease, success: text(p.success, PLAN_LIMITS.success) ?? "", why: text(p.why, PLAN_LIMITS.why) ?? "",
-      specVersion: typeof p.specVersion === "number" ? p.specVersion : null });
+      specVersion: typeof p.specVersion === "number" ? p.specVersion : null, ...(typeof p.index === "number" ? { index: Math.round(p.index) } : {}) });
   }
   return out.length ? out : null;
 }

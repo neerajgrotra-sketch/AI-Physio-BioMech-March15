@@ -1,3 +1,4 @@
+import { cleanCycle, type PlanCycle } from "@/lib/coach/planCycle";
 import { cleanSavedPlans, type SavedPlan } from "@/lib/coach/exercisePlan";
 import { cleanLines } from "@/lib/interpreter/formSettings";
 // ============================================================
@@ -41,6 +42,7 @@ export type CleanSession = {
   calibration_checks?: CalibrationCheck[];
   /** v0.85.0 (docs/COACH_PLAN.md C2): today's plan for each exercise, made before Begin (lib/coach/exercisePlan.ts). */
   coach_plans?: SavedPlan[];
+  plan_cycle?: PlanCycle; // v0.86.0: built + track (the review is written by the server)
 };
 
 export type CleanAdaptation = {
@@ -147,6 +149,7 @@ export function cleanSession(raw: any): CleanSession | null {
     ...(cleanLooks(raw?.looks) ? { looks: cleanLooks(raw?.looks)! } : {}),
     ...(cleanChecks(raw?.calibration_checks) ? { calibration_checks: cleanChecks(raw?.calibration_checks)! } : {}),
     ...(cleanSavedPlans(raw?.coach_plans) ? { coach_plans: cleanSavedPlans(raw?.coach_plans)! } : {}),
+    ...(cleanCycle(raw?.plan_cycle) ? { plan_cycle: cleanCycle(raw?.plan_cycle)! } : {}),
   };
 }
 

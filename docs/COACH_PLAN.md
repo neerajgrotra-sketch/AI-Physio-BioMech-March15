@@ -221,9 +221,13 @@ test runs before rolling it out. One PR per step.
 - [x] **C2. The exercise plan before Begin.** `/api/coach/plan` (gated like /api/coach), the plan's format and checks
   (pure, tested), made on load, used in the intro and logged (v0.85.0). Still to do: the simulator playing a session
   with and without a plan waits for C3, when the brain acts on it (today the plan changes words only).
-- [ ] **C3. The brain works to the plan.** The plan and a running account of cues and their effects in `viewText`; the
-  order of corrections from the plan.
-- [ ] **C4. The review after each exercise.** Saved on the run, shown to the physio, read by the next plan.
+- [x] **C3. The brain works to the plan.** The plan and a running account of cues and their effects in `viewText`; the
+  order of corrections from the plan (`PlanTracker`, lib/coach/planTrack.ts: faults seen, cued, fixed, eases against the
+  plan's order, a verdict on track / working / off track; v0.86.0). Still to do: the simulator playing a session with
+  and without a plan.
+- [x] **C4. The review after each exercise.** Saved on the run, shown to the physio, read by the next plan (v0.86.0:
+  one review after the session ends or stops, covering each exercise, by Claude, else from the numbers;
+  `/api/coach/plan/review`, `session_results.plan_cycle`; the admin shows the full cycle: before, during, after).
 - [ ] **C5. The coaching scoreboard.** Cue-to-fix rate, clean reps, completion, the patient's answer, physio agreement;
   on the admin, per exercise.
 - [ ] **C6. Measurement alongside.** A three-way effort answer by gesture after each exercise; shoulder-hiking

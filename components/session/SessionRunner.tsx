@@ -67,6 +67,8 @@ import { resumePlan, whenWords, awayState, type AwayState, type SessionProgress 
 import { resolveCoachSettings, orbitYaw } from "@/lib/coach/coachSettings";
 import { specLine } from "@/lib/coach/coachingSpec";
 import { planLine, type SavedPlan } from "@/lib/coach/exercisePlan";
+import { PlanTracker, VERDICT_WORDS } from "@/lib/coach/planTrack";
+import type { PlanBuilt } from "@/lib/coach/planCycle";
 import { effectiveTolerances } from "@/lib/coach/patientTolerances";
 import CameraViewport, {
   type CameraViewportHandle
@@ -988,7 +990,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         else if (e === "cut") vt.end(t, true);
       }
       if (e === "sound") return;
-      if (e === "said" && src !== "test") ledgerRef.current.noteSaid(text, src, Date.now());
+      if (e === "said" && src !== "test") { ledgerRef.current.noteSaid(text, src, Date.now()); planTrackRef.current.said(text, src, Date.now()); }
       if (e === "ended") { writeDebugLog("info", "VOICE", `Ended [${src}] ${why ?? ""}: "${text.slice(0, 60)}"`); return; }
       writeDebugLog(e === "said" ? "info" : "warning", "VOICE",
         `${e === "said" ? "Said" : e === "cut" ? "Cut" : "Dropped"} [${src}]${why ? ` (${why})` : ""}: "${text.slice(0, 140)}"`);
@@ -1242,6 +1244,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // shared by every copy of the prescription), so the intro says its aim and every prompt gets it; an exercise
   // started before it arrives runs as before. Kept for the results (`coach_plans`) and logged as PLAN-AI.
   const plansRef = useRef<SavedPlan[]>([]);
+  // v0.86.0 (C3/C4): when and from what the plans were built, and how each goes live (lib/coach/planTrack.ts).
+  const planBuiltRef = useRef<PlanBuilt | null>(null);
+  const planTrackRef = useRef(new PlanTracker());
   const planLogRef = useRef<string[]>([]);
   const plansAskedRef = useRef(false);
   useEffect(() => {
@@ -1257,19 +1262,23 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     };
     fetch("/api/coach/plan", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: prescriptionId, exercises: items, names, history: historyFacts(patientHistory, slugs),
+      body: JSON.stringify({ sessionId: prescriptionId, exercises: items, names, history: [...historyFacts(patientHistory, slugs), ...(brief?.lastReview ?? [])],
         goal: brief?.patient?.goal ?? null, profile: patientProfile.clinicalNotes ?? null }),
-    }).then((r) => r.json()).then((res: { plans?: { index: number; plan: any }[]; model?: string; ms?: number; error?: string }) => {
+    }).then((r) => r.json()).then((res: { plans?: { index: number; plan: any }[]; basis?: any; model?: string; ms?: number; error?: string }) => {
       const got = Array.isArray(res?.plans) ? res.plans : [];
+      planBuiltRef.current = { at: new Date().toISOString(), model: res?.model ?? null, ms: res?.ms ?? null, error: got.length ? null : res?.error ?? "no plan passed the checks", basis: res?.basis ?? null };
       for (const { index, plan } of got) {
         const b = fullQueue[index]?.prescription.brief;
         if (!b || !plan) continue;
         b.plan = plan;
-        plansRef.current.push({ ...plan, slug: b.slug, name: names[index] ?? b.name, specVersion: b.specVersion ?? null });
+        plansRef.current.push({ ...plan, slug: b.slug, name: names[index] ?? b.name, specVersion: b.specVersion ?? null, index });
         log(planLine(names[index] ?? b.name, plan));
       }
       log(got.length ? `${got.length} plan(s) from ${res.model ?? "?"} in ${res.ms ?? "?"} ms` : `No plans (${res?.error ?? "none passed the checks"}): exercises run as before`);
-    }).catch((e) => log(`No plans (${String(e?.message ?? e)}): exercises run as before`));
+    }).catch((e) => {
+      planBuiltRef.current = { at: new Date().toISOString(), model: null, ms: null, error: String(e?.message ?? e).slice(0, 200), basis: null };
+      log(`No plans (${String(e?.message ?? e)}): exercises run as before`);
+    });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullQueue, capture, prescriptionId]);
   // v0.55.0: the arm checks, one arm at a time (both arms only for a session of both-arms raises).
@@ -1454,6 +1463,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       writeDebugLog("info", "COACHING", "Calling coachingBrain.onRepCompleted");
       coachingBrain.onRepCompleted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
       patientContext.recordRepOutcome("success", null, holdDurationMs);
+      planTrackRef.current.rep({ ok: true, reason: null, at: nowMs });
       ledgerRef.current.addRep({ ok: true, reason: null, peak: peakMetric ?? repPeakRef.current, heldMs: holdDurationMs, at: nowMs,
         overCeiling: takeCeiling(prescription.id, prescription.brief?.ceiling, (ledgerRef.current.current?.reps.length ?? 0) + 1, nowMs, ledgerRef.current.current?.index ?? 0) });
       captureBumpRef.current();
@@ -1485,6 +1495,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       if (!prescription || !exerciseCtx) return;
       recordRepFailed(failureReason, exerciseCtx.repCount, nowMs);
       patientContext.recordRepOutcome("failed", failureReason, null);
+      planTrackRef.current.rep({ ok: false, reason: failureReason, at: nowMs });
       ledgerRef.current.addRep({ ok: false, reason: failureReason, peak: repPeakRef.current ?? inferenceLoop.activeMetricValue, heldMs: null, at: nowMs,
         overCeiling: takeCeiling(prescription.id, prescription.brief?.ceiling, (ledgerRef.current.current?.reps.length ?? 0) + 1, nowMs, ledgerRef.current.current?.index ?? 0) });
       captureBumpRef.current();
@@ -1563,6 +1574,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         holdMs: prescription.hold?.durationMs ?? 0, repTarget: prescription.repTarget, at: nowMs,
         brief: prescription.brief ?? null,
       });
+      if (prescription.brief?.plan) {
+        planTrackRef.current.start(sessionQueue.getActiveQueueIndex?.() ?? 0, prescription.id ?? "", prescription.name, prescription.brief.plan, prescription.brief.spec ?? null, nowMs);
+        writeDebugLog("info", "PLAN-AI", `Working to the plan: "${prescription.brief.plan.aim}"`);
+      }
       coachingBrain.onExerciseStarted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
     },
           feedFrame: (params: { phase: string; repCount: number; holdElapsedMs: number | null; holdRequiredMs: number | null; primaryIssue: string; armElevation?: number | null; nowMs: number; }) => {
@@ -1787,6 +1802,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     liveConfidenceSnapshotRef.current = null; // reset for next exercise
     writeDebugLog("info", "RESULTS", `landmark_confidence[${completedIdx}]=${exerciseLandmarkConfidenceRef.current[completedIdx] ?? "null"}`);
     ledgerRef.current.finishExercise(Date.now());
+    {
+      const tr = planTrackRef.current.current;
+      planTrackRef.current.finish(Date.now(), "done");
+      if (tr) writeDebugLog("info", "PLAN-AI", `${tr.name}: ${VERDICT_WORDS[tr.verdict]} (${tr.why})`, tr.focus.map((f) => `${f.label}: seen ${f.seen}, cued ${f.cued}, fixed ${f.fixed}`).join(" | "));
+    }
     if (prescription && exerciseCtx) {
       coachingBrain.onExerciseCompleting({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs: Date.now() });
     }
@@ -1963,7 +1983,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const nextItem = sessionQueue.getActiveQueue()[index + 1];
     const v: BrainView = {
       moment: fresh.some((s) => s.kind === "back_after_away") ? "back" : fresh.some((s) => s.kind === "hesitating") ? "long_pause" : last && !last.ok ? "after_miss" : "between_reps",
-      slug, record: ledgerRef.current.summary(t0), situations: fresh, limits, guard: brainRef.current.guard,
+      slug, record: ledgerRef.current.summary(t0), situations: fresh, limits, guard: brainRef.current.guard, plan: planTrackRef.current.brainLines(),
       next: nextItem?.displayName ?? nextItem?.prescription.name ?? null, profile: patientProfile.clinicalNotes ?? null,
     };
     const kinds = fresh.map((s) => s.kind);
@@ -2000,6 +2020,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         say("ai");
         break;
       case "demonstrate_again":
+        planTrackRef.current.adapt(a, now);
         say("ai");
         // The guide shows the movement again from the start of its demonstration.
         narratorRef.current.reset();
@@ -2008,6 +2029,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       case "offer_rest": // v0.44.6: refused by the guardrails (no rests mid-set); never reaches here
         break;
       case "ease":
+        planTrackRef.current.adapt(a, now);
         if (p) {
           if (a.target != null) {
             p.targetThreshold = a.target;
@@ -2020,6 +2042,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         say("ai");
         break;
       case "move_on":
+        planTrackRef.current.finish(now, "moved_on");
         say("wrapup");
         handleExerciseCompleteRef.current();
         break;
@@ -2312,13 +2335,22 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
             summary_patient: encodePatientSummary(forPatient),
             ...(feedbackRef.current ? { patient_feedback: feedbackRef.current } : {}),
             scan_quality: scanResultsRef.current, adaptations: brainRef.current.adaptations, calibration: learnedRef.current,
-            looks: looksRef.current, calibration_checks: calibChecksRef.current, coach_plans: plansRef.current },
+            looks: looksRef.current, calibration_checks: calibChecksRef.current, coach_plans: plansRef.current,
+            plan_cycle: plansRef.current.length ? { built: planBuiltRef.current, track: planTrackRef.current.record() } : null },
           exercises: exerciseRows,
         }),
       });
       const out = await res.json().catch(() => ({}));
       if (res.ok) {
         writeDebugLog("success", "RESULTS", `Results saved — ${exerciseRows.length} exercises`, `id=${out.id}`);
+        if (plansRef.current.length && out.id) {
+          // v0.86.0 (C4): the review of the plans, written on the server (it carries on if the page closes).
+          fetch("/api/coach/plan/review", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sessionId: prescriptionId, resultId: out.id }) })
+            .then((r) => r.json()).then((j) => writeDebugLog(j?.review ? "info" : "warning", "PLAN-AI",
+              j?.review ? `Reviewed (${j.review.by}): ${j.review.outcome}. ${j.review.summary}` : `No review: ${j?.error ?? "?"}`))
+            .catch(() => {});
+        }
         const achieved: string[] = Array.isArray(out.achieved) ? out.achieved.filter((t: unknown): t is string => typeof t === "string") : [];
         if (achieved.length) {
           writeDebugLog("success", "GOALS", `Goal${achieved.length === 1 ? "" : "s"} achieved: ${achieved.join("; ")}`);
@@ -2536,6 +2568,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     playbookRef.current.reset();
     inferenceLoop.resetPeople();
     ledgerRef.current = new SessionLedger();
+    planTrackRef.current = new PlanTracker();
     ledgerRef.current.setHistory(patientHistory);
     ledgerRef.current.setBrief(brief ?? null);
     brainRef.current = new BrainGate();
@@ -2707,6 +2740,7 @@ At most two short natural spoken sentences. No lists.`
     playbookRef.current.reset();
     inferenceLoop.resetPeople();
     ledgerRef.current = new SessionLedger();
+    planTrackRef.current = new PlanTracker();
     ledgerRef.current.setHistory(patientHistory);
     ledgerRef.current.setBrief(brief ?? null);
     brainRef.current = new BrainGate();
@@ -4205,6 +4239,7 @@ At most two short natural spoken sentences. No lists.`
       voice.setStage("done");
       inferenceLoop.stopLoop(); // no more reps or positioning; the camera itself stops after the save (it clears the queue the results read)
       writeDebugLog("info", "SESSION", `Ended (${mode.status}${mode.reason ? `, ${mode.reason}` : ""}): saving`);
+      planTrackRef.current.finish(Date.now(), "stopped");
       await writeSessionResults(true);
       flowRef.current.finish("saved");
       flushDebugLogToSupabase("session_end");
