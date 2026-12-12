@@ -24,12 +24,17 @@ export type CoachLine = {
   validWhile?: (s: SessionState) => boolean;
   /** Short name for the log ("down", "invite"). */
   kind?: string;
+  /** The voice's key: the same instruction in other words isn't repeated (lib/voice/director.ts). */
+  key?: string;
 };
 
 /** What happened in a goal that the screen acts on (draw the scan, record what it found). v0.80.0. */
 export type MoveEvent =
   | { kind: "scan_start"; ms: number; why: string }
-  | { kind: "scan_end"; summary: ScanSummary; next: "done" | "retry" };
+  | { kind: "scan_end"; summary: ScanSummary; next: "done" | "retry" }
+  /** v0.81.0, the set-up goal: a line for the log, and placement (holding still) to start over. */
+  | { kind: "setup_log"; tag: string; text: string }
+  | { kind: "setup_restart" };
 
 export type CoachMove = {
   say?: CoachLine;

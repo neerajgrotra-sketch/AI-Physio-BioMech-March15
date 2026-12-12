@@ -387,7 +387,7 @@ The five questions were answered one at a time in chat.
 | Order | Step |
 |---|---|
 | 1 | S3: the session state, the conductor and the simulator; calibration (the quick check and the scans) as its first goal; SITUATION log entries |
-| | Progress: PR 1 (v0.45.0) built the conductor, the session state, CoachMove, the simulator and the calibrate goal (the quick check). PR 2 (v0.80.0): the station's spoken body scan as a goal (`goals/scan.ts`: ask, scan once asked, "keep still", a poor scan's advice and one more try, the reps held throughout), with simulator tests. Still to come in S3: placement and the stand question as goals |
+| | Progress: PR 1 (v0.45.0) built the conductor, the session state, CoachMove, the simulator and the calibrate goal (the quick check). PR 2 (v0.80.0): the station's spoken body scan as a goal (`goals/scan.ts`: ask, scan once asked, "keep still", a poor scan's advice and one more try, the reps held throughout), with simulator tests. PR 3 (v0.81.0): the set-up as a goal (`goals/setup.ts`: the first look, the stand question with its words and repeats, the first placement), with simulator tests; the placement ladder still says where to move. S3 done |
 | 1b | The jump guard (reps freeze on a sudden jump between people), a small PR alongside |
 | 2 | S1, then S2: the Brief (S2 brings the ceiling and the precautions, as in decision 2) |
 | | Progress: S1 done in v0.47.0 (`lib/brief/brief.ts`: goal, notes said aloud, stretch, objectives, clinical objective, rest after; "What Leena knows" on Assign Protocol). The session flow (v0.46.0) also landed: one picture of the session (`lib/conductor/flow.ts`). Next: S2 |

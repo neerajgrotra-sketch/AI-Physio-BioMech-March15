@@ -1091,7 +1091,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   ghostPhaseInfRef.current    = inferenceLoop.phase;
   ghostHoldRemRef.current     = inferenceLoop.holdRemainingMs;
   ghostRepCountRef.current    = inferenceLoop.repCount;
-  const framingIntelligence = useFramingIntelligence(patientProfile, writeDebugLog as (level: string, category: string, message: string, detail?: string) => void, flowRef.current);
+  const framingIntelligence = useFramingIntelligence(patientProfile, writeDebugLog as (level: string, category: string, message: string, detail?: string) => void, flowRef.current,
+    conductorRef.current);
   const coachingBrain = useCoachingBrain();
   const patientContext = usePatientContext(patientProfile);
 
@@ -2742,7 +2743,9 @@ At most two short natural spoken sentences. No lists.`
               asking: inferenceLoop.people().asking, retry: e.step !== "say" }) });
             // v0.51.0 (S3 step 3): the placement ladder (was the rep loop's gate voice): the problem's message, then its
             // short repeat every 8 s; the problem's id as the line's key, so the positioning voices don't repeat it.
-            else if (e.id === "not_placed" || e.id === "question") {
+            // v0.81.0: the first look's and the stand question's words are the conductor's set-up goal's (the
+            // "question" situation is still watched and logged).
+            else if (e.id === "not_placed") {
               const f = pre.allMet ? null : pre.failures[0];
               const text = placementLine(e.step, f);
               if (text && f) voice.say({ source: "position", text, key: f.id });

@@ -10,6 +10,7 @@
 
 import type { ReachSample } from "@/lib/session/reachCheck";
 import type { Frame } from "@/lib/session/scanQuality";
+import type { SetupInput } from "./goals/setup";
 
 export type SessionState = {
   /** Clock, ms (the screen's Date.now(); the simulator's own clock). */
@@ -30,6 +31,8 @@ export type SessionState = {
   placed?: boolean;
   /** v0.80.0: for the scan goal: this frame's body points, and the lighting when the screen sampled it. */
   scan?: { frame: Frame; lighting: { brightness: number; contrast: number } | null };
+  /** v0.81.0: for the set-up goal (the first look, the stand question, placement). */
+  setup?: SetupInput;
 };
 
 export const EMPTY_SAMPLE: ReachSample = { off: null, straight: true, elev3d: null };
