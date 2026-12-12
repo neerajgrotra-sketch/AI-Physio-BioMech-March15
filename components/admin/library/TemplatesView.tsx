@@ -16,6 +16,7 @@ import { RECORDINGS_BUCKET } from "@/lib/library/recordingContext";
 import type { LibraryData } from "@/components/admin/library/LibraryTab";
 import { templateLine, templateNames } from "@/lib/library/clinicalNames";
 import { TemplateOverview } from "@/components/admin/library/TemplateOverview";
+import { CoachingSpecPanel } from "@/components/admin/library/CoachingSpecPanel";
 import { RecordNew } from "@/components/admin/library/RecordNew";
 
 export type TemplateRow = {
@@ -96,7 +97,7 @@ export function TemplatePage({ data, templateId, onBack, onPerson, onPeople, onR
   showToast: (msg: string, ok?: boolean) => void;
 }) {
   const [recording, setRecording] = useState(false);
-  const [tab, setTab] = useState<"overview" | "recordings">("overview");
+  const [tab, setTab] = useState<"overview" | "coaching" | "recordings">("overview");
   const t = data.templates.find((x) => x.id === templateId);
   const rows = useMemo(() => data.recordings.filter((r) => r.template_id === templateId), [data.recordings, templateId]);
   const outside = data.all.filter((r) => r.template_id === templateId).length - rows.length;
@@ -143,14 +144,14 @@ export function TemplatePage({ data, templateId, onBack, onPerson, onPeople, onR
       )}
 
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-        {(["overview", "recordings"] as const).map((k) => (
+        {(["overview", "coaching", "recordings"] as const).map((k) => (
           <button key={k} onClick={() => setTab(k)}
             style={{ background: tab === k ? C.blueDim : "transparent", color: tab === k ? C.blue : C.textMuted, border: `1px solid ${tab === k ? C.blue + "40" : C.border}`, borderRadius: 6, padding: "6px 14px", fontSize: 13, fontWeight: tab === k ? 600 : 500, fontFamily: "inherit", cursor: "pointer" }}>
-            {k === "overview" ? "Overview" : `Recordings (${rows.length})`}
+            {k === "overview" ? "Overview" : k === "coaching" ? "Coaching" : `Recordings (${rows.length})`}
           </button>
         ))}
       </div>
-      {tab === "overview" ? <TemplateOverview data={data} template={t} rows={rows} showToast={showToast} /> : (<>
+      {tab === "overview" ? <TemplateOverview data={data} template={t} rows={rows} showToast={showToast} /> : tab === "coaching" ? <CoachingSpecPanel template={t} templates={data.templates} showToast={showToast} /> : (<>
       <SectionHeader title="Recordings" />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10, marginBottom: 12 }}>
         <Select value={filter.source ?? "all"} onChange={(v) => setFilter({ ...filter, source: v as Source | "all" })}>
