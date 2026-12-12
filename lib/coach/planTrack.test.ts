@@ -50,6 +50,23 @@ describe("plan tracker (C3)", () => {
     expect(t.current!.why).toMatch(/still there after 2 cues|misses in a row/);
   });
 
+  it("counts a cue as working when the fault is gone within two reps (the scoreboard, C5)", () => {
+    const t = tracker();
+    t.rep({ ok: false, reason: "failed_straight_arm", at: 2000 });
+    t.said("Keep your elbow long.", "coach", 2100);
+    t.rep({ ok: false, reason: "failed_straight_arm", at: 5000 });
+    t.rep({ ok: true, reason: null, at: 8000 });
+    expect(t.current!.focus[0]).toMatchObject({ tried: 1, fixed2: 1, fixed: 0 });
+    t.said("Keep your elbow long.", "coach", 8100);
+    t.rep({ ok: false, reason: "failed_straight_arm", at: 11000 });
+    t.rep({ ok: false, reason: "failed_straight_arm", at: 14000 });
+    t.rep({ ok: true, reason: null, at: 17000 });
+    expect(t.current!.focus[0]).toMatchObject({ tried: 2, fixed2: 1 });
+    t.said("Keep your elbow long.", "coach", 17100);
+    t.finish(18000);
+    expect(t.record()[0].focus[0].tried).toBe(2); // a cue with no rep after it isn't counted
+  });
+
   it("notes eases against the plan's order", () => {
     const t = tracker();
     t.adapt({ type: "ease", holdS: 1 }, 3000);

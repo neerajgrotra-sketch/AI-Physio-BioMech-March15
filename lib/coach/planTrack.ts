@@ -19,6 +19,7 @@ import { EASE_WORDS, type EaseStep, type ExercisePlan } from "@/lib/coach/planFa
 export const FOLLOW_MS = 6000;      // a correction said this soon after a rep that showed the fault counts as its cue
 export const OFF_AFTER_CUES = 2;    // the first focus fault still there after this many cues = off track
 export const MISS_RUN = 3;          // this many misses in a row = off track
+export const FIX_WITHIN = 2;        // the scoreboard counts a cue as working when the fault is gone within this many reps
 const CORRECTING = new Set(["correction", "coach", "ai", "rep", "wrapup"]);
 
 export type Verdict = "on_track" | "working" | "off_track";
@@ -32,7 +33,9 @@ export type TrackEvent = {
   text: string;
 };
 
-export type FocusCount = { faultId: string; label: string; measured: boolean; seen: number; cued: number; planCue: number; fixed: number };
+/** `tried`: cue windows that reached a rep (a cue, then the next `FIX_WITHIN` reps); `fixed2`: those where a rep in the
+ *  window was clean of the fault (the scoreboard's cue-to-fix rate, C5). `fixed`: the very next rep was clean. */
+export type FocusCount = { faultId: string; label: string; measured: boolean; seen: number; cued: number; planCue: number; fixed: number; tried: number; fixed2: number };
 
 export type ExerciseTrack = {
   index: number; slug: string; name: string;
@@ -51,6 +54,7 @@ type Live = ExerciseTrack & {
   lastRepAt: number | null; lastRepFaults: string[];
   cuePending: Set<string>;      // faults cued since their last showing, waiting for the next rep
   cuesSinceFix: Map<string, number>;
+  window: Map<string, { left: number; counted: boolean }>; // the scoreboard's window after a cue
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -64,11 +68,11 @@ export class PlanTracker {
   private cur: number | null = null;
 
   start(index: number, slug: string, name: string, plan: ExercisePlan, spec: CoachingSpec | null, at: number): void {
-    const focus: FocusCount[] = plan.focus.map((f) => ({ faultId: f.faultId, label: f.label, measured: detectOf(f.faultId).length > 0, seen: 0, cued: 0, planCue: 0, fixed: 0 }));
+    const focus: FocusCount[] = plan.focus.map((f) => ({ faultId: f.faultId, label: f.label, measured: detectOf(f.faultId).length > 0, seen: 0, cued: 0, planCue: 0, fixed: 0, tried: 0, fixed2: 0 }));
     const live: Live = {
       index, slug, name, startedAt: at, endedAt: null, reps: 0, counted: 0, misses: 0, focus, eases: [],
       verdict: "on_track", why: "Just started.", events: [{ t: 0, kind: "start", text: `Plan: "${plan.aim}" First: ${plan.focus.map((f) => f.label.toLowerCase()).join(", then ")}.` }],
-      ended: null, plan, spec, missRun: 0, lastRepAt: null, lastRepFaults: [], cuePending: new Set(), cuesSinceFix: new Map(),
+      ended: null, plan, spec, missRun: 0, lastRepAt: null, lastRepFaults: [], cuePending: new Set(), cuesSinceFix: new Map(), window: new Map(),
     };
     this.ex.set(index, live);
     this.cur = index;
@@ -97,6 +101,12 @@ export class PlanTracker {
         e.events.push({ t: r.at - e.startedAt, kind: "fixed", fault: f.faultId, text: `Rep ${e.reps}: ${f.label.toLowerCase()} fixed after the cue` });
       }
       e.cuePending.delete(f.faultId);
+      const w = e.window.get(f.faultId);
+      if (w) {
+        if (!w.counted) { f.tried++; w.counted = true; }
+        if (!shows) { f.fixed2++; e.window.delete(f.faultId); }
+        else if (--w.left <= 0) e.window.delete(f.faultId);
+      }
     }
     e.lastRepAt = r.at; e.lastRepFaults = showed;
     this.assess(e, r.at);
@@ -119,6 +129,8 @@ export class PlanTracker {
       f.cued++;
       if (isPlan) f.planCue++;
       e.cuePending.add(f.faultId);
+      const open = e.window.get(f.faultId);
+      if (open) open.left = FIX_WITHIN; else e.window.set(f.faultId, { left: FIX_WITHIN, counted: false });
       e.cuesSinceFix.set(f.faultId, (e.cuesSinceFix.get(f.faultId) ?? 0) + 1);
       e.events.push({ t: at - e.startedAt, kind: "cue", fault: f.faultId,
         text: `Cue for ${f.label.toLowerCase()}${isPlan ? " (the plan's)" : carries ? " (from the spec)" : ""}: "${text.slice(0, 120)}"` });
@@ -171,7 +183,7 @@ export class PlanTracker {
   }
 
   record(): ExerciseTrack[] {
-    return Array.from(this.ex.values()).sort((a, b) => a.startedAt - b.startedAt).map(({ plan: _p, spec: _s, missRun: _m, lastRepAt: _l, lastRepFaults: _f, cuePending: _c, cuesSinceFix: _x, ...t }) => ({
+    return Array.from(this.ex.values()).sort((a, b) => a.startedAt - b.startedAt).map(({ plan: _p, spec: _s, missRun: _m, lastRepAt: _l, lastRepFaults: _f, cuePending: _c, cuesSinceFix: _x, window: _w, ...t }) => ({
       ...t, focus: t.focus.map((f) => ({ ...f })), eases: t.eases.map((x) => ({ ...x })), events: t.events.slice(0, 200),
     }));
   }
@@ -208,7 +220,8 @@ export function cleanTracks(raw: unknown): ExerciseTrack[] | null {
       index: i(x.index), slug: s(x.slug, 80), name: s(x.name, 120), startedAt: i(x.startedAt), endedAt: x.endedAt == null ? null : i(x.endedAt),
       reps: i(x.reps), counted: i(x.counted), misses: i(x.misses),
       focus: (Array.isArray(x.focus) ? x.focus : []).slice(0, 3).map((f: any) => ({ faultId: s(f?.faultId, 60), label: s(f?.label, 80), measured: !!f?.measured,
-        seen: i(f?.seen), cued: i(f?.cued), planCue: i(f?.planCue), fixed: i(f?.fixed) })),
+        seen: i(f?.seen), cued: i(f?.cued), planCue: i(f?.planCue), fixed: i(f?.fixed),
+        tried: f?.tried == null ? Math.min(i(f?.cued), i(f?.fixed) + i(f?.seen)) : i(f?.tried), fixed2: f?.fixed2 == null ? i(f?.fixed) : i(f?.fixed2) })),
       eases: (Array.isArray(x.eases) ? x.eases : []).slice(0, 8).filter((e: any) => ["demonstrate", "hold", "reps", "target"].includes(e?.step))
         .map((e: any) => ({ step: e.step, asPlanned: !!e.asPlanned, detail: s(e.detail, 80) })),
       verdict: verdicts.includes(x.verdict) ? x.verdict : "on_track", why: s(x.why, 200),

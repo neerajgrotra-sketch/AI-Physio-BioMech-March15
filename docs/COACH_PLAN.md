@@ -228,8 +228,9 @@ test runs before rolling it out. One PR per step.
 - [x] **C4. The review after each exercise.** Saved on the run, shown to the physio, read by the next plan (v0.86.0:
   one review after the session ends or stops, covering each exercise, by Claude, else from the numbers;
   `/api/coach/plan/review`, `session_results.plan_cycle`; the admin shows the full cycle: before, during, after).
-- [ ] **C5. The coaching scoreboard.** Cue-to-fix rate, clean reps, completion, the patient's answer, physio agreement;
-  on the admin, per exercise.
+- [x] **C5. The coaching scoreboard.** Cue-to-fix rate, clean reps, completion, the patient's answer, physio agreement;
+  on the admin, per exercise (v0.87.0: Tools -> Coaching scoreboard, with a plan against without, by spec version, per
+  fault and by week; the physio's agree / partly / disagree on each exercise of a run's full cycle).
 - [ ] **C6. Measurement alongside.** A three-way effort answer by gesture after each exercise; shoulder-hiking
   detection (shoulder rise against the rest); the goniometer checks (v0.76.0's tool) run on the forward arm raise.
 - [ ] **T2. Protocol templates by condition and stage.** Starting sets of exercises and doses, edited by the physio
