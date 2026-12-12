@@ -14,7 +14,7 @@
 import { SpeechDirector, type VoiceEngine, type VoiceSource } from "@/lib/voice/director";
 import { Conductor } from "./conductor";
 import type { Goal } from "./goal";
-import type { CoachLine } from "./move";
+import type { CoachLine, MoveEvent } from "./move";
 import { EMPTY_SAMPLE, type SessionState } from "./state";
 
 export const CPS = 15;          // characters a second, about Marin at the session's pace
@@ -54,6 +54,8 @@ export type SimResult = {
   arm: { t: number; v: number }[];
   /** Lines in the order they started. */
   heard: string[];
+  /** What the goals told the screen (v0.80.0: the scan's start and end), with when. */
+  moves: { t: number; ev: MoveEvent }[];
 };
 
 const ease = (x: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, x)));
@@ -118,6 +120,9 @@ export function simulate(goals: Goal[], patient: PatientScript, o: {
   maxMs?: number;
   held?: (t: number) => boolean;
   onTick?: (t: number, voice: SpeechDirector) => void;
+  /** v0.80.0: the camera's view for the scan goal (body points and lighting), and whether the patient is placed. */
+  scan?: (t: number) => SessionState["scan"];
+  placed?: (t: number) => boolean;
 } = {}): SimResult {
   let t = 0;
   const clock = () => t;
@@ -126,6 +131,7 @@ export function simulate(goals: Goal[], patient: PatientScript, o: {
   const log: string[] = [];
   const armTrace: { t: number; v: number }[] = [];
   const heard: string[] = [];
+  const moves: { t: number; ev: MoveEvent }[] = [];
   const who = new SimPatient(patient);
   const kinds = new Map<string, string>();     // text -> kind, for the patient and the transcript
   let armNow = patient.rest;
@@ -171,12 +177,14 @@ export function simulate(goals: Goal[], patient: PatientScript, o: {
     o.onTick?.(t, voice);
     const s: SessionState = {
       t, voice: { busy: voice.busy() }, arm: { metric: armNow, sample: EMPTY_SAMPLE }, held: o.held?.(t) ?? false,
+      placed: o.placed?.(t), scan: o.scan?.(t),
     };
     const move = conductor.tick(s);
+    move?.events?.forEach((ev) => moves.push({ t, ev }));
     if (move?.say) say(move.say);
     if (!conductor.current && !voice.busy()) break;
   }
-  return { events, log, arm: armTrace, heard };
+  return { events, log, arm: armTrace, heard, moves };
 }
 
 /** A patient who does as asked: lifts a moment after "now you" ends, holds until told to come down. */

@@ -9,6 +9,7 @@
 // ============================================================
 
 import type { ReachSample } from "@/lib/session/reachCheck";
+import type { Frame } from "@/lib/session/scanQuality";
 
 export type SessionState = {
   /** Clock, ms (the screen's Date.now(); the simulator's own clock). */
@@ -25,6 +26,10 @@ export type SessionState = {
   };
   /** A reflex has the floor (the wrong arm is up and being corrected): goals wait without moving on. */
   held: boolean;
+  /** v0.80.0: placed where the camera can measure (the scan waits for it before scanning again); undefined = yes. */
+  placed?: boolean;
+  /** v0.80.0: for the scan goal: this frame's body points, and the lighting when the screen sampled it. */
+  scan?: { frame: Frame; lighting: { brightness: number; contrast: number } | null };
 };
 
 export const EMPTY_SAMPLE: ReachSample = { off: null, straight: true, elev3d: null };

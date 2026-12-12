@@ -19,6 +19,8 @@ export const STILL_DEG = 20;
 export const MAX_STILL_RESTARTS = 2;
 /** Said when the scan restarts because the joint moved. */
 export const SCAN_STILL_LINE = "Please keep still while I scan. I'll tell you when to start.";
+/** v0.80.0: the second "keep still" in one scan, worded differently (the voice won't repeat a system line within 20 s). */
+export const SCAN_STILL_AGAIN_LINE = "Keep still for me, please. Just a moment longer.";
 /** Said when the reps are open but the leg hasn't been seen resting yet. */
 export const REST_FIRST_LINE = "Before we start, rest your foot on the floor, with your knee bent.";
 /** How long the knee may stay up after the reps open before REST_FIRST_LINE is said. */
