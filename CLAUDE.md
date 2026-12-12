@@ -244,6 +244,10 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   working to it, a review after each exercise, a coaching scoreboard, and measurement alongside (an effort gesture,
   shoulder hiking, goniometer checks). Steps C1-C6, starting with the right arm forward raise. Reps are never counted
   differently because of a plan.
+- The exercise taxonomy (its Part 4, the physios: a library of hundreds needs one): body region, movement (what the
+  camera measures), exercise (what the physio picks, with its spec); side, position, equipment and dose chosen when
+  assigning; filters (purpose, effort, position, equipment, level, conditions, stage, camera: measured / partly /
+  coached only). Today's slugs stay as measurement variants. Step T1 comes first, after the physios review the lists.
 
 ## Leena's inputs and situations (docs/LEENA.md, 2026-12-04, the owner's request)
 
