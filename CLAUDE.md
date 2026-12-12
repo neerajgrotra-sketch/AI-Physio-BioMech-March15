@@ -333,6 +333,33 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   timeline of reps counted / missed and corrections to jump to; each layer switchable, 0.5-2x. `forSpeech` moved to
   lib/voice/forSpeech.ts (shared). Older recordings without tracks play video and body points only.
 
+## A possible fall: pause and ask (v0.82.0, docs/LEENA.md S4 step 1, the owner's decision 4)
+
+- `FallWatch` (`lib/safety/fallWatch.ts`, pure, `fallWatch.test.ts`) reads the patient's frame every tick while placing
+  and running: the head drops at least `DROP` 0.9 torso lengths (and `MIN_DROP_Y` 0.2 of the picture) within `DROP_MS`
+  1.2 s, seen throughout (at least `MIN_DROP_FRAMES` 3, no gap over `MAX_GAP_MS` 250 ms, no frame carrying more than
+  `MAX_STEP` 0.4 of it: a jump is tracking, not a fall), with the hips in view just before; then within `SETTLE_MS` 4 s
+  either "down" (the head at or below where the hips were, or the trunk `LYING_DEG` 60° over, still for `STILL_MS` 1.5 s)
+  or "gone" (out of view `GONE_MS` 1.5 s, last seen low, `LOW_Y` 0.6, not coming back up). Points beyond the picture's
+  edge and upside-down bodies (`UPSIDE_DOWN_DEG`) don't count. The size is the upright torso (never under 0.8 of the
+  shoulders' guess). Sitting down, bending to pick something up, leaning forward and walking off don't fire (tests), and
+  it never fires on any real recording (the test runs it over every pulled file; tuning took the first version's six
+  false alarms there to none, mostly close-up and tracking jumps).
+- `FallGoal` (`lib/conductor/goals/fall.ts`, `FALL`, priority 95, `fall.test.ts` through the simulator): Leena asks at
+  once over anything (`FALL_ASK_LINE`, system, urgent), the reps held; a raised hand (`HandRaise`, held `RAISE_MS`) or
+  the I'm okay button (or Space / Enter) answers it (`FALL_OK_LINE`), else she asks again every `RETRY_MS` 20 s
+  (`FALL_RETRY_LINES` in turn). It never calls anyone and never ends the session by itself (alerting is parked,
+  BACKLOG.md).
+- SessionRunner: opens the goal on the event (`fallGoalRef`), freezes the reps ("safety"), turns the brain's voice off,
+  ticks it while `FALL` is current (the quick check waits; the set-up and scan goals are lower), shows
+  `components/session/FallCheckCard.tsx` in the coach panel (the question, the raised hand's progress, I'm okay, "call
+  someone you trust, or call 911"), keeps it open across an exercise change, and stops the walk-away watch (no save and
+  close, no "welcome back") and every other Playbook line meanwhile. The Playbook's `possible_fall` (safety, 98) logs it
+  and is in charge. SAFETY log entries; a `flag_for_physio` adaptation ("possible fall …; answered okay (a raised hand)
+  after n s") shows on the admin result under "What Leena decided". No schema change.
+- Not yet tried with a real fall (no recording of one): the thresholds are from simulated bodies and the real
+  recordings' false alarms. Next in S4: the stop signal (after its assessment, BACKLOG.md), lighting all session.
+
 ## The set-up on the conductor: the first look, the stand question, the first placement (v0.81.0, docs/LEENA.md S3 PR 3)
 
 - `SetupGoal` (`lib/conductor/goals/setup.ts`, `SETUP`, priority 70, pure, tested in `goals/setup.test.ts` through the
@@ -353,7 +380,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The Playbook still watches the `question` situation (log, in charge), but SessionRunner no longer speaks its ladder:
   the goal says the ask and its repeats. `not_placed` keeps the placement ladder (where to move), as do re-placements
   later in the session (the tracker and the ladder, not a goal).
-- Next: S4 (safety: a fall, the stop signal), and splitting SessionRunner as more of it moves onto the conductor.
+- Next: S4 (safety: a fall, done in v0.82.0, above; the stop signal), and splitting SessionRunner as more of it moves onto the conductor.
 
 ## The station scan on the conductor (v0.80.0, docs/LEENA.md S3 PR 2, the owner: "start" on moving the scans and placement into the conductor)
 

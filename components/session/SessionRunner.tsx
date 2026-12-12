@@ -42,6 +42,9 @@ import type { ExercisePrescription } from "@/lib/types/exercise";
 import { REST_FIRST_LINE, REST_FIRST_SAY_MS, SCAN_STILL_AGAIN_LINE, SCAN_STILL_LINE } from "@/lib/session/scanHold";
 import { SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lightingOf, scanLine, type ScanSummary } from "@/lib/session/scanQuality";
 import { SCAN, ScanGoal } from "@/lib/conductor/goals/scan";
+import { FALL, FALL_LINES, FallGoal } from "@/lib/conductor/goals/fall";
+import { FallWatch, fallLine } from "@/lib/safety/fallWatch";
+import FallCheckCard from "@/components/session/FallCheckCard";
 import { EMPTY_SAMPLE } from "@/lib/conductor/state";
 import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, reachLines } from "@/lib/session/reachCheck";
 import { Conductor } from "@/lib/conductor/conductor";
@@ -286,6 +289,7 @@ const COMMON_LINES = [
   "And down, slowly.", "A little higher.", "Keep your arm straight.", "Straighten it a little more.", "And lower it slowly.",
   "Turn sideways, so your right side faces the screen.", "Turn sideways, so your left side faces the screen.", "Turn to face the screen.",
   "Hold… 2… 1.", "Hold… 3… 2… 1.", "Hold… 4… 3… 2… 1.", "Hold… 5… 4… 3… 2… 1.", "2… 1.", "3… 2… 1.", "4… 3… 2… 1.", "5… 4… 3… 2… 1.",
+  ...FALL_LINES, // v0.82.0: ready before they are needed
 ];
 
 function getExerciseRequirement(id: string | undefined): string {
@@ -735,6 +739,12 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // v0.80.0: the scan itself is a conductor goal (lib/conductor/goals/scan.ts): its words, timing, "keep still" and the
   // retry after a poor scan. It holds the reps while it is open (`scanHeld`); the screen draws it and keeps the results.
   const scanGoalRef = useRef<ScanGoal | null>(null);
+  // v0.82.0 (S4, the owner's decision 4): a possible fall (lib/safety/fallWatch.ts) opens the fall check
+  // (lib/conductor/goals/fall.ts): Leena asks if they're all right, the reps wait, the screen shows FallCheckCard.
+  const fallWatchRef = useRef(new FallWatch());
+  const fallGoalRef = useRef<FallGoal | null>(null);
+  const fallClickRef = useRef(false);
+  const [fallRaise, setFallRaise] = useState<number | null>(null);
   const scanHeld = () => conductorRef.current.has(SCAN);
   const scanLightAtRef = useRef(0);
   const scanLandmarksRef = useRef<any>(null);
@@ -1777,6 +1787,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     calibGoalRef.current = null;
     scanGoalRef.current = null;
     conductorRef.current.clear("reset");
+    if (fallGoalRef.current) conductorRef.current.open(fallGoalRef.current); // a fall check outlives the exercise
     inferenceLoop.setRepHold(false);
           ghostReadyStartRef.current = performance.now();
           setGhostPhase("demo"); setGhostDemoProgress(0); setGhostHoldMs(0);
@@ -2375,7 +2386,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     } else if (step === "back") {
       writeDebugLog("info", "SESSION", "Patient back: carrying on");
       coachingBrain.setVoiceEnabled(uiRef.current.voiceOn);
-      if (flowRef.current.mayWelcomeBack() && !uiRef.current.summary) say("Welcome back. Let's carry on.");
+      if (flowRef.current.mayWelcomeBack() && !uiRef.current.summary && !fallGoalRef.current) say("Welcome back. Let's carry on.");
     } else if (step === "end") {
       writeDebugLog("warning", "SESSION", "Patient away 90 s: saving and ending (paused)");
       endRef.current(true, { status: "paused", reason: "walked_away" });
@@ -2474,6 +2485,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
     clearFormRefs();
     deferredIntroRef.current = false;
     scanGoalRef.current = null;
+    fallWatchRef.current.reset(); fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null);
     const started = sessionQueue.beginSession(combinedQueue);
     if (!started) { writeDebugLog("error", "SESSION", "beginSession returned false"); return; }
     // Progress: continuing keeps what was finished earlier today.
@@ -2644,6 +2656,7 @@ At most two short natural spoken sentences. No lists.`
     clearFormRefs();
     deferredIntroRef.current = false;
     scanGoalRef.current = null;
+    fallWatchRef.current.reset(); fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null);
     ghostReadyStartRef.current = performance.now();
     ghostTransitionRef.current = { active: false, startMs: 0, fromGhostT: 0 };
     ghostLogRef.current = [];
@@ -2708,7 +2721,9 @@ At most two short natural spoken sentences. No lists.`
           const unseenMs = Date.now() - lastSeenMsRef.current;
           const evs = playbookRef.current.update({
             // Watched while running; once away, a phase change on the way (placing again) doesn't end it (as before).
-            watchAway: ui.started && (flowRef.current.watchesAway() || playbookRef.current.isActive("walked_away")) && !ui.isPaused && !ui.summary && !restScreenRef.current,
+            watchAway: ui.started && (flowRef.current.watchesAway() || playbookRef.current.isActive("walked_away")) && !ui.isPaused && !ui.summary && !restScreenRef.current
+              && !fallGoalRef.current, // v0.82.0: never saved and closed while she is asking about a fall
+            fall: !!fallGoalRef.current,
             unseenMs, awayTimes: { pause: c.awayPauseSeconds, countdown: c.awayCountdownSeconds, end: c.awayEndSeconds },
             gateHolding: inferenceLoop.gateHolding(),
             // The coaching moments, read only where the brain could ask (between reps in an exercise).
@@ -2735,6 +2750,8 @@ At most two short natural spoken sentences. No lists.`
           deriveAway(playbookRef.current.isActive("walked_away"), unseenMs / 1000);
           for (const e of evs) {
             if (e.type !== "step") continue;
+            // v0.82.0: while she asks about a possible fall, nothing else is said.
+            if (fallGoalRef.current && e.id !== "walked_away") continue;
             if (e.id === "walked_away") awayStep(e.step);
             // v0.61.0: the person lock isn't sure who the patient is; the reps are frozen meanwhile (the loop).
             // v0.79.0: or asking them to raise a hand (peopleLine), greeting a caregiver the profile mentions.
@@ -2797,6 +2814,47 @@ At most two short natural spoken sentences. No lists.`
       {
         const present = presenceRef.current.update(Date.now(), seenInFrame(frame as any));
         lastSeenMsRef.current = presenceRef.current.lastPresentMs;
+        // v0.82.0 (S4): a possible fall: the head drops fast, then low and still, or out of view at the bottom
+        // (lib/safety/fallWatch.ts). Watched while placing and running. Leena pauses and asks (the fall check).
+        if (!flowRef.current.over && (sessionPhaseRef.current === "running" || flowRef.current.phase === "placing") && !uiRef.current.isPaused) {
+          if (!fallGoalRef.current) {
+            const ev = fallWatchRef.current.update(Date.now(), (frame as any)?.personDetected ? (frame as any) : null);
+            if (ev) {
+              writeDebugLog("warning", "SAFETY", fallLine(ev));
+              const g = new FallGoal(ev);
+              fallGoalRef.current = g;
+              fallClickRef.current = false;
+              conductorRef.current.open(g);
+              coachingBrain.setVoiceEnabled(false);
+              const ex = ledgerRef.current.current;
+              brainRef.current.adaptations.push({ at: new Date().toISOString(), exercise: sessionQueue.getActivePrescription()?.id ?? "",
+                index: ex?.index ?? 0, situations: ["possible_fall"], action: "flag_for_physio",
+                detail: { note: `${fallLine(ev)}; Leena paused and asked if they were all right` } });
+              setFallRaise(0);
+            }
+          }
+          const g = fallGoalRef.current;
+          if (g && conductorRef.current.current === FALL) {
+            const move = conductorRef.current.tick({
+              t: Date.now(), voice: { busy: voice.busy() }, held: false, arm: { metric: null, sample: EMPTY_SAMPLE },
+              fall: { frame: (frame as any) ?? null, click: fallClickRef.current },
+            });
+            for (const e of move?.events ?? []) if (e.kind === "fall_log") writeDebugLog("info", "SAFETY", e.text);
+            const said = move?.say;
+            if (said) voice.say({ source: said.source, text: said.text, key: said.key, interrupt: said.urgent, cutOwn: said.urgent });
+            setFallRaise((r) => (r === null || Math.abs(r - g.view.raise) < 0.05 ? r : g.view.raise));
+          }
+          if (g && !conductorRef.current.has(FALL)) {
+            const a = g.answer;
+            const last = brainRef.current.adaptations.slice().reverse().find((x) => x.situations.includes("possible_fall"));
+            if (last && a) last.detail = { ...last.detail, note: `${last.detail?.note ?? ""}; they answered okay (${a.by === "hand" ? "a raised hand" : "the button"}) after ${Math.round((a.at - g.view.since) / 1000)} s` };
+            fallGoalRef.current = null;
+            fallWatchRef.current.reset();
+            fallClickRef.current = false;
+            setFallRaise(null);
+            coachingBrain.setVoiceEnabled(uiRef.current.voiceOn);
+          }
+        }
         // v0.55.0 (the owner: "she needs to be situationally aware"): staying calibrated. SetupWatch compares the body
         // with the one remembered at the last calibration (away and back, closer or further, turned, sitting or
         // standing) and says whether to take the resting position again or re-check (lib/session/setupWatch.ts).
@@ -2910,8 +2968,8 @@ At most two short natural spoken sentences. No lists.`
         }
         // Present or not, placed or not: the flow knows, and says why reps stand still (lib/conductor/flow.ts freeze).
         flowRef.current.seen(present);
-        const fz = flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHeld() || stationScanDue()) ? "scan" : null);
-        const why = fz === "away" ? "patient out of view" : fz === "reposition" ? "repositioning" : fz === "scan" ? "scanning" : null;
+        const fz = fallGoalRef.current ? "safety" : flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHeld() || stationScanDue()) ? "scan" : null);
+        const why = fz === "safety" ? "possible fall: asking if they're all right" : fz === "away" ? "patient out of view" : fz === "reposition" ? "repositioning" : fz === "scan" ? "scanning" : null;
         inferenceLoop.setFrozen(fz);
         if (why !== frozenLoggedRef.current) {
           writeDebugLog("info", "SESSION", why ? `Reps paused: ${why}` : "Reps carry on");
@@ -3214,7 +3272,8 @@ At most two short natural spoken sentences. No lists.`
         const sideR: "right" | "left" | "both" = planR?.side ?? (pR?.side === "left" ? "left" : pR?.side === "right" ? "right" : "both");
         const sdR = sideR === "both" ? null : sideR;
         const rc = reachRef.current;
-        if (rc && pR) {
+        // v0.82.0: the quick check waits while the fall check (higher) has the conductor.
+        if (rc && pR && conductorRef.current.current !== FALL) {
           const feats = inferenceLoop.getFeatures();
           const armSide = sdR ?? "right";
           const straight = feats?.[armSide === "left" ? "leftElbowBent" : "rightElbowBent"] !== true;
@@ -4285,6 +4344,8 @@ At most two short natural spoken sentences. No lists.`
           background: "#141A2E", borderRadius: 16, border: "1px solid rgba(255,255,255,0.06)",
           padding: 12, display: "flex", flexDirection: "column", justifyContent: "center", minHeight: isMobile || isPortrait ? 0 : 360,
         }}>
+          {/* v0.82.0: after a possible fall, the coach asks if they're all right. */}
+          {fallRaise !== null && <FallCheckCard raise={fallRaise} isMobile={isMobile} onOkay={() => { fallClickRef.current = true; }} />}
           {/* Walked away: the coach says so, counts down, and offers "I'm back". */}
           {(away.kind === "paused" || away.kind === "countdown") && (
             <div role="alert" style={{

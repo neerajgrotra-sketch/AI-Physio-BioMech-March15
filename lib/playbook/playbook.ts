@@ -60,6 +60,8 @@ export type PlaybookSnapshot = {
   peopleUnsure?: boolean;
   /** v0.79.0: the person lock is asking the patient to raise a hand (why), or null. */
   peopleAsk?: string | null;
+  /** v0.82.0: the fall check is open (lib/conductor/goals/fall.ts): she is asking after a possible fall. */
+  fall?: boolean;
 };
 
 /** A step: due on the snapshot and the time in the situation; run once, or again every `every` ms while still due. */
@@ -101,6 +103,10 @@ const REP_MOVING = new Set(["lifting", "top", "holding", "lowering"]);
 
 /** Today's situations (docs/LEENA.md Part 3), highest priority first. */
 export const SITUATIONS: SituationDef[] = [
+  // v0.82.0 (S4): a possible fall. The fall check (a conductor goal) asks and listens; the Playbook logs it and puts it
+  // in charge, so the brain and every lower ladder keep quiet meanwhile.
+  { id: "possible_fall", group: "safety", priority: 98, stages: [], startMs: 0, endMs: 0,
+    detect: (s) => !!s.fall, words: "a possible fall: asking if they're all right" },
   { id: "tab_hidden", group: "system", priority: 90, stages: [], startMs: 0, endMs: 0,
     detect: (s) => s.hidden, words: "the page was hidden (another tab or app)" },
   // Walking away (v0.50.0, was the away watcher's effect in SessionRunner): unseen for the pause time while the watch

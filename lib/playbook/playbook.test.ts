@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventLine, Playbook, SITUATIONS, summaryLine, type PlaybookSnapshot } from "./playbook";
+import { eventLine, mayCoach, Playbook, SITUATIONS, summaryLine, type PlaybookSnapshot } from "./playbook";
 
 const base = (now: number, o: Partial<PlaybookSnapshot> = {}): PlaybookSnapshot => ({
   now, stage: "exercise", phase: "running", hidden: false, seen: true, away: "present", placed: true, issue: null,
@@ -214,5 +214,12 @@ describe("not_just_you (v0.61.0, the person lock)", () => {
   it("a moment's doubt says nothing", () => {
     const { log } = play([[0, { peopleUnsure: true }], [600, { peopleUnsure: false }]], 3000);
     expect(log.filter((l) => l.includes("not_just_you"))).toEqual([]);
+  });
+
+  it("a possible fall is in charge over everything, even walking away, and stops the brain", () => {
+    const { pb, log } = play([[0, { fall: true, seen: false, watchAway: true, unseenMs: 60000, issue: "too_far" }]], 500);
+    expect(pb.inCharge).toBe("possible_fall");
+    expect(log.some((l) => l.includes("start possible_fall"))).toBe(true);
+    expect(mayCoach(pb.inCharge)).toBe(false);
   });
 });

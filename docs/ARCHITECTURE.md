@@ -456,7 +456,7 @@ Rough times, for focused work.
   and its first scenario library. Demo: the full shoulder protocol with no collisions, and the simulator's report.
   (Takes in steps 4 and 5 below.)
   Progress: v0.45.0 has the conductor (`lib/conductor/`), the first session state, CoachMove, the session simulator,
-  and the quick check as the first goal (`goals/calibrate.ts`); v0.80.0 the station's body scan (`goals/scan.ts`); v0.81.0 the set-up: the first look, the stand question and the first placement (`goals/setup.ts`).
+  and the quick check as the first goal (`goals/calibrate.ts`); v0.80.0 the station's body scan (`goals/scan.ts`); v0.81.0 the set-up: the first look, the stand question and the first placement (`goals/setup.ts`); v0.82.0 the fall check (`goals/fall.ts`, after `lib/safety/fallWatch.ts`).
 - [ ] **L2. The brain (about 2 weeks).** Claude chooses actions with tools at decision moments, with the time limit, the
   default moves, prepared lines, the guardrails in the conductor and a decision log. Demo: tiring -> she offers a rest; a
   repeated side raise -> she demonstrates side on; not moving after an instruction -> she explains it another way.
