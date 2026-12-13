@@ -47,6 +47,7 @@ import { liftCaption, targetPhrase } from "@/lib/coaching/plainHeight";
 import { C, Badge, Field, Input, Textarea, Select, UnitToggle, Btn, SectionHeader, Toast } from "@/components/admin/ui";
 import { AlertChips, flaggedWords, loadRuns, RunRef, RunsList, type RunItem } from "@/components/admin/SessionRuns";
 import { byPriority, runRef, runSummary } from "@/lib/review/runs";
+import { QUESTIONS, answerWords, cleanQuestionnaire, PAIN_ATTENTION, PAIN_SAFETY, LOW_COACH } from "@/lib/session/questionnaire";
 import { LibraryTab } from "@/components/admin/library/LibraryTab";
 import { adaptationLine, type Adaptation } from "@/lib/brain/gate";
 import { sumUsage, money, tokenCount, ROUTE_NAMES, type UsageRow } from "@/lib/ai/pricing";
@@ -128,6 +129,7 @@ interface SessionResult {
   reviewed_by?: string | null;
   physio_reviewed?: boolean; reviewed_at?: string | null; // v0.65.0
   patient_feedback?: "great" | "okay" | "hard" | null; // the patient's own answer at the end (v0.24.2)
+  questionnaire?: unknown; // v0.92.0: the after-session questions (lib/session/questionnaire.ts)
   scan_quality?: Array<{ group: string; rating: string; seenPct: number | null; lighting: string; brightness: number | null; why: string }> | null; // v0.31.0
   adaptations?: Adaptation[] | null; // v0.44.0: what Leena's brain did
   calibration?: Array<{ at: string; station: string | null; kind: "arm" | "rest" | "change"; text: string }> | null; // v0.55.0
@@ -689,7 +691,14 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                     {card("Reps counted", `${counted}/${prescribed}`, tried > counted ? `${tried} tried` : undefined)}
                     {card("Exercises", `${done}/${prescriptionExercises.length || exs.length}`, "completed in full")}
                     {card("Duration", result.duration_ms ? formatDuration(result.duration_ms) : "—", result.completed_at ? formatDate(result.completed_at) : undefined)}
-                    {result.patient_feedback && card("Patient said",
+                    {(() => {
+                      // v0.92.0: pain from the after-session questions, when answered.
+                      const pain = cleanQuestionnaire(result.questionnaire)?.answers.pain;
+                      return pain !== undefined ? card("Pain (patient)", `${pain}/10`, "during the exercises",
+                        pain >= PAIN_SAFETY ? C.red : pain >= PAIN_ATTENTION ? C.orange : C.green,
+                        "The patient's own rating of their pain during the exercises, 0 no pain to 10 the worst (asked after the session)") : null;
+                    })()}
+                    {result.patient_feedback && !cleanQuestionnaire(result.questionnaire) && card("Patient said",
                       result.patient_feedback === "great" ? "😊 Great" : result.patient_feedback === "okay" ? "😐 Okay" : "😞 Hard", undefined,
                       result.patient_feedback === "hard" ? C.red : result.patient_feedback === "great" ? C.green : C.text,
                       "The patient's own answer to \"How was today's session?\"")}
@@ -731,6 +740,8 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
               )}
 
               {/* v0.69.0 (step 4): the run's exercise videos, when the patient consented. */}
+              <PatientAnswers raw={result.questionnaire} />
+
               <SessionVideos run={result as any} />
 
               {/* ── CLINICAL SUMMARY ── */}
@@ -1019,6 +1030,7 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                   `Date: ${result.completed_at ? formatDate(result.completed_at) : "—"}`,
                   `Mobility Score: ${score ?? "—"}/100`,
                   `Duration: ${result.duration_ms ? formatDuration(result.duration_ms) : "—"}`,
+                  (() => { const q = cleanQuestionnaire(result.questionnaire); return q ? `Patient's answers:\n${QUESTIONS.map((x) => `  - ${x.physio}: ${answerWords(x.id, q.answers[x.id]) ?? (q.skipped.includes(x.id) ? "skipped" : "not answered")}`).join("\n")}` : ""; })(),
                   summary?.alerts.length ? `Flags:\n${summary.alerts.map((x) => `  - ${x.label}: ${x.detail}${x.more?.length ? `\n${x.more.map((m) => `      ${m}`).join("\n")}` : ""}`).join("\n")}` : "Flags: none",
                   "", "Exercise Results:",
                   ...result.exercise_results.sort((a, b) => a.sequence_order - b.sequence_order).map((ex, i) => {
@@ -3001,6 +3013,42 @@ function AdminShell() {
       </main>
 
       {toast && <Toast msg={toast.msg} ok={toast.ok} />}
+    </div>
+  );
+}
+
+// v0.92.0: the patient's answers to the after-session questions (lib/session/questionnaire.ts), as the patient gave them.
+function PatientAnswers({ raw }: { raw: unknown }) {
+  const q = cleanQuestionnaire(raw);
+  if (!q) return null;
+  const colorOf = (id: string, v: number | undefined) => {
+    if (v === undefined) return C.textMuted;
+    if (id === "pain") return v >= PAIN_SAFETY ? C.red : v >= PAIN_ATTENTION ? C.orange : C.green;
+    if (id === "pain_change") return v === 1 ? C.red : v === -1 ? C.green : C.text;
+    if (id === "effort") return v >= 4 ? C.orange : v === 1 ? C.blue : C.green;
+    return v <= LOW_COACH ? C.orange : v >= 4 ? C.green : C.text;
+  };
+  const row = (about: "patient" | "coach", title: string) => (
+    <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+      <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 6 }}>{title}</div>
+      {QUESTIONS.filter((x) => x.about === about).map((x) => {
+        const v = q.answers[x.id];
+        return (
+          <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13 }}>
+            <span style={{ color: C.text }}>{x.physio}</span>
+            <b style={{ color: colorOf(x.id, v), whiteSpace: "nowrap" as const }}>{answerWords(x.id, v) ?? (q.skipped.includes(x.id) ? "skipped" : "—")}</b>
+          </div>
+        );
+      })}
+    </div>
+  );
+  return (
+    <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "14px 16px" }}>
+      <div style={{ fontSize: 13, fontWeight: 750, color: C.text, marginBottom: 10 }}>📝 The patient&apos;s answers after the session</div>
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap" as const }}>
+        {row("patient", "Pain and effort")}
+        {row("coach", "About Leena")}
+      </div>
     </div>
   );
 }

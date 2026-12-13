@@ -11,6 +11,7 @@
 // ============================================================
 
 import { missDetail, nearStartMisses, planDetail, type DetailExercise } from "@/lib/review/clinicalDetail";
+import { cleanQuestionnaire, answerWords, PAIN_SAFETY, PAIN_ATTENTION, LOW_COACH } from "@/lib/session/questionnaire";
 
 export type AlertLevel = "safety" | "attention" | "setup";
 /** `more`: the clinical breakdown behind the flag (v0.91.0), one line per exercise. */
@@ -32,6 +33,8 @@ export type AlertInput = {
   looks?: unknown;
   /** v0.91.0: each exercise's rep timeline, for the clinical breakdown of misses. */
   exercises?: DetailExercise[];
+  /** v0.92.0: the after-session questions (lib/session/questionnaire.ts). */
+  questionnaire?: unknown;
 };
 
 /** Attempts missed of those tried, from this share (with at least `MISS_MIN`), is worth a look. */
@@ -91,7 +94,21 @@ export function alertsOf(r: AlertInput): Alert[] {
       detail: bits.length ? `${bits.join(", ")}.` : "Leena saw the patient struggling and adjusted her coaching." });
   } else if (movedOn) out.push({ id: "struggle", level: "attention", icon: "⏭️", label: "Moved on early", detail: "Leena moved to the next exercise before the set was done." });
 
-  if (r.feeling === "hard") out.push({ id: "hard", level: "attention", icon: "😞", label: "Felt hard", detail: "The patient said today's session felt hard." });
+  const q = cleanQuestionnaire(r.questionnaire);
+  const qa = q?.answers ?? {};
+  if (qa.pain !== undefined && qa.pain >= PAIN_ATTENTION)
+    out.push({ id: "pain", level: qa.pain >= PAIN_SAFETY ? "safety" : "attention", icon: "🤕", label: `Pain ${qa.pain}/10`,
+      detail: `The patient rated their pain during the exercises ${qa.pain} out of 10${qa.pain_change === 1 ? ", and worse than before the session" : ""}.` });
+  if (qa.pain_change === 1 && !(qa.pain !== undefined && qa.pain >= PAIN_ATTENTION))
+    out.push({ id: "pain_worse", level: "attention", icon: "🤕", label: "Pain worse after",
+      detail: `The patient said their pain is worse than before the session${qa.pain !== undefined ? ` (pain during the exercises ${qa.pain}/10)` : ""}.` });
+  if (q) {
+    if (qa.effort !== undefined && qa.effort >= 4) out.push({ id: "hard", level: "attention", icon: "😞", label: qa.effort === 5 ? "Too hard" : "Felt hard",
+      detail: `The patient said today's session was ${qa.effort === 5 ? "too hard" : "hard"}.` });
+    const low = (["clear", "helpful"] as const).filter((k) => qa[k] !== undefined && qa[k]! <= LOW_COACH);
+    if (low.length) out.push({ id: "coach", level: "attention", icon: "💬", label: low.includes("clear") ? "Hard to follow Leena" : "Leena rated unhelpful",
+      detail: low.map((k) => `${k === "clear" ? "Instructions easy to follow" : "Leena helpful"}: ${answerWords(k, qa[k])}`).join(" · ") + ". Check the coaching in the replay." });
+  } else if (r.feeling === "hard") out.push({ id: "hard", level: "attention", icon: "😞", label: "Felt hard", detail: "The patient said today's session felt hard." });
   if (r.ended === "part") out.push({ id: "early", level: "attention", icon: "⏹️", label: "Finished early",
     detail: `${r.exercisesDone} of ${r.exercisesTotal} exercises done in full.` });
   const tried = r.reps + r.misses;
