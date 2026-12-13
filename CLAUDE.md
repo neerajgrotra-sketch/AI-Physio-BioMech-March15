@@ -359,6 +359,29 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## A set-up that notices when it's stuck (v0.94.0, the owner: placement, calibration and the stand question "are still mostly fixed steps … your run showed how they break when something unexpected happens")
+
+- `lib/setup/stuck.ts` (pure, `stuck.test.ts`) `StuckWatch` notices: placing on the same problem `PLACING_SAME_MS` 20 s,
+  or unplaced `PLACING_ANY_MS` 35 s, with the patient in view (her first look and "step back" count; the stand question
+  waiting for an answer, `stand_choice` / `stand_wait`, doesn't); the calibration's rest step still not still after the
+  first "keep still"; a calibration lift refused. Once per station or check, at most `STUCK_LOOKS` 3 a session. It
+  replaces v0.56.0's "cant_place" look (`VisionWatch.placing` is no longer called).
+- Then one look (`VisionWatch.stuck`, why "stuck", not held by the gap between looks) with what she tried and what the
+  numbers show; `report_look` has a `stuck` part: the likeliest cause (`STUCK_CAUSES`: something in a hand, too close or
+  far, camera angle, posture, furniture, light, clothing, another person, not understanding, arms resting naturally) and
+  ONE move (`STUCK_MOVES`), its line at most `MAX_WORDS` 25 words with no degrees (`cleanStuck`).
+- Guardrails (`stuckMove`, `MOVES_FOR`): placing may only `say` (a new line in place of the one she kept saying); the
+  rest step may also `accept_rest` (`ReachCheck.act`: the rest step ends with the arms where they are, `RestStep.accepted`);
+  a refused lift may `show_again` (back to her demonstration, `w.again`) or `standard_settings` (the check ends,
+  `skipped` "stuck", nothing learned; calibration record outcome "stuck", a set-up flag). A move not allowed keeps only
+  its line. Nothing changes a target, the reps, the hold or what counts. A move whose moment passed isn't done.
+- Each is logged (STUCK "Noticed …", then `stuckLine`) and kept as an adaptation (`action` "stuck_set_up", situation
+  `stuck_<kind>`, shown in What Leena decided). No look (vision off, no answer, no face to blur): the set-up carries on
+  as before (the rest step's 20 s, the second refusal's usual settings).
+- Checked on the saved logs (log-based, not a replay): A-635414C9 would have looked at 60 s (55 s of "you're a little
+  close" in her first look), at its rest step and its refused lift; A-CE8C439D at both rest steps and the refused lift;
+  A-E3B09505 and A-27B2B914 placing; A-A07B36C4 and A-D68334D1 nothing. Not yet seen: a real answer from Claude.
+
 ## Standing with the legs out of the picture (v0.93.1, run A-635414C9, the owner: "Leena could not figure out user was actually standing … accepted that user was sitting … when user put their hand up while standing")
 
 - The patient stood up close to the laptop, then stepped back with the hips in view and the knees below the picture.

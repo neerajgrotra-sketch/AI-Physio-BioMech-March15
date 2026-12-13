@@ -6,6 +6,7 @@
 // ============================================================
 
 import { AIDS_SEEN, ISSUES, POSE_CHOICES, SPACE_CHOICES } from "@/lib/vision/look";
+import { STUCK_CAUSES, STUCK_MOVES } from "@/lib/setup/stuck";
 
 export const LOOK_SYSTEM = `You are the eyes of Leena, a warm physiotherapy coach who guides patients through home exercises by webcam.
 A camera tracks the patient's body points to count repetitions, but it cannot see the room. You get one still picture
@@ -34,6 +35,12 @@ Rules:
   left and right (the picture is not mirrored: their left side appears on the right of the picture), whether it is
   raised forward in front of them or out to the side, whether the elbow is straight, and whether they sit or stand.
   "unclear" when you can't tell. Describe the movement only.
+- stuck (only when the text says the set-up is stuck): Leena has tried the usual way and it isn't working. From the
+  picture and what she tried, pick the likeliest cause (in_hand: something held, like a phone; natural_rest: the arms
+  are simply resting, on a lap or an armrest, and only look restless to the camera; not_understanding: they don't seem
+  to follow the request), and ONE move from the moves the text allows. say: one new, plain line (not what she has been
+  saying), at most 25 words, telling them what to do, e.g. "Could you put the phone down for a moment, so I can see
+  both hands?". detail: a few words on what you see, for the physio. Choose none if nothing would help.
 - Never diagnose or give medical advice. If unsure, say less.`;
 
 export const LOOK_TOOL = {
@@ -87,6 +94,17 @@ export const LOOK_TOOL = {
           notes: { type: "string", description: "One short sentence on the lift, for the physio." },
         },
         required: ["arm_up", "direction", "elbow", "posture", "notes"],
+      },
+      stuck: {
+        type: "object",
+        description: "Only when the text says the set-up is stuck: the likeliest cause and the one move to make.",
+        properties: {
+          cause: { type: "string", enum: [...STUCK_CAUSES] },
+          move: { type: "string", enum: [...STUCK_MOVES], description: "One of the moves the text allows." },
+          say: { type: "string", description: "A new plain line for Leena, at most 25 words, no numbers; empty for none." },
+          detail: { type: "string", description: "What you see, a few words, for the physio." },
+        },
+        required: ["cause", "move", "say", "detail"],
       },
     },
     required: ["ok", "issues", "scene", "say", "space"],

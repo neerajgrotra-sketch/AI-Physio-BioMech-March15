@@ -49,13 +49,17 @@ export type ReachSample = {
 export type AttemptOutcome = "ok" | "small" | "wrong_arm" | "both_arms" | "sideways" | "in_front" | "bent" | "unsteady";
 export type ReachAttempt = { n: number; outcome: AttemptOutcome; peak: number | null; ms: number };
 /** v0.71.0: the rest step: where the arm (and the other arm) rested, whether they were still, how long it took. */
-export type RestStep = { arm: number | null; other: number | null; still: boolean; ms: number };
+export type RestStep = { arm: number | null; other: number | null; still: boolean; ms: number;
+  /** v0.94.0: taken as it was because Leena's look said the arms were resting naturally (a stuck set-up). */
+  accepted?: boolean };
 export type BrokenRule = Exclude<AttemptOutcome, "ok" | "small">;
+/** v0.94.0: what Leena may do to a stuck calibration (lib/setup/stuck.ts chooses). */
+export type StuckReachMove = "accept_rest" | "standard" | "show_again";
 export type ReachResult = {
   peak: number | null;        // highest measured angle (the scale reps are judged on)
   peak3d: number | null;      // BlazePose's 3D estimate at the top, when it had one
   reached: boolean;           // the peak made the exercise's target
-  skipped: null | "no_lift" | BrokenRule;  // never lifted; or (v0.71.0) a rule broken `MAX_FAILS` times (the last one):
+  skipped: null | "no_lift" | "stuck" | BrokenRule;  // never lifted; "stuck" (v0.94.0): Leena's look chose the usual settings; or (v0.71.0) a rule broken `MAX_FAILS` times (the last one):
   // nothing is learned and the usual settings are used
   /** v0.55.0: only small lifts, twice (under `REAL_LIFT_DEG` above where the arm rested); the peak is still the range. */
   small: boolean;
@@ -114,13 +118,15 @@ function words(kind: ReachKind, side: Arm | "both") {
     bent: `Keep your arm straight, all the way up, like me. Lower it, and lift again with a straight arm.`,
     lower: side === "both" ? "And all the way down, to rest your arms." : "And all the way down, to rest your arm.",
     standard: "No problem. I'll use the standard settings for now, and learn as we go.",
+    // v0.94.0: shown again after a look at a stuck check.
+    again: "Let me show you once more. Watch me first.",
   };
 }
 /** Every line the check can say for a movement, to make them ahead on Begin. */
 export function reachLines(kind: ReachKind, side: Arm | "both"): string[] {
   const w = words(kind, side);
   return [w.explain, w.watch, w.invite, w.remind, w.brief, w.small, w.noLift, w.steady, w.unsteady,
-    w.rest, w.restBrief, w.still, w.wrongArm, w.bothArms, w.sideways, w.bent, w.lower, w.standard].filter(Boolean);
+    w.rest, w.restBrief, w.still, w.wrongArm, w.bothArms, w.sideways, w.bent, w.lower, w.standard, w.again].filter(Boolean);
 }
 
 const side2 = (side: Arm | "both") => side === "both"
@@ -305,6 +311,8 @@ export class ReachCheck {
   private lowerAsked = false;
   private lowered: ReachResult["lowered"] = null;
   private liftAt = 0;
+  /** v0.94.0: a move chosen after Leena's look at a stuck set-up, carried out on the next frame she may speak. */
+  private pending: StuckReachMove | null = null;
 
   constructor(
     /** `brief`: the second arm, or a re-check: asked for at once, without the explanation and demonstration. */
@@ -331,6 +339,24 @@ export class ReachCheck {
     return r === null ? this.o.start : Math.max(r + LIFT_ABOVE_REST, Math.min(this.o.start, r + LIFT_ABOVE_REST_MAX));
   }
   get target(): number { return this.o.target; }
+
+  /** v0.94.0: broken rules so far, and "keep still" nags in the rest step (the stuck watch reads them). */
+  get failCount(): number { return this.fails; }
+  get restNagCount(): number { return this.restNags; }
+  get inRestStep(): boolean { return this.stage === "intro" && this.introStep === "rest"; }
+
+  /**
+   * v0.94.0: carry out a move chosen after Leena's look at a stuck set-up. "accept_rest": the rest step ends with the
+   * arms where they are now; "standard": the check ends with the usual settings (nothing learned, `skipped` "stuck");
+   * "show_again": back to her demonstration. False when the move doesn't fit the check's step now.
+   */
+  act(move: StuckReachMove): boolean {
+    if (this.stage === "done") return false;
+    if (move === "accept_rest" && !this.inRestStep) return false;
+    if (move === "show_again" && this.stage !== "intro" && this.stage !== "up") return false;
+    this.pending = move;
+    return true;
+  }
 
   /** Leena's arm now (0 rest .. 1 at the target), on the same clock as `update`. */
   guideLift(nowMs: number): number {
@@ -363,6 +389,21 @@ export class ReachCheck {
     this.correction = false;
     const w = words(this.o.kind ?? "forward", this.o.side);
     if (this.stage === "done") return null;
+    if (this.pending && canSpeak && this.pending !== "accept_rest") {
+      const move = this.pending; this.pending = null;
+      if (move === "standard") {
+        this.skipped = "stuck";
+        this.peak = null; this.peak3d = null; this.offsets = []; this.diffs = [];
+        this.planes = []; this.elbows = []; this.armPlanes = { right: [], left: [] }; this.armElbows = { right: [], left: [] };
+        this.go("done", nowMs);
+        return this.said("giveup", w.standard);
+      }
+      const keep = this.retried;
+      this.restart(nowMs);
+      this.retried = keep;
+      this.step("demo", nowMs);
+      return this.said("watch", w.again);
+    }
     if (this.stage === "intro") {
       const inStep = nowMs - this.stepAt;
       // Where the arm rests, from the frames before any lift (an arm already well up is left out).
@@ -639,6 +680,12 @@ export class ReachCheck {
       this.step("demo", nowMs);
       return this.said("watch", w.watch);
     };
+    if (this.pending === "accept_rest" && canSpeak && this.restTail.length >= 5) {
+      this.pending = null;
+      const line = finish(false);
+      this.restStep!.accepted = true;
+      return line;
+    }
     if (stillMs >= REST_MS && s.baselineReady !== false && canSpeak) return finish(true);
     if (inStep >= REST_GIVE_MS && canSpeak) return finish(false);
     if (stillMs < REST_MS && nowMs - this.restNagAt >= REST_NAG_MS && this.restNags < 2 && canSpeak) {

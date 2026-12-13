@@ -13,7 +13,7 @@ import type { ArmForm, AttemptOutcome, ReachAttempt, ReachKind, ReachResult, Res
 import { cleanPose, poseLine, type Pose } from "@/lib/vision/look";
 import { RULE_WORDS } from "@/lib/session/learned";
 
-export type CheckOutcome = "learned" | "small" | "standard" | "no_lift";
+export type CheckOutcome = "learned" | "small" | "standard" | "no_lift" | "stuck";
 export type CheckLook = { at: string; pose: Pose; agrees: boolean | null };
 export type CalibrationCheck = {
   at: string;
@@ -39,10 +39,10 @@ export const MAX_CHECKS = 12;
 export const MAX_ATTEMPTS = 10;
 
 export function checkFrom(r: ReachResult, m: { at: string; station: string | null; side: CalibrationCheck["side"]; kind: ReachKind; again: boolean; target: number | null }): CalibrationCheck {
-  const outcome: CheckOutcome = r.skipped === "no_lift" ? "no_lift" : r.skipped ? "standard" : r.small ? "small" : "learned";
+  const outcome: CheckOutcome = r.skipped === "no_lift" ? "no_lift" : r.skipped === "stuck" ? "stuck" : r.skipped ? "standard" : r.small ? "small" : "learned";
   return {
     ...m, rest: r.restStep, attempts: r.attempts.slice(-MAX_ATTEMPTS), outcome,
-    reason: r.skipped && r.skipped !== "no_lift" ? r.skipped : null,
+    reason: r.skipped && r.skipped !== "no_lift" && r.skipped !== "stuck" ? r.skipped : null,
     peak: r.peak, restAt: r.rest, refs: r.refs, refsRejected: r.refsRejected, lowered: r.lowered, look: null,
   };
 }
@@ -58,9 +58,10 @@ export function checkLines(c: CalibrationCheck): string[] {
     c.outcome === "learned" ? `learned, comfortable range ${deg(c.peak)}${c.target !== null ? ` (target ${deg(c.target)})` : ""}`
     : c.outcome === "small" ? `only small lifts, ${deg(c.peak)} taken as today's range`
     : c.outcome === "no_lift" ? "no lift seen, the usual settings are used"
+    : c.outcome === "stuck" ? "stuck; after Leena's look, the usual settings are used"
     : `not learned (${c.reason ? OUTCOME_WORDS[c.reason] : "rules"} twice), the usual settings are used`);
   const rest = c.rest
-    ? `Rest step: arm at ${deg(c.rest.arm)}${c.rest.other !== null ? `, other arm at ${deg(c.rest.other)}` : ""}, ${c.rest.still ? "still" : "never still (carried on)"}, ${Math.round(c.rest.ms / 100) / 10} s`
+    ? `Rest step: arm at ${deg(c.rest.arm)}${c.rest.other !== null ? `, other arm at ${deg(c.rest.other)}` : ""}, ${c.rest.accepted ? "taken as it was after Leena's look" : c.rest.still ? "still" : "never still (carried on)"}, ${Math.round(c.rest.ms / 100) / 10} s`
     : "Rest step: none";
   const tries = c.attempts.length
     ? `Lifts: ${c.attempts.map((a) => `${a.n}. ${OUTCOME_WORDS[a.outcome]}${a.peak !== null ? ` (peak ${deg(a.peak)})` : ""}`).join("; ")}`
@@ -92,7 +93,7 @@ export function cleanChecks(raw: unknown): CalibrationCheck[] | undefined {
     const o = r as Record<string, unknown>;
     const side = o.side === "right" || o.side === "left" || o.side === "both" ? o.side : null;
     const kind = o.kind === "forward" || o.kind === "side" ? o.kind : null;
-    const outcome = (["learned", "small", "standard", "no_lift"] as const).find((x) => x === o.outcome) ?? null;
+    const outcome = (["learned", "small", "standard", "no_lift", "stuck"] as const).find((x) => x === o.outcome) ?? null;
     if (!side || !kind || !outcome) continue;
     const rest = o.rest && typeof o.rest === "object" ? o.rest as Record<string, unknown> : null;
     const look = o.look && typeof o.look === "object" ? o.look as Record<string, unknown> : null;
@@ -104,7 +105,7 @@ export function cleanChecks(raw: unknown): CalibrationCheck[] | undefined {
       at: typeof o.at === "string" ? o.at.slice(0, 40) : "",
       station: typeof o.station === "string" ? o.station.slice(0, 20) : null,
       side, kind, again: o.again === true, target: num(o.target),
-      rest: rest ? { arm: num(rest.arm), other: num(rest.other), still: rest.still === true, ms: Math.max(0, Math.round(num(rest.ms) ?? 0)) } : null,
+      rest: rest ? { arm: num(rest.arm), other: num(rest.other), still: rest.still === true, ms: Math.max(0, Math.round(num(rest.ms) ?? 0)), ...(rest.accepted === true ? { accepted: true } : {}) } : null,
       attempts: (Array.isArray(o.attempts) ? o.attempts : []).slice(0, MAX_ATTEMPTS).flatMap((a, i) => {
         const x = a as Record<string, unknown>;
         return OUTCOMES.includes(x?.outcome as AttemptOutcome)

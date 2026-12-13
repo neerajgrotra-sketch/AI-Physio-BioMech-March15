@@ -14,7 +14,7 @@ import { checkLines, cleanChecks } from "@/lib/session/calibrationRecord";
 export default function CalibrationChecks({ raw }: { raw: unknown }) {
   const checks = cleanChecks(raw) ?? [];
   if (!checks.length) return null;
-  const doubt = checks.filter((c) => c.outcome === "standard" || c.look?.agrees === false).length;
+  const doubt = checks.filter((c) => c.outcome === "standard" || c.outcome === "stuck" || c.look?.agrees === false).length;
   return (
     <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "16px 20px", marginTop: 14 }}>
       <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 4 }}>
@@ -25,7 +25,7 @@ export default function CalibrationChecks({ raw }: { raw: unknown }) {
       </div>
       {checks.map((c, i) => {
         const [head, ...rest] = checkLines(c);
-        const bad = c.outcome === "standard" || c.look?.agrees === false;
+        const bad = c.outcome === "standard" || c.outcome === "stuck" || c.look?.agrees === false;
         return (
           <div key={i} style={{ padding: "10px 0", borderTop: i ? `1px solid ${C.border}` : "none" }}>
             <div style={{ fontSize: 13, fontWeight: 700, color: bad ? C.orange : c.outcome === "learned" ? C.green : C.text }}>

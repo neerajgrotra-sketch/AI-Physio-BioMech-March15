@@ -120,7 +120,7 @@ export function alertsOf(r: AlertInput): Alert[] {
   if (r.score !== null && r.score < LOW_SCORE) out.push({ id: "score", level: "attention", icon: "📉", label: `Score ${r.score}`, detail: "A low score for this run." });
 
   // ── Set-up: the numbers are less certain ──
-  const fellBack = arr(r.calibrationChecks).filter((c) => c?.outcome === "standard" || c?.outcome === "no_lift").length;
+  const fellBack = arr(r.calibrationChecks).filter((c) => c?.outcome === "standard" || c?.outcome === "no_lift" || c?.outcome === "stuck").length;
   if (fellBack) out.push({ id: "calibration", level: "setup", icon: "📐", label: fellBack > 1 ? `Calibration skipped ×${fellBack}` : "Calibration skipped",
     detail: "An arm check didn't go as asked, so the usual settings were used instead of this patient's own." });
   const poor = arr(r.scanQuality).filter((q) => q?.rating === "poor").length;
