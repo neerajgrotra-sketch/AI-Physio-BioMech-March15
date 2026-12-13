@@ -15,7 +15,7 @@ import { useEffect, useRef } from "react";
 import type { PoseFrame } from "@/lib/types/pose";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import { angleRows, angleValues, rowNotes } from "@/lib/review/angleSet";
-import { drawReadings, withMiddles, type Pt } from "@/lib/review/angleDraw";
+import { drawReadings, panelSide, torsoX, withMiddles, type Pt } from "@/lib/review/angleDraw";
 import { bendSideOf, heldMs, LineWatch, type RepVerdict } from "@/lib/review/coachReadout";
 import type { RuntimeRepState } from "@/lib/engine/runtimeTypes";
 import { getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
@@ -35,6 +35,8 @@ export default function AngleOverlay({ frameRef, getFeatures, getWorld3D, getPre
   live.current = { getFeatures, getWorld3D, getPrescription, getCoachState };
   // Moves of the lines (calibration, the resting place, an eased target), noted per exercise.
   const moves = useRef<{ for: ExercisePrescription | null; watch: LineWatch }>({ for: null, watch: new LineWatch() });
+  // The panel's side, kept steady (panelSide): it moved with the raised hand and jumped sides every rep (v0.87.2).
+  const side = useRef<"left" | "right" | null>(null);
 
   useEffect(() => {
     let raf = 0;
@@ -82,7 +84,7 @@ export default function AngleOverlay({ frameRef, getFeatures, getWorld3D, getPre
         lines: { start: p.startThreshold, target: p.targetThreshold },
         notes: rowNotes(rows, { right: w3?.right?.elbowDeg != null, left: w3?.left?.elbowDeg != null }),
         coach, slug, bendSide: bendSideOf(p.target.metric),
-      }, Math.max(2, H / 110), { x: 0, y: 0, w: W, h: H }, "side-middle");
+      }, Math.max(2, H / 110), { x: 0, y: 0, w: W, h: H }, (side.current = panelSide(side.current, torsoX(pts), { x: 0, w: W })) === "right" ? "right-middle" : "left-middle");
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);

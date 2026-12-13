@@ -25,7 +25,7 @@ import { BRAIN_SYSTEM, BRAIN_TOOLS, decisionFrom } from "@/lib/brain/tools";
 const MODEL = process.env.COACH_BRAIN_MODEL || process.env.COACH_FAST_MODEL || "claude-haiku-5-5";
 const TIME_LIMIT_MS = 2500;
 const RATE_LIMIT = 150;
-const MAX_VIEW = 8000;
+const MAX_VIEW = 20000; // was 8,000: a coaching spec and plan took a real view past it (run A-25DE63B1, v0.87.2)
 
 let client: Anthropic | null = null;
 const getClient = () => (client ??= new Anthropic());

@@ -121,10 +121,34 @@ export type Readings = {
   bendSide?: "left" | "right" | null;
 };
 
-/** The arcs at every joint and the panel of readings. `corner`: where the panel sits ("side-middle": half way down,
- *  on the side of the picture the body isn't on, so it never covers the joints being read). */
+/** The middle of the seen shoulders and hips, x only (the hands move with every lift; the torso doesn't). */
+export function torsoX(pts: Map<string, Pt>): number | null {
+  const xs = ["left_shoulder", "right_shoulder", "left_hip", "right_hip"].map((k) => pts.get(k)).filter((p): p is Pt => !!p && p.ok).map((p) => p.x);
+  return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+}
+
+/** Hysteresis for the live panel's side (v0.87.2, run A-25DE63B1): the torso's middle must pass the picture's centre by
+ *  this share of its width before the panel moves to the other side. */
+export const SIDE_SWITCH = 0.12;
+
+/** Which side of the picture the live panel sits on: the side the torso isn't on. `torsoX` is the middle of the
+ *  shoulders and hips only (in the box's units, null when not seen). It averaged every point seen, the raised hand too,
+ *  so a patient sitting near the middle moved it across with each lift and the panel jumped sides every rep. Pure. */
+export function panelSide(prev: "left" | "right" | null, torsoX: number | null, box: { x: number; w: number }): "left" | "right" {
+  if (torsoX === null) return prev ?? "left";
+  const mid = box.x + box.w / 2;
+  const off = (torsoX - mid) / box.w; // < 0: the torso is on the left half
+  if (prev === null) return off < 0 ? "right" : "left";
+  if (prev === "left" && off < -SIDE_SWITCH) return "right";
+  if (prev === "right" && off > SIDE_SWITCH) return "left";
+  return prev;
+}
+
+/** The arcs at every joint and the panel of readings. `corner`: where the panel sits ("top-left"; "side-middle": half
+ *  way down, on the side of the picture the body isn't on; "left-middle" / "right-middle": half way down on that side,
+ *  chosen by the caller with `panelSide`). */
 export function drawReadings(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>, r: Readings, unit: number,
-  box: { x: number; y: number; w: number; h: number }, corner: "top-left" | "side-middle" = "top-left") {
+  box: { x: number; y: number; w: number; h: number }, corner: "top-left" | "side-middle" | "left-middle" | "right-middle" = "top-left") {
   const toneOf = (v: number | null) => (r.lines ? TONE[angleTone(v, r.lines)] : OTHER);
   r.rows.forEach((row, i) => {
     const v = r.values[i] ?? null;
@@ -157,7 +181,7 @@ export function drawReadings(ctx: CanvasRenderingContext2D, pts: Map<string, Pt>
   const h = pad * 2 + big * 1.05 + fs * 1.3 + r.rows.length * lineH + coachH;
   const seen = [...pts.values()].filter((p) => p.ok);
   const bodyX = seen.length ? seen.reduce((a, p) => a + p.x, 0) / seen.length : box.x;
-  const right = corner === "side-middle" && bodyX < box.x + box.w / 2;
+  const right = corner === "right-middle" || (corner === "side-middle" && bodyX < box.x + box.w / 2);
   const x = right ? box.x + box.w - w - 8 : box.x + 8;
   const y = corner === "top-left" ? box.y + 8 : box.y + Math.max(8, (box.h - h) / 2);
   ctx.fillStyle = "rgba(15,23,42,0.8)"; roundRect(ctx, x, y, w, h, 8); ctx.fill();

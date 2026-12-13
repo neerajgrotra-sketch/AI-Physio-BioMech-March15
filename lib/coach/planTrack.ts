@@ -3,8 +3,9 @@
 // ============================================================
 // How the plan is going, live (docs/COACH_PLAN.md C3, v0.86.0). For each exercise with a plan (C2), `PlanTracker`
 // follows the plan's focus faults rep by rep: seen (from the rep's failure reason, where the camera measures the fault),
-// cued (a line Leena said that carries one of the fault's cues, or a correction said within `FOLLOW_MS` of a rep that
-// showed it), and fixed (the next rep after a cue was clean of it). It notes each ease against the plan's order, and
+// cued (a line Leena said that carries one of the fault's cues, a correction said within `FOLLOW_MS` of a rep that
+// showed it, or a correction said during the attempt that then showed it: run A-25DE63B1's "That's out to the side…"
+// came mid-lift, before the miss was judged, and was not counted, v0.87.2), and fixed (the next rep after a cue was clean of it). It notes each ease against the plan's order, and
 // keeps a running verdict (`assess`: on track / working on it / off track) with the reason, an event when it changes.
 //
 // The brain reads `brainLines` (what to correct first, how it is going, the plan's next ease); the run keeps `record()`
@@ -55,6 +56,7 @@ type Live = ExerciseTrack & {
   cuePending: Set<string>;      // faults cued since their last showing, waiting for the next rep
   cuesSinceFix: Map<string, number>;
   window: Map<string, { left: number; counted: boolean }>; // the scoreboard's window after a cue
+  midRep: { text: string; at: number }[]; // corrections said during the attempt, not yet tied to a fault
 };
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -72,7 +74,7 @@ export class PlanTracker {
     const live: Live = {
       index, slug, name, startedAt: at, endedAt: null, reps: 0, counted: 0, misses: 0, focus, eases: [],
       verdict: "on_track", why: "Just started.", events: [{ t: 0, kind: "start", text: `Plan: "${plan.aim}" First: ${plan.focus.map((f) => f.label.toLowerCase()).join(", then ")}.` }],
-      ended: null, plan, spec, missRun: 0, lastRepAt: null, lastRepFaults: [], cuePending: new Set(), cuesSinceFix: new Map(), window: new Map(),
+      ended: null, plan, spec, missRun: 0, lastRepAt: null, lastRepFaults: [], cuePending: new Set(), cuesSinceFix: new Map(), window: new Map(), midRep: [],
     };
     this.ex.set(index, live);
     this.cur = index;
@@ -108,6 +110,13 @@ export class PlanTracker {
         else if (--w.left <= 0) e.window.delete(f.faultId);
       }
     }
+    // A correction said during this attempt is the cue for the fault the attempt then showed.
+    const mid = e.midRep[e.midRep.length - 1];
+    if (mid) for (const id of showed) {
+      const f = e.focus.find((x) => x.faultId === id);
+      if (f && !e.cuePending.has(id)) this.cue(e, f, mid.text, mid.at, false, false);
+    }
+    e.midRep = [];
     e.lastRepAt = r.at; e.lastRepFaults = showed;
     this.assess(e, r.at);
   }
@@ -118,6 +127,7 @@ export class PlanTracker {
     if (!e || e.endedAt) return;
     const n = norm(text);
     if (!n) return;
+    let tied = false;
     for (const f of e.focus) {
       const planCue = e.plan.focus.find((x) => x.faultId === f.faultId)?.cue ?? "";
       const specCues = e.spec?.faults.find((x) => x.id === f.faultId)?.cues ?? [];
@@ -126,15 +136,21 @@ export class PlanTracker {
       const follows = !carries && CORRECTING.has(source) && source !== "rep" && e.lastRepAt !== null && at - e.lastRepAt <= FOLLOW_MS
         && e.lastRepFaults.includes(f.faultId) && !e.cuePending.has(f.faultId);
       if (!carries && !follows) continue;
-      f.cued++;
-      if (isPlan) f.planCue++;
-      e.cuePending.add(f.faultId);
-      const open = e.window.get(f.faultId);
-      if (open) open.left = FIX_WITHIN; else e.window.set(f.faultId, { left: FIX_WITHIN, counted: false });
-      e.cuesSinceFix.set(f.faultId, (e.cuesSinceFix.get(f.faultId) ?? 0) + 1);
-      e.events.push({ t: at - e.startedAt, kind: "cue", fault: f.faultId,
-        text: `Cue for ${f.label.toLowerCase()}${isPlan ? " (the plan's)" : carries ? " (from the spec)" : ""}: "${text.slice(0, 120)}"` });
+      tied = true;
+      this.cue(e, f, text, at, isPlan, carries);
     }
+    if (!tied && source === "correction") e.midRep.push({ text, at });
+  }
+
+  private cue(e: Live, f: FocusCount, text: string, at: number, isPlan: boolean, carries: boolean): void {
+    f.cued++;
+    if (isPlan) f.planCue++;
+    e.cuePending.add(f.faultId);
+    const open = e.window.get(f.faultId);
+    if (open) open.left = FIX_WITHIN; else e.window.set(f.faultId, { left: FIX_WITHIN, counted: false });
+    e.cuesSinceFix.set(f.faultId, (e.cuesSinceFix.get(f.faultId) ?? 0) + 1);
+    e.events.push({ t: at - e.startedAt, kind: "cue", fault: f.faultId,
+      text: `Cue for ${f.label.toLowerCase()}${isPlan ? " (the plan's)" : carries ? " (from the spec)" : " (a correction)"}: "${text.slice(0, 120)}"` });
   }
 
   /** The brain's moves that ease the exercise, against the plan's order. */
@@ -183,7 +199,7 @@ export class PlanTracker {
   }
 
   record(): ExerciseTrack[] {
-    return Array.from(this.ex.values()).sort((a, b) => a.startedAt - b.startedAt).map(({ plan: _p, spec: _s, missRun: _m, lastRepAt: _l, lastRepFaults: _f, cuePending: _c, cuesSinceFix: _x, window: _w, ...t }) => ({
+    return Array.from(this.ex.values()).sort((a, b) => a.startedAt - b.startedAt).map(({ plan: _p, spec: _s, missRun: _m, lastRepAt: _l, lastRepFaults: _f, cuePending: _c, cuesSinceFix: _x, window: _w, midRep: _mr, ...t }) => ({
       ...t, focus: t.focus.map((f) => ({ ...f })), eases: t.eases.map((x) => ({ ...x })), events: t.events.slice(0, 200),
     }));
   }
