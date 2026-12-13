@@ -54,6 +54,9 @@ export type PositionSetup = {
   /** v0.54.0: the session plan's station. Exercises of one station share a placement: their room covers every
    *  movement done there, so the movement itself (`reach`) no longer separates them in `setupFamily`. */
   station?: string;
+  /** v0.97.0: how high the arm goes in this exercise (degrees from straight down: the target, or the stretch), so the
+   *  room asked for is the room the movement needs, not arms overhead. Unset: overhead. */
+  reachDeg?: number;
 };
 
 export type Arrow = "left" | "right" | "back" | "closer" | "turn" | "tilt_up" | "tilt_down" | "sit" | "stand" | null;
@@ -88,6 +91,16 @@ export function positionSetupFor(p: ExercisePrescription): PositionSetup {
   return p.wholeBody ? { ...own, coverage: "full_body" } : own;
 }
 
+/** v0.97.0: how high an arm exercise takes the arm: the higher of the target and the stretch, plus a margin. */
+function armReach(p: ExercisePrescription): number | undefined {
+  const t = Math.max(p.targetThreshold ?? 0, (p as { encourageThreshold?: number | null }).encourageThreshold ?? 0);
+  return t > 0 ? Math.min(180, t + REACH_MARGIN_DEG) : undefined;
+}
+/** Degrees above the target the room allows for (a patient going a little past it). */
+export const REACH_MARGIN_DEG = 15;
+/** v0.97.0: the smallest torso (shoulders to hips, in picture heights) the joints are still tracked well at. */
+export const MIN_TORSO = 0.12;
+
 function setupOf(p: ExercisePrescription): PositionSetup {
   const metric = p.target.metric;
   const side = p.side;
@@ -109,14 +122,14 @@ function setupOf(p: ExercisePrescription): PositionSetup {
     const view: CameraView = p.camera ?? "side";
     // v0.21.0 (physio testers): standing, the whole body must be in view, feet included, so the
     // coach can see the patient really is standing; seated, the upper body is enough.
-    return { view, side, posture, coverage: posture === "standing" ? "full_body" : "upper_body", reach: "arm_up_forward" };
+    return { view, side, posture, coverage: "upper_body", reach: "arm_up_forward", reachDeg: armReach(p) };
   }
   if (metric === "sideBendLeftDeg" || metric === "sideBendRightDeg") {
     // v0.28.0: facing the camera, shoulders and hips in view, room above for the arm reaching over.
-    return { view: "front", side, posture, coverage: posture === "standing" ? "full_body" : "torso_and_hips", reach: "arm_up_side" };
+    return { view: "front", side, posture, coverage: "torso_and_hips", reach: "arm_up_side" };
   }
   if (ARM_ABDUCTION.includes(metric)) {
-    return { view: "front", side, posture, coverage: posture === "standing" ? "full_body" : "upper_body", reach: "arm_up_side" };
+    return { view: "front", side, posture, coverage: "upper_body", reach: "arm_up_side", reachDeg: armReach(p) };
   }
   return { view: "front", side, posture, coverage: (p.framing?.requiredCoverage as Coverage) ?? "upper_body", reach: "none" };
 }
@@ -156,9 +169,9 @@ export function silhouetteFor(setup: PositionSetup): Silhouette {
 export function setupInstruction(setup: PositionSetup): string {
   const where = setup.posture === "seated" ? "Sit on a chair" : setup.posture === "standing" ? "Stand" : "Sit or stand";
   const later = setup.forLater ? " Keep your feet in the picture: later exercises need them." : "";
-  if (setup.view === "front" || setup.view === "either") return `${where} facing the screen, and fit yourself inside the outline.${later}`;
+  if (setup.view === "front" || setup.view === "either") return `${where} facing the screen, and fit yourself.${later}`;
   const s = setup.side === "right" ? "your right side" : setup.side === "left" ? "your left side" : "one side";
-  return `${where} side-on, with ${s} toward the screen, and fit yourself inside the outline.${later}`;
+  return `${where} side-on, with ${s} toward the screen, and fit yourself.${later}`;
 }
 
 // ── One frame ───────────────────────────────────────────────
@@ -169,6 +182,10 @@ const issue = (id: string, say: string, retry: string, arrow: Arrow): PositionIs
 
 export const CUT_TOP_MARGIN = 0.05;
 export const HANDS_CUT_LINE = "Your hands are going out of the top of the picture. Please move back a little, or tilt the camera up, so I can see your raised arms.";
+
+/** v0.96.1: a whole arm (shoulder to wrist) is this many torso lengths, at most / at least. */
+export const ARM_MAX_TORSO = 1.45;
+export const ARM_MIN_TORSO = 0.9;
 
 export function assessPosition(
   frame: PoseFrame | null,
@@ -256,7 +273,10 @@ export function assessPosition(
     const sh = at(`${s}_shoulder`), el = at(`${s}_elbow`), wr = at(`${s}_wrist`);
     return sh && el && wr ? dist(sh, el) + dist(el, wr) : null;
   };
-  const arm = Math.max(armOf("left") ?? 0, armOf("right") ?? 0) || torso * 1.15;
+  // v0.96.1 (run A-635414C9: seated well back, backlit, a wrist guessed down by the knees made the arm three torsos long
+  // and "move further from the camera" was said to someone already far back): a seen arm is kept to what a body allows.
+  const armSeen = Math.max(armOf("left") ?? 0, armOf("right") ?? 0);
+  const arm = !armSeen ? torso * 1.15 : hipMid ? Math.min(Math.max(armSeen, torso * ARM_MIN_TORSO), torso * ARM_MAX_TORSO) : armSeen;
   const shinOf = (s: string): number | null => {
     const kn = at(`${s}_knee`), an = at(`${s}_ankle`);
     return kn && an ? dist(kn, an) : null;
@@ -271,13 +291,17 @@ export function assessPosition(
   const standRoom = f.isStanding ? 0 : 0.75;
   const headTop = (nose ? nose.y : shMid.y - torso * 0.45) - torso * 0.3;
   let needTop = headTop;
-  if (setup.reach === "arm_up_forward" || setup.reach === "arm_up_side") needTop = Math.min(headTop, shMid.y - arm);
+  // v0.97.0 (run A-635414C9, the owner: "they moved back enough that they could easily execute the right arm raise …
+  // you kept forcing them to align to the figure"): the room the arm needs is up to how high this exercise takes it
+  // (`reachDeg`), the hand's height above the shoulder (arm x -cos), not arms fully overhead.
+  const armUp = (deg: number | undefined) => arm * Math.max(0, -Math.cos(((deg ?? 180) * Math.PI) / 180));
+  if (setup.reach === "arm_up_forward" || setup.reach === "arm_up_side") needTop = Math.min(headTop, shMid.y - armUp(setup.reachDeg));
   if (setup.reach === "stand_up") needTop = headTop - torso * standRoom;
   const ownTop = needTop;
   // Head room for the protocol's later exercises (planSetup): asked for only until placed.
   for (const r of setup.room ?? []) {
     if (r === "stand_up") needTop = Math.min(needTop, headTop - torso * standRoom);
-    if (r === "arm_up_forward" || r === "arm_up_side") needTop = Math.min(needTop, shMid.y - arm);
+    if (r === "arm_up_forward" || r === "arm_up_side") needTop = Math.min(needTop, shMid.y - armUp(setup.reachDeg));
   }
 
   const lowest = (names: string[]): number | null => {
@@ -327,17 +351,18 @@ export function assessPosition(
   const softBottom = setup.reach.startsWith("arm") || !!setup.forLater;
   if (topOut) {
     const what = setup.reach.startsWith("arm") ? "your raised arms" : setup.reach === "stand_up" ? "your head when you stand" : "your head";
-    return { ok: false, body: null, issue: { ...issue("tilt_up", handsCut ? HANDS_CUT_LINE : `Move back a little, or tilt the camera up, so I can see ${what} inside the outline.`, "Move back a little, or tilt the camera up.", "tilt_up"), soft: softTop } };
+    return { ok: false, body: null, issue: { ...issue("tilt_up", handsCut ? HANDS_CUT_LINE : `Move back a little, or tilt the camera up, so I can see ${what}.`, "Move back a little, or tilt the camera up.", "tilt_up"), soft: softTop } };
   }
   if (bottomOut) {
-    return { ok: false, body: null, issue: { ...issue("tilt_down", `Move back a little, or tilt the camera down, so I can see ${feetWord} inside the outline.`, "Move back a little, or tilt the camera down.", "tilt_down"), soft: softBottom } };
+    return { ok: false, body: null, issue: { ...issue("tilt_down", `Move back a little, or tilt the camera down, so I can see ${feetWord}.`, "Move back a little, or tilt the camera down.", "tilt_down"), soft: softBottom } };
   }
 
   // 4. Not too far: the needed span (body plus the movement's reach)
   // should fill a fair part of the frame. Below this the joints get too
   // small for steady tracking (a torso of roughly 1/7 of the frame).
-  const minSpan = setup.coverage === "upper_body" ? 0.35 : 0.45;
-  if (span < minSpan) {
+  // v0.97.0: judged by the body's own size (the joints are tracked well down to MIN_TORSO), not by how much of the
+  // picture the outline fills: run A-635414C9's patient, torso 0.22 of the picture, was asked to come closer.
+  if (torso < MIN_TORSO) {
     return { ok: false, body: null, issue: issue("too_far", "Come a little closer to the camera.", "A little closer to the camera, please.", "closer") };
   }
 
@@ -351,8 +376,9 @@ export function assessPosition(
   let needRight = Math.max(...xs);
   if (setup.reach === "arm_up_side") {
     const lsx = lSh?.x ?? shMid.x, rsx = rSh?.x ?? shMid.x;
-    if (setup.side !== "left") needLeft = Math.min(needLeft, Math.min(lsx, rsx) - arm);    // patient's right arm: image-left
-    if (setup.side !== "right") needRight = Math.max(needRight, Math.max(lsx, rsx) + arm); // patient's left arm: image-right
+    const out = arm * Math.sin((Math.min(90, setup.reachDeg ?? 90) * Math.PI) / 180);
+    if (setup.side !== "left") needLeft = Math.min(needLeft, Math.min(lsx, rsx) - out);    // patient's right arm: image-left
+    if (setup.side !== "right") needRight = Math.max(needRight, Math.max(lsx, rsx) + out); // patient's left arm: image-right
   }
   if (setup.reach === "arm_up_forward" && sideOn) {
     // Side on the raised arm reaches out in front; facing the camera it
@@ -374,7 +400,8 @@ export function assessPosition(
     return { ok: false, body: null, issue: issue("too_close_wide", "Move further from the camera, so your arms fit when you lift them.", "A little further back from the camera, please.", "back") };
   }
   // Off-centre by more than a fifth of the frame, or about to leave an edge.
-  if (leftOut || rightOut || Math.abs(cx - A / 2) > A * 0.2) {
+  // v0.97.0: only when the body or its movement would leave the picture (off centre alone is measured fine).
+  if (leftOut || rightOut) {
     const needHigherX = leftOut || (!rightOut && cx < A / 2);
     // Front view: say it in the patient's own terms. Facing the camera,
     // raw image-left is the patient's RIGHT, so to move to higher x they
@@ -408,7 +435,7 @@ export function assessPosition(
   // Soft once placed (a reading lost mid-movement doesn't stop the exercise).
   if (setup.coverage === "full_body" && setup.posture !== "either" && !f.isSeated && !f.isStanding) {
     const how = setup.posture === "seated" ? "sitting" : "standing";
-    return { ok: false, body: null, issue: { ...issue("posture_unseen", `I can't tell yet that you're ${how}. Make sure your legs and feet are inside the outline.`, "Your legs and feet inside the outline, please.", null), soft: true } };
+    return { ok: false, body: null, issue: { ...issue("posture_unseen", `I can't tell yet that you're ${how}. Make sure your legs and feet are in the picture.`, "Your legs and feet in the picture, please.", null), soft: true } };
   }
 
   return { ok: true, issue: null, body: { cx: cx / A, top: needTop, bottom: needBottom } };
@@ -418,7 +445,11 @@ export function assessPosition(
 
 export const ISSUE_SETTLE_MS = 500;   // a new instruction must last this long to show
 export const LOCK_STILL_MS = 1500;    // good + still this long to lock in
-export const UNLOCK_AFTER_MS = 3000;  // once locked, a real problem must last this long
+export const UNLOCK_AFTER_MS = 3000;
+/** v0.97.0: a bad reading this short, while holding still to lock, doesn't start the lock over. */
+export const BAD_GRACE_MS = 400;
+/** v0.97.0: moving more than this share of the body's height starts the hold-still over. */
+export const MOVED_SHARE = 0.2;  // once locked, a real problem must last this long
 
 // Once locked in, these no longer interrupt the exercise: drifting a little
 // off centre, or a little nearer or further, doesn't stop the camera from
@@ -453,6 +484,7 @@ export class PositionTracker {
   private anchor: PositionAssessment["body"] = null;
   private locked = false;
   private badSince: number | null = null;
+  private badFrameSince: number | null = null;
 
   reset(): void {
     this.shown = null;
@@ -461,6 +493,7 @@ export class PositionTracker {
     this.anchor = null;
     this.locked = false;
     this.badSince = null;
+    this.badFrameSince = null;
   }
 
   isLocked(): boolean {
@@ -483,7 +516,15 @@ export class PositionTracker {
       return { state: "adjusting", issue: this.shown, progress: 0 };
     }
 
+    // v0.97.0 (run A-635414C9: seated far back against bright light, single bad frames kept restarting the lock for
+    // 30 s): a bad reading shorter than BAD_GRACE_MS while getting ready doesn't start it over.
+    if (!a.ok && this.okSince !== null) {
+      this.badFrameSince ??= nowMs;
+      if (nowMs - this.badFrameSince < BAD_GRACE_MS) return { state: "hold_still", issue: HOLD_STILL, progress: Math.min(1, (nowMs - this.okSince) / LOCK_STILL_MS) };
+    }
+    if (a.ok) this.badFrameSince = null;
     if (!a.ok) {
+      this.badFrameSince = null;
       this.okSince = null;
       this.anchor = null;
       // Debounce: switch to a different instruction only once it has lasted.
@@ -498,11 +539,21 @@ export class PositionTracker {
     }
 
     // Good this frame: must stay good and still.
-    const moved =
-      this.anchor && a.body &&
-      (Math.abs(a.body.cx - this.anchor.cx) > 0.04 ||
-        Math.abs(a.body.top - this.anchor.top) > 0.04 ||
-        Math.abs(a.body.bottom - this.anchor.bottom) > 0.04);
+    // Moved (v0.97.0, run A-635414C9: the top edge, set by the hand's reach, jittered ±0.05 frame to frame and the lock
+    // restarted for 9 s with the patient sitting still): the body's middle and centre line against a running average,
+    // by a share of the body's height.
+    let moved = false;
+    if (this.anchor && a.body) {
+      const span = Math.max(0.1, this.anchor.bottom - this.anchor.top);
+      const tol = Math.max(0.05, span * MOVED_SHARE);
+      const midA = (this.anchor.top + this.anchor.bottom) / 2, midB = (a.body.top + a.body.bottom) / 2;
+      moved = Math.abs(a.body.cx - this.anchor.cx) > tol || Math.abs(midB - midA) > tol;
+      if (!moved) {
+        const k = 0.15;
+        this.anchor = { cx: this.anchor.cx + (a.body.cx - this.anchor.cx) * k, top: this.anchor.top + (a.body.top - this.anchor.top) * k,
+          bottom: this.anchor.bottom + (a.body.bottom - this.anchor.bottom) * k };
+      }
+    }
     if (this.okSince === null || moved) {
       this.okSince = nowMs;
       this.anchor = a.body;

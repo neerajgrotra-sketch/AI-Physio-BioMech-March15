@@ -69,7 +69,7 @@ const pixels = (v: number, spread = 0) => { const a: number[] = []; for (let i =
 
 describe("scan quality (v0.31.0)", () => {
   it("lighting from the picture: brightness and contrast", () => {
-    expect(lightingOf(pixels(120, 40))).toEqual({ brightness: 120, contrast: 40 });
+    expect(lightingOf(pixels(120, 40))).toEqual({ brightness: 120, contrast: 40, glare: 0 });
     expect(lightingOf([])).toBeNull();
   });
   it("a clear, well-lit, steady scan is good", () => {

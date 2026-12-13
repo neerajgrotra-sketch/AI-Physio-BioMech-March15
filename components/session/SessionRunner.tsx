@@ -605,7 +605,7 @@ type RepCycleEntry = {
 
 /** v0.31.0: the camera picture's brightness and contrast, from a tiny copy of the current frame (for the scan's log). */
 let lightCanvas: HTMLCanvasElement | null = null;
-function sampleLighting(v: HTMLVideoElement | null): { brightness: number; contrast: number } | null {
+function sampleLighting(v: HTMLVideoElement | null): { brightness: number; contrast: number; glare: number } | null {
   try {
     if (!v || !v.videoWidth || typeof document === "undefined") return null;
     lightCanvas ??= document.createElement("canvas");
@@ -745,6 +745,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // any remark from her look held back during the check, then the exercise intro; the reps open after that.
   const afterCalibRef = useRef<{ stage: "closing" | "intro"; at: number; quietAt: number | null } | null>(null);
   const heldVisionLineRef = useRef<string | null>(null);
+  const openLightAtRef = useRef(0);
   // The session's one picture of where it is (lib/conductor/flow.ts): phase (ending / done replace the old
   // sessionDoneRef and endingRef), the exercise, the placement and for which set-up, presence. Positioning, the rep
   // gate, the freeze, the voice stage and the walk-away watcher all read it.
@@ -2970,6 +2971,11 @@ At most two short natural spoken sentences. No lists.`
     // person in them, so with nobody seen at all (the camera went dark) walking away never started: no pause, no
     // countdown, no save, the timer running on. It now runs on every frame, a person or not.
     function stageAndPlaybook(snapNow: number, placedForCoaching: boolean) {
+      // v0.96.1: while the opening runs, the picture's lighting every half second (bright light behind the patient).
+      if (framingIntelligence.openingRunning() && snapNow - openLightAtRef.current >= 500) {
+        openLightAtRef.current = snapNow;
+        framingIntelligence.setLighting(sampleLighting(videoElementRef.current));
+      }
       // What the session is doing decides who may speak (lib/voice/director.ts):
       // the director drops or stops any line that doesn't belong to it.
       {

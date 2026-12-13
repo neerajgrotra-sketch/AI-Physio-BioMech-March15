@@ -359,6 +359,49 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## The opening: ready when the camera can measure (v0.97.0, run A-635414C9, the owner: "they moved back enough that they could easily execute the right arm raise exercise, but … you kept forcing them to align it to the calibration figure. That was completely unnecessary")
+
+- Supersedes v0.96's outline-first opening (deciding / fitting stages, waiting on sitting or standing) and its v0.96.1
+  patches (rising, `DECIDE_MAX_MS`). `SetupGoal` has one stage: it is done the moment the positioning tracker locks,
+  i.e. the camera can measure THIS exercise from where the patient is. No figure to match, nothing else waited for.
+- `assessPosition` asks only what the exercise needs: room for the arm up to `reachDeg` (the target or the stretch +
+  `REACH_MARGIN_DEG` 15, from `positionSetupFor`; the hand's height = arm x -cos, not arms overhead; abduction's
+  sideways room x sin); too far only when the torso is under `MIN_TORSO` 0.12 of the picture (not by how much of the
+  picture the outline fills); off centre only when the body or the movement would leave an edge; arm exercises need
+  the upper body whatever the posture (standing no longer adds the feet). Messages say "in the picture", not "outline".
+- The tracker locks on a steadier reading: a bad frame shorter than `BAD_GRACE_MS` 0.4 s doesn't restart the hold, and
+  "moved" is the body's middle and centre line against a running average, by `MOVED_SHARE` 20% of its height (the
+  top edge follows the hand and jittered ±0.05: 9 s of "hold still" with the patient sitting still).
+- Standing when able: ONE line ("You can do these standing if you feel steady, or stay seated. Either is fine…"), said
+  when first seen seated or at placement, never waited for; standing up later is followed, not re-placed (the tracker
+  unplaces only if the exercise can no longer be measured). A session that needs one posture keeps the tracker's check.
+- The outline is a hint drawn only while something needs fixing (tracker adjusting), in the posture seen.
+- FitCoach: "hold still" at most every `HOLD_AGAIN_MS` 20 s, and only for a body she can read (`uprightIn`).
+- Over the 45 recordings (`openingReplay`, no stand offer): most place within 1.5-35 s; A-D68334D1, A-867AE7F6,
+  A-27B2B914-0 and A-51BBDC07-3 never, A-121F5771-0 at 117 s and A-D6252B9C-0 at 90 s: not yet checked whether those
+  patients were really measurable.
+
+## Fixes from run A-635414C9 (v0.96.1, the owner: "worse than before. It's a fail")
+
+- The video: the sun through a window straight into the camera; the patient set up close to the laptop, then sat well
+  back in a chair (whole body in view, small and backlit) and waited. Leena offered standing, took tracking jitter for
+  "getting up" ("That's it, take your time"), and then said nothing for 48 s: a rise that never became standing reset
+  the settle clock every frame, forever. The patient ended the session.
+- `SetupGoal`: getting up needs the hips above where they sit (the median of the last `HIP_WINDOW_MS` 3 s) for
+  `RISE_STEADY_MS` 0.8 s; a rise not read as standing within `RISE_WAIT_MS` re-anchors and carries on; and she always
+  decides within `DECIDE_MAX_MS` 25 s of the offer being heard (`noStand`). Posture is read only from frames she can read
+  it from (`uprightIn`: shoulders and hips seen, hips below, shoulders level against the torso; not too close): the sun
+  and close-up frames had read the legs "standing". The tracker's "hold still" isn't said before the outline is chosen.
+- While the goal runs, the tracker is given posture "either" (the goal alone judges sitting or standing): the tracker's
+  own reading said "Please sit down on your chair" to a seated patient.
+- `assessPosition`: a seen arm is kept between `ARM_MIN_TORSO` 0.9 and `ARM_MAX_TORSO` 1.45 torso lengths (a wrist
+  guessed by the knees made the arm three torsos long: "move further back" to someone far back, then "come closer").
+- Backlight: `lightingOf` gives `glare` (the share of blown-out pixels; that run 6-11%); SessionRunner samples it every
+  0.5 s while the opening runs (`setLighting`); nobody seen `LIGHT_AFTER_MS` with glare `GLARE_SHARE` 6% or more -> once,
+  "There's bright light behind you…" (`SETUP_LINES.light`).
+- `lib/testing/openingReplay.ts` replays a recording's frames through the real placement and goal (a pretend voice);
+  `openingRecordings.test.ts` runs it over that run's recording (skipped without the file).
+
 ## The opening, outline first (v0.96.0, run A-F7435B4F, the owner: "Leena should put the calibration outline on the screen and ask the user to position themselves against the calibration figure … I don't want any screen buttons … Leena needs to be smart")
 
 - What broke: 60 s with no outline ("too close" said 5x and "I can't see you" twice while the patient moved back as

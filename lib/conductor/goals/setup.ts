@@ -1,31 +1,22 @@
 // ============================================================
-// lib/conductor/goals/setup.ts — the session's opening: outline first (v0.96.0)
+// lib/conductor/goals/setup.ts — the session's opening: ready when the camera can measure (v0.97.0)
 // ============================================================
-// Run A-F7435B4F (the owner: "This whole situation is worse than ever … Leena should put the calibration outline on the
-// screen and ask the user to position themselves against the calibration figure … Leena needs to be smart"). Until
-// v0.95 the opening was a first look (no outline, "move back" and "I can't see you" by voice alone), then a stand
-// question answered by a raised hand, with the placement tracker locking on its own meanwhile: that run was placed
-// seated while the question was still open, stood up, and went straight on with the seated placement and the head out of
-// the picture. Now one goal owns the opening, with the outline on the screen from the first frame:
+// Run A-635414C9 (the owner: "the user was trying to move back. They moved back enough that they could easily execute
+// the right arm raise exercise, but … you kept forcing them to align to the calibration figure. That was completely
+// unnecessary"). v0.96 made the opening a figure to fit and a sitting-or-standing decision to wait for; the patient was
+// measurable from about 64 s and was still being told to move when they gave up.
 //
-//   finding   the outline is up at once: the posture the session needs, or a neutral head-to-hips outline when it can
-//             be either and she doesn't know yet. FitCoach (lib/setup/fitCoach.ts) talks them in: too close ("step back
-//             slowly…", then "that's it, keep going back" while they do), the tracker's own instruction otherwise.
-//   deciding  once she can see them properly (not too close, a moment in view): sitting or standing, read from the body,
-//             never from a button or a gesture.
-//               session needs one posture: the other one seen -> asked once ("…please sit on your chair"), and waited for;
-//               either, with "standing when able" / "standing" in the profile: seen standing -> standing; seen seated ->
-//               one offer ("If you feel steady, you can stand… Staying seated is fine too."), then she watches: the hips
-//               rising -> she waits for them to be up; still seated and settled STAY_MS after the offer was heard ->
-//               seated. Legs out of the picture: one look at a still picture (`posture_look`), and the hips.
-//   fitting   the outline for the chosen posture (standing: head to feet, with room above the head for the arms); the
-//             tracker starts afresh (`setup_restart`), so nothing placed before the choice counts. Locked, in that
-//             posture -> done. Standing up or sitting down meanwhile changes the choice (either) or asks again (fixed).
-//
-// One reading of the posture (`posture()`, a PostureWatch fed every frame and Leena's look) is what the outline, the
-// placement, her look at the room and the after-set-up watch all use. The reps are held throughout. Every failure id is
-// `setup_…`, so the Playbook files it under the "question" situation (logged, not spoken: this goal speaks).
-// Pure. Tested by setup.test.ts.
+// Now the opening asks one question: can the camera measure THIS exercise from where they are? That is the positioning
+// tracker's job (positionCoach.ts assessPosition: in view, facing the right way, the joints the exercise uses seen, the
+// room the movement actually needs (`reachDeg`, not arms overhead), big enough to track (MIN_TORSO), not about to leave
+// an edge), steady for LOCK_STILL_MS. The moment it is, the goal is done. Nothing else holds the patient:
+//   - an instruction only for a real reason, said once, then progress words (FitCoach), never a figure to match;
+//   - sitting or standing is never waited for: with "standing when able" in the profile she says ONE line when she
+//     first sees them seated ("you can stand if you feel steady, or stay seated, either is fine") and carries on;
+//     whatever they do is followed (a session that needs one posture is the tracker's posture check, as before);
+//   - bright light behind them and nobody seen: said once.
+// The reps are held until it is done. Failure ids are `setup_…` (the Playbook's question situation: logged, this goal
+// speaks). Pure. Tested by setup.test.ts and, over real recordings, lib/testing/openingRecordings.test.ts.
 // ============================================================
 
 import type { Goal } from "../goal";
@@ -38,42 +29,21 @@ import { PostureWatch, type Posture, type PostureFrame, type StandInvite } from 
 import { FitCoach, type BodyGauge } from "@/lib/setup/fitCoach";
 
 export const SETUP = "setup";
-/** Too close this long: the "step back" instruction. */
+/** Too close (tooCloseIn) this long: the "step back" instruction. */
 export const CLOSE_MS = 1000;
-/** Seen properly (in view, not too close) this long before she decides about sitting or standing. */
-export const SEEN_MS = 1200;
-/** With no posture reading this long after deciding starts, she asks for a look (once). */
-export const LOOK_AFTER_MS = 1500;
-/** No reading at all this long: she goes with the session's usual posture (seated when it can be either). */
-export const UNKNOWN_MS = 12000;
-/** After the offer is heard, settled in the same posture this long = their choice. */
-export const STAY_MS: Record<"soft" | "firm", number> = { soft: 8000, firm: 15000 };
-/** The offer is heard once the voice has been quiet this long after it started (or at the latest HEARD_MAX_MS). */
-export const HEARD_QUIET_MS = 600;
-export const HEARD_MAX_MS = 15000;
-/** The hips this many torso lengths above where they sat: they are getting up; she waits. */
-export const RISE_SHIFT = 0.2;
-export const RISE_WAIT_MS = 8000;
-/** A fixed posture asked for again this often while waiting. */
-export const ASK_AGAIN_MS = 10000;
-/** A change of posture while fitting must last this long. */
-export const SWITCH_MS = 2000;
+/** Seen seated (readable) this long before the standing line. */
+export const OFFER_AFTER_MS = 1200;
+/** v0.96.1: this share of blown-out pixels = bright light behind them (a window, the sun). */
+export const GLARE_SHARE = 0.06;
+/** Not seen this long with glare: the light line (once). */
+export const LIGHT_AFTER_MS = 2500;
 
 export const SETUP_LINES = {
-  close: "You're a little close to the camera. Step back slowly, until you fit inside the outline.",
+  close: "You're a little close to the camera. Step back slowly, until I can see you from your head to your hips.",
   closeRetry: "A little further back, please.",
-  offerSoft: "If you feel steady, you can stand for these exercises. Staying seated is fine too. I'll follow what you do.",
-  offerFirm: "Your physio would like these done standing. If it's safe, please stand up now. If you'd rather stay seated, that's fine too.",
-  sitAsk: "These exercises are done sitting down. If it's safe, please sit on your chair.",
-  standAsk: "These exercises are done standing. If it's safe, please stand up, with something steady beside you.",
-  rising: "That's it, take your time.",
-  chooseStanding: "Great, we'll do them standing. Now fit yourself inside the outline, from your head to your feet.",
-  alreadyStanding: "I can see you're standing. Great, we'll do them standing. Fit yourself inside the outline, from your head to your feet.",
-  chooseSeated: "That's fine, we'll do them seated. I'll sit with you. Now line yourself up with the outline.",
-  fitSeated: "Now line yourself up with the outline.",
-  fitStanding: "Now fit yourself inside the outline, from your head to your feet.",
-  nowStanding: "You're standing now. That's fine, let's fit you in the standing outline.",
-  nowSeated: "You've sat down. That's fine, let's fit you in the seated outline.",
+  offerSoft: "You can do these standing if you feel steady, or stay seated. Either is fine, I'll follow you.",
+  offerFirm: "Your physio would like these done standing, if it's safe for you. If you'd rather stay seated, that's fine too.",
+  light: "There's bright light behind you, and it's hard for me to see you. If you can, close the blind, or turn so the window isn't behind you.",
 };
 
 /** One frame, as the hook sees it. */
@@ -82,51 +52,59 @@ export type SetupInput = {
   seen: boolean;                    // someone clearly in view
   tooClose: boolean;                // tooCloseIn: too close to see them properly
   posture: PostureFrame;            // the legs' reading, the hips
-  tracked: TrackedPosition;         // the positioning tracker, this frame (for the outline in force)
+  tracked: TrackedPosition;         // the positioning tracker: can the exercise be measured from here?
   want: "seated" | "standing" | "either"; // what the session's exercises need here
   gauge?: BodyGauge;                // how big and where the body is (FitCoach's progress)
+  light?: { glare: number; brightness: number } | null; // the picture's lighting (v0.96.1)
 };
 
-export type SetupStage = "finding" | "deciding" | "fitting";
+export type SetupStage = "finding";
 export type SetupView = {
   stage: SetupStage;
   /** The instruction shown on the panel; null = the tracker's own. */
   issue: PositionIssue | null;
   /** The rep gate's failure (always `setup_…` while the goal runs). */
   failure: PrerequisiteFailure | null;
-  /** The posture the outline is drawn in (null: the neutral head-to-hips outline). */
+  /** The posture seen (the outline's shape while something needs fixing; null: the neutral one). */
   outline: Posture | null;
-  /** The posture chosen, once chosen (the fitting outline and the placement's set-up). */
+  /** The posture they are in once placed (null while running). */
   choice: Posture | null;
 };
 
-const fail = (id: string, note: string): PrerequisiteFailure => ({ id: `setup_${id}`, patientMessage: "", retryMessage: "", clinicalNote: note });
+type Lm = { x: number; y: number; score?: number } | undefined;
+/**
+ * v0.96.1 (run A-635414C9: up close and sideways in the sun, the legs read "standing" and the hips "seated"): a frame
+ * the posture can be read from: both shoulders and both hips seen, the hips below the shoulders, the shoulders level
+ * against the torso (not a body tipped across the picture).
+ */
+export function uprightIn(frame: PoseFrame | null): boolean {
+  if (!frame) return false;
+  const L = frame.landmarks as Record<string, Lm>;
+  const ok = (k: string) => !!L[k] && (L[k]!.score ?? 1) >= 0.5;
+  if (!["left_shoulder", "right_shoulder", "left_hip", "right_hip"].every(ok)) return false;
+  const sy = (L.left_shoulder!.y + L.right_shoulder!.y) / 2, hy = (L.left_hip!.y + L.right_hip!.y) / 2;
+  const torso = hy - sy;
+  return torso > 0.05 && Math.abs(L.left_shoulder!.y - L.right_shoulder!.y) < torso * 0.5;
+}
+
+const fail = (note: string): PrerequisiteFailure => ({ id: "setup_finding", patientMessage: "", retryMessage: "", clinicalNote: note });
 
 export class SetupGoal implements Goal {
   readonly id = SETUP;
   readonly priority = 70;
-  view: SetupView = { stage: "finding", issue: null, failure: fail("finding", "set-up: finding the patient"), outline: null, choice: null };
-  stage: SetupStage = "finding";
+  view: SetupView = { stage: "finding", issue: null, failure: fail("set-up: finding the patient"), outline: null, choice: null };
+  readonly stage: SetupStage = "finding";
   choice: Posture | null = null;
   /** The one reading of the posture: the legs, the hips once known, Leena's look. Never assumed. */
   readonly watch = new PostureWatch(1500, false, false);
   private fit = new FitCoach();
   private finished = false;
   private closeSince: number | null = null;
-  private goodSince: number | null = null;
-  private decideAt = 0;
-  private lookAsked = false;
-  private offerAt: number | null = null;
-  private quietSince: number | null = null;
-  private heardAt: number | null = null;
-  private settledSince: number | null = null;
-  private seatedHip: number | null = null;
-  private riseSince: number | null = null;
-  private riseSaid = false;
-  private askedAt = -Infinity;
-  private fitStartedAt = 0;
-  private otherSince: number | null = null;
-  private lastFrame: PostureFrame | null = null;
+  private seatedSince: number | null = null;
+  private offered = false;
+  private unseenSince: number | null = null;
+  private lightSaid = false;
+  private startedAt: number | null = null;
 
   /** `invite`: the profile allows standing (its mode, soft or firm, and the support line); null: no offer. */
   constructor(readonly invite: StandInvite | null) {}
@@ -137,7 +115,7 @@ export class SetupGoal implements Goal {
   /** What Leena's look at a still picture saw. Only while the legs haven't said. */
   hint(p: Posture | null) {
     if (!p || this.watch.get() !== null) return;
-    this.watch.set(p, this.lastFrame ?? undefined);
+    this.watch.set(p);
   }
 
   step(s: SessionState): CoachMove {
@@ -145,169 +123,76 @@ export class SetupGoal implements Goal {
     const inp = s.setup;
     if (!inp || this.finished) return move;
     const t = s.t;
+    this.startedAt ??= t;
     const events: MoveEvent[] = [];
     const log = (text: string) => events.push({ kind: "setup_log", tag: "SETUP", text });
-    const out: { say?: CoachLine } = {};
+    let say: CoachLine | undefined;
     const quiet = !s.voice.busy;
-    this.lastFrame = inp.posture;
-    const before = this.watch.get();
-    this.watch.update(t, inp.seen ? inp.posture : { legs: "unknown", hipY: null, torso: null });
-    const p = this.watch.get();
-    if (p !== before) log(`posture: ${p ?? "unknown"} (${inp.posture.legs !== "unknown" ? "legs" : "hips or look"})`);
 
-    // Too close (steady): the set-up's own "step back" instruction, in any stage but a settled fit.
+    // The posture, from frames it can be read from (seen properly, not too close, upright).
+    const readable = inp.seen && !inp.tooClose && uprightIn(inp.frame);
+    const before = this.watch.get();
+    this.watch.update(t, readable ? inp.posture : { legs: "unknown", hipY: null, torso: null });
+    const p = this.watch.get();
+    if (p !== before) log(`posture: ${p ?? "unknown"}`);
+
+    // Bright light behind them and nobody seen: once.
+    if (inp.seen) this.unseenSince = null; else this.unseenSince ??= t;
+    if (!this.lightSaid && quiet && (inp.light?.glare ?? 0) >= GLARE_SHARE && this.unseenSince !== null && t - this.unseenSince >= LIGHT_AFTER_MS) {
+      this.lightSaid = true;
+      log(`bright light behind them (${Math.round(inp.light!.glare * 100)}% of the picture blown out)`);
+      say = { text: SETUP_LINES.light, source: "system", key: "setup_light", kind: "light" };
+    }
+
+    // Standing when able: one line when first seen seated, then carry on (never waited for).
+    if (p === "seated" && readable) this.seatedSince ??= t; else if (p !== "seated") this.seatedSince = null;
+    if (!say && this.invite && !this.offered && quiet && this.seatedSince !== null && t - this.seatedSince >= OFFER_AFTER_MS) {
+      this.offered = true;
+      const text = `${this.invite.support ? `${this.invite.support} ` : ""}${this.invite.mode === "firm" ? SETUP_LINES.offerFirm : SETUP_LINES.offerSoft}`;
+      log(`said they can stand if they like (${this.invite.mode}); not waiting for it`);
+      say = { text, source: "system", key: "setup_offer", kind: "offer" };
+    }
+    if (this.invite && p === "standing") this.offered = true; // already standing: nothing to offer
+
+    // Too close to see them properly (steady): our own words; otherwise the tracker's one reason, if any.
     if (inp.seen && inp.tooClose) this.closeSince ??= t; else this.closeSince = null;
     const close = this.closeSince !== null && t - this.closeSince >= CLOSE_MS;
     const closeIssue: PositionIssue = { id: "setup_close", say: SETUP_LINES.close, retry: SETUP_LINES.closeRetry, arrow: "back" };
-    const fitSay = (issue: PositionIssue | null, state: TrackedPosition["state"]) => {
-      const l = this.fit.update(t, issue, state, inp.seen, inp.gauge ?? null, quiet);
-      if (l) out.say = { text: l.text, source: "position", key: l.key, kind: l.kind };
-    };
+    const issue = close ? closeIssue : inp.tracked.issue;
+    if (!say) {
+      // "Hold still" only for a body she can actually read (not a close-up or a frame tipped across the picture).
+      const state = close ? "adjusting" : inp.tracked.state === "hold_still" && !readable ? "adjusting" : inp.tracked.state;
+      const l = this.fit.update(t, state === "adjusting" && inp.tracked.state === "hold_still" ? null : issue, state, inp.seen, inp.gauge ?? null, quiet);
+      if (l) say = { text: l.text, source: "position", key: l.key, kind: l.kind };
+    }
 
-    let issue: PositionIssue | null = null;
-    if (this.stage === "finding") {
-      if (inp.seen && !inp.tooClose) this.goodSince ??= t; else this.goodSince = null;
-      issue = close ? closeIssue : inp.seen ? inp.tracked.issue : null;
-      fitSay(issue, "adjusting");
-      if (this.goodSince !== null && t - this.goodSince >= SEEN_MS) {
-        this.stage = "deciding"; this.decideAt = t;
-        log(`seen properly${p ? `, ${p}` : ", posture not known yet"}: deciding how they'll do the exercises`);
+    // Measurable from here (the tracker locked): done.
+    if (!close && inp.tracked.state === "locked") {
+      this.finished = true;
+      this.choice = p ?? (inp.want === "either" ? "seated" : inp.want);
+      log(`placed: the exercise can be measured from here (${p ?? "posture not read"}) after ${((t - this.startedAt) / 1000).toFixed(1)} s`);
+      this.invite?.decide(this.choice, t);
+      // Placed before the standing line was said: say it now, once, and carry on (never waited for).
+      if (this.invite && !this.offered && this.choice === "seated" && !say) {
+        this.offered = true;
+        log(`said they can stand if they like (${this.invite.mode}); not waiting for it`);
+        say = { text: `${this.invite.support ? `${this.invite.support} ` : ""}${this.invite.mode === "firm" ? SETUP_LINES.offerFirm : SETUP_LINES.offerSoft}`, source: "system", key: "setup_offer", kind: "offer" };
       }
     }
 
-    if (this.stage === "deciding" && !out.say) {
-      const r = this.decide(t, inp, p, quiet, log, events);
-      if (r.say) out.say = r.say;
-      issue = close ? closeIssue : r.issue;
-      if (close && !out.say) fitSay(closeIssue, "adjusting");
-    }
-
-    if (this.stage === "fitting") {
-      // A change of posture while fitting: either -> follow it; a fixed posture -> ask again.
-      if (p && this.choice && p !== this.choice) {
-        this.otherSince ??= t;
-        if (t - this.otherSince >= SWITCH_MS) {
-          this.otherSince = null;
-          if (inp.want === "either") {
-            this.choice = p;
-            log(`changed posture while fitting: now ${p}`);
-            this.startFit(t, events);
-            out.say = { text: p === "standing" ? SETUP_LINES.nowStanding : SETUP_LINES.nowSeated, source: "system", key: "setup_switch", kind: "switch" };
-          } else {
-            log(`left the ${this.choice} posture while fitting: asking again`);
-            this.stage = "deciding"; this.decideAt = t; this.askedAt = -Infinity;
-          }
-        }
-      } else this.otherSince = null;
-    }
-    if (this.stage === "fitting") {
-      if (!out.say) fitSay(close ? closeIssue : inp.tracked.issue, close ? "adjusting" : inp.tracked.state);
-      if (close) issue = closeIssue;
-      if (inp.tracked.state === "locked" && t > this.fitStartedAt && (p === null || p === this.choice)) {
-        this.finished = true;
-        log(`placed in the ${this.choice} outline`);
-        this.invite?.decide(this.choice!, t);
-      }
-    }
-
-    if (out.say) move.say = out.say;
+    if (say) move.say = say;
     if (events.length) move.events = events;
-    const outline = this.stage === "fitting" ? this.choice : inp.want !== "either" ? inp.want : p;
     this.view = {
-      stage: this.stage, issue: this.stage === "fitting" && !close ? null : issue,
-      failure: this.finished ? null : fail(this.stage, `set-up: ${this.stage}${this.choice ? ` (${this.choice})` : ""}`),
-      outline, choice: this.choice,
+      stage: "finding", issue: close ? closeIssue : null,
+      failure: this.finished ? null : fail(`set-up: finding${issue ? ` (${issue.id})` : ""}`),
+      outline: inp.want !== "either" ? inp.want : p, choice: this.choice,
     };
     return move;
-  }
-
-  /** The deciding stage: one frame. Says what to say, and moves to fitting once the choice is made. */
-  private decide(t: number, inp: SetupInput, p: Posture | null, quiet: boolean, log: (s: string) => void, events: MoveEvent[]): { say?: CoachLine; issue: PositionIssue | null } {
-    const since = t - this.decideAt;
-    const choose = (c: Posture, why: string, text?: string) => {
-      this.choice = c;
-      log(`chose ${c}: ${why}`);
-      this.startFit(t, events);
-      return { say: text ? { text, source: "system" as const, key: `setup_${c}`, kind: "choice" } : undefined, issue: null };
-    };
-    // Legs out of the picture: one look at a still picture.
-    if (p === null && !this.lookAsked && since >= LOOK_AFTER_MS) { this.lookAsked = true; events.push({ kind: "posture_look" }); log("posture not known from the legs: Leena looks"); }
-
-    const fitLine = (c: Posture) => c === "standing" ? SETUP_LINES.fitStanding : SETUP_LINES.fitSeated;
-    if (inp.want !== "either") {
-      const need = inp.want;
-      if (p === need || (p === null && since >= LOOK_AFTER_MS + (this.lookAsked ? 6000 : 0))) return choose(need, p ? `seen ${p}` : "posture not known: the session's posture", fitLine(need));
-      if (p && p !== need) {
-        const ask: PositionIssue = { id: `setup_${need === "seated" ? "sit" : "stand"}`, say: need === "seated" ? SETUP_LINES.sitAsk : SETUP_LINES.standAsk, retry: need === "seated" ? SETUP_LINES.sitAsk : SETUP_LINES.standAsk, arrow: need === "seated" ? "sit" : "stand" };
-        if (quiet && t - this.askedAt >= ASK_AGAIN_MS) { this.askedAt = t; return { say: { text: ask.say, source: "system", key: ask.id, kind: "ask" }, issue: ask }; }
-        return { issue: ask };
-      }
-      return { issue: null };
-    }
-
-    // Either posture.
-    if (!this.invite) return p || since >= UNKNOWN_MS ? choose(p ?? "seated", p ? `seen ${p}` : "posture not known") : { issue: null };
-    if (p === "standing" && this.offerAt === null) return choose("standing", "already standing", SETUP_LINES.alreadyStanding);
-    if (p === null && this.offerAt === null) {
-      if (since >= UNKNOWN_MS) return choose("seated", "posture not known (no legs in view, no answer from the look)", SETUP_LINES.fitSeated);
-      return { issue: null };
-    }
-    // Seated (or seen seated before): the offer, once.
-    const mode = this.invite.mode;
-    if (this.offerAt === null) {
-      if (!quiet) return { issue: null };
-      this.offerAt = t; this.quietSince = null; this.seatedHip = inp.posture.hipY;
-      const text = `${this.invite.support ? `${this.invite.support} ` : ""}${mode === "firm" ? SETUP_LINES.offerFirm : SETUP_LINES.offerSoft}`;
-      log(`offered standing (${mode})`);
-      return { say: { text, source: "system", key: "setup_offer", kind: "offer" }, issue: { id: "setup_offer", say: text, retry: "", arrow: "stand" } };
-    }
-    const offerIssue: PositionIssue = { id: "setup_offer", say: mode === "firm" ? "Stand up if it's safe, or stay seated." : "Stand up if you feel steady, or stay seated.", retry: "", arrow: "stand" };
-    // Heard: the voice quiet a moment after the offer (or long enough anyway).
-    if (this.heard(t, quiet)) this.heardAt ??= t;
-    if (p === "standing") { this.riseSince = null; return choose("standing", "stood up after the offer", SETUP_LINES.chooseStanding); }
-    // Getting up: the hips rising from where they sat. She waits (and says so once).
-    const hip = inp.posture.hipY, torso = inp.posture.torso;
-    // Where the hips sit follows small shifts, never a rise in progress (a slow rise would drag it up with it).
-    if (p === "seated" && hip !== null && this.riseSince === null && torso && torso > 1e-3) {
-      if (this.seatedHip === null) this.seatedHip = hip;
-      else this.seatedHip += (hip - this.seatedHip) * (hip > this.seatedHip ? 0.1 : 0.005);
-    }
-    const rising = hip !== null && this.seatedHip !== null && !!torso && torso > 1e-3 && (this.seatedHip - hip) / torso > RISE_SHIFT;
-    if (rising || (inp.tooClose && this.riseSince !== null)) {
-      this.riseSince ??= t;
-      this.settledSince = null;
-      if (t - this.riseSince < RISE_WAIT_MS) {
-        if (!this.riseSaid && quiet) { this.riseSaid = true; log("getting up: waiting"); return { say: { text: SETUP_LINES.rising, source: "system", key: "setup_rising", kind: "rising" }, issue: offerIssue }; }
-        return { issue: offerIssue };
-      }
-    } else this.riseSince = null;
-    if (this.heardAt === null) return { issue: offerIssue };
-    // Settled seated (or still unknown) after the offer: seated.
-    if (inp.tooClose) { this.settledSince = null; return { issue: offerIssue }; }
-    this.settledSince ??= t;
-    if (t - this.settledSince >= STAY_MS[mode]) return choose("seated", p ? "stayed seated after the offer" : "posture not known after the offer", SETUP_LINES.chooseSeated);
-    return { issue: offerIssue };
-  }
-
-  /** Fitting starts (again): the tracker starts afresh, so a placement found before the choice never counts. */
-  private startFit(t: number, events: MoveEvent[]) {
-    this.stage = "fitting";
-    this.fitStartedAt = t;
-    this.fit.reset();
-    events.push({ kind: "setup_restart" });
   }
 
   done(): boolean { return this.finished; }
 
   outcome(): string {
-    return `placed ${this.choice ?? "?"}${this.offerAt !== null ? " (offered standing)" : ""}`;
-  }
-
-  /** The offer has been heard: the voice quiet a moment after it (or long enough anyway). */
-  private heard(t: number, quiet: boolean): boolean {
-    if (!quiet) { this.quietSince = null; return false; }
-    this.quietSince ??= t;
-    const a = this.offerAt ?? t;
-    return t - a >= HEARD_MAX_MS || (t - a >= 1000 && t - this.quietSince >= HEARD_QUIET_MS);
+    return `placed ${this.choice ?? "?"}${this.offered ? " (told they could stand)" : ""}`;
   }
 }

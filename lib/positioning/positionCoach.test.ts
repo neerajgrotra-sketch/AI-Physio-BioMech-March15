@@ -32,11 +32,11 @@ describe("what each exercise asks for", () => {
     expect(KNEE_R).toMatchObject({ view: "side", posture: "seated", reach: "leg_forward" });
     expect(STS).toMatchObject({ view: "side", posture: "seated", coverage: "full_body", reach: "stand_up" });
     expect(silhouetteFor(ABD_R)).toBe("front_upper");
-    // v0.21.0: standing (the patient's mobility profile or the template), the whole body: feet included.
+    // v0.97.0 (the owner: only what the exercise needs): standing arm exercises need the upper body, not the feet.
     const [st, nm, mn] = [0, 150, 100];
     const standingAbd = positionSetupFor(buildPrescription("shoulder_abduction_right", "x", 3, 2000, {}, st, nm, mn, null, null, { patientPosition: "standing" })!);
-    expect(standingAbd.coverage).toBe("full_body");
-    expect(silhouetteFor(standingAbd)).toBe("front_standing");
+    expect(standingAbd.coverage).toBe("upper_body");
+    expect(standingAbd.reachDeg).toBe(115);
     const seatedAbd = positionSetupFor(buildPrescription("shoulder_abduction_right", "x", 3, 2000, {}, st, nm, mn, null, null, { patientPosition: "seated" })!);
     expect(seatedAbd.coverage).toBe("upper_body");
     // v0.41.0: a Library capture needs the whole body, seated too, so the posture is seen, not guessed.
@@ -90,12 +90,14 @@ describe("assessPosition", () => {
   });
 
   it("off to one side: says which way in the patient's terms, arrow on screen", () => {
+    // v0.97.0: off centre alone is fine; only when the arm would leave the picture.
+    expect(assessPosition(at(place(standingFront(), 0.62, 330, 470)), ABD_R, { mirrored: true }).issue?.id ?? "").not.toMatch(/^move_/);
     // Body at image-left in the raw camera = the patient's right; they step to their left.
-    const a = assessPosition(at(place(standingFront(), 0.62, 330, 470)), ABD_R, { mirrored: true });
+    const a = assessPosition(at(place(standingFront(), 0.62, 200, 470)), ABD_R, { mirrored: true });
     expect(a.issue?.id).toBe("move_left");
     expect(a.issue?.say).toBe("Take a small step to your left.");
     expect(a.issue?.arrow).toBe("left"); // in a mirrored preview your left is screen-left
-    const b = assessPosition(at(place(standingFront(), 0.62, 330, 470)), ABD_R, { mirrored: false });
+    const b = assessPosition(at(place(standingFront(), 0.62, 200, 470)), ABD_R, { mirrored: false });
     expect(b.issue?.arrow).toBe("right"); // rear camera, not mirrored
   });
 
@@ -135,9 +137,11 @@ describe("PositionTracker", () => {
   it("moving resets the hold", () => {
     const t = new PositionTracker();
     t.update(ok(0.5), 0);
-    t.update(ok(0.6), 1000); // moved
-    expect(t.update(ok(0.6), LOCK_STILL_MS).state).toBe("hold_still");
-    expect(t.update(ok(0.6), 1000 + LOCK_STILL_MS).state).toBe("locked");
+    // v0.97.0: moved by more than a fifth of the body's height (jitter within it doesn't restart the hold).
+    expect(t.update(ok(0.55), 500).state).toBe("hold_still");
+    t.update(ok(0.75), 1000); // moved
+    expect(t.update(ok(0.75), LOCK_STILL_MS).state).toBe("hold_still");
+    expect(t.update(ok(0.75), 1000 + LOCK_STILL_MS).state).toBe("locked");
   });
 
   it("does not flicker between instructions", () => {
