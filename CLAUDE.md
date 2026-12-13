@@ -375,6 +375,13 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   missing `mustSee` point is issue `need_point` (`needLine`: "I need to see your head and your feet in the picture…").
 - Edited in the coaching spec panel (`components/admin/library/PositioningSpecPanel.tsx`, under the coaching spec, in the
   Library and the Exercise Library). `withPositioning` (openingScorecard.ts) replays a recording under another spec.
+- v0.101.0 (docs/LEENA.md P2, the owner: "try a spec on the recordings"): the panel's "Try it on the saved recordings"
+  downloads up to `TRIAL_MAX` 30 of the movement's newest recordings in the Library (`library_recordings`, the physio's
+  client: captures and consented therapy recordings; kept for re-runs) and replays each through the real opening twice,
+  under the saved spec and the edited one (`lib/positioning/specTrial.ts`, pure, tested: `placedUnder`, `trialRow`,
+  `verdictOf` same / later / earlier / never / now placed, `summarise`, `summaryWords`), with a row per recording and the
+  live placement time. "Changed since" once the spec is edited again. openingReplay.ts has no Node imports now
+  (`loadRecording` moved to lib/testing/loadRecording.ts) so it runs in the browser.
 
 ## The start budget (v0.99.0, docs/LEENA.md Part 7 A2, the owner: "do step 2")
 

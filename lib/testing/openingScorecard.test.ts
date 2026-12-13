@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { loadRecording } from "./openingReplay";
+import { loadRecording } from "./loadRecording";
 import { scoreOpening } from "./openingScorecard";
 
 // v0.98.0 (docs/LEENA.md Part 7): every saved recording's opening, held to "intelligence advises, never blocks".

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { loadRecording, replayOpening } from "./openingReplay";
+import { replayOpening } from "./openingReplay";
+import { loadRecording } from "./loadRecording";
 
 // The opening (lib/conductor/goals/setup.ts) replayed over real recordings' frames. Recordings are never committed
 // (lib/testing/recordings/README.md); pull them first, or these are skipped.
