@@ -46,6 +46,8 @@ export type CoachSettings = {
   multiPerson: boolean;
   /** v0.83.0: crossed arms held pause the session and Leena asks if they want to stop (lib/conductor/goals/stop.ts). */
   stopSignalOn: boolean;
+  /** v0.88.0: a lift that stalls short: Leena reassures, may count it at their limit, offers a breather (lib/coaching/struggle.ts). */
+  struggleOn: boolean;
   // Watching the other arm
   wrongArmRiseDeg: number;
   wrongArmSeconds: number;
@@ -115,6 +117,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   visionOn: true,
   multiPerson: true,
   stopSignalOn: false,
+  struggleOn: true,
   wrongArmRiseDeg: 30,
   wrongArmSeconds: 0.4,
   otherArmAllowanceDeg: 35,
@@ -179,8 +182,10 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "The patient can stop without talking: arms crossed over the chest and held for a moment pause the session at once, and Leena asks \"Do you want to stop?\". Kept crossed for 3 more seconds ends it (saved to finish later); arms down, or Carry on, carries on. Leena tells the patient about it as the camera comes on. It works facing the camera only. Off by default while it is tested: it never went off by accident in our recorded sessions, but how reliably it catches a real crossing is still being measured. Off, crossings are only written in the session log." },
   { key: "brainOn", group: "Coaching cues", kind: "boolean", label: "Leena decides what to do (AI)",
     help: "Between repetitions, when something starts (tiring, two misses in a row, the same fault again, stopping short, not trying for a while), Leena's AI chooses one move: a specific tip, a rest, showing it again, easing the exercise a little within safe limits (never above your target, at most a fifth of the way back to the start, at most 2 fewer reps, once per exercise), or moving on. Everything she changes is listed on the session result. Off: the earlier remarks between reps." },
+  { key: "struggleOn", group: "Coaching cues", kind: "boolean", label: "When a patient struggles, be forgiving",
+    help: "When a lift stalls short of the target (no higher for a moment and a half, at least half way there), Leena stops asking for higher. If they are at or above the lowest target below, she lowers the target to where they are and the rep counts at their limit (at most twice an exercise, the lower target kept for the rest of it), then praises it. Further down, she reassures them, asks them to bring it down and rests the reps about 12 seconds, then invites another try; that attempt isn't counted as a miss. After three struggles in an exercise she asks for up to 2 fewer reps; after four, once half the reps were tried, she moves on. Every change is listed on the session result for the physio. Off: she keeps encouraging and stalled lifts are recorded as missed." },
   { key: "easeFloorPct", group: "Coaching cues", kind: "number", min: 75, max: 100, step: 5, unit: "%", label: "Leena may lower a target to no less than",
-    help: "When a patient keeps stopping just short, Leena may lower the target a little for the rest of that exercise: her AI (at most a fifth of the way back to the start, once per exercise) and side bends that stop close. This is the lowest she may go, as a share of the target. 100% = she never lowers a target; near misses are simply recorded as missed. Every change she makes is listed on the session result. Fewer reps or a shorter hold are separate (her AI only)." },
+    help: "When a patient keeps stopping just short, Leena may lower the target a little for the rest of that exercise: her AI (at most a fifth of the way back to the start, once per exercise) side bends that stop close, and a rep counted at a struggling patient's limit (for knees, measured from a knee bent at 90°). This is the lowest she may go, as a share of the target. 100% = she never lowers a target; near misses are simply recorded as missed. Every change she makes is listed on the session result. Fewer reps or a shorter hold are separate (her AI only)." },
   { key: "demoNarrationOn", group: "Voice", kind: "boolean", label: "Talk through the demonstration",
     help: "\"Watch me first… up to here… and slowly down… your turn.\"" },
   { key: "sidewaysAllowanceDeg", group: "Holding at the target", kind: "number", min: 45, max: 90, step: 5, unit: "°", label: "Arm may drift out to the side by",

@@ -57,6 +57,7 @@ export type Recording = {
     sideRef?: { right: number | null; left: number | null };
     restSettleMs?: number;
     easeFloorPct?: number; // v0.78.0
+    struggleOn?: boolean; // v0.88.0 (absent before: off)
   };
   frames: number[][];
   live: { events: RecEvent[]; repCount: number };

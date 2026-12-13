@@ -5,6 +5,7 @@
 // ============================================================
 
 import { easeLine, switchLine, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
+import { BREATHER_MS, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
 import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
 import { CaptureVideo, uploadCaptureVideo, uploadTherapyVideo, videoSupported } from "@/lib/session/videoCapture";
@@ -1232,7 +1233,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     for (const q of combinedQueueRef.current) {
       const t = effectiveTolerances(q.prescription.tolerances, c);
       q.prescription.form = makeForm({ maxPlaneDeg: t.sidewaysAllowanceDeg, holdSlipMs: t.holdSlipSeconds * 1000,
-        restSettleMs: c.restSettleSeconds * 1000, easeFloorPct: c.easeFloorPct, forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
+        restSettleMs: c.restSettleSeconds * 1000, easeFloorPct: c.easeFloorPct, struggleOn: c.struggleOn, forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
     }
   };
   const clearFormRefs = () => {
@@ -1464,6 +1465,12 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       // state stays accurate, but the brain gets the value it was designed for.
       writeDebugLog("info", "COACHING", "Calling coachingBrain.onRepCompleted");
       coachingBrain.onRepCompleted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
+      // v0.88.0: a rep counted at the patient's limit gets its own praise (lib/coaching/struggle.ts).
+      const sw = inferenceLoop.struggle();
+      if (sw?.easedPending) {
+        sw.easedPending = false;
+        voice.say({ source: "rep", text: EASED_LINES[easedSaidRef.current++ % EASED_LINES.length], maxWaitMs: 5000 });
+      }
       patientContext.recordRepOutcome("success", null, holdDurationMs);
       planTrackRef.current.rep({ ok: true, reason: null, at: nowMs });
       ledgerRef.current.addRep({ ok: true, reason: null, peak: peakMetric ?? repPeakRef.current, heldMs: holdDurationMs, at: nowMs,
@@ -1633,6 +1640,59 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     voice.say({ source: "rep", text: easeLine(ev.side, ev.n), maxWaitMs: 4000 });
     void nowMs;
   };
+  // v0.88.0 (lib/coaching/struggle.ts, the owner after run A-25DE63B1: "what will a real physio do … it's ok, you are
+  // doing great, bring it down, take a breather and let's try again"): a lift that stalls short of the target.
+  const breatherUntilRef = useRef<number | null>(null);
+  const breathersRef = useRef(0);
+  const easedSaidRef = useRef(0);
+  const struggleEvRef = useRef<(ev: StruggleEvent, nowMs: number) => void>(() => {});
+  struggleEvRef.current = (ev, nowMs) => {
+    const p = sessionQueue.getActivePrescription();
+    const slug = p?.id ?? "";
+    const cur = ledgerRef.current.current;
+    const at = new Date().toISOString();
+    const index = cur?.index ?? sessionQueue.getActiveQueueIndex?.() ?? 0;
+    const push = (action: string, detail: Record<string, number | string>, say: string | null, why: string) =>
+      brainRef.current.adaptations.push({ at, exercise: slug, index, situations: ["struggling"], action, detail, say, why } as any);
+    switch (ev.kind) {
+      case "ease": {
+        writeDebugLog("info", "STRUGGLE", `Stalled at ${ev.peak}° short of ${ev.from}°: target ${ev.from}° -> ${ev.to}° so this rep counts at their limit (physio's ${ev.base}°, floor ${ev.floor}°, ${ev.n} of 2)`);
+        if (cur && cur.slug === slug) cur.target = ev.to;
+        planTrackRef.current.adapt({ type: "ease", target: ev.to }, nowMs);
+        push("ease", { target: ev.to, note: `a lift stalled at ${ev.peak}° (target ${ev.from}°), so the target was lowered to ${ev.to}° and the rep counted at their limit (the physio's ${ev.base}°, never below ${ev.floor}°)` },
+          null, "struggled: counted at their limit");
+        break;
+      }
+      case "breather": {
+        breathersRef.current += 1;
+        const both = p?.side === "both";
+        const line = breatherLine(moveOf(slug), both, breathersRef.current);
+        writeDebugLog("info", "STRUGGLE", `Stalled at ${ev.peak}° (${ev.why.replace(/_/g, " ")}, floor ${ev.floor}° of the physio's ${ev.base}°): a breather of ${BREATHER_MS / 1000} s, this attempt not counted as a miss`);
+        breatherUntilRef.current = Date.now() + BREATHER_MS;
+        voice.say({ source: "correction", text: line, interrupt: true });
+        push("flag_for_physio", { note: `a lift stalled at ${ev.peak}° (target ${ev.base}°${ev.why === "below_floor" ? `, under the lowest Leena may count, ${ev.floor}°` : ev.why === "eased_enough" ? ", eased twice already" : ", the clinic doesn't let Leena lower targets"}): reassured, a ${BREATHER_MS / 1000} s breather, then tried again` },
+          line, "struggled: a breather");
+        break;
+      }
+      case "fewer": {
+        writeDebugLog("info", "STRUGGLE", `Struggled again: reps ${ev.from} -> ${ev.to} (${ev.left} left)`);
+        if (cur && cur.slug === slug) cur.repTarget = ev.to;
+        planTrackRef.current.adapt({ type: "ease", reps: ev.to }, nowMs);
+        const line = fewerLine(ev.left);
+        voice.say({ source: "coach", text: line, maxWaitMs: 8000 });
+        push("ease", { reps: ev.to, note: `struggled three times, so ${ev.to} reps instead of ${ev.from}` }, line, "struggled: fewer reps");
+        break;
+      }
+      case "move_on": {
+        writeDebugLog("info", "STRUGGLE", `Struggled again after ${ev.tried} of ${ev.of} tried: moving on`);
+        push("move_on", { note: `struggled four times (${ev.tried} of ${ev.of} reps tried), so Leena moved on` }, MOVE_ON_LINE, "struggled: moved on");
+        planTrackRef.current.finish(nowMs, "moved_on");
+        voice.say({ source: "wrapup", text: MOVE_ON_LINE });
+        handleExerciseCompleteRef.current();
+        break;
+      }
+    }
+  };
   useEffect(() => {
     coachingCallbacksRef.current = coachingCallbacks;
   }, [coachingCallbacks]);
@@ -1642,6 +1702,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     onRepFailed: (reason: string, nowMs: number) => coachingCallbacksRef.current.onRepFailed(reason, nowMs),
     // v0.58.0 (lib/exercises/sideBendFlow.ts): the alternating side bend switched side, or a side's target eased.
     onSideBend: (ev: SideBendEvent, nowMs: number) => sideBendRef.current(ev, nowMs),
+    // v0.88.0 (lib/coaching/struggle.ts): a lift that stalled short of the target.
+    onStruggle: (ev: StruggleEvent, nowMs: number) => struggleEvRef.current(ev, nowMs),
     onRestSettled: (ev: Settled) => restSettledRef.current(ev),
     onHoldStarted: (ms: number, nowMs: number) => coachingCallbacksRef.current.onHoldStarted(ms, nowMs),
     onExerciseStarted: (nowMs: number) => {
@@ -2539,6 +2601,7 @@ Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing langu
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
       [...wrongArmLines("right"), ...wrongArmLines("left"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left")].forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => (q.prescription.id ?? "").startsWith("standing_side_bend"))) SIDE_BEND_LINES.forEach((t) => lines.add(t));
+      if (coachRef.current.struggleOn) STRUGGLE_LINES.forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => q.prescription.brief?.ceiling != null)) HIGH_ENOUGH_LINES.forEach((t) => lines.add(t));
       {
         // v0.25.2: the stand question is made ahead too (made on the spot, it played garbled as the camera started).
@@ -2878,7 +2941,7 @@ At most two short natural spoken sentences. No lists.`
           if (ph !== "ready" || !quiet || stage !== "exercise") brainActiveAtRef.current = snapNow;
           // v0.52.0 (S3 step 4): and only when no situation above the coaching moments is in charge (the Playbook): a
           // placement problem, the wrong arm, past the ceiling, away… Its situations wait, still new, until then.
-          if (coachRef.current.brainOn && stage === "exercise" && placedForCoaching && !capture && ph === "ready" && mayCoach(playbookRef.current.inCharge)) {
+          if (coachRef.current.brainOn && stage === "exercise" && placedForCoaching && !capture && ph === "ready" && breatherUntilRef.current === null && mayCoach(playbookRef.current.inCharge)) {
             const ex = ledgerRef.current.current;
             const fresh = brainRef.current.look(ex, {
               now: snapNow, quiet, midRep: false, askedAt: ex?.startedAt ?? null,
@@ -3123,8 +3186,17 @@ At most two short natural spoken sentences. No lists.`
         }
         // Present or not, placed or not: the flow knows, and says why reps stand still (lib/conductor/flow.ts freeze).
         flowRef.current.seen(present);
-        const fz = fallGoalRef.current || stopGoalRef.current || stopEndAtRef.current !== null ? "safety" : flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHeld() || stationScanDue()) ? "scan" : null);
-        const why = fz === "safety" ? (fallGoalRef.current ? "possible fall: asking if they're all right" : "arms crossed: asking if they want to stop") : fz === "away" ? "patient out of view" : fz === "reposition" ? "repositioning" : fz === "scan" ? "scanning" : null;
+        // v0.88.0: a breather after a struggle (lib/coaching/struggle.ts) rests the reps, then Leena invites another try.
+        const bUntil = breatherUntilRef.current;
+        if (bUntil !== null && (Date.now() >= bUntil || sessionPhaseRef.current !== "running")) {
+          breatherUntilRef.current = null;
+          if (sessionPhaseRef.current === "running") {
+            voice.say({ source: "coach", text: AGAIN_LINES[(breathersRef.current - 1) % AGAIN_LINES.length], maxWaitMs: 6000 });
+            writeDebugLog("info", "STRUGGLE", "Breather over: trying again");
+          }
+        }
+        const fz = fallGoalRef.current || stopGoalRef.current || stopEndAtRef.current !== null ? "safety" : flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHeld() || stationScanDue()) ? "scan" : breatherUntilRef.current !== null ? "breather" : null);
+        const why = fz === "safety" ? (fallGoalRef.current ? "possible fall: asking if they're all right" : "arms crossed: asking if they want to stop") : fz === "away" ? "patient out of view" : fz === "reposition" ? "repositioning" : fz === "scan" ? "scanning" : fz === "breather" ? "a breather after a struggle" : null;
         inferenceLoop.setFrozen(fz);
         if (why !== frozenLoggedRef.current) {
           writeDebugLog("info", "SESSION", why ? `Reps paused: ${why}` : "Reps carry on");
@@ -3633,7 +3705,11 @@ At most two short natural spoken sentences. No lists.`
         });
         // A correction ("that's your left arm", "out to the side") is said
         // over anything lower; other cues wait their turn, briefly.
-        if (line) {
+        // v0.88.0: once they have struggled in this exercise, no more "a little higher" (lib/coaching/struggle.ts).
+        const strug = inferenceLoop.struggle();
+        const pushing = repCoachRef.current.lastKind === "higher" && ((strug?.count ?? 0) > 0 || breatherUntilRef.current !== null);
+        if (line && pushing) writeDebugLog("info", "STRUGGLE", `Not said (struggling): "${line}"`);
+        if (line && !pushing) {
           const k = repCoachRef.current.lastKind;
           voice.say({ source: k === "wrongArm" || k === "wrongWay" || k === "plane" ? "correction" : "coach", text: line });
           // A wrong move: Leena shakes her head and wags a hand ("no, no") while she says it (v0.30.0).

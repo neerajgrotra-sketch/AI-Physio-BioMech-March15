@@ -336,6 +336,30 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The page: Tools -> Coaching scoreboard (`components/admin/CoachScoreboard.tsx`, the physio's client, the last 120 days,
   up to 1,000 runs). Until a spec is approved only the "without a plan" column fills in.
 
+## When the patient struggles (v0.88.0, the owner after run A-25DE63B1: "what will a real physio do … it's ok, you are doing great, bring it down, take a breather and let's try again … lower the goal and accept the rep")
+
+- `lib/coaching/struggle.ts` (pure, `struggle.test.ts`) `StruggleWatch`, run every frame after the rep machine in
+  useInferenceLoop (`struggleRef`, one per prescription object, `onStruggle`) and in the replay (`struggles`), for arm
+  raises and knees (`appliesTo`; not sit to stand, not side bends, which keep their own `SideBendFlow`). A struggle: while
+  lifting, no new height (`RISE_DEG` 3) for `STALL_MS` 2.5 s (the rep coach's one "a little higher" comes at 1.5 s), still
+  up (`SAG_DEG` 8 of the best) and at least `REAL_TRY` half way from the start line to the target. Once per attempt:
+  - at or above the floor (`struggleFloor`: Coach Lab `easeFloorPct` of the target when the first lift began, from a knee
+    bent at 90 for knees, `zeroOf`), the target is lowered in place to `MARGIN_DEG` 3 under where they are ("ease"), so
+    the hold starts and the rep counts at their limit, praised after the count (`EASED_LINES`); at most `MAX_EASES` 2 an
+    exercise; the lower target stays for the rest of it;
+  - else ("breather": below the floor, eased twice, or the floor at 100%) Leena says `breatherLine` (source correction:
+    it's okay, bring it down, take a breather), the reps are frozen "breather" for `BREATHER_MS` 12 s (the attempt
+    dropped, not a miss; recorded as frozen, so the replay agrees), then `AGAIN_LINES`;
+  - back at rest: after `FEWER_AFTER` 3 struggles, up to `MAX_FEWER` 2 fewer reps (never fewer than counted + 1,
+    `fewerLine`); after `MOVE_ON_AFTER` 4, once half the reps were tried, `MOVE_ON_LINE` and the next exercise.
+- After a struggle in an exercise the rep coach's "a little higher" isn't said (STRUGGLE "Not said" log lines); the brain
+  isn't asked during a breather. Every change is an adaptation ("What Leena decided", `adaptationLine` now shows the
+  note); STRUGGLE log lines. Coach Lab `struggleOn` ("When a patient struggles, be forgiving", Coaching cues, default on),
+  carried as `FormSettings.struggleOn` (off in older recordings' settings, so they replay as they ran).
+- Replayed over the 43 recordings with it on: 5 struggles (3 eased targets, 2 breathers) and no rep count changed (the
+  replay can't add a breather's pause; two of the eased attempts then failed on form or the hold).
+  Counting otherwise is unchanged: a rep still needs the target in force and its hold.
+
 ## Fixes from run A-25DE63B1 (v0.87.2, the owner's first run with an approved spec and plans)
 
 - The brain never decided on a planned exercise: the spec (8 faults, 3 cues each, ~6,200 characters) and the plan pushed
