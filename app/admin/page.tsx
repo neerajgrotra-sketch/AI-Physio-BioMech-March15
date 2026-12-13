@@ -45,7 +45,8 @@ import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { demoCycle, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { liftCaption, targetPhrase } from "@/lib/coaching/plainHeight";
 import { C, Badge, Field, Input, Textarea, Select, UnitToggle, Btn, SectionHeader, Toast } from "@/components/admin/ui";
-import { loadRuns, RunsList, type RunItem } from "@/components/admin/SessionRuns";
+import { AlertChips, flaggedWords, loadRuns, RunRef, RunsList, type RunItem } from "@/components/admin/SessionRuns";
+import { byPriority, runRef, runSummary } from "@/lib/review/runs";
 import { LibraryTab } from "@/components/admin/library/LibraryTab";
 import { adaptationLine, type Adaptation } from "@/lib/brain/gate";
 import { sumUsage, money, tokenCount, ROUTE_NAMES, type UsageRow } from "@/lib/ai/pricing";
@@ -122,6 +123,9 @@ interface SessionResult {
   started_at: string; completed_at: string | null; duration_ms: number | null;
   mobility_score: number | null; claude_summary: string | null;
   physio_notes?: string | null; // v0.89.0: the physio's own notes on the run
+  physio_notes_by?: string | null; physio_notes_at?: string | null; // v0.90.0
+  physio_exercise_notes?: Record<string, { text: string; by: string | null; at: string }> | null; // v0.90.0: per exercise
+  reviewed_by?: string | null;
   physio_reviewed?: boolean; reviewed_at?: string | null; // v0.65.0
   patient_feedback?: "great" | "okay" | "hard" | null; // the patient's own answer at the end (v0.24.2)
   scan_quality?: Array<{ group: string; rating: string; seenPct: number | null; lighting: string; brightness: number | null; why: string }> | null; // v0.31.0
@@ -470,32 +474,85 @@ function LeenaTabs({ tabs }: { tabs: Array<{ id: string; label: string; show: bo
   );
 }
 
-/** v0.89.0 (the owner): the physio's own notes on a run, saved to session_results.physio_notes with their own client. */
-function RunNotes({ resultId, initial }: { resultId: string; initial: string }) {
+/** v0.90.0 (the owner: "where does the physio provide their own commentary when they review the session?"): the
+ *  physio's review of a run in one place: their notes (session_results.physio_notes, who and when) and Mark reviewed
+ *  beside them, so writing the review and marking it reviewed is one step. Their own client, the clinic's update policy;
+ *  never shown to the patient nor sent to Leena. */
+function RunReview({ result, names, reviewing, onReviewed, onSaved, boxRef }: {
+  result: SessionResult; names: Record<string, string>; reviewing: boolean;
+  onReviewed: (on: boolean) => Promise<void>; onSaved: (patch: Partial<SessionResult>) => void; boxRef?: React.Ref<HTMLTextAreaElement>;
+}) {
   const supabase = getSupabaseClient();
+  const initial = result.physio_notes ?? "";
   const [text, setText] = useState(initial);
-  const [saved, setSaved] = useState(initial);
   const [state, setState] = useState<"idle" | "saving" | "error">("idle");
   const [err, setErr] = useState<string | null>(null);
-  const dirty = text !== saved;
-  const save = async () => {
+  const dirty = text.trim() !== initial.trim();
+  const save = async (): Promise<boolean> => {
+    if (!dirty) return true;
     setState("saving"); setErr(null);
+    const { data: { user } } = await supabase.auth.getUser();
     const value = text.trim() ? text.trim().slice(0, 4000) : null;
-    const { error } = await supabase.from("session_results").update({ physio_notes: value }).eq("id", resultId);
-    if (error) { setState("error"); setErr(error.message); return; }
-    setSaved(value ?? ""); setText(value ?? ""); setState("idle");
+    const patch = { physio_notes: value, physio_notes_by: value ? user?.id ?? null : null, physio_notes_at: value ? new Date().toISOString() : null };
+    const { error } = await supabase.from("session_results").update(patch).eq("id", result.id);
+    if (error) { setState("error"); setErr(error.message); return false; }
+    onSaved(patch); setText(value ?? ""); setState("idle");
+    return true;
+  };
+  const who = (id: string | null | undefined) => (id && names[id]) || "a physio";
+  const reviewed = !!result.physio_reviewed;
+  return (
+    <div style={{ background: reviewed ? C.greenDim : C.surface, border: `1.5px solid ${reviewed ? C.green + "55" : C.blue + "55"}`, borderRadius: 14, padding: "18px 20px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" as const, marginBottom: 10 }}>
+        <div>
+          <div style={{ fontSize: 16, fontWeight: 800, color: C.text }}>📝 Your review</div>
+          <div style={{ fontSize: 12.5, color: C.textMuted, marginTop: 2 }}>What you saw, what to change next time. Only your clinic sees this; never the patient or Leena.</div>
+        </div>
+        <span style={{ fontSize: 12, fontWeight: 700, padding: "4px 12px", borderRadius: 999, background: reviewed ? C.green : C.blueDim, color: reviewed ? "#fff" : C.blue }}>
+          {reviewed ? `✓ Reviewed by ${who(result.reviewed_by)}${result.reviewed_at ? ` · ${formatDateTime(result.reviewed_at)}` : ""}` : "Not reviewed yet"}
+        </span>
+      </div>
+      <textarea ref={boxRef} value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={4000}
+        placeholder="e.g. Good range on the right. Left still drifts out to the side; next session keep the target and add 'thumb up' as the cue."
+        style={{ width: "100%", boxSizing: "border-box" as const, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 14px", fontSize: 14, color: C.text, lineHeight: 1.6, fontFamily: "inherit", resize: "vertical" as const }} />
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" as const }}>
+        {!reviewed && <Btn variant="primary" disabled={reviewing || state === "saving"} onClick={async () => { if (await save()) await onReviewed(true); }}>
+          {reviewing || state === "saving" ? "Saving…" : dirty ? "✓ Save and mark reviewed" : "✓ Mark reviewed"}</Btn>}
+        <Btn variant="ghost" disabled={!dirty || state === "saving"} onClick={save}>{state === "saving" ? "Saving…" : "Save notes"}</Btn>
+        {reviewed && <Btn variant="ghost" disabled={reviewing} onClick={() => onReviewed(false)}>Undo review</Btn>}
+        <span style={{ fontSize: 12, color: state === "error" ? C.red : C.textMuted }}>
+          {state === "error" ? `Not saved: ${err}` : dirty ? "Unsaved changes"
+            : result.physio_notes && result.physio_notes_at ? `Saved · ${who(result.physio_notes_by)}, ${formatDateTime(result.physio_notes_at)}` : ""}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** v0.90.0: the physio's comment on one exercise of a run (session_results.physio_exercise_notes, by sequence order). */
+function ExerciseComment({ initial, names, onSave }: { initial: { text: string; by: string | null; at: string } | null; names: Record<string, string>; onSave: (text: string) => Promise<string | null> }) {
+  const [text, setText] = useState(initial?.text ?? "");
+  const [saved, setSaved] = useState(initial?.text ?? "");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const dirty = text.trim() !== saved.trim();
+  const save = async () => {
+    if (!dirty) return;
+    setBusy(true); setErr(null);
+    const e = await onSave(text.trim().slice(0, 1000));
+    setBusy(false);
+    if (e) setErr(e); else setSaved(text.trim());
   };
   return (
-    <div>
-      <SectionHeader title="Physio notes" />
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={4000}
-        placeholder="Your notes on this run: what you saw, what to change next time. Only your clinic sees these."
-        style={{ width: "100%", boxSizing: "border-box" as const, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 14px", fontSize: 14, color: C.text, lineHeight: 1.6, fontFamily: "inherit", resize: "vertical" as const }} />
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 8 }}>
-        <Btn onClick={save} disabled={!dirty || state === "saving"}>{state === "saving" ? "Saving…" : "Save notes"}</Btn>
-        <span style={{ fontSize: 12, color: state === "error" ? C.red : C.textMuted }}>
-          {state === "error" ? `Not saved: ${err}` : dirty ? "Unsaved changes" : saved ? "Saved" : ""}
-        </span>
+    <div style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "flex-start" }}>
+      <span aria-hidden style={{ fontSize: 14, paddingTop: 7 }}>💬</span>
+      <div style={{ flex: 1 }}>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} onBlur={save} rows={text.length > 80 ? 2 : 1} maxLength={1000}
+          placeholder="Your comment on this exercise (saved when you click away)"
+          style={{ width: "100%", boxSizing: "border-box" as const, background: C.surface, border: `1px solid ${dirty ? C.blue + "88" : C.border}`, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: C.text, lineHeight: 1.5, fontFamily: "inherit", resize: "vertical" as const }} />
+        <div style={{ fontSize: 11, color: err ? C.red : C.textDim, marginTop: 2, minHeight: 14 }}>
+          {err ? `Not saved: ${err}` : busy ? "Saving…" : dirty ? "Unsaved" : saved && initial?.at && saved === (initial?.text ?? "") ? `${(initial.by && names[initial.by]) || "a physio"}, ${formatDateTime(initial.at)}` : saved ? "Saved" : ""}
+        </div>
       </div>
     </div>
   );
@@ -508,14 +565,20 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
   const [prescriptionExercises, setPrescriptionExercises] = useState<{ sequence_order: number; display_name: string; slug: string | null; watch?: string[]; }[]>([]);
   const [expandedExIdx, setExpandedExIdx] = useState<number | null>(null);
   const [usage, setUsage] = useState<UsageRow[]>([]);
+  // v0.90.0: the run's reference (A-…, or A-…-n when the assignment was run more than once), the clinic's names, the review box
+  const [runIds, setRunIds] = useState<string[]>([]);
+  const { names } = useClinic();
+  const reviewBoxRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     async function load() {
+      supabase.from("session_results").select("id, started_at").eq("prescription_id", prescriptionId).order("started_at", { ascending: true })
+        .then(({ data }) => setRunIds((data ?? []).map((r: { id: string }) => r.id)));
       // v0.44.3: the AI calls made for this assignment (every run of it), with their tokens and cost.
       supabase.from("ai_usage").select("route, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, chars, cost_usd").eq("session_id", prescriptionId).limit(5000)
         .then(({ data }) => setUsage((data ?? []) as UsageRow[]));
       const [{ data: res }, { data: blocks }, { data: peOld }] = await Promise.all([
-        supabase.from("session_results").select("*, exercise_results(id, sequence_order, reps_prescribed, reps_attempted, reps_successful, reps_failed, hold_compliance_rate, failed_hold_count, failed_height_count, failed_balance_count, failed_isolation_count, avg_metric_degrees, target_metric_degrees, avg_hold_ms, landmark_confidence_pct, movement_timeline, comfortable_range_deg, posture)")// v0.65.0: one run when opened from the runs list, else the assignment's latest.
+        supabase.from("session_results").select("*, exercise_results(id, sequence_order, reps_prescribed, reps_attempted, reps_successful, reps_failed, hold_compliance_rate, failed_hold_count, failed_height_count, failed_balance_count, failed_isolation_count, avg_metric_degrees, target_metric_degrees, avg_hold_ms, landmark_confidence_pct, movement_timeline, comfortable_range_deg, posture, exercise_templates(slug))")// v0.65.0: one run when opened from the runs list, else the assignment's latest.
           .match(resultId ? { id: resultId } : { prescription_id: prescriptionId }).order("created_at", { ascending: false }).limit(1).single(),
         supabase.from("session_blocks").select("sequence_order, session_block_exercises(sequence_order, watch_for, exercise_templates(display_name, slug))").eq("session_id", prescriptionId).order("sequence_order"),
         supabase.from("prescription_exercises").select("sequence_order, exercise_templates(display_name, slug)").eq("prescription_id", prescriptionId).order("sequence_order"),
@@ -551,8 +614,26 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
     const patch = on ? { physio_reviewed: true, reviewed_at: new Date().toISOString(), reviewed_by: user?.id ?? null } : { physio_reviewed: false, reviewed_at: null, reviewed_by: null };
     const { error } = await supabase.from("session_results").update(patch).eq("id", result.id);
     setReviewing(false);
-    if (!error) { setResult({ ...result, ...patch }); onReviewed?.(); }
+    if (!error) { setResult((r) => (r ? { ...r, ...patch } : r)); onReviewed?.(); }
   };
+
+  // v0.90.0: the physio's comment on one exercise, merged into the run's per-exercise notes.
+  const saveExerciseNote = async (seq: number, text: string): Promise<string | null> => {
+    if (!result) return "No run";
+    const { data: { user } } = await supabase.auth.getUser();
+    const next = { ...(result.physio_exercise_notes ?? {}) };
+    if (text) next[String(seq)] = { text, by: user?.id ?? null, at: new Date().toISOString() }; else delete next[String(seq)];
+    const { error } = await supabase.from("session_results").update({ physio_exercise_notes: next }).eq("id", result.id);
+    if (error) return error.message;
+    setResult((r) => (r ? { ...r, physio_exercise_notes: next } : r));
+    return null;
+  };
+  const runNo = result ? runIds.indexOf(result.id) + 1 : 0;
+  const ref = runRef(assignmentCode(prescriptionId), Math.max(1, runNo), Math.max(1, runIds.length));
+  const summary = result ? runSummary({
+    ...(result as any), physio_reviewed: result.physio_reviewed ?? false, patient_feedback: result.patient_feedback ?? null,
+    exercises: (result.exercise_results ?? []).map((e: any) => ({ ...e, slug: e.exercise_templates?.slug ?? null })),
+  }, prescriptionExercises.length || null) : null;
 
   const score = result?.mobility_score ?? null;
   const scoreColor = score === null ? C.textMuted : score >= 80 ? C.green : score >= 60 ? C.orange : C.red;
@@ -563,13 +644,17 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
 
         {/* Header */}
         <div style={{ padding: "16px 24px", borderBottom: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
-          <div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: C.text }}>{sessionTitle}</div>
-            <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>Session Results{result ? ` · ${formatDateTime(result.started_at)}` : ""}{result?.physio_reviewed && result.reviewed_at ? ` · reviewed ${formatDateTime(result.reviewed_at)}` : ""}</div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" as const }}>
+              <span style={{ fontSize: 17, fontWeight: 750, color: C.text }}>{sessionTitle}</span>
+              <RunRef value={ref} big />
+              {runIds.length > 1 && runNo > 0 && <span style={{ fontSize: 12, color: C.textDim }}>run {runNo} of {runIds.length}</span>}
+            </div>
+            <div style={{ fontSize: 12, color: C.textMuted, marginTop: 3 }}>Session results{result ? ` · ${formatDateTime(result.started_at)}` : ""}</div>
           </div>
           {result && (result.physio_reviewed
-            ? <button onClick={() => setReviewed(false)} disabled={reviewing} title="Mark it as not reviewed" style={{ marginLeft: "auto", marginRight: 8, padding: "6px 12px", borderRadius: 8, fontSize: 12, fontWeight: 700, background: "rgba(34,197,94,0.1)", color: C.green, border: `1px solid ${C.green}40`, cursor: "pointer" }}>✓ Reviewed</button>
-            : <button onClick={() => setReviewed(true)} disabled={reviewing} style={{ marginLeft: "auto", marginRight: 8, padding: "6px 12px", borderRadius: 8, fontSize: 12, fontWeight: 700, background: C.blue, color: "#fff", border: "none", cursor: "pointer", opacity: reviewing ? 0.6 : 1 }}>{reviewing ? "Saving…" : "Mark reviewed"}</button>)}
+            ? <span style={{ marginLeft: "auto", marginRight: 8, padding: "6px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: C.greenDim, color: C.green }}>✓ Reviewed</span>
+            : <button onClick={() => { reviewBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => reviewBoxRef.current?.focus(), 400); }} style={{ marginLeft: "auto", marginRight: 8, padding: "7px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, background: C.blue, color: "#fff", border: "none", cursor: "pointer" }}>📝 Review this run</button>)}
           <button onClick={onClose} style={{ background: "none", border: "none", color: C.textMuted, fontSize: 20, cursor: "pointer", padding: 4 }}>✕</button>
         </div>
 
@@ -617,6 +702,24 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                 );
               })()}
 
+              {/* v0.90.0: what needs the physio's eye, whatever the score says (lib/review/alerts.ts). */}
+              {summary && summary.ended !== "none" && (
+                summary.alerts.length ? (
+                  <div style={{ background: summary.level === "safety" ? C.redDim : summary.level === "attention" ? C.orangeDim : C.blueDim,
+                    border: `1px solid ${summary.level === "safety" ? C.red : summary.level === "attention" ? C.orange : C.blue}40`, borderRadius: 12, padding: "14px 16px" }}>
+                    <div style={{ fontSize: 13, fontWeight: 750, color: C.text, marginBottom: 8 }}>Why this run needs a look</div>
+                    <AlertChips alerts={summary.alerts} size={13} />
+                    <ul style={{ margin: "10px 0 0", paddingLeft: 18, fontSize: 13, color: C.text, lineHeight: 1.6 }}>
+                      {summary.alerts.map((a) => <li key={a.id}><b>{a.label}:</b> {a.detail}</li>)}
+                    </ul>
+                  </div>
+                ) : (
+                  <div style={{ background: C.greenDim, border: `1px solid ${C.green}40`, borderRadius: 12, padding: "10px 16px", fontSize: 13, color: C.text }}>
+                    ✓ <b>No flags.</b> No safety events, struggles or set-up problems, and the plan (if any) was met.
+                  </div>
+                )
+              )}
+
               {/* v0.69.0 (step 4): the run's exercise videos, when the patient consented. */}
               <SessionVideos run={result as any} />
 
@@ -628,8 +731,9 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                 </div>
               )}
 
-              {/* v0.89.0 (the owner): the physio's own notes on this run (session_results.physio_notes, the clinic's update policy). */}
-              <RunNotes key={`notes-${result.id}`} resultId={result.id} initial={result.physio_notes ?? ""} />
+              {/* v0.90.0: the physio's review (notes and Mark reviewed together; session_results.physio_notes, the clinic's update policy). */}
+              <RunReview key={`review-${result.id}`} result={result} names={names} reviewing={reviewing} onReviewed={setReviewed} boxRef={reviewBoxRef}
+                onSaved={(patch) => { setResult((r) => (r ? { ...r, ...patch } : r)); onReviewed?.(); }} />
 
               {/* ── EXERCISE BREAKDOWN ── */}
               <div>
@@ -728,6 +832,11 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                               {ex.failed_isolation_count > 0 && <span style={{ color: C.blue }}>Isolation ×{ex.failed_isolation_count}</span>}
                             </div>
                           )}
+
+                          {/* v0.90.0: the physio's comment on this exercise */}
+                          <ExerciseComment key={`exnote-${result.id}-${ex.sequence_order}`} initial={result.physio_exercise_notes?.[String(ex.sequence_order)] ?? null} names={names}
+                            onSave={(text) => saveExerciseNote(ex.sequence_order, text)} />
+                          <div style={{ height: 8 }} />
 
                           {/* Expand toggle */}
                           {repTimeline.length > 0 && (
@@ -896,10 +1005,11 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
               {/* ── COPY TO CLIPBOARD ── */}
               <Btn onClick={() => {
                 const lines = [
-                  `Session: ${sessionTitle}`,
+                  `Session: ${sessionTitle}${ref ? ` (#${ref})` : ""}`,
                   `Date: ${result.completed_at ? formatDate(result.completed_at) : "—"}`,
                   `Mobility Score: ${score ?? "—"}/100`,
                   `Duration: ${result.duration_ms ? formatDuration(result.duration_ms) : "—"}`,
+                  summary?.alerts.length ? `Flags: ${summary.alerts.map((x) => `${x.label} (${x.detail})`).join("; ")}` : "Flags: none",
                   "", "Exercise Results:",
                   ...result.exercise_results.sort((a, b) => a.sequence_order - b.sequence_order).map((ex, i) => {
                     const plan = prescriptionExercises.find(p => p.sequence_order === ex.sequence_order);
@@ -907,10 +1017,11 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                     const repLines = (ex.movement_timeline ?? []).map(r =>
                       `    Rep ${r.rep}: ${r.outcome} peak=${r.peakRomDeg?.toFixed(1) ?? "n/a"}° hold=${r.holdMs !== null ? (r.holdMs/1000).toFixed(1) + "s" : "n/a"}${r.failureReason ? " (" + r.failureReason + ")" : ""}`
                     ).join("\n");
-                    return `  ${i + 1}. ${name}: ${ex.reps_successful}/${ex.reps_prescribed} reps | avg ROM ${ex.avg_metric_degrees !== null ? Math.round(ex.avg_metric_degrees) + "°" : "n/a"} | target ${ex.target_metric_degrees !== null ? Math.round(ex.target_metric_degrees) + "°" : "n/a"}\n${repLines}`;
+                    const comment = result.physio_exercise_notes?.[String(ex.sequence_order)]?.text;
+                    return `  ${i + 1}. ${name}: ${ex.reps_successful}/${ex.reps_prescribed} reps | avg ROM ${ex.avg_metric_degrees !== null ? Math.round(ex.avg_metric_degrees) + "°" : "n/a"} | target ${ex.target_metric_degrees !== null ? Math.round(ex.target_metric_degrees) + "°" : "n/a"}${comment ? `\n    Physio: ${comment}` : ""}\n${repLines}`;
                   }),
                   result.claude_summary ? `\nClinical Summary:\n${result.claude_summary}` : "",
-                  result.physio_notes ? `\nPhysio notes:\n${result.physio_notes}` : "",
+                  result.physio_notes ? `\nPhysio's review:\n${result.physio_notes}` : "",
                 ].join("\n");
                 navigator.clipboard.writeText(lines);
               }} variant="ghost">📋 Copy Full Report</Btn>
@@ -1381,7 +1492,6 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
   const [viewingRunId, setViewingRunId] = useState<string | undefined>(undefined);
   // v0.65.0 (docs/SESSION_REVIEW.md step 2): every run of every session, with its numbers and review state.
   const [runs, setRuns] = useState<RunItem[] | null>(null);
-  const [runsShown, setRunsShown] = useState(10);
   const reloadRuns = useCallback(() => { loadRuns(supabase, { patientId: patient.id }).then(setRuns); }, [supabase, patient.id]);
   useEffect(() => { reloadRuns(); }, [reloadRuns]);
   const [sessionFilter, setSessionFilter] = useState<"all" | "pending" | "completed">("pending");
@@ -1567,7 +1677,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
       {/* What needs attention */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
         <Stat value={pendingSessions.length} caption={pendingSessions.length === 1 ? "session waiting" : "sessions waiting"} color={pendingSessions.length ? C.blue : C.textDim} onClick={() => { setSessionFilter("pending"); setTab("protocols"); }} />
-        <Stat value={runs === null ? "…" : overview.toReview} caption="runs to review" color={overview.toReview ? C.orange : C.textDim} onClick={() => setTab("runs")} />
+        <Stat value={runs === null ? "…" : overview.toReview} caption={`runs to review${runs && flaggedWords(runs.filter((r) => !r.reviewed)) ? ` · ${flaggedWords(runs.filter((r) => !r.reviewed))}` : ""}`} color={overview.toReview ? C.orange : C.textDim} onClick={() => setTab("runs")} />
         <Stat value={runs === null ? "…" : sinceWords(overview.lastRunAt)} caption="last exercised" />
         <Stat value={overview.recentScore ?? "—"} caption="recent score" color={overview.recentScore === null ? C.textDim : overview.recentScore >= 80 ? C.green : overview.recentScore >= 60 ? C.orange : C.red} />
         <Stat value={`${completedSessions.length}/${patientSessions.length}`} caption={overview.rate === null ? "sessions completed" : `completed · ${overview.rate}%`} color={C.green} onClick={() => { setSessionFilter("completed"); setTab("protocols"); }} />
@@ -1607,7 +1717,7 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
               )}
             </PCard>
             <PCard title="Latest runs" action={runs && runs.length > 0 ? <button onClick={() => setTab("runs")} style={{ border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: 0, fontFamily: "inherit" }}>All {runs.length} →</button> : undefined}>
-              {runs === null ? <div style={{ fontSize: 13, color: C.textDim }}>Loading…</div> : <RunsList runs={runs.slice(0, 3)} empty="No sessions done yet." onOpen={openRun} />}
+              {runs === null ? <div style={{ fontSize: 13, color: C.textDim }}>Loading…</div> : <RunsList runs={runs.slice(0, 3)} filter={false} empty="No sessions done yet." onOpen={openRun} />}
             </PCard>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
@@ -1652,11 +1762,10 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
       )}
 
       {tab === "runs" && (
-        <PCard title="Session runs" action={overview.toReview > 0 ? <span style={{ fontSize: 12, color: C.orange, fontWeight: 700 }}>{overview.toReview} to review</span> : undefined}>
+        <PCard title="Session runs" action={overview.toReview > 0 ? <span style={{ fontSize: 12, color: C.orange, fontWeight: 700 }}>{overview.toReview} to review{runs && flaggedWords(runs.filter((r) => !r.reviewed)) ? ` · ${flaggedWords(runs.filter((r) => !r.reviewed))}` : ""}</span> : undefined}>
           {runs === null ? <div style={{ fontSize: 13, color: C.textDim }}>Loading…</div> : (
             <>
-              <RunsList runs={runs.slice(0, runsShown)} empty="No sessions done yet." onOpen={openRun} />
-              {runs.length > runsShown && <button onClick={() => setRunsShown((n) => n + 10)} style={{ marginTop: 10, border: "none", background: "none", color: C.blue, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: 0, fontFamily: "inherit" }}>Show {Math.min(10, runs.length - runsShown)} more of {runs.length - runsShown}</button>}
+              <RunsList runs={runs} pageSize={10} empty="No sessions done yet." onOpen={openRun} />
             </>
           )}
         </PCard>
@@ -2662,7 +2771,8 @@ function ReviewTab() {
   const [patient, setPatient] = useState<Pick<Patient, "date_of_birth" | "mobility"> | null>(null);
   const reload = useCallback(() => {
     loadRuns(supabase, mode === "todo" ? { unreviewed: true, limit: 200 } : { limit: 60 })
-      .then((list) => setRuns(mode === "todo" ? list.filter((r) => r.ended !== "none") : list));
+      // v0.90.0: to review, the most serious first (lib/review/alerts.ts); recent, newest first
+      .then((list) => setRuns(mode === "todo" ? (byPriority(list.filter((r) => r.ended !== "none")) as RunItem[]) : list));
   }, [supabase, mode]);
   useEffect(() => { setRuns(null); reload(); }, [reload]);
   const openRun = async (r: RunItem) => {
@@ -2674,9 +2784,9 @@ function ReviewTab() {
     }
   };
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", color: C.text }}>
+    <div style={{ maxWidth: 1040, margin: "0 auto", color: C.text }}>
       <SectionHeader title="Sessions to review" />
-      <div style={{ fontSize: 13, color: C.textMuted, margin: "-6px 0 14px" }}>Sessions your patients have done that no physio has reviewed yet. Open one to see its results and mark it reviewed.</div>
+      <div style={{ fontSize: 13, color: C.textMuted, margin: "-6px 0 14px" }}>Sessions your patients have done that no physio has reviewed yet, the ones that need a look first. A high score can still hide a lowered target, a breather or a plan only partly met: the flags say what. Open one to review it.</div>
       <div style={{ display: "flex", gap: 4, marginBottom: 14, background: C.bg, borderRadius: 24, padding: 4, width: "fit-content", border: `1px solid ${C.border}` }}>
         {(["todo", "recent"] as const).map((m) => (
           <button key={m} onClick={() => setMode(m)} style={reviewFilterStyle(mode === m)}>{m === "todo" ? `To review${mode === "todo" && runs ? ` (${runs.length})` : ""}` : "Recent"}</button>

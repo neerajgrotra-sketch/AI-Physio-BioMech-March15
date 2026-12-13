@@ -8,6 +8,7 @@
 // ============================================================
 
 import { reachPct } from "@/lib/portal/portal";
+import { alertsOf, levelOf, priorityOf, type Alert, type AlertLevel } from "@/lib/review/alerts";
 
 export type RunExercise = {
   slug: string | null;
@@ -19,6 +20,7 @@ export type RunExercise = {
   failed_height_count?: number | null;
   failed_balance_count?: number | null;
   failed_isolation_count?: number | null;
+  reps_failed?: number | null;
   movement_timeline?: unknown;
 };
 
@@ -32,6 +34,13 @@ export type RunRow = {
   patient_feedback: string | null;
   physio_reviewed: boolean | null;
   reviewed_at?: string | null;
+  /** v0.90.0: what the run saved, read for its alerts. */
+  physio_notes?: string | null;
+  adaptations?: unknown;
+  plan_cycle?: unknown;
+  calibration_checks?: unknown;
+  scan_quality?: unknown;
+  looks?: unknown;
   exercises: RunExercise[];
 };
 
@@ -56,6 +65,12 @@ export type RunSummary = {
   feeling: string | null;
   reviewed: boolean;
   reviewedAt: string | null;
+  /** v0.90.0: attempts that didn't count, what needs a look, the worst level, the order to review in, the physio's review. */
+  misses: number;
+  alerts: Alert[];
+  level: AlertLevel | null;
+  priority: number;
+  note: string | null;
 };
 
 /** Failure reasons in the physio's words. */
@@ -90,6 +105,17 @@ export function faultsOf(exercises: RunExercise[], top = 3): Fault[] {
     .slice(0, top);
 }
 
+/** Attempts that didn't count: the failed reps in the timelines, else the saved failure counts. */
+export function missesOf(exercises: RunExercise[]): number {
+  let n = 0;
+  for (const e of exercises) {
+    const tl = Array.isArray(e.movement_timeline) ? (e.movement_timeline as Array<{ outcome?: string }>) : null;
+    if (tl && tl.length) n += tl.filter((r) => r?.outcome === "failed").length;
+    else n += e.reps_failed ?? ((e.failed_height_count ?? 0) + (e.failed_hold_count ?? 0) + (e.failed_balance_count ?? 0) + (e.failed_isolation_count ?? 0));
+  }
+  return n;
+}
+
 /** One run's numbers. `sessionTotal` is how many exercises the session has (null if unknown). */
 export function runSummary(r: RunRow, sessionTotal: number | null): RunSummary {
   const ex = r.exercises;
@@ -98,22 +124,36 @@ export function runSummary(r: RunRow, sessionTotal: number | null): RunSummary {
   const done = ex.filter((e) => (e.reps_prescribed ?? 0) > 0 && (e.reps_successful ?? 0) >= (e.reps_prescribed ?? 0)).length;
   const total = sessionTotal && sessionTotal >= ex.length ? sessionTotal : ex.length;
   const reaches = ex.map((e) => (e.slug ? reachPct(e.slug, e.avg_metric_degrees, e.target_metric_degrees) : null)).filter((v): v is number => v !== null);
+  const ended: RunSummary["ended"] = reps === 0 ? "none" : done >= total && total > 0 ? "complete" : "part";
+  const score = reps > 0 && typeof r.mobility_score === "number" ? Math.round(r.mobility_score) : null;
+  const reach = reaches.length ? Math.round(reaches.reduce((a, b) => a + b, 0) / reaches.length) : null;
+  const misses = missesOf(ex);
+  const alerts = ended === "none" ? [] : alertsOf({
+    ended, exercisesDone: done, exercisesTotal: total, reps, misses, reach, score, feeling: r.patient_feedback,
+    adaptations: r.adaptations, planCycle: r.plan_cycle, calibrationChecks: r.calibration_checks, scanQuality: r.scan_quality, looks: r.looks,
+  });
+  const note = typeof r.physio_notes === "string" && r.physio_notes.trim() ? r.physio_notes.trim() : null;
   return {
     id: r.id,
     sessionId: r.prescription_id,
     at: r.started_at,
     minutes: r.duration_ms ? Math.max(1, Math.round(r.duration_ms / 60000)) : null,
-    ended: reps === 0 ? "none" : done >= total && total > 0 ? "complete" : "part",
+    ended,
     exercisesDone: done,
     exercisesTotal: total,
     reps,
     repsPlanned,
-    score: reps > 0 && typeof r.mobility_score === "number" ? Math.round(r.mobility_score) : null,
-    reach: reaches.length ? Math.round(reaches.reduce((a, b) => a + b, 0) / reaches.length) : null,
+    score,
+    reach,
     faults: faultsOf(ex),
     feeling: r.patient_feedback,
     reviewed: !!r.physio_reviewed,
     reviewedAt: r.reviewed_at ?? null,
+    misses,
+    alerts,
+    level: levelOf(alerts),
+    priority: priorityOf(alerts),
+    note,
   };
 }
 
@@ -122,6 +162,17 @@ export function endedWords(s: RunSummary): string {
   if (s.ended === "none") return "No reps counted";
   if (s.ended === "complete") return "Completed";
   return `${s.exercisesDone} of ${s.exercisesTotal} exercises done`;
+}
+
+/** The review list's order: the most serious first, newest first among equals. */
+export function byPriority(runs: RunSummary[]): RunSummary[] {
+  return [...runs].sort((a, b) => b.priority - a.priority || Date.parse(b.at) - Date.parse(a.at));
+}
+
+/** A run's reference: the assignment's code, with the run's number when the assignment was run more than once. */
+export function runRef(code: string | null, runNo: number, runCount: number): string | null {
+  if (!code) return null;
+  return runCount > 1 ? `${code}-${runNo}` : code;
 }
 
 /** Runs waiting for a physio's review, newest first. Runs with nothing counted aren't worth reviewing. */
