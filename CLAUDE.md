@@ -359,6 +359,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## One set-up plan before Begin (v0.103.0, docs/LEENA.md Part 8 M2)
+
+- `lib/setup/setupPlan.ts` (pure, `setupPlan.test.ts`): `stationsOf` (the queue's stations in order, each with
+  `planSetup` over its exercises: the strictest positioning spec, the room every movement there needs) and
+  `makeSetupPlan` (stations, the profile's mobility, `lastSetup`, the stand offer): per station the posture ("either"
+  read from the memory unless standing is offered; seated when the patient can't stand), `metresFor` (a laptop camera
+  sees about 40° top to bottom: the height to fit over 2 tan 20°, 1-3.5 m), what must be in the picture, and a line in
+  the patient's words; the seat (`seatFor`: wheelchair, chair with arms from the aids or her last look, a firm chair for
+  a sofa, else a steady chair without wheels); `ROOM_FIX` from her last look (a chair that rolls, backlight, dim, tight
+  space, a tilted camera); aids and the stand offer in words; `card` and `say`; `setupPlanLines`.
+- SessionRunner `setupPlan` (memo): the welcome screen's "Before you start" shows its steps (it was one fixed list:
+  "2 to 3 metres back, so your whole body is in view" for every session); `say` joins the camera line; SETUP log lines at
+  Begin. Advice only: nothing waits on it; placement still decides from the camera. Next: M3 (calibration replayable).
+
 ## The set-up memory (v0.102.0, docs/LEENA.md Part 8 M1, the owner: "I need all the pieces to be tied together … whenever the session starts, we have all the necessary information for the calibration to happen and user positioning to happen"; migration `20270103000000_setup_memory.sql`, applied)
 
 - `lib/setup/setupMemory.ts` (pure, `setupMemory.test.ts`): `SetupMemory` (each arm's check: outcome, range, rest, 3D
