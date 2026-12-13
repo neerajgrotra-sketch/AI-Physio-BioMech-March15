@@ -35,6 +35,7 @@ export function armLine(side: "right" | "left" | "both", kind: "forward" | "side
   const rest = r.rest !== null ? `, resting at ${Math.round(r.rest)}°` : "";
   if (r.skipped === "no_lift") return `${name}: no lift seen; the usual form settings are used${rest}.`;
   if (r.skipped === "unsteady") return `${name}: never held still at the top (twice); not recorded, the usual form settings are used.`;
+  if (r.skipped === "stuck") return `${name}: the check was stuck; after Leena's look, the usual form settings are used${rest}.`;
   if (r.skipped === "in_front") return `${name}: lifted in front twice; not recorded, the usual form settings are used.`;
   if (r.skipped) return `${name}: ${RULE_WORDS[r.skipped]} (twice); not recorded, the usual form settings are used${rest}.`;
   const peak = r.peak !== null ? `${Math.round(r.peak)}°` : "?";

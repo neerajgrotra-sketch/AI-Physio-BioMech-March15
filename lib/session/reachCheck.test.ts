@@ -396,6 +396,47 @@ describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
     expect(r.refsRejected).toMatch(/reads out to the side/);
   });
 
+  describe("v0.94.0: moves after Leena's look at a stuck check", () => {
+    const fidget = (ms: number): Frame[] => Array.from({ length: Math.round(ms / 33) }, (_, k) => ({ m: 20 + (k % 20), other: 20 + (k % 7) * 2 }));
+    it("accept_rest: a rest step that never keeps still ends with the arms where they are, marked accepted", () => {
+      const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+      play(c, [...hold(20, 2000), ...fidget(9000)]);
+      expect(c.inRestStep).toBe(true);
+      expect(c.restNagCount).toBeGreaterThanOrEqual(1);
+      expect(c.act("accept_rest")).toBe(true);
+      const said = play(c, fidget(500), 1500, 11000);
+      expect(said.map((l) => l.text)).toContain("Watch me first.");
+      expect(c.inRestStep).toBe(false);
+      expect(c.result().restStep).toMatchObject({ still: false, accepted: true });
+    });
+    it("accept_rest is refused outside the rest step", () => {
+      const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0, rest: false });
+      expect(c.act("accept_rest")).toBe(false);
+    });
+    it("standard: after one refused lift, the check ends with the usual settings, skipped 'stuck'", () => {
+      const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+      play(c, [...toLift(), ...goodLift({ straight: false })]);
+      expect(c.failCount).toBe(1);
+      expect(c.act("standard")).toBe(true);
+      const said = play(c, hold(20, 300), 1500, 20000);
+      expect(said[0].text).toMatch(/standard settings/);
+      expect(c.stage).toBe("done");
+      expect(c.result().skipped).toBe("stuck");
+      expect(c.result().refs).toEqual({});
+      expect(c.act("standard")).toBe(false);
+    });
+    it("show_again: back to her demonstration, then a good lift is learned", () => {
+      const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+      play(c, [...toLift(), ...goodLift({ straight: false })]);
+      expect(c.act("show_again")).toBe(true);
+      const said = play(c, [...hold(20, 3500), ...goodLift({ plane: 45 }), ...hold(20, 500)], 1500, 20000);
+      expect(said[0].text).toBe("Let me show you once more. Watch me first.");
+      expect(c.stage).toBe("done");
+      expect(c.result().skipped).toBeNull();
+      expect(c.result().attempts.map((a) => a.outcome)).toEqual(["bent", "ok"]);
+    });
+  });
+
   it("not lowered all the way: asked once, then recorded as not fully", () => {
     const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
     const said = play(c, [...toLift(), ...ramp(20, 120, 1200), ...hold(120, 3200), ...ramp(120, 60, 800), ...hold(60, 16000)]);

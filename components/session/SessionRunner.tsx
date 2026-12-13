@@ -33,6 +33,7 @@ import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ScanPlan, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
+import { StuckWatch, stuckMove, kindOfKey, stuckLine, CAUSE_WORDS } from "@/lib/setup/stuck";
 import { VisionWatch, sayFor, noteLine, lookText, poseAgrees, poseLine, type IssueKind, type LookRecord, type LookTrigger } from "@/lib/vision/look";
 import { grabFrame } from "@/lib/vision/frameGrab";
 import { STANDING_EXERCISES } from "@/lib/patient/mobility";
@@ -721,6 +722,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // v0.56.0 (the owner's decision 2026-12-06): Leena's look, a few still pictures of the set-up (face pixelated,
   // never stored) to the AI (lib/vision/look.ts): when each station is placed, a poor scan, placing stuck, repeated misses.
   const visionRef = useRef(new VisionWatch());
+  /** v0.94.0: notices when the set-up is stuck (lib/setup/stuck.ts), for a look and one move. */
+  const stuckRef = useRef(new StuckWatch());
   /** v0.67.0: every look's answer (the space as Claude saw it), saved with the results as `looks`. */
   const looksRef = useRef<LookRecord[]>([]);
   const visionSaidRef = useRef(new Set<IssueKind>());
@@ -2181,6 +2184,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       posture: setup.posture, exercises: peers.map((q) => q.displayName ?? q.prescription.name),
       standing: peers.some((q) => STANDING_EXERCISES.has(q.prescription.id ?? "")) || setup.posture === "standing",
       aids: (m.aids ?? []).map((a: string) => a.replace("_", " ")), detail: trig.detail,
+      stuckKind: trig.why === "stuck" ? kindOfKey(trig.key) : undefined,
     });
     const t0 = Date.now();
     writeDebugLog("info", "VISION", `Looking (${trig.why}, ${trig.key}): ${Math.round(image.length / 1365)} KB picture, face pixelated`);
@@ -2221,6 +2225,30 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         `AI picture: ${poseLine(v.pose)}${look.agrees === false ? " (disagrees with what was asked: the physio should check this calibration)" : look.agrees ? " (agrees)" : ""}`);
     }
     if (v.space?.notes) writeDebugLog("info", "VISION", `Space: ${v.space.notes}`);
+    // v0.94.0: a stuck set-up: the look's cause and one move, within lib/setup/stuck.ts's limits. The calibration's
+    // moves go to the check (it says its own line); "say" is a new line in place of what she kept saying.
+    if (trig.why === "stuck") {
+      const kind = kindOfKey(trig.key);
+      const a = kind ? stuckMove(kind, v.stuck ?? null) : null;
+      if (!kind || !a) writeDebugLog("warning", "STUCK", "The look gave no cause or move: carrying on as before");
+      else {
+        const rc = reachRef.current;
+        const done = a.move === "say" || a.move === "none" ? true
+          : !flowRef.current.over && !!rc && rc.act(a.move === "standard_settings" ? "standard" : a.move);
+        const extra = done && !flowRef.current.over && (a.move === "say" || a.move === "accept_rest") ? a.say : null;
+        const note = stuckLine(kind, a, done);
+        writeDebugLog(done ? "info" : "warning", "STUCK", note, extra ? `says: "${extra}"` : undefined);
+        const pS = sessionQueue.getActivePrescription();
+        brainRef.current.adaptations.push({ at: new Date().toISOString(), exercise: pS?.id ?? "", index: sessionQueue.getActiveQueueIndex(),
+          situations: [`stuck_${kind}`], action: "stuck_set_up", detail: { note, cause: a.cause, move: a.move, done }, say: extra, why: CAUSE_WORDS[a.cause] });
+        if (extra) {
+          // A safety issue still comes first; otherwise the new line replaces the look's usual one.
+          const safety = line && v.issues.some((i: any) => ["unsafe_chair", "no_space", "trip_hazard", "aid_out_of_reach"].includes(i.kind));
+          voice.say({ source: "system", text: safety ? `${line} ${extra}` : extra, key: "stuck" });
+          return;
+        }
+      }
+    }
     if (line) voice.say({ source: "system", text: line, key: "vision" });
     else if (fallback && !v.ok && !flowRef.current.over) voice.say({ source: "system", text: fallback });
   };
@@ -2845,7 +2873,7 @@ At most two short natural spoken sentences. No lists.`
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     setupWatchRef.current = new SetupWatch();
     learnedRef.current = [];
-    visionRef.current = new VisionWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null; looksRef.current = []; calibChecksRef.current = []; calibLooksRef.current = new Map(); calibByKeyRef.current = new Map(); calibMetaRef.current = new Map(); calibKeyRef.current = null; therapyFinishRef.current("restarted"); therapyDoneRef.current = new Set(); voiceTrackRef.current.reset(); guideTrackRef.current.reset();
+    visionRef.current = new VisionWatch(); stuckRef.current = new StuckWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null; looksRef.current = []; calibChecksRef.current = []; calibLooksRef.current = new Map(); calibByKeyRef.current = new Map(); calibMetaRef.current = new Map(); calibKeyRef.current = null; therapyFinishRef.current("restarted"); therapyDoneRef.current = new Set(); voiceTrackRef.current.reset(); guideTrackRef.current.reset();
     currentReachRef.current = null;
     rebaseWhyRef.current = null;
     scanResultsRef.current = [];
@@ -3217,10 +3245,17 @@ At most two short natural spoken sentences. No lists.`
           if (key && pre.allMet && visionPlacedRef.current !== key && !vw.inFlight) { // v0.93.1: not lost behind a look in flight
             visionPlacedRef.current = key; trig = vw.placed(Date.now(), key); }
           else if (key) {
-            // Not while she is still looking or asking the stand question: those wait on the patient, not the set-up.
+            // Not while the stand question waits for an answer: that waits on the patient, not the set-up.
+            // v0.94.0: her first look ("looking") and "step back" (stand_close) do count: run A-635414C9 sat 55 s in
+            // "looking" with "you're a little close" said over and over.
             const id = pre.failures[0]?.id ?? "";
-            const asking = id === "looking" || id.startsWith("stand_");
-            trig = vw.placing(Date.now(), key, present && !asking, pre.allMet, pre.failures[0]?.patientMessage);
+            const asking = id === "stand_choice" || id === "stand_wait";
+            // v0.94.0: placing stuck (the same problem 20 s, or unplaced 35 s): a stuck look, a cause and a new line,
+            // once per station (it replaces v0.56.0's "cant_place" look at 30 s).
+            if (!vw.inFlight) {
+              const st = stuckRef.current.placing(Date.now(), key, present && !asking, pre.allMet, id || null, pre.failures[0]?.patientMessage ?? null);
+              if (st) { writeDebugLog("warning", "STUCK", `Noticed: ${st.detail}: Leena looks`); trig = vw.stuck(Date.now(), st.key, st.detail); }
+            }
           }
           if (trig) void lookForRef.current(trig, (frame as any)?.landmarks);
         }
@@ -3635,6 +3670,21 @@ At most two short natural spoken sentences. No lists.`
             const trig = visionRef.current.calibration(Date.now(), key,
               `asked to lift ${sideR === "both" ? "both arms" : `the ${sideR} arm`} ${kindR === "forward" ? "forward, in front of them" : "out to the side"} and hold it; the body points read ${reachMetric?.toFixed(0) ?? "?"}° up`);
             if (trig) void lookForRef.current(trig, (frame as any)?.landmarks);
+          }
+          // v0.94.0: a calibration that is stuck (the rest step never still, a lift refused): Leena looks and may
+          // change tack (accept the rest, show it again, or use the usual settings), within lib/setup/stuck.ts's limits.
+          if (calibKeyRef.current && visionOn() && !flowRef.current.over && !visionRef.current.inFlight) {
+            const lastA = rc.result().attempts.slice(-1)[0];
+            const st = stuckRef.current.calibration(calibKeyRef.current, {
+              rest: rc.inRestStep, nags: rc.restNagCount, fails: rc.failCount, done: rc.stage === "done",
+              lastRefused: lastA && lastA.outcome !== "ok" && lastA.outcome !== "small" ? lastA.outcome.replace(/_/g, " ") : null,
+              arm: reachMetric, other: sdR ? oppositeOf(feats, kindR, sdR) : null,
+            });
+            if (st) {
+              writeDebugLog("warning", "STUCK", `Noticed: ${st.detail}: Leena looks`);
+              const trig = visionRef.current.stuck(Date.now(), st.key, st.detail);
+              if (trig) void lookForRef.current(trig, (frame as any)?.landmarks);
+            }
           }
           // The body scan runs while the arm is up and held (steady + hold), and completes when it comes down.
           if (coachRef.current.bodyScanOn) {

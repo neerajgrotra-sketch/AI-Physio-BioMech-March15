@@ -21,8 +21,9 @@
 // ============================================================
 
 import type { PoseLandmarksMap } from "@/lib/types/pose";
+import { cleanStuck, kindOfKey, movesText, type StuckAnswer } from "@/lib/setup/stuck";
 
-export type LookWhy = "station" | "poor_scan" | "cant_place" | "misses" | "calibration" | "posture";
+export type LookWhy = "station" | "poor_scan" | "cant_place" | "misses" | "calibration" | "posture" | "stuck";
 
 export const MAX_LOOKS = 8;
 export const GAP_MS = 20_000;
@@ -92,7 +93,9 @@ export type PoseField = keyof typeof POSE_CHOICES;
 export type Pose = { [K in PoseField]: (typeof POSE_CHOICES)[K][number] } & { notes: string };
 export const MAX_POSE_NOTES = 200;
 
-export type Verdict = { ok: boolean; issues: Issue[]; scene: string; say: string | null; space?: Space | null; pose?: Pose | null };
+export type Verdict = { ok: boolean; issues: Issue[]; scene: string; say: string | null; space?: Space | null; pose?: Pose | null;
+  /** v0.94.0: stuck looks only (lib/setup/stuck.ts). */
+  stuck?: StuckAnswer | null };
 
 /** One look, as saved with the session (`session_results.looks`) and shown to the physio. */
 export type LookRecord = {
@@ -121,6 +124,8 @@ export type LookAsk = {
   standing: boolean;    // any exercise here stands up (sit to stand, standing exercises)
   aids?: string[];      // walker, cane, chair with arms, caregiver
   detail?: string;      // what the numbers show: the placement problem, the scan's advice, the misses
+  /** v0.94.0: a stuck look: which kind (its key's prefix). */
+  stuckKind?: ReturnType<typeof kindOfKey>;
 };
 
 // ---------------------------------------------------------------- when to look
@@ -164,6 +169,15 @@ export class VisionWatch {
     return { trig: { why: "posture", key: String(this.postureN) }, state: "now" };
   }
   private postureN = 0;
+
+  /** v0.94.0: the set-up is stuck (lib/setup/stuck.ts `StuckWatch` decides when, and limits them). Not held back by
+   *  the gap between looks; waits only for a look in flight. Null when one can't be taken now. */
+  stuck(t: number, key: string, detail: string): LookTrigger | null {
+    if (this.busy || this.n >= this.max + 2 || this.seen.has(`stuck:${key}`)) return null;
+    this.seen.add(`stuck:${key}`);
+    this.n += 1; this.busy = true; void t;
+    return { why: "stuck", key, detail };
+  }
 
   /** A station has just been placed for the first time. */
   placed(t: number, station: string): LookTrigger | null {
@@ -246,7 +260,8 @@ export function cleanVerdict(v: unknown): Verdict | null {
   let say: string | null = clip(o.say, MAX_SAY) || null;
   if (say && DEGREES.test(say)) say = null;
   const isOk = typeof o.ok === "boolean" ? o.ok && issues.length === 0 : issues.length === 0;
-  return { ok: isOk, issues, scene: clip(o.scene, MAX_SCENE), say, space: cleanSpace(o.space), pose: cleanPose(o.pose) };
+  const stuck = cleanStuck(o.stuck);
+  return { ok: isOk, issues, scene: clip(o.scene, MAX_SCENE), say, space: cleanSpace(o.space), pose: cleanPose(o.pose), ...(stuck ? { stuck } : {}) };
 }
 
 /** v0.71.0: the calibration pose, checked: each field one of its choices (else "unclear"). Null if missing. */
@@ -299,7 +314,7 @@ export function cleanSpace(v: unknown): Space | null {
   return out as Space;
 }
 
-const LOOK_WHYS: LookWhy[] = ["station", "poor_scan", "cant_place", "misses", "calibration", "posture"];
+const LOOK_WHYS: LookWhy[] = ["station", "poor_scan", "cant_place", "misses", "calibration", "posture", "stuck"];
 /** The looks saved with a session's results, checked (the browser sends them). */
 export function cleanLooks(raw: unknown): LookRecord[] | undefined {
   if (!Array.isArray(raw) || !raw.length) return undefined;
@@ -375,6 +390,7 @@ const WHY_WORDS: Record<LookWhy, string> = {
   misses: "several reps in a row did not count",
   calibration: "the calibration lift, at its hold",
   posture: "to see whether they are sitting or standing",
+  stuck: "the set-up is stuck",
 };
 
 /** One line for What Leena learned / the log. */
@@ -396,6 +412,7 @@ export function lookText(a: LookAsk): string {
     a.aids?.length ? `Aids from their profile: ${a.aids.join(", ")}.` : "",
     a.detail ? `What the measurements show: ${clip(a.detail, 300)}.` : "",
     a.why === "calibration" ? "This picture was taken while the patient holds the calibration lift: fill pose with what the arms are doing." : "",
+    a.why === "stuck" && a.stuckKind ? movesText(a.stuckKind) : "",
     a.why === "posture" ? "The body points can't tell whether the patient is sitting or standing (the legs may be out of the picture): fill pose, above all posture (seated or standing; unclear only when you really can't tell). The arms may be doing anything." : "",
     "The picture is the raw camera frame, not mirrored: the patient's left side appears on the right of the picture. Their face is pixelated on purpose.",
   ];

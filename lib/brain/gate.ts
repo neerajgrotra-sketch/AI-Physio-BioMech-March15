@@ -89,6 +89,7 @@ export function adaptationLine(a: Adaptation): string {
     : a.action === "flag_for_physio" ? `noted for you: ${d.note ?? ""}`
     : a.action === "encourage_more" ? "encouraged them to the target"
     : a.action === "say" ? "said"
+    : a.action === "stuck_set_up" ? `changed tack in a stuck set-up: ${d.note ?? ""}`
     : a.action;
   return `${what}${a.say ? ` — "${a.say}"` : ""}${a.situations.length ? ` (${a.situations.join(", ").replace(/_/g, " ")})` : ""}`;
 }
