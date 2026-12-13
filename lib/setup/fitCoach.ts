@@ -25,13 +25,14 @@ export const LOST_CLOSE_MS = 6000;
 export const KEEP_GOING_MS = 3500;
 export const KEEP_GOING_MAX = 3;
 export const RETRY_MS = 8000;
+export const HOLD_AGAIN_MS = 20000;
 /** The body must change this much (share of its size, or of the picture's width to the side) to count as progress. */
 export const SIZE_STEP = 0.06;
 export const SIDE_STEP = 0.03;
 
 export const FIT_LINES = {
-  nobody: "I can't see you yet. Come in front of the camera, and fit yourself inside the outline on the screen.",
-  lostClose: "Keep stepping back slowly, until you fit inside the outline.",
+  nobody: "I can't see you yet. Come in front of the camera, so I can see you.",
+  lostClose: "Keep stepping back slowly, until I can see you from your head to your hips.",
   keepGoing: "That's it, keep going.",
   keepGoingBack: "That's it, keep going back.",
   hold: "That's it. Hold still for a moment.",
@@ -61,14 +62,14 @@ export class FitCoach {
   private saidAt = -Infinity;
   private ref: BodyGauge = null;       // the body when the current instruction was last said
   private keepN = 0;
-  private holdSaid = false;
+  private holdAt = -Infinity;
   private unseenSince: number | null = null;
   private nobodyAt = -Infinity;
   private closeAt = -Infinity;          // the last moment a "further back" instruction was in force
 
   /** Start over (a new placement). */
   reset() {
-    this.issueId = null; this.saidAt = -Infinity; this.ref = null; this.keepN = 0; this.holdSaid = false;
+    this.issueId = null; this.saidAt = -Infinity; this.ref = null; this.keepN = 0; this.holdAt = -Infinity;
     this.unseenSince = null; this.nobodyAt = -Infinity;
   }
 
@@ -96,10 +97,10 @@ export class FitCoach {
 
     if (state === "hold_still" || state === "locked") {
       this.issueId = null; this.keepN = 0;
-      if (state === "hold_still" && !this.holdSaid && quiet) { this.holdSaid = true; return { text: FIT_LINES.hold, key: "hold_still", kind: "hold" }; }
+      // v0.97.0: "hold still" at most every HOLD_AGAIN_MS (run A-635414C9 heard it 9 times as the lock flickered).
+      if (state === "hold_still" && quiet && t - this.holdAt >= HOLD_AGAIN_MS) { this.holdAt = t; return { text: FIT_LINES.hold, key: "hold_still", kind: "hold" }; }
       return null;
     }
-    this.holdSaid = false;
     if (!issue) return null;
 
     if (issue.id !== this.issueId) {

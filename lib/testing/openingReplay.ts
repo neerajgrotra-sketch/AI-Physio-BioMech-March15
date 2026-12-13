@@ -36,12 +36,7 @@ export function replayOpening(rec: Recording, o: { invite?: "soft" | "firm" | nu
     const t = d.frame.timestamp - t0;
     const frame = d.frame.personDetected ? d.frame : null;
     const f = extractMovementFeatures(d.frame);
-    const view = goal.view;
-    const setup = view.choice ?? view.outline;
-    const use: PositionSetup = !goal.done()
-      ? (!setup ? { ...own, coverage: own.coverage === "full_body" ? "torso_and_hips" : own.coverage } : { ...own, posture: setup, coverage: setup === "standing" ? "full_body" : own.coverage })
-      : own;
-    const { tracked } = placeFrame(flow, tracker, frame, goal.done() ? use : { ...use, posture: "either" }, p.id, t);
+    const { tracked } = placeFrame(flow, tracker, frame, own, p.id, t);
     const seen = !!frame && tracked.issue?.id !== "no_person";
     const legs = legsOf(f.posture, frame as never);
     const posture = { legs, hipY: f.hipCenterY, torso: f.torsoLength };

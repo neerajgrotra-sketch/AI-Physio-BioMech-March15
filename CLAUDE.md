@@ -359,6 +359,28 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## The opening: ready when the camera can measure (v0.97.0, run A-635414C9, the owner: "they moved back enough that they could easily execute the right arm raise exercise, but … you kept forcing them to align it to the calibration figure. That was completely unnecessary")
+
+- Supersedes v0.96's outline-first opening (deciding / fitting stages, waiting on sitting or standing) and its v0.96.1
+  patches (rising, `DECIDE_MAX_MS`). `SetupGoal` has one stage: it is done the moment the positioning tracker locks,
+  i.e. the camera can measure THIS exercise from where the patient is. No figure to match, nothing else waited for.
+- `assessPosition` asks only what the exercise needs: room for the arm up to `reachDeg` (the target or the stretch +
+  `REACH_MARGIN_DEG` 15, from `positionSetupFor`; the hand's height = arm x -cos, not arms overhead; abduction's
+  sideways room x sin); too far only when the torso is under `MIN_TORSO` 0.12 of the picture (not by how much of the
+  picture the outline fills); off centre only when the body or the movement would leave an edge; arm exercises need
+  the upper body whatever the posture (standing no longer adds the feet). Messages say "in the picture", not "outline".
+- The tracker locks on a steadier reading: a bad frame shorter than `BAD_GRACE_MS` 0.4 s doesn't restart the hold, and
+  "moved" is the body's middle and centre line against a running average, by `MOVED_SHARE` 20% of its height (the
+  top edge follows the hand and jittered ±0.05: 9 s of "hold still" with the patient sitting still).
+- Standing when able: ONE line ("You can do these standing if you feel steady, or stay seated. Either is fine…"), said
+  when first seen seated or at placement, never waited for; standing up later is followed, not re-placed (the tracker
+  unplaces only if the exercise can no longer be measured). A session that needs one posture keeps the tracker's check.
+- The outline is a hint drawn only while something needs fixing (tracker adjusting), in the posture seen.
+- FitCoach: "hold still" at most every `HOLD_AGAIN_MS` 20 s, and only for a body she can read (`uprightIn`).
+- Over the 45 recordings (`openingReplay`, no stand offer): most place within 1.5-35 s; A-D68334D1, A-867AE7F6,
+  A-27B2B914-0 and A-51BBDC07-3 never, A-121F5771-0 at 117 s and A-D6252B9C-0 at 90 s: not yet checked whether those
+  patients were really measurable.
+
 ## Fixes from run A-635414C9 (v0.96.1, the owner: "worse than before. It's a fail")
 
 - The video: the sun through a window straight into the camera; the patient set up close to the laptop, then sat well

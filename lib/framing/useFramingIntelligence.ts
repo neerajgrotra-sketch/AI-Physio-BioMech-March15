@@ -291,18 +291,12 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     if (prescription.station) setup = { ...setup, station: prescription.station };
     const isArm = /ArmElevationDeg|ShoulderAbductionDeg|sideBend(Left|Right)Deg/.test(prescription.target?.metric ?? "");
     const invite = isArm ? standRef.current : null;
-    if (invite) setup = { ...setup, posture: "either" as const, coverage: invite.choice === "standing" ? "full_body" as const : setup.coverage };
+    // v0.97.0 (the owner: only what the exercise needs): the posture is followed, never enforced, and standing doesn't
+    // add the feet (an arm exercise is measured from the upper body).
+    if (invite) setup = { ...setup, posture: "either" as const };
     return { setup, invite };
   }, []);
 
-  /**
-   * v0.96.0: the set-up the outline and the placement use for a posture (null: the neutral head-to-hips outline).
-   * Standing is head to feet (with the station's room above the head); seated keeps the station's own coverage.
-   */
-  const fitSetup = useCallback((setup: PositionSetup, posture: Posture | null): PositionSetup => {
-    if (!posture) return { ...setup, coverage: setup.coverage === "full_body" ? "torso_and_hips" : setup.coverage };
-    return { ...setup, posture, coverage: posture === "standing" ? "full_body" : setup.coverage };
-  }, []);
 
   const reset = useCallback((message = "Position yourself in view.", keepPlacement = false) => {
     debugLog("reset", message + (keepPlacement ? " (keeping placement if the set-up matches)" : ""));
@@ -407,12 +401,13 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     // v0.96.0: while the set-up goal runs, the outline (and the placement) is the posture it is working with: the one
     // chosen, else what the session needs, else what she has seen (null: the neutral outline).
     const goalNow = setupGoalRef.current && !setupGoalRef.current.done() ? setupGoalRef.current : null;
-    const setup = goalNow ? fitSetup(own, goalNow.view.choice ?? goalNow.view.outline) : own;
+    // v0.97.0: the set-up is the exercise's own (what it needs measured); the outline only shows the posture seen.
+    const setup = own;
     // The preview is mirrored (front camera): see CameraViewport. One frame of placement, the same step the flow
     // tests play (lib/conductor/placement.ts): the set-up checked once per exercise, the tracker, the flow told.
     // v0.96.1 (run A-635414C9: "Please sit down on your chair" to a seated patient): while the goal runs it alone judges
     // sitting or standing (one reading); the tracker checks only the fit, for the outline's coverage.
-    let { tracked } = placeFrame(flowRef.current, positionTrackerRef.current, frame, goalNow ? { ...setup, posture: "either" as const } : setup, prescription.id, nowMs);
+    let { tracked } = placeFrame(flowRef.current, positionTrackerRef.current, frame, setup, prescription.id, nowMs);
 
     const seenNow = !!frame?.personDetected && tracked.issue?.id !== "no_person";
     // v0.53.5 (run A-D6252B9C): standing read from knees at or just past the bottom edge too.
@@ -447,11 +442,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       const step = invite.update(nowMs, postureNow, seenNow, false, tooClose);
       if (step.event) debugLog("STAND", `${step.event}${invite.choice ? ` (choice: ${invite.choice})` : ""}, posture ${invite.watch.get() ?? "?"}`);
       if (step.say) voice.say({ source: "system", text: step.say.text, key: step.say.key });
-      if (step.replace) {
-        positionTrackerRef.current.reset();
-        flowRef.current.unplace("posture changed");
-        debugLog("STAND", `placing again in the ${invite.choice} outline`);
-      }
+      // v0.97.0: a change of posture is followed, not re-placed: the tracker unplaces them only if the exercise can no
+      // longer be measured from where they are now.
     }
     const raise = undefined as PositionGuide["raise"];
     if (view?.issue) tracked = { ...tracked, state: "adjusting", progress: 0, issue: view.issue };
@@ -492,7 +484,11 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       // v0.96.0: the outline is on the screen from the first frame (the owner: "Leena should put the calibration
       // outline on the screen and ask the user to position themselves against it"): the set-up goal's posture while it
       // runs, then the posture chosen (and followed: a seated patient is never shown the standing outline).
-      silhouette: silhouetteFor(goalNow ? setup : outlineSetup(setup, (invite?.state === "done" ? invite.choice : null) ?? null)),
+      // v0.97.0 (the owner: "forcing them to align to the calibration figure … was completely unnecessary"): the outline
+      // is a hint shown only while something needs fixing, in the posture seen; never a figure to match.
+      silhouette: tracked.state === "adjusting"
+        ? silhouetteFor(outlineSetup(setup, goalNow ? goalNow.view.outline : (invite?.state === "done" ? invite.choice : legsRef.current.get())))
+        : null,
       looking: false,
       coachSeated: goalNow ? (goalNow.view.choice ?? goalNow.view.outline) === "seated"
         : invite ? invite.choice === "seated"
