@@ -18,6 +18,7 @@ import { cleanLearned, type Learned } from "@/lib/session/learned";
 import { cleanLooks, type LookRecord } from "@/lib/vision/look";
 import { cleanChecks, type CalibrationCheck } from "@/lib/session/calibrationRecord";
 import { readPatientSummary } from "@/lib/session/patientSummary";
+import { cleanMemory, type SetupMemory } from "@/lib/setup/setupMemory";
 import { cleanQuestionnaire, type Questionnaire } from "@/lib/session/questionnaire";
 
 export type CleanSession = {
@@ -47,6 +48,8 @@ export type CleanSession = {
   /** v0.85.0 (docs/COACH_PLAN.md C2): today's plan for each exercise, made before Begin (lib/coach/exercisePlan.ts). */
   coach_plans?: SavedPlan[];
   plan_cycle?: PlanCycle; // v0.86.0: built + track (the review is written by the server)
+  /** v0.102.0 (docs/LEENA.md M1): how this patient was set up, for the next session (lib/setup/setupMemory.ts). */
+  setup_memory?: SetupMemory;
 };
 
 export type CleanAdaptation = {
@@ -155,6 +158,7 @@ export function cleanSession(raw: any): CleanSession | null {
     ...(cleanChecks(raw?.calibration_checks) ? { calibration_checks: cleanChecks(raw?.calibration_checks)! } : {}),
     ...(cleanSavedPlans(raw?.coach_plans) ? { coach_plans: cleanSavedPlans(raw?.coach_plans)! } : {}),
     ...(cleanCycle(raw?.plan_cycle) ? { plan_cycle: cleanCycle(raw?.plan_cycle)! } : {}),
+    ...(cleanMemory(raw?.setup_memory) ? { setup_memory: cleanMemory(raw?.setup_memory)! } : {}),
     // v0.95.0: an extra round the patient chose to do after finishing the assignment.
     ...(Number.isInteger(raw?.repeat_round) && raw.repeat_round >= 1 && raw.repeat_round <= 100 ? { repeat_round: raw.repeat_round } : {}),
   };

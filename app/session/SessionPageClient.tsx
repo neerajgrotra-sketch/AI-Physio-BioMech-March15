@@ -28,6 +28,7 @@ export interface SessionPageClientProps {
   sessionVideo?: { quality: '480' | '360' | '240' };
   previousSession?: { mobilityScore: number; sessionTitle: string; claudeSummary: string };
   pastSessions?: import("@/lib/patient/history").PastSession[];
+  lastSetup?: import("@/lib/setup/setupMemory").SetupMemory | null;
   error?: string;
   /** Saved status and progress, to offer resuming (lib/session/resume.ts). */
   savedStatus?: string | null;
@@ -109,6 +110,7 @@ export default function SessionPageClient({
   sessionVideo,
   previousSession,
   pastSessions,
+  lastSetup,
   error,
   savedStatus,
   savedPauseReason,
@@ -161,6 +163,7 @@ export default function SessionPageClient({
         sessionVideo={sessionVideo}
         previousSession={previousSession}
         pastSessions={pastSessions}
+        lastSetup={lastSetup}
         savedStatus={savedStatus}
         savedPauseReason={savedPauseReason}
         savedProgress={savedProgress}

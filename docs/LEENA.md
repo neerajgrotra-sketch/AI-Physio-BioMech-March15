@@ -479,3 +479,24 @@ when it runs out.
 | P1 | A positioning spec per exercise (`lib/positioning/positioningSpec.ts`, `positioning_specs`): the floor the measurement needs (locked, in code), and what the clinic adds: more points that must be in the picture, the room above the target, the joint score, the edge margin, the arm size, framing as advice or a rule. Defaults are the rules before it (the opening scorecard is unchanged). A station is placed once for the strictest of its exercises (`mergePositioning`). Edited under each exercise's coaching spec | v0.100.0 |
 | P2 | Try a spec on the saved recordings before saving it (`lib/positioning/specTrial.ts`, "Try it on the saved recordings" in the positioning panel: up to 30 of the movement's Library recordings replayed in the browser through the real opening, under the saved spec and the edited one; how many place later, never, or earlier) | v0.101.0 |
 | P3 | Per-exercise calibration in the spec (run the quick check or not, its rest step) and Leena's placing words from the spec | After P2 |
+
+## Part 8. One set-up, tied together before the camera starts (2026-12-13)
+
+The owner: "I need all the pieces to be tied together … whenever the session starts, we have all the necessary
+information for the calibration to happen and user positioning to happen."
+
+What Leena already knows before Begin: each exercise's positioning spec (Part 7 P1), the station plan (which way to
+face, seated or standing), the patient's profile (mobility, aids, precautions, communication), the protocol, and her
+looks at the room. Three gaps remained:
+
+1. **Nothing is remembered between sessions.** Every session learns the patient's arms, references and set-up from
+   scratch, though most patients use the same chair, room and camera each time.
+2. **The pieces are not combined into one set-up plan before the camera turns on.** Each part (the stand question,
+   placement, the quick check, the look) decides on its own, at its own moment.
+3. **Calibration cannot be replayed**, so the opening scorecard can't say whether a change to it helps.
+
+| Step | What | When |
+|---|---|---|
+| M1 | The set-up memory (`lib/setup/setupMemory.ts`, `session_results.setup_memory`): each run saves each arm's check (outcome, range, rest, the 3D form references), each station's body at rest (size, facing, posture, build) and the room from her look. The next session (within `MEMORY_DAYS` 60) says how they were set up last time with the camera line (advice); the first arm check is the brief one when that arm was learned last time and the body matches; an arm today's check learned no references for takes last session's, only for a matching body. Never skips a check, changes a target or what counts | v0.102.0 |
+| M2 | One set-up plan before Begin (`lib/setup/setupPlan.ts`): the stations, each one's posture, coverage and points from the positioning specs, the profile's limits and aids, the memory and the last room; shown to the patient as a setup card before the camera ("Sit in the chair with arms, facing the screen, about two metres back"), said by Leena, and handed to placement and the checks as one object | After M1 |
+| M3 | Calibration replayable: the quick check driven only by frames and the pretend voice (like `openingReplay`), so the opening scorecard covers it and a change can be measured on the recordings | After M2 |

@@ -5,6 +5,7 @@
 // All data is fetched here and passed as plain props to SessionPageClient.
 // No Supabase calls ever reach the browser.
 
+import { cleanMemory, fresh, type SetupMemory } from '@/lib/setup/setupMemory';
 import { videoConsentActive } from '@/lib/server/sessionVideo'
 import { goalsForBrief } from '@/lib/goals/goals';
 import { GOAL_SELECT, toGoal } from '@/lib/goals/load';
@@ -354,6 +355,22 @@ export default async function SessionPage({ searchParams }: PageProps) {
     } catch { pastSessions = []; }
   }
 
+  // ── How the patient was set up last time (v0.102.0, docs/LEENA.md M1, lib/setup/setupMemory.ts) ──
+  // The newest run that saved one, used for MEMORY_DAYS. Captures have no patient, so none.
+  let lastSetup: SetupMemory | null = null;
+  if (patientId) {
+    try {
+      const { data: mem } = await supabase
+        .from('session_results')
+        .select('setup_memory')
+        .eq('patient_id', patientId)
+        .not('setup_memory', 'is', null)
+        .order('started_at', { ascending: false })
+        .limit(1);
+      lastSetup = fresh(cleanMemory((mem as any[] | null)?.[0]?.setup_memory), new Date());
+    } catch { lastSetup = null; }
+  }
+
   // ── Map DB rows → ExercisePrescription[] ────────────────────────────────
   // Arm exercises run seated or standing as the patient's mobility profile says (v0.21.0); the
   // template's posture stands when there is no profile. Knees and sit to stand keep their own set-up.
@@ -537,6 +554,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       portalActive={portalActive}
       previousSession={previousSession ?? undefined}
       pastSessions={pastSessions}
+      lastSetup={lastSetup}
       savedStatus={(data as { status?: string }).status ?? null}
       savedPauseReason={(data as { pause_reason?: string | null }).pause_reason ?? null}
       savedProgress={((data as { progress?: SessionProgress | null }).progress) ?? null}

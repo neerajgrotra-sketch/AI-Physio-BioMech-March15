@@ -149,6 +149,10 @@ export class SetupWatch {
   private ref: BodyReading | null = null;
   private wantRef = false;
   private buf: Array<{ t: number; b: BodyReading }> = [];
+  /** v0.102.0 (docs/LEENA.md M1): the last steady body while placed and calm (no rep, no check), kept apart from the
+   *  comparison: the first arm check starts as soon as the resting baseline is taken, before `atRest` holds. */
+  private calmBuf: Array<{ t: number; b: BodyReading }> = [];
+  private lastSteady: BodyReading | null = null;
   private awaySince: number | null = null;
   private returned: { awayMs: number } | null = null;
   private diffSince: number | null = null;
@@ -163,8 +167,14 @@ export class SetupWatch {
   forget() { this.ref = null; this.wantRef = false; this.returned = null; this.diffSince = null; }
   /** The body remembered, for the log. */
   remembered(): BodyReading | null { return this.ref; }
+  /** The last steady body seen while placed and calm (for the set-up memory), or null. */
+  latest(): BodyReading | null { return this.lastSteady; }
 
-  update(o: { t: number; present: boolean; placed: boolean; atRest: boolean; body: BodyReading | null }): Change | null {
+  update(o: { t: number; present: boolean; placed: boolean; atRest: boolean; body: BodyReading | null; calm?: boolean }): Change | null {
+    if (o.present && o.placed && o.body && (o.calm ?? o.atRest)) {
+      this.calmBuf = [...this.calmBuf, { t: o.t, b: o.body }].filter((r) => o.t - r.t <= WINDOW_MS);
+      if (o.t - this.calmBuf[0].t >= STEADY_MS) this.lastSteady = steadyOf(this.calmBuf);
+    } else this.calmBuf = [];
     if (!o.present) {
       this.awaySince ??= o.t;
       this.buf = []; this.diffSince = null;
