@@ -744,6 +744,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // by the first hold, so calibration seemed to end in silence): after the last check, its closing line is said, then
   // any remark from her look held back during the check, then the exercise intro; the reps open after that.
   const afterCalibRef = useRef<{ stage: "closing" | "intro"; at: number; quietAt: number | null } | null>(null);
+  // v0.98.0 (docs/LEENA.md Part 7): how long the start took, for the log: camera on, placed, the reps open.
+  const startClockRef = useRef<{ cam: number; placed: number | null; logged: boolean } | null>(null);
   const heldVisionLineRef = useRef<string | null>(null);
   const openLightAtRef = useRef(0);
   // The session's one picture of where it is (lib/conductor/flow.ts): phase (ending / done replace the old
@@ -2867,6 +2869,7 @@ At most two short natural spoken sentences. No lists.`
 
   function handleCameraReady(video: HTMLVideoElement) {
     videoElementRef.current = video;
+    if (!startClockRef.current) startClockRef.current = { cam: Date.now(), placed: null, logged: false };
     const prescription = sessionQueue.getActivePrescription();
     writeDebugLog("info", "CAMERA", "Camera ready", `prescription=${prescription?.id ?? "null"} phase=${sessionPhaseRef.current}`);
     if (!prescription) { writeDebugLog("error", "CAMERA", "No active prescription"); return; }
@@ -3831,6 +3834,20 @@ At most two short natural spoken sentences. No lists.`
             const late = heldVisionLineRef.current; // a look that came back during the intro
             heldVisionLineRef.current = null;
             if (late) voice.say({ source: "system", text: late, key: "vision" });
+          }
+        }
+      }
+      {
+        // v0.98.0: START log line, once a session: from the camera to placed to the first exercise's reps opening.
+        const sc = startClockRef.current;
+        if (sc && !sc.logged) {
+          const placedNow = flowRef.current.placement.locked;
+          if (placedNow && sc.placed === null) sc.placed = snapNow;
+          const held = !placedNow || reachRef.current !== null || reachDue() || restScreenRef.current || afterCalibRef.current !== null || scanHeld();
+          if (sc.placed !== null && !held && sessionPhaseRef.current === "running") {
+            sc.logged = true;
+            const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+            writeDebugLog("info", "START", `Camera on to placed ${s(sc.placed - sc.cam)}, placed to reps open ${s(snapNow - sc.placed)}, total ${s(snapNow - sc.cam)}`);
           }
         }
       }

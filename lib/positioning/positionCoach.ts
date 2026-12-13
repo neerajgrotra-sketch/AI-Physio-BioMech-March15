@@ -76,6 +76,8 @@ export type PositionAssessment = {
   issue: PositionIssue | null;
   /** Body centre (x in 0..1 of width) and height span, for the stillness check. */
   body: { cx: number; top: number; bottom: number } | null;
+  /** v0.98.0: a framing complaint that didn't stop placement, because the exercise can be measured (measurable.ts). */
+  advice?: PositionIssue | null;
 };
 
 // ── What each exercise needs ────────────────────────────────

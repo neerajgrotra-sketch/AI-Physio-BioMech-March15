@@ -1,0 +1,30 @@
+import { existsSync, readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { loadRecording } from "./openingReplay";
+import { scoreOpening } from "./openingScorecard";
+
+// v0.98.0 (docs/LEENA.md Part 7): every saved recording's opening, held to "intelligence advises, never blocks".
+// Recordings are never committed (lib/testing/recordings/README.md); with none pulled this is skipped.
+const DIR = "lib/testing/recordings";
+const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith(".json.gz")) : [];
+
+/** Placement may follow the moment the camera can measure by at most this (the tracker's hold still, a move). */
+export const MAX_LAG_MS = 4000;
+/** Placement may come at most this much later than the live session placed them (older rules, real time). */
+export const LATER_THAN_LIVE_MS = 2000;
+
+describe("the opening scorecard over real recordings", () => {
+  it.skipIf(!files.length)("places as soon as the camera can measure, and never later than the live session did", () => {
+    const rows: string[] = [];
+    const bad: string[] = [];
+    for (const f of files) {
+      const s = scoreOpening(loadRecording(`${DIR}/${f}`));
+      const sec = (v: number | null) => (v === null ? "  -  " : (v / 1000).toFixed(1).padStart(5));
+      rows.push(`${f.slice(0, 44).padEnd(44)} measurable ${sec(s.measurableAt)}  placed ${sec(s.placedAt)}  live ${sec(s.liveAt)}  lines ${s.linesBefore}`);
+      if (s.measurableAt !== null && (s.placedAt === null || s.lagMs! > MAX_LAG_MS)) bad.push(`${f}: measurable at ${sec(s.measurableAt)}, placed ${sec(s.placedAt)}`);
+      if (s.liveAt !== null && (s.placedAt === null || s.placedAt > s.liveAt + LATER_THAN_LIVE_MS)) bad.push(`${f}: live placed at ${sec(s.liveAt)}, now ${sec(s.placedAt)}`);
+    }
+    console.log(`Opening scorecard (seconds from the recording's start)\n${rows.join("\n")}`);
+    expect(bad).toEqual([]);
+  });
+});

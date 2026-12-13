@@ -11,7 +11,8 @@ This document is the design that answers that request. It has five parts:
 - an inventory of what Leena is told today (part 1) and what she handles today (part 3);
 - the two pieces to build: the **Session Brief** (part 2) and the **Situation Playbook** (part 4);
 - what goes into the admin and what doesn't (part 5);
-- the plan (part 6) and how it fits `docs/ARCHITECTURE.md`.
+- the plan (part 6) and how it fits `docs/ARCHITECTURE.md`;
+- the rule every part of Leena keeps, "intelligence advises, never blocks", and its plan (part 7, 2026-12-13).
 
 No behaviour changes with this document.
 
@@ -402,3 +403,75 @@ The five questions were answered one at a time in chat.
 | | Progress: v0.59.0, the person lock, ahead of S4 (the owner's go after the station set-up and Leena's look): the Pose Landmarker with two poses, `lib/people/personLock.ts` (locked by place and size once placed, a slow home; unsure freezes the reps and `not_just_you` says she'll wait), which is also the jump guard (1b) on the single-person fallback. A caregiver helping beside the patient is followed without a word when the two are apart; a TV, poster or mirror person is not yet told apart. |
 | 5 | S6, S7 |
 | after S1 | The migration dropping the two unused tables (decision 5) |
+
+## Part 7. Intelligence advises, never blocks (2026-12-13)
+
+The owner, after run A-635414C9 (v0.96.0): "we have done so many iterations, trying so desperately hard to figure out
+the user position and calibration before the exercises begin … the whole point was to make Leena super intelligent, so
+that she understands what the exercises are and what the objective is, acts like a real coach, positions the user
+properly, engages with the user." Asked for the plan and the build.
+
+### What went wrong
+
+Every opening since v0.32 grew a step after a bad run: the first look, the stand question, a raised hand to answer
+it, the outline to match, the posture decision, the fit coach, the stuck watch, Leena's look at a picture. Each could
+hold the start, each had its own timers, and most failures came from these steps meeting each other, not from the pose
+model. v0.96.0 put a posture decision in front of placement. With the sun behind the patient it never ended, so she
+waited, silent, for 48 s. The opening was judged on one run at a time: there was no number for "how long until the
+exercise starts" across the real recordings.
+
+A real physio isn't like that. They glance, see what this exercise needs ("I can see your shoulder and there's room
+for the arm"), start, and adjust as the patient moves. Their intelligence shows in asking for nothing else.
+
+### The rule
+
+**Leena's intelligence advises; it never blocks.** Only two things may hold the start of an exercise:
+
+1. **The footing:** the camera can't measure this exercise yet. This means the joints its angle is worked out from
+   are not seen, are too small, or there's no room for the movement (`lib/positioning/measurable.ts`). It says what is
+   missing, and it ends the moment that is fixed.
+2. **Safety:** a possible fall, or the stop signal. The patient answers; Leena never decides for them.
+
+Everything else is advice. That covers the profile, the stand offer, the room and the light, her look at a picture,
+the coaching spec and plan, and better framing ("a little further back"). Advice shapes what she says. It never
+holds the reps, and any step that still has to wait (the calibration, the intro) has a time limit and carries on
+when it runs out.
+
+### The layers
+
+| Layer | What | May hold the start? |
+|---|---|---|
+| 1. Footing | Can the camera measure this exercise from here (measurable.ts, then the tracker's steady 1.5 s) | Yes, until measurable |
+| Safety | Fall check, stop signal | Yes, until answered |
+| 2. Understanding | The Brief, the coaching spec and plan, the profile, her look, the stand offer, the light | No: words only |
+| 3. Coaching as it goes | Corrections, encouragement, adjustments while the patient moves | No |
+
+### Where the start can still be held today, and for how long
+
+| Hold | Limit |
+|---|---|
+| Placement (footing) | Until measurable. Framing complaints no longer hold once it is (v0.98.0) |
+| The arm calibration | Rest step 20 s, two broken rules then standard settings, the stuck look; several steps per arm (A3 below) |
+| The station's spoken scan | Ask 9 s at most, one more try after a poor scan |
+| After calibration | Closing line 20 s at most, the intro 25 s at most |
+| Someone else in view at placement (person lock) | 20 s, or once they're alone |
+| Fall check, stop signal | Until answered (safety) |
+
+### How it is measured
+
+- **Recordings:** `lib/testing/openingScorecard.test.ts` replays every saved recording. For each one it gives when
+  the exercise could first be measured, when the opening placed the patient, when the live session did, and the lines
+  said before. Placement must follow "measurable" within 4 s, and never come more than 2 s later than the live
+  session. Every opening change is run against it before its PR, and the table goes in the PR.
+- **Real runs:** each session's log has a START line: camera on to placed, placed to reps open, total.
+- **Next (A5):** count the lines that weren't needed and Leena contradicting herself, from real runs' logs.
+
+### The plan
+
+| Step | What | Status |
+|---|---|---|
+| A1 | The rule written down. The footing check (`measurable.ts`), with framing complaints turned into advice. The first look's "too close" no longer holds a measurable patient. The opening scorecard. The START log line | v0.98.0 |
+| A2 | A start budget: every hold above reports to one place with its limit, and anything over it is released and logged. The scorecard extended past placement to the reps opening (a replay of the calibration and the intro) | Next |
+| A3 | Calibration learned from the first reps instead of a separate check (rest, reach and form references from reps 1-2, with the same guardrails). This changes what the physio sees on the result, so it needs the owner's decision first | Owner's decision |
+| A4 | Advice said once, after the start, at a quiet moment, and only when it would make the measuring better ("if you can move back a little, I'll see your raised arm better") | After A2 |
+| A5 | Scoring Leena's words on real runs: unneeded lines, contradictions, time to start; shown on the Coaching scoreboard | After A4 |

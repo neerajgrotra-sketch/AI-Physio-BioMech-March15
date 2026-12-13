@@ -156,7 +156,9 @@ export class SetupGoal implements Goal {
 
     // Too close to see them properly (steady): our own words; otherwise the tracker's one reason, if any.
     if (inp.seen && inp.tooClose) this.closeSince ??= t; else this.closeSince = null;
-    const close = this.closeSince !== null && t - this.closeSince >= CLOSE_MS;
+    // v0.98.0 (docs/LEENA.md Part 7): advice, never a gate. Once the tracker has locked (the exercise can be measured,
+    // measurable.ts), "too close" no longer holds the start: run A-635414C9's recording locked at 9 s and waited to 51 s.
+    const close = this.closeSince !== null && t - this.closeSince >= CLOSE_MS && inp.tracked.state !== "locked";
     const closeIssue: PositionIssue = { id: "setup_close", say: SETUP_LINES.close, retry: SETUP_LINES.closeRetry, arrow: "back" };
     const issue = close ? closeIssue : inp.tracked.issue;
     if (!say) {
@@ -167,7 +169,7 @@ export class SetupGoal implements Goal {
     }
 
     // Measurable from here (the tracker locked): done.
-    if (!close && inp.tracked.state === "locked") {
+    if (inp.tracked.state === "locked") {
       this.finished = true;
       this.choice = p ?? (inp.want === "either" ? "seated" : inp.want);
       log(`placed: the exercise can be measured from here (${p ?? "posture not read"}) after ${((t - this.startedAt) / 1000).toFixed(1)} s`);
