@@ -34,7 +34,13 @@ export const QUESTIONS: Question[] = [
 ];
 
 export type Answers = Partial<Record<QuestionId, number>>;
-export type Questionnaire = { v: 1; answers: Answers; skipped: QuestionId[]; at: string | null };
+/** v0.93.0 (the owner): an overall thumbs up or down, and the patient's own words, on the last screen. */
+export type Overall = "up" | "down";
+export type Questionnaire = { v: 1; answers: Answers; skipped: QuestionId[]; at: string | null; overall?: Overall; comment?: string };
+
+/** The last screen: Leena's words, and the longest comment kept. */
+export const OVERALL_SPOKEN = "Last one. Overall, was today a thumbs up, or a thumbs down? And if you'd like, type a message for your physio.";
+export const MAX_COMMENT = 1000;
 
 const byId = new Map(QUESTIONS.map((q) => [q.id, q]));
 
@@ -62,9 +68,12 @@ export function cleanQuestionnaire(raw: unknown): Questionnaire | null {
     if (typeof v === "number" && q.choices.some((c) => c.value === v)) answers[q.id] = v;
   }
   const skipped = Array.isArray(r.skipped) ? QUESTIONS.map((q) => q.id).filter((id) => r.skipped.includes(id) && answers[id] === undefined) : [];
-  if (!Object.keys(answers).length && !skipped.length) return null;
+  const overall: Overall | undefined = r.overall === "up" || r.overall === "down" ? r.overall : undefined;
+  const comment = typeof r.comment === "string" ? r.comment.replace(/[\u0000-\u0008\u000B-\u001F]/g, "").trim().slice(0, MAX_COMMENT) : "";
+  if (!Object.keys(answers).length && !skipped.length && !overall && !comment) return null;
   const t = typeof r.at === "string" ? Date.parse(r.at) : NaN;
-  return { v: 1, answers, skipped, at: Number.isNaN(t) ? null : new Date(t).toISOString() };
+  return { v: 1, answers, skipped, at: Number.isNaN(t) ? null : new Date(t).toISOString(),
+    ...(overall ? { overall } : {}), ...(comment ? { comment } : {}) };
 }
 
 /** The old three-way answer, for what already reads patient_feedback (greeting, scoreboard, portal). */

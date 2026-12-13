@@ -80,7 +80,8 @@ import AngleCheck from "@/components/session/AngleCheck";
 import BodyScanOverlay, { SCAN_MS } from "@/components/session/BodyScanOverlay";
 type Feedback = "great" | "okay" | "hard";
 import QuestionnaireOverlay from "@/components/session/QuestionnaireOverlay";
-import { feelingOf, answerWords, QUESTIONS, type Questionnaire } from "@/lib/session/questionnaire";
+import { feelingOf, answerWords, QUESTIONS, OVERALL_SPOKEN, type Questionnaire } from "@/lib/session/questionnaire";
+const THUMBS_DOWN_LINE = "Thank you for being honest. I'll look back at today's session to see what I can do better, and your physio will see what you said.";
 import PatientProfileSelector from "@/components/session/PatientProfileSelector";
 
 import { useSessionLibrary } from "@/components/providers/SessionLibraryProvider";
@@ -304,6 +305,7 @@ const COMMON_LINES = [
   ...FALL_LINES, // v0.82.0: ready before they are needed
   ...STOP_LINES, STOP_TELL_LINE, // v0.83.0
   ...QUESTIONS.map((q) => q.spoken), "Thank you! Your physio will see your answers.", // v0.92.0: the after-session questions
+  OVERALL_SPOKEN, THUMBS_DOWN_LINE, // v0.93.0
   "Thank you for telling me. Your physio will see your answers and can adjust things for you.", "That's okay. Thank you for today.",
 ];
 
@@ -889,13 +891,28 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const questionnaireRef = useRef<Questionnaire | null>(null); // v0.92.0: the after-session questions
   const feedbackSentRef = useRef(false);           // included in the saved results, or sent after
   const resultIdRef = useRef<string | null>(null);  // the saved session_results row
+  // v0.93.0: after a thumbs down is saved, Claude reviews the run with its log (app/api/coach/feedback-review): the log
+  // is saved once more first, so the review reads the questions too. Once per run.
+  const reviewAskedRef = useRef(false);
+  const reviewThumbsDown = () => {
+    if (questionnaireRef.current?.overall !== "down" || reviewAskedRef.current || !resultIdRef.current || !prescriptionId) return;
+    reviewAskedRef.current = true;
+    const resultId = resultIdRef.current;
+    Promise.resolve(flushRef.current("session_end")).catch(() => {}).finally(() => {
+      fetch("/api/coach/feedback-review", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: prescriptionId, resultId }) })
+        .then((r) => r.json().catch(() => ({})).then((j: any) => writeDebugLog(r.ok ? "info" : "warning", "RESULTS",
+          r.ok ? `Thumbs-down review written: ${j?.review?.complaint ?? ""}` : `Thumbs-down review not written (${r.status}): ${j?.error ?? ""}`)))
+        .catch(() => {});
+    });
+  };
   const sendFeedback = useCallback(() => {
     const f = feedbackRef.current, q = questionnaireRef.current;
     if ((!f && !q) || feedbackSentRef.current || !resultIdRef.current || !prescriptionId) return;
     feedbackSentRef.current = true;
     fetch("/api/session/feedback", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sessionId: prescriptionId, resultId: resultIdRef.current, ...(f ? { feedback: f } : {}), ...(q ? { questionnaire: q } : {}) }) })
-      .then((r) => writeDebugLog(r.ok ? "success" : "error", "RESULTS", `Feedback saved: ${f ?? "-"}${q ? " with the questions" : ""}${r.ok ? "" : ` (failed ${r.status})`}`))
+      .then((r) => { writeDebugLog(r.ok ? "success" : "error", "RESULTS", `Feedback saved: ${f ?? "-"}${q ? " with the questions" : ""}${r.ok ? "" : ` (failed ${r.status})`}`); if (r.ok) reviewThumbsDown(); })
       .catch(() => writeDebugLog("error", "RESULTS", "Feedback not saved"));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prescriptionId]);
@@ -905,14 +922,16 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   }, []);
   const onQuestionnaire = useCallback((q: Questionnaire, how: "finished" | "timed_out") => {
     const answered = Object.keys(q.answers).length;
-    if (answered || q.skipped.length) {
+    if (answered || q.skipped.length || q.overall || q.comment) {
       questionnaireRef.current = q;
       feedbackRef.current = feelingOf(q.answers);
     }
     writeDebugLog("success", "SESSION", `Questions ${how === "finished" ? "answered" : "timed out"}: ${answered} of ${QUESTIONS.length}`,
-      QUESTIONS.map((x) => `${x.id}=${answerWords(x.id, q.answers[x.id]) ?? (q.skipped.includes(x.id) ? "skipped" : "-")}`).join(", "));
+      [...QUESTIONS.map((x) => `${x.id}=${answerWords(x.id, q.answers[x.id]) ?? (q.skipped.includes(x.id) ? "skipped" : "-")}`),
+        `overall=${q.overall ?? "-"}`, `comment=${q.comment ? `${q.comment.length} characters` : "-"}`].join(", "));
     const pain = q.answers.pain ?? 0;
-    voice.say({ source: "celebrate", interrupt: true, cutOwn: true, text: !answered ? "That's okay. Thank you for today."
+    voice.say({ source: "celebrate", interrupt: true, cutOwn: true, text: q.overall === "down" ? THUMBS_DOWN_LINE
+      : !answered && !q.overall && !q.comment ? "That's okay. Thank you for today."
       : pain >= 4 || q.answers.pain_change === 1 ? "Thank you for telling me. Your physio will see your answers and can adjust things for you."
       : "Thank you! Your physio will see your answers." });
     sendFeedback();
@@ -2009,6 +2028,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           feedbackRef.current = null;
           questionnaireRef.current = null;
           feedbackSentRef.current = false;
+          reviewAskedRef.current = false;
           resultIdRef.current = null;
           setFeedbackListen(false);
           setFeedbackAsk(true); // the questions end themselves (answered, or IDLE_MS with nothing tapped)
@@ -2440,11 +2460,12 @@ The app does not record pain or symptoms: never state that pain was or was not r
           writeDebugLog("success", "GOALS", `Goal${achieved.length === 1 ? "" : "s"} achieved: ${achieved.join("; ")}`);
           setSessionSummary((s) => (s ? { ...s, trophies: achieved } : s));
         }
+        reviewAskedRef.current = false;
         if ((feedbackRef.current || questionnaireRef.current) && !feedbackSentRef.current) {
           // Sent with the results only if it was chosen before they went; otherwise now.
           resultIdRef.current = out.id ?? null;
           sendFeedback();
-        } else resultIdRef.current = out.id ?? null;
+        } else { resultIdRef.current = out.id ?? null; reviewThumbsDown(); } // a thumbs down that went with the results
       }
       else writeDebugLog("error", "RESULTS", `Saving results failed (${res.status})`, out.error ?? "");
 

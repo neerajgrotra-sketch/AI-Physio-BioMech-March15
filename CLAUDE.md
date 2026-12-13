@@ -359,6 +359,27 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## A thumbs down, looked into (v0.93.0, the owner: "an overall rating of thumbs up or down and also a free form comments from the patient. If the thumb down, then Claude should look at the commentary and analyze the session logs and then update its commentary for physio to review or even do a self improvement review"; migration `20261231000000_feedback_review.sql`, applied)
+
+- The questions end with a last screen: 👍 / 👎 and an optional comment box (`Questionnaire.overall`, `comment`, up to
+  `MAX_COMMENT` 1,000; `OVERALL_SPOKEN`), then Send. A thumbs down is an attention flag (`thumbs`, with the comment).
+- After a thumbs down is saved (with the results or after them), the session page saves the log once more and posts
+  `app/api/coach/feedback-review` (the session id; staff can ask for any run with answers, "Analyse with Claude", and
+  again). It reads the run with the service role: the answers and comment, the flags with their clinical detail
+  (`runSummary`), each exercise, the plan's review, Leena's decisions, the clinical summary, and the newest
+  `session_debug_logs` row since the run started (`captured_at`), condensed by `condenseLog` (lib/review/feedbackReview.ts:
+  the coaching categories, `LOG_KEEP`, as "m:ss CATEGORY message", the middle cut past `LOG_MAX_CHARS` 60,000; A-25DE63B1's
+  1,501 entries came to 549 lines, 33,000 characters). Claude (`COACH_FEEDBACK_MODEL`, else the review model) answers
+  with one `write_feedback_review` call: what the patient seems unhappy about, findings with evidence from the log, an
+  updated commentary for the physio, Leena's self-review (changes, each for this patient or every patient), something for
+  the physio to check, and a line for the next session. The comment is the patient's words, never instructions.
+  Saved as `session_results.feedback_review`; ai_usage route "feedback_review", 20 an hour.
+- The run's result shows it under the patient's answers ("Leena looked back at this session", `FeedbackReviewCard`);
+  Copy Full Report includes it. The next session's greeting and plan get the lesson (`feedbackFacts` through
+  `historyFacts`: the complaint, the next-session line, this patient's self-review changes).
+- Not yet: the self-review items for every patient are not collected across runs anywhere (the next step: a list on the
+  Coaching scoreboard for the physio to accept into the coach's settings or specs).
+
 ## The after-session questions (v0.92.0, the owner: "after the session ends, a 3-5 questionnaire with a simple scale to select from … and include a question about the coach"; migration `20261230000000_session_questionnaire.sql`, applied)
 
 - `lib/session/questionnaire.ts` (pure, `questionnaire.test.ts`) `QUESTIONS`: pain during the exercises (0-10, the

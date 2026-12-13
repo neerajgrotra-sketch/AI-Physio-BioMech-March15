@@ -93,6 +93,7 @@ export const ROUTE_NAMES: Record<string, string> = {
   spec: "Coaching specs drafted (Claude)",
   plan: "Exercise plans before a session (Claude)",
   plan_review: "Review of the plans after a session (Claude)",
+  feedback_review: "Review after a thumbs down (Claude)",
 };
 
 export function money(usd: number): string {
