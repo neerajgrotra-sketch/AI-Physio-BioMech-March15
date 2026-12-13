@@ -35,6 +35,8 @@ export type MoveEvent =
   /** v0.81.0, the set-up goal: a line for the log, and placement (holding still) to start over. */
   | { kind: "setup_log"; tag: string; text: string }
   | { kind: "setup_restart" }
+  /** v0.93.1: the stand question can't tell sitting from standing: Leena's look at one still picture is wanted. */
+  | { kind: "posture_look" }
   /** v0.82.0, the fall check: a line for the log. */
   | { kind: "fall_log"; text: string }
   /** v0.83.0, the stop signal: a line for the log. */

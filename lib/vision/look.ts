@@ -22,10 +22,12 @@
 
 import type { PoseLandmarksMap } from "@/lib/types/pose";
 
-export type LookWhy = "station" | "poor_scan" | "cant_place" | "misses" | "calibration";
+export type LookWhy = "station" | "poor_scan" | "cant_place" | "misses" | "calibration" | "posture";
 
 export const MAX_LOOKS = 8;
 export const GAP_MS = 20_000;
+/** v0.93.1: looks to tell sitting from standing, a session. */
+export const POSTURE_LOOKS = 2;
 export const STUCK_MS = 30_000;
 export const MISSES = 3;
 export const MAX_SAY = 180;
@@ -148,6 +150,20 @@ export class VisionWatch {
   }
   /** The answer (or its failure) is back. */
   done() { this.busy = false; }
+
+  /** v0.93.1: the stand question can't tell sitting from standing from the legs (out of the picture). Not held back by
+   *  the gap between looks; at most `POSTURE_LOOKS` a session. "now", "wait" (another look is in flight) or "never". */
+  posture(t: number): { trig: LookTrigger | null; state: "now" | "wait" | "never" } {
+    const k = `posture:${this.postureN + 1}`;
+    if (this.n >= this.max || this.postureN >= POSTURE_LOOKS) return { trig: null, state: "never" };
+    if (this.busy) return { trig: null, state: "wait" };
+    this.postureN += 1;
+    this.seen.add(k);
+    // Not counted in the gap: the station's look (safety, the space) comes moments later, once placed.
+    this.n += 1; this.busy = true; void t;
+    return { trig: { why: "posture", key: String(this.postureN) }, state: "now" };
+  }
+  private postureN = 0;
 
   /** A station has just been placed for the first time. */
   placed(t: number, station: string): LookTrigger | null {
@@ -283,7 +299,7 @@ export function cleanSpace(v: unknown): Space | null {
   return out as Space;
 }
 
-const LOOK_WHYS: LookWhy[] = ["station", "poor_scan", "cant_place", "misses", "calibration"];
+const LOOK_WHYS: LookWhy[] = ["station", "poor_scan", "cant_place", "misses", "calibration", "posture"];
 /** The looks saved with a session's results, checked (the browser sends them). */
 export function cleanLooks(raw: unknown): LookRecord[] | undefined {
   if (!Array.isArray(raw) || !raw.length) return undefined;
@@ -358,12 +374,13 @@ const WHY_WORDS: Record<LookWhy, string> = {
   cant_place: "placing was taking a long time",
   misses: "several reps in a row did not count",
   calibration: "the calibration lift, at its hold",
+  posture: "to see whether they are sitting or standing",
 };
 
 /** One line for What Leena learned / the log. */
 export function noteLine(why: LookWhy, v: Verdict): string {
   const issues = v.issues.length ? ` Issues: ${v.issues.map((i) => i.detail || i.kind.replace(/_/g, " ")).join("; ")}.` : "";
-  if (why === "calibration" && v.pose) return `Look (${WHY_WORDS[why]}): ${poseLine(v.pose)}.${issues}`.replace(/\.\./g, ".").slice(0, 200);
+  if ((why === "calibration" || why === "posture") && v.pose) return `Look (${WHY_WORDS[why]}): ${poseLine(v.pose)}.${issues}`.replace(/\.\./g, ".").slice(0, 200);
   return `Look (${WHY_WORDS[why]}): ${v.scene || (v.ok ? "set-up fine" : "see issues")}.${issues}`.replace(/\.\./g, ".").slice(0, 200);
 }
 
@@ -379,6 +396,7 @@ export function lookText(a: LookAsk): string {
     a.aids?.length ? `Aids from their profile: ${a.aids.join(", ")}.` : "",
     a.detail ? `What the measurements show: ${clip(a.detail, 300)}.` : "",
     a.why === "calibration" ? "This picture was taken while the patient holds the calibration lift: fill pose with what the arms are doing." : "",
+    a.why === "posture" ? "The body points can't tell whether the patient is sitting or standing (the legs may be out of the picture): fill pose, above all posture (seated or standing; unclear only when you really can't tell). The arms may be doing anything." : "",
     "The picture is the raw camera frame, not mirrored: the patient's left side appears on the right of the picture. Their face is pixelated on purpose.",
   ];
   return lines.filter(Boolean).join("\n");

@@ -314,6 +314,15 @@ describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
     expect(c.result().lowered).toBe("fully");
   });
 
+  it("v0.93.1 (run A-635414C9): a still arm read with the camera's frame-to-frame jitter counts as still", () => {
+    const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+    // 20-24° with a 30° flicker every 20th frame: the full spread (10°) used to fail the 6° band every time.
+    const jitter = Array.from({ length: 200 }, (_, k): Frame => ({ m: k % 20 === 7 ? 30 : 20 + (k % 5), other: 25 + (k % 3) }));
+    play(c, [...hold(20, 2000), ...jitter]);
+    expect(c.introStep).not.toBe("rest");
+    expect(c.result().restStep).toMatchObject({ still: true });
+  });
+
   it("the rest step waits for the resting baseline, and counts restarts while they move", () => {
     const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
     play(c, [...hold(20, 2000), ...hold(20, REST_MS + 1000, { ready: false })]);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { StandInvite, PostureWatch, SIT_ACCEPT_MS, ASK_AFTER_MS, LINES, CLOSE_CLEAR_MS, type PostureFrame } from "./standInvite";
+import { StandInvite, PostureWatch, SIT_ACCEPT_MS, ASK_AFTER_MS, LINES, CLOSE_CLEAR_MS, HAND_LOOK_MS, type PostureFrame } from "./standInvite";
 
 const seated: PostureFrame = { legs: "seated", hipY: 0.9, torso: 0.3 };
 const standing: PostureFrame = { legs: "standing", hipY: 0.6, torso: 0.3 };
@@ -253,5 +253,94 @@ describe("StandInvite: step back is steady", () => {
     }
     // The run really came close and moved back four times (0-14 s, 25-51 s, 63-68 s); live it switched 11 times in 45 s.
     expect(flips).toBeLessThanOrEqual(8);
+  });
+});
+
+// v0.93.1, run A-635414C9: the patient stood up and stepped back with the knees below the picture (hips in view at
+// 0.83-0.91), so the legs never said standing. The stand question assumed "seated" from the hips a second after they
+// first showed, the hips never rose after that, and a raised hand then made it "we'll do them seated".
+describe("StandInvite: standing with the legs out of the picture (run A-635414C9)", () => {
+  const standingHips = hipsOnly(0.86);
+
+  it("never assumes seated from the hips: asks without claiming either, and wants Leena's look", () => {
+    const inv = new StandInvite("soft");
+    const a = run(inv, 0, 3 * ASK_AFTER_MS + 500, standingHips);
+    expect(inv.watch.get()).toBeNull();
+    expect(inv.state).toBe("asking");
+    expect(inv.ask).not.toContain("sitting");
+    expect(a.filter((s) => s.wantLook)).toHaveLength(1);
+  });
+
+  it("the look sees standing: done, standing, told so (not praised for standing up)", () => {
+    const inv = new StandInvite("soft");
+    run(inv, 0, 3 * ASK_AFTER_MS + 500, standingHips);
+    inv.hint("standing");
+    const b = run(inv, 3 * ASK_AFTER_MS + 533, 3 * ASK_AFTER_MS + 1000, standingHips);
+    expect(b.find((s) => s.say)?.say?.text).toBe(LINES.seenStanding);
+    expect(inv.choice).toBe("standing");
+  });
+
+  it("a raised hand with the posture unknown waits for the look; seen standing, it isn't taken as seated", () => {
+    const inv = new StandInvite("soft");
+    const T = 3 * ASK_AFTER_MS + 500;
+    run(inv, 0, T, standingHips);
+    const h = run(inv, T + 33, T + 3000, standingHips, true, T + 33);
+    expect(h.every((s) => s.pending)).toBe(true);
+    expect(h.some((s) => s.event?.includes("waiting for Leena's look"))).toBe(true);
+    inv.hint("standing");
+    const b = run(inv, T + 3033, T + 3500, standingHips);
+    expect(inv.choice).toBe("standing");
+    expect(b.find((s) => s.event)?.event).toMatch(/seen standing.*not taken as seated/);
+  });
+
+  it("the look can't tell, or never comes: the raised hand means seated, as before", () => {
+    const a = new StandInvite("soft");
+    const T = 3 * ASK_AFTER_MS + 500;
+    run(a, 0, T, standingHips);
+    run(a, T + 33, T + 1000, standingHips, true, T + 33);
+    a.hint(null);
+    run(a, T + 1033, T + 1100, standingHips);
+    expect(a.choice).toBe("seated");
+
+    const b = new StandInvite("soft");
+    run(b, 0, T, standingHips);
+    const w = run(b, T + 33, T + HAND_LOOK_MS + 200, standingHips, true, T + 33);
+    expect(b.choice).toBe("seated");
+    expect(w.find((s) => s.event?.startsWith("chose to stay seated"))!.t).toBeGreaterThanOrEqual(T + HAND_LOOK_MS);
+  });
+
+  it("seen seated by the legs, a raised hand is taken at once (no look)", () => {
+    const inv = new StandInvite("soft");
+    const a = run(inv, 0, S + 1500, seated, true, S + 500);
+    expect(a.some((s) => s.wantLook)).toBe(false);
+    expect(inv.choice).toBe("seated");
+  });
+
+  it("the legs win over the look", () => {
+    const inv = new StandInvite("soft");
+    run(inv, 0, S + 500, seated);
+    inv.hint("standing");
+    expect(inv.watch.get()).toBe("seated");
+  });
+
+  it("after the look says standing, the hips dropping is sitting down (the watch tracks from there)", () => {
+    const inv = new StandInvite("soft");
+    const T = 3 * ASK_AFTER_MS + 500;
+    run(inv, 0, T, standingHips);
+    inv.hint("standing");
+    run(inv, T + 33, T + 500, standingHips);
+    const down = run(inv, T + 600, T + 5000, hipsOnly(0.86 + 0.3 * 0.6));
+    expect(down.find((s) => s.say)?.say?.text).toBe(LINES.satLater);
+    expect(inv.choice).toBe("seated");
+  });
+});
+
+describe("PostureWatch: assume", () => {
+  it("the first look's and the stand question's watches never assume; the default one still does", () => {
+    const legs = new PostureWatch(1500, true), ask = new PostureWatch(1500, false, false), old = new PostureWatch(1500);
+    for (let t = 0; t <= 2000; t += 33) { legs.update(t, hipsOnly(0.8)); ask.update(t, hipsOnly(0.8)); old.update(t, hipsOnly(0.8)); }
+    expect(legs.get()).toBeNull();
+    expect(ask.get()).toBeNull();
+    expect(old.get()).toBe("seated");
   });
 });

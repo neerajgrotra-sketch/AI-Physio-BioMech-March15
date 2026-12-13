@@ -2160,8 +2160,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const vw = visionRef.current;
     const p = sessionQueue.getActivePrescription();
     const image = p ? grabFrame(videoElementRef.current, landmarks ?? {}, inferenceLoop.otherPeople()) : null;
+    // v0.93.1: the stand question waits on a posture look: every way out answers it (null: couldn't tell).
+    const answerPosture = (posture: string | null | undefined) => {
+      if (trig.why !== "posture") return;
+      framingIntelligence.postureHint(posture === "seated" || posture === "standing" ? posture : null);
+    };
     if (!p || !image) {
       vw.done();
+      answerPosture(null);
       writeDebugLog("info", "VISION", `No look (${trig.why}): ${p ? "no face found to blur, nothing sent" : "no exercise"}`);
       if (fallback) voice.say({ source: "system", text: fallback });
       return;
@@ -2189,6 +2195,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       v = j.verdict ?? null; model = j.model ?? ""; err = j.error ?? (r.ok ? null : `HTTP ${r.status}`);
     } catch (e) { err = e instanceof Error ? e.message : String(e); }
     vw.done();
+    answerPosture(v?.pose?.posture ?? null);
     if (!v) {
       writeDebugLog("warning", "VISION", `No answer (${err ?? "no report"}, ${Date.now() - t0} ms)`);
       if (fallback && !flowRef.current.over) voice.say({ source: "system", text: fallback });
@@ -3190,6 +3197,16 @@ At most two short natural spoken sentences. No lists.`
             writeDebugLog(sum.rating === "good" ? "success" : sum.rating === "fair" ? "info" : "warning", "SCAN", scanLine(sum));
           }
         }
+        // v0.93.1 (run A-635414C9): the stand question can't tell sitting from standing (the legs out of the picture):
+        // one still picture to Leena's look settles it. No look possible: the question carries on as before.
+        if (framingIntelligence.postureLookWanted() && !flowRef.current.over) {
+          if (!visionOn()) framingIntelligence.postureHint(null);
+          else {
+            const pl = visionRef.current.posture(Date.now());
+            if (pl.trig) void lookForRef.current(pl.trig, (frame as any)?.landmarks);
+            else if (pl.state === "never") framingIntelligence.postureHint(null);
+          }
+        }
         // v0.56.0: Leena's look, when a station is first placed, or placing has been stuck a while with the patient in view.
         if (visionOn() && !flowRef.current.over && (flowRef.current.phase === "placing" || sessionPhaseRef.current === "running")) {
           const pV = sessionQueue.getActivePrescription();
@@ -3197,7 +3214,8 @@ At most two short natural spoken sentences. No lists.`
           const pre = framingIntelligence.prerequisiteResultRef.current;
           const vw = visionRef.current;
           let trig: LookTrigger | null = null;
-          if (key && pre.allMet && visionPlacedRef.current !== key) { visionPlacedRef.current = key; trig = vw.placed(Date.now(), key); }
+          if (key && pre.allMet && visionPlacedRef.current !== key && !vw.inFlight) { // v0.93.1: not lost behind a look in flight
+            visionPlacedRef.current = key; trig = vw.placed(Date.now(), key); }
           else if (key) {
             // Not while she is still looking or asking the stand question: those wait on the patient, not the set-up.
             const id = pre.failures[0]?.id ?? "";

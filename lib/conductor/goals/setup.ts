@@ -128,8 +128,9 @@ export class SetupGoal implements Goal {
       const st = invite.update(t, inp.posture, inp.seen, pressed, inp.seen && inp.tooClose);
       if (st.event) {
         log("STAND", `${st.event}${invite.choice ? ` (choice: ${invite.choice})` : ""}, posture ${invite.watch.get() ?? "?"}`);
-        if (pressed) log("STAND", r.raised ? "hand raised: staying seated" : "stay seated clicked");
+        if (pressed && invite.choice === "seated") log("STAND", r.raised ? "hand raised: staying seated" : "stay seated clicked");
       }
+      if (st.wantLook) events.push({ kind: "posture_look" });
       // "system", so the placement's "Perfect" waits for it.
       if (st.say) say = { text: st.say.text, source: "system", key: st.say.key, kind: st.say.key };
       standPending = st.pending;

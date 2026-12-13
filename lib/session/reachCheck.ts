@@ -197,6 +197,12 @@ export const REST_MS = 3000;
 export const REST_BAND = 6;
 /** v0.73.1: the frames left out at each end when judging still (a glitch frame or two; a real move lasts longer). */
 export const REST_TRIM = 2;
+/** v0.93.1 (run A-635414C9): and at least this share of the frames at each end. Facing the camera, an arm resting
+ *  still reads within about ±5° frame to frame, so the full spread of 90 frames passed the band only by luck: Leena
+ *  said "keep still" to a still arm. Without the odd frames either end it is the arm; a real move still widens it. */
+export const REST_TRIM_SHARE = 0.1;
+/** ...but no more than this many frames (0.2 s), so a real move after a long still spell is never trimmed away. */
+export const REST_TRIM_MAX = 6;
 export const REST_NAG_MS = 8000;
 export const REST_GIVE_MS = 20000;
 /** The other arm `WRONG_RISE` above where it rested for `WRONG_MS` is the wrong arm (before the lift) or both arms. */
@@ -606,7 +612,7 @@ export class ReachCheck {
     const spread = (v: number[]) => {
       const f = v.filter(Number.isFinite).sort((a, b) => a - b);
       if (!f.length) return 0;
-      const cut = f.length >= 10 ? REST_TRIM : 0;
+      const cut = f.length >= 10 ? Math.min(REST_TRIM_MAX, Math.max(REST_TRIM, Math.floor(f.length * REST_TRIM_SHARE))) : 0;
       return f[f.length - 1 - cut] - f[cut];
     };
     if (metric !== null) this.restTail.push({ t: nowMs, m: metric, o: s.other ?? NaN });
