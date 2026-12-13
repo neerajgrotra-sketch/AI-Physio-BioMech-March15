@@ -425,6 +425,16 @@ describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
       expect(c.result().refs).toEqual({});
       expect(c.act("standard")).toBe(false);
     });
+    it("v0.99.0: the start budget ran out: the check ends with the usual settings, recorded as time", () => {
+      const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+      play(c, toLift());
+      expect(c.timeUp()).toBe(true);
+      const said = play(c, hold(20, 300), 1500, 20000);
+      expect(said[0].text).toMatch(/standard settings/);
+      expect(c.stage).toBe("done");
+      expect(c.result().skipped).toBe("time");
+      expect(c.timeUp()).toBe(false);
+    });
     it("show_again: back to her demonstration, then a good lift is learned", () => {
       const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
       play(c, [...toLift(), ...goodLift({ straight: false })]);

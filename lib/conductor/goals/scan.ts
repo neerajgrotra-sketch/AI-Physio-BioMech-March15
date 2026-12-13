@@ -126,8 +126,18 @@ export class ScanGoal implements Goal {
 
   done(): boolean { return this.phase === "done"; }
 
+  /** v0.99.0 (docs/LEENA.md Part 7 A2): the start budget ran out: the scan ends with what it has. False if already done. */
+  timeUp(): boolean {
+    if (this.phase === "done") return false;
+    this.phase = "done";
+    this.outOfTime = true;
+    return true;
+  }
+  private outOfTime = false;
+
   outcome(): string {
     const r = this.results[this.results.length - 1];
+    if (this.outOfTime) return `ended by the start's time limit${r ? ` (last scan ${r.rating})` : ""}`;
     return r ? `${r.rating} · seen ${r.seenPct}% · lighting ${r.lighting}${this.results.length > 1 ? ` (${this.results.length} scans)` : ""}` : "no scan";
   }
 

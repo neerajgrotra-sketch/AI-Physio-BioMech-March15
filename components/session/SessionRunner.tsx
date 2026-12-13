@@ -44,6 +44,7 @@ import type { ExercisePrescription } from "@/lib/types/exercise";
 import { REST_FIRST_LINE, REST_FIRST_SAY_MS, SCAN_STILL_AGAIN_LINE, SCAN_STILL_LINE } from "@/lib/session/scanHold";
 import { SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lightingOf, scanLine, type ScanSummary } from "@/lib/session/scanQuality";
 import { SCAN, ScanGoal } from "@/lib/conductor/goals/scan";
+import { StartBudget, type HoldKind } from "@/lib/conductor/startBudget";
 import { FALL, FALL_LINES, FallGoal } from "@/lib/conductor/goals/fall";
 import { STOP, STOP_LINES, STOP_TELL_LINE, StopGoal, type StopChoice } from "@/lib/conductor/goals/stop";
 import { FallWatch, fallLine } from "@/lib/safety/fallWatch";
@@ -746,6 +747,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const afterCalibRef = useRef<{ stage: "closing" | "intro"; at: number; quietAt: number | null } | null>(null);
   // v0.98.0 (docs/LEENA.md Part 7): how long the start took, for the log: camera on, placed, the reps open.
   const startClockRef = useRef<{ cam: number; placed: number | null; logged: boolean } | null>(null);
+  // v0.99.0 (docs/LEENA.md Part 7 A2): every hold on an exercise's start, timed against its limit (startBudget.ts).
+  const startBudgetRef = useRef(new StartBudget());
+  const budgetSummaryRef = useRef<{ key: string; said: boolean } | null>(null);
   const heldVisionLineRef = useRef<string | null>(null);
   const openLightAtRef = useRef(0);
   // The session's one picture of where it is (lib/conductor/flow.ts): phase (ending / done replace the old
@@ -3807,6 +3811,49 @@ At most two short natural spoken sentences. No lists.`
             narratorRef.current.update(null, false);
             ghostReadyStartRef.current = performance.now();
           }
+        }
+      }
+      {
+        // v0.99.0 (docs/LEENA.md Part 7 A2): intelligence advises, never blocks. Once placed, each hold on this
+        // exercise's start (the arm calibration, the station's scan, the words after calibration) has a time limit;
+        // when it runs out the hold is released here and logged. The footing (not placed) and safety pause the clock.
+        const key = String(sessionQueue.getActiveQueueIndex());
+        const holds: HoldKind[] = [];
+        if (reachRef.current !== null || reachDue()) holds.push("calibration");
+        if (scanHeld()) holds.push("scan");
+        if (afterCalibRef.current !== null) holds.push("after_calibration");
+        const running = sessionPhaseRef.current === "running" && !restScreenRef.current && !flowRef.current.over;
+        const cur = conductorRef.current.current;
+        const b = startBudgetRef.current;
+        const u = b.update(snapNow, { key, placed: running && flowRef.current.placement.locked, safety: cur === FALL || cur === STOP, holds: running ? holds : [] });
+        for (const h of [...u.release, ...u.overdue]) {
+          const fresh = u.release.includes(h);
+          if (fresh) writeDebugLog("warning", "START", b.releaseLine(h));
+          if (h === "calibration") {
+            const rc = reachRef.current;
+            if (rc && rc.stage !== "done") rc.timeUp();
+            // The checks not started yet (one still due, or the other arm's) are left: the usual settings.
+            const n = reachChecksRef.current.length;
+            for (let i = scanPlanRef.current.nextReach(n); i !== null; i = scanPlanRef.current.nextReach(n)) scanPlanRef.current.markReached(i);
+            // No check under way: the exercise intro held for it is given now.
+            if (!rc && deferredIntroRef.current && !scanHeld()) {
+              deferredIntroRef.current = false;
+              ghostReadyStartRef.current = performance.now();
+              narratorRef.current.reset();
+              writeDebugLog("info", "COACHING", "Calibration released by the start's time limit: exercise intro");
+              coachingCallbacksRef.current.onExerciseStarted(Date.now());
+            }
+          } else if (h === "scan") {
+            if (scanGoalRef.current?.timeUp() && fresh) writeDebugLog("info", "SCAN", "ended by the start's time limit");
+          } else if (h === "after_calibration" && afterCalibRef.current) {
+            afterCalibRef.current.at = 0; // the closing line and the intro are not waited for: the reps open
+          }
+        }
+        const bs = budgetSummaryRef.current;
+        if (!bs || bs.key !== key) budgetSummaryRef.current = { key, said: false };
+        else if (!bs.said && running && flowRef.current.placement.locked && holds.length === 0 && b.totalMs > 0) {
+          bs.said = true;
+          writeDebugLog("info", "START", `Exercise ${Number(key) + 1}: ${b.summary()}`);
         }
       }
       {

@@ -59,7 +59,7 @@ export type ReachResult = {
   peak: number | null;        // highest measured angle (the scale reps are judged on)
   peak3d: number | null;      // BlazePose's 3D estimate at the top, when it had one
   reached: boolean;           // the peak made the exercise's target
-  skipped: null | "no_lift" | "stuck" | BrokenRule;  // never lifted; "stuck" (v0.94.0): Leena's look chose the usual settings; or (v0.71.0) a rule broken `MAX_FAILS` times (the last one):
+  skipped: null | "no_lift" | "stuck" | "time" | BrokenRule;  // never lifted; "stuck" (v0.94.0): Leena's look chose the usual settings; or (v0.71.0) a rule broken `MAX_FAILS` times (the last one):
   // nothing is learned and the usual settings are used
   /** v0.55.0: only small lifts, twice (under `REAL_LIFT_DEG` above where the arm rested); the peak is still the range. */
   small: boolean;
@@ -350,6 +350,18 @@ export class ReachCheck {
    * arms where they are now; "standard": the check ends with the usual settings (nothing learned, `skipped` "stuck");
    * "show_again": back to her demonstration. False when the move doesn't fit the check's step now.
    */
+  /**
+   * v0.99.0 (docs/LEENA.md Part 7 A2): the start budget ran out (lib/conductor/startBudget.ts): the check ends with the
+   * usual settings, as a "standard" move does, recorded as `skipped` "time". False when it has already ended.
+   */
+  timeUp(): boolean {
+    if (this.stage === "done") return false;
+    this.pending = "standard";
+    this.outOfTime = true;
+    return true;
+  }
+  private outOfTime = false;
+
   act(move: StuckReachMove): boolean {
     if (this.stage === "done") return false;
     if (move === "accept_rest" && !this.inRestStep) return false;
@@ -392,7 +404,7 @@ export class ReachCheck {
     if (this.pending && canSpeak && this.pending !== "accept_rest") {
       const move = this.pending; this.pending = null;
       if (move === "standard") {
-        this.skipped = "stuck";
+        this.skipped = this.outOfTime ? "time" : "stuck";
         this.peak = null; this.peak3d = null; this.offsets = []; this.diffs = [];
         this.planes = []; this.elbows = []; this.armPlanes = { right: [], left: [] }; this.armElbows = { right: [], left: [] };
         this.go("done", nowMs);

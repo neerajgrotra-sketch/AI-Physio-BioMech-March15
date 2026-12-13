@@ -359,6 +359,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## The start budget (v0.99.0, docs/LEENA.md Part 7 A2, the owner: "do step 2")
+
+- `lib/conductor/startBudget.ts` (pure, `startBudget.test.ts`) `StartBudget`: per exercise (the queue index), each hold
+  on the start once placed is timed: `calibration` (a check running or due) `HOLD_LIMIT_MS` 90 s, `scan` (the station's
+  scan goal) 30 s, `after_calibration` (the closing line and intro) 45 s, all together `TOTAL_LIMIT_MS` 120 s. The clock
+  runs only while placed, running, not resting and with no fall check or stop signal open (the footing and safety are
+  never timed out); a frame gap counts at most `MAX_STEP_MS`. A hold over its limit is released once (`release`) and
+  kept enforced while still active (`overdue`).
+- SessionRunner (`startBudgetRef`, just before the after-calibration block) carries a release out: the check ends with
+  the usual settings (`ReachCheck.timeUp`, `skipped` "time", outcome "time" on the calibration record, a set-up flag)
+  and the checks not started are marked done (the held intro is given if none was under way); the scan ends
+  (`ScanGoal.timeUp`); after calibration the reps open at once. START log lines: each release, and per exercise what
+  held its start and for how long (`summary`).
+
 ## Intelligence advises, never blocks (v0.98.0, docs/LEENA.md Part 7, the owner: "make Leena super intelligent … act like a real coach, position the user properly"; "write the plan and build it")
 
 - The rule for every part of Leena: only the footing (the camera can't measure this exercise yet) and safety (fall,

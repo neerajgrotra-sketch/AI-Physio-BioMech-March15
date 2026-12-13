@@ -451,9 +451,10 @@ when it runs out.
 | Hold | Limit |
 |---|---|
 | Placement (footing) | Until measurable. Framing complaints no longer hold once it is (v0.98.0) |
-| The arm calibration | Rest step 20 s, two broken rules then standard settings, the stuck look; several steps per arm (A3 below) |
-| The station's spoken scan | Ask 9 s at most, one more try after a poor scan |
-| After calibration | Closing line 20 s at most, the intro 25 s at most |
+| The arm calibration | Its own steps' limits, and since v0.99.0 the start budget: 90 s per exercise, then the usual settings |
+| The station's spoken scan | Its own limits, and the start budget: 30 s, then it ends with what it has |
+| After calibration | Closing line 20 s and the intro 25 s at most, and the start budget: 45 s |
+| All of these together | The start budget: 120 s per exercise, counted only while placed and safe (v0.99.0) |
 | Someone else in view at placement (person lock) | 20 s, or once they're alone |
 | Fall check, stop signal | Until answered (safety) |
 
@@ -471,7 +472,7 @@ when it runs out.
 | Step | What | Status |
 |---|---|---|
 | A1 | The rule written down. The footing check (`measurable.ts`), with framing complaints turned into advice. The first look's "too close" no longer holds a measurable patient. The opening scorecard. The START log line | v0.98.0 |
-| A2 | A start budget: every hold above reports to one place with its limit, and anything over it is released and logged. The scorecard extended past placement to the reps opening (a replay of the calibration and the intro) | Next |
+| A2 | A start budget (`lib/conductor/startBudget.ts`): every hold above reports to one place with its limit, counted only while placed and safe; anything over it is released (the calibration ends with the usual settings, recorded as "time"; the scan ends; the reps open) and logged (START lines, with what held each exercise's start). Still to do: the scorecard past placement, which needs the calibration driven outside SessionRunner so it can be replayed | v0.99.0 |
 | A3 | Calibration learned from the first reps instead of a separate check (rest, reach and form references from reps 1-2, with the same guardrails). This changes what the physio sees on the result, so it needs the owner's decision first | Owner's decision |
 | A4 | Advice said once, after the start, at a quiet moment, and only when it would make the measuring better ("if you can move back a little, I'll see your raised arm better") | After A2 |
 | A5 | Scoring Leena's words on real runs: unneeded lines, contradictions, time to start; shown on the Coaching scoreboard | After A4 |
