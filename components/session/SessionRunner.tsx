@@ -33,7 +33,8 @@ import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ScanPlan, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
-import { MemoryRecorder, briefFromMemory, fallbackRefs, memoryLines, rememberLine, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
+import { MemoryRecorder, briefFromMemory, fallbackRefs, memoryLines, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
+import { makeSetupPlan, setupPlanLines, stationsOf } from "@/lib/setup/setupPlan";
 import { StuckWatch, stuckMove, kindOfKey, stuckLine, CAUSE_WORDS } from "@/lib/setup/stuck";
 import { VisionWatch, sayFor, noteLine, lookText, poseAgrees, poseLine, type IssueKind, type LookRecord, type LookTrigger } from "@/lib/vision/look";
 import { grabFrame } from "@/lib/vision/frameGrab";
@@ -1365,13 +1366,22 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     () => openerFor(patientName ? patientName.split(" ")[0] : "", new Date().getHours(), !patientHistory.sessions),
     [patientName, patientHistory.sessions]
   );
+  // v0.103.0 (docs/LEENA.md Part 8 M2): one set-up plan before Begin, from the stations and their positioning specs,
+  // the profile, and the memory of earlier sessions (lib/setup/setupPlan.ts). Shown on the welcome screen, its first
+  // position said as the camera comes on, logged at Begin. Advice only: placement still decides from the camera.
+  const setupPlan = useMemo(() => {
+    const m = initialPatientProfile?.mobility ?? {};
+    return makeSetupPlan({ stations: stationsOf(combinedQueue.map((q) => q.prescription)), mobility: m,
+      memory: capture ? null : lastSetup, standOffer: capture ? null : standAsk(m) });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [combinedQueue, lastSetup]);
   const cameraLine = useMemo(() => {
     const full = combinedQueue.some((q) => positionSetupFor(q.prescription).coverage === "full_body");
     // v0.32.0 (the owner's run A-5EB18B58): no outline instructions before the camera is on and she has seen the
     // patient; she only says she is turning it on to see them (the outline comes once she knows how they sit or stand).
     // v0.48.0: a volume tip first for a patient who is hard of hearing (the Brief's communication needs).
     const tip = brief?.patient.communication ? hearingTip(brief.patient.communication) : null;
-    return (tip ? tip + " " : "") + (full
+    return (tip ? tip + " " : "") + (setupPlan.say && !capture ? setupPlan.say + " " : "") + (full
       ? "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise. Make sure there's room for all of you, head to feet."
       : "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise.")
       // v0.56.0: Leena's look (said once, as the camera comes on).
@@ -1380,10 +1390,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       + (sessionVideo && !capture ? " As you agreed, I'll record a video of your exercises for your physio." : "")
       // v0.83.0: the stop signal, told once as the camera comes on.
       + (coach.stopSignalOn && !capture ? " " + STOP_TELL_LINE : "")
-      // v0.102.0 (docs/LEENA.md M1): how they were set up last time, so they can do the same (advice, never a gate).
-      + (lastSetup && !capture && rememberLine(lastSetup) ? " " + rememberLine(lastSetup) : "");
+      // v0.102.0 (docs/LEENA.md M1): set up the way they did last time (now part of the set-up plan, v0.103.0).
+      + (setupPlan.remembered && !capture ? " Setting up the way you did last time will make it quicker." : "");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combinedQueue, coach.visionOn, sessionVideo, coach.stopSignalOn, lastSetup]);
+  }, [combinedQueue, coach.visionOn, sessionVideo, coach.stopSignalOn, setupPlan]);
   useEffect(() => {
     if (prescriptionId && coach.naturalVoice) preloadLines([openerLine, cameraLine]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2702,6 +2712,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
     writeDebugLog("info", "SESSION", `Beginning — ${combinedQueue.length} exercise(s), patient: ${patientProfile.type}`, `app ${versionLabel()}`);
     if (planLines?.length) writeDebugLog("info", "PLAN", planLines[0], planLines.slice(1).join(" | "));
     if (!capture) { const ml = memoryLines(lastSetup); writeDebugLog("info", "MEMORY", ml[0], ml.slice(1).join(" | ")); }
+    { const sl = setupPlanLines(setupPlan); writeDebugLog("info", "SETUP", sl[0], sl.slice(1).join(" | ")); }
     // The coaching specs that coach this session (v0.84.0, docs/COACH_PLAN.md C1): approved by the clinic, given to the AI.
     for (const e of brief?.exercises ?? []) {
       writeDebugLog("info", "SPEC", e.spec ? `${e.name}: ${specLine(e.spec, e.specVersion ?? 1)}` : `${e.name}: no approved coaching spec`);
@@ -5252,12 +5263,8 @@ At most two short natural spoken sentences. No lists.`
                     )}
                     <div style={{ fontSize: isMobile ? 13 : 16, fontWeight: 700, letterSpacing: "0.08em", color: "#9DB8FF" }}>BEFORE YOU START</div>
                     <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: isMobile ? 8 : 14 }}>
-                      {[
-                        "Put the screen where you can see it, with the camera facing you.",
-                        "Sit on a firm chair, 2 to 3 metres back, so your whole body is in view.",
-                        "Leave room above your head to raise your arms.",
-                        "Turn the sound up: I'll talk you through each exercise.",
-                      ].map((t, i) => (
+                      {/* v0.103.0 (docs/LEENA.md M2): this session's set-up plan, not one fixed list for every session. */}
+                      {[...setupPlan.card.steps, "Turn the sound up: I'll talk you through each exercise."].map((t, i) => (
                         <li key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start", fontSize: isMobile ? 16 : "clamp(18px, 1.6vw, 24px)", color: "#EEF2FF", lineHeight: 1.3 }}>
                           <span style={{ flexShrink: 0, width: 10, height: 10, borderRadius: 5, background: "#3FB950", marginTop: "0.45em" }} />
                           {t}
