@@ -124,4 +124,12 @@ describe("the station scan on the conductor", () => {
     const r = simulate([g], STILL, { held: (t) => t < 4000, scan: () => ({ frame: GOOD, lighting: LIGHT }) });
     expect(r.events.find((e) => e.event === "chosen" && e.kind === "scan_ask")!.t).toBeGreaterThanOrEqual(4000);
   });
+
+  it("v0.99.0: the start budget ran out: the scan ends and its goal closes", () => {
+    const g = goal();
+    expect(g.timeUp()).toBe(true);
+    expect(g.done()).toBe(true);
+    expect(g.outcome()).toMatch(/time limit/);
+    expect(g.timeUp()).toBe(false);
+  });
 });

@@ -15,10 +15,18 @@ import {
   type TrackedPosition,
 } from "@/lib/positioning/positionCoach";
 import type { SessionFlow } from "./flow";
+import { ADVISORY, measurable } from "@/lib/positioning/measurable";
 
 export function placeFrame(flow: SessionFlow, tracker: PositionTracker, frame: PoseFrame | null, setup: PositionSetup,
   exerciseId: string, nowMs: number): { assessment: PositionAssessment; tracked: TrackedPosition } {
-  const assessment = assessPosition(frame, setup, { mirrored: true, handsCut: flow.placement.handsCut });
+  let assessment = assessPosition(frame, setup, { mirrored: true, handsCut: flow.placement.handsCut });
+  // v0.98.0 (docs/LEENA.md Part 7): a framing complaint (too close, the head or hips out of the picture, off to one
+  // side) never holds a session the camera can measure: the joints the exercise reads, and room for its movement, are
+  // in view. The complaint is kept as advice. Not after the hands left the picture (that room is then required).
+  if (!assessment.ok && assessment.issue && ADVISORY.has(assessment.issue.id) && !flow.placement.handsCut) {
+    const m = measurable(frame, setup);
+    if (m?.ok) assessment = { ok: true, issue: null, body: m.body, advice: assessment.issue };
+  }
   const facingWrong = !!assessment.issue && FACING_ISSUES.has(assessment.issue.id);
   if (flow.checkSetup(exerciseId, setupFamily(setup), facingWrong)) tracker.reset();
   // The hands left the picture (or anything else dropped the placement): the tracker starts over too.

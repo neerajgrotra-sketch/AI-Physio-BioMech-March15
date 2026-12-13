@@ -359,6 +359,43 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## The start budget (v0.99.0, docs/LEENA.md Part 7 A2, the owner: "do step 2")
+
+- `lib/conductor/startBudget.ts` (pure, `startBudget.test.ts`) `StartBudget`: per exercise (the queue index), each hold
+  on the start once placed is timed: `calibration` (a check running or due) `HOLD_LIMIT_MS` 90 s, `scan` (the station's
+  scan goal) 30 s, `after_calibration` (the closing line and intro) 45 s, all together `TOTAL_LIMIT_MS` 120 s. The clock
+  runs only while placed, running, not resting and with no fall check or stop signal open (the footing and safety are
+  never timed out); a frame gap counts at most `MAX_STEP_MS`. A hold over its limit is released once (`release`) and
+  kept enforced while still active (`overdue`).
+- SessionRunner (`startBudgetRef`, just before the after-calibration block) carries a release out: the check ends with
+  the usual settings (`ReachCheck.timeUp`, `skipped` "time", outcome "time" on the calibration record, a set-up flag)
+  and the checks not started are marked done (the held intro is given if none was under way); the scan ends
+  (`ScanGoal.timeUp`); after calibration the reps open at once. START log lines: each release, and per exercise what
+  held its start and for how long (`summary`).
+
+## Intelligence advises, never blocks (v0.98.0, docs/LEENA.md Part 7, the owner: "make Leena super intelligent … act like a real coach, position the user properly"; "write the plan and build it")
+
+- The rule for every part of Leena: only the footing (the camera can't measure this exercise yet) and safety (fall,
+  stop signal) may hold the start. Everything else (profile, stand offer, light, her look, the plan, better framing) is
+  advice: words, never a gate; anything that still waits has a time limit. Part 7 lists every remaining hold and its
+  limit, and the plan A1-A5 (A2 a start budget, A3 calibration from the first reps: the owner's decision, A4 advice
+  said after the start, A5 scoring her words).
+- `lib/positioning/measurable.ts` (pure, `measurable.test.ts`): arm raises and side bends (`judges`) are measurable
+  when the joints the angle reads are inside the picture (`EDGE`) at score 0.5: both shoulders, the exercising arm's
+  elbow and wrist (side bends: both hips), the upper arm at least `MIN_UPPER_ARM` 0.065 picture heights, and room for
+  the hand at `reachDeg` (`HAND_REACH` 1.9 upper arms; up by cos, out to its side for abduction, forward side on). Not
+  the head, not an arm raise's hips. `placeFrame` turns an `ADVISORY` framing complaint (too close, tilt up / down,
+  move left / right, too wide) into `assessment.advice` and an ok frame when this says measurable (not after the hands
+  left the picture). Knees and sit to stand keep assessPosition's rules.
+- `SetupGoal`: the first look's "too close" (`tooCloseIn`) no longer holds once the tracker has locked (run
+  A-635414C9's first recording locked at 9 s and waited to 51 s).
+- `lib/testing/openingScorecard.ts` / `.test.ts`: every saved recording replayed: when it was first measurable
+  (steady `STEADY_MS` 1.5 s), placed, placed live, lines said before; placement within `MAX_LAG_MS` 4 s of measurable
+  and never over `LATER_THAN_LIVE_MS` 2 s after live. Over the 45: every one that becomes measurable places within
+  1.5 s of it; A-D68334D1 (the arm out of the picture) and A-51BBDC07-3 (nobody) never do, as live. Run it before
+  every opening PR and put the table in the PR.
+- START log line once a session (SessionRunner `startClockRef`): camera on to placed, placed to reps open, total.
+
 ## The opening: ready when the camera can measure (v0.97.0, run A-635414C9, the owner: "they moved back enough that they could easily execute the right arm raise exercise, but … you kept forcing them to align it to the calibration figure. That was completely unnecessary")
 
 - Supersedes v0.96's outline-first opening (deciding / fitting stages, waiting on sitting or standing) and its v0.96.1
