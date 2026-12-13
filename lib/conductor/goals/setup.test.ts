@@ -102,6 +102,26 @@ describe("the session's set-up on the conductor", () => {
     expect(logs(r)).not.toContain("hand raised: staying seated");
   });
 
+  it("v0.93.1 (run A-635414C9): legs out of the picture, standing, a hand raised: Leena's look settles it as standing", () => {
+    const invite = new StandInvite("soft", null);
+    const g = new SetupGoal(new FirstLook(), invite);
+    let askAt = Infinity, placedAt = Infinity, hinted = false;
+    const r = simulate([g], STILL, {
+      setup: camera((t) => ({ legs: "unknown", hand: t >= askAt + 15000 && t < askAt + 17500 ? "up" : "down", placed: t >= placedAt })),
+      onTick: (t) => {
+        if (askAt === Infinity && g.view.failure?.id === "stand_choice") askAt = t;
+        if (!hinted && t >= askAt + 19000) { hinted = true; invite.hint("standing"); } // the look's answer
+        if (placedAt === Infinity && g.view.stage === "placing") placedAt = t + 3000;
+      },
+      maxMs: 60000,
+    });
+    expect(r.moves.filter((m) => m.ev.kind === "posture_look").length).toBeGreaterThanOrEqual(1);
+    expect(invite.choice).toBe("standing");
+    expect(heard(r)).toContain(LINES.seenStanding);
+    expect(heard(r)).not.toContain(LINES.sit);
+    expect(logs(r)).not.toContain("hand raised: staying seated");
+  });
+
   it("standing up answers it: 'Great job standing up!'", () => {
     const { r, invite } = ask((t, a) => ({ legs: t >= a + 13000 ? "standing" : "seated" }));
     expect(heard(r)).toContain(LINES.stood);

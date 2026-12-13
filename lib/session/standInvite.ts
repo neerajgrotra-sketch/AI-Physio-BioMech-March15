@@ -44,9 +44,20 @@ export class PostureWatch {
   private firstSeen: number | null = null;
   /** `legsOnly` (v0.42.3): a posture only from the legs, never assumed from the hips (Leena's first look: the owner's
    *  run A-36EC4E55, framed to the hips, was taken for seated without a leg in view). */
-  constructor(private steadyMs: number, private legsOnly = false) {}
+  /** `assume` (v0.93.1, run A-635414C9): with no leg reading, take the hips seen for a second as seated. The stand
+   *  question no longer does (it took a patient who had already stood up, legs below the picture, for seated, and the
+   *  hips never rose after that); once the posture is known, from the legs or Leena's look (`set`), the hips moving up
+   *  or down still change it. */
+  constructor(private steadyMs: number, private legsOnly = false, private assume = !legsOnly) {}
 
   get(): Posture | null { return this.value; }
+  /** v0.93.1: a posture known from elsewhere (Leena's look at a still picture), from these hips. */
+  set(p: Posture, f?: PostureFrame) {
+    this.value = p;
+    this.refHip = f?.hipY ?? this.lastHip ?? this.refHip;
+    this.otherSince = null;
+  }
+  private lastHip: number | null = null;
   setSteady(ms: number) { this.steadyMs = ms; }
 
   private raw(f: PostureFrame): Posture | null {
@@ -61,10 +72,11 @@ export class PostureWatch {
 
   /** Feed a frame; returns the posture it just switched to, if any. */
   update(nowMs: number, f: PostureFrame): Posture | null {
+    if (f.hipY !== null) this.lastHip = f.hipY;
     if (this.value === null) {
       // Start from the legs, or assume seated once the hips have been seen for a second with no leg reading.
       if (f.legs !== "unknown") { this.value = f.legs; this.refHip = f.hipY; return null; }
-      if (f.hipY === null || this.legsOnly) return null;
+      if (f.hipY === null || this.legsOnly || !this.assume) return null;
       this.firstSeen ??= nowMs;
       if (nowMs - this.firstSeen >= 1000) { this.value = "seated"; this.refHip = f.hipY; }
       return null;
@@ -127,6 +139,8 @@ export type InviteStep = {
   say?: InviteLine;
   /** Why the step ended or what changed, for the log. */
   event?: string;
+  /** v0.93.1: she can't tell from the legs whether they sit or stand: a look at one still picture is wanted. */
+  wantLook?: boolean;
 };
 
 export function askLines(mode: StandMode, support: string | null, seenSitting = true): { ask: string; retry: string } {
@@ -150,6 +164,8 @@ export const LINES = {
   stoodLater: "Great, you're standing now. Nice work!",
   /** v0.53.6: they chose to stand, then sat down: she goes along with it (the seated outline, she sits too). */
   satLater: "You've sat down. That's fine, we'll carry on seated. I'll sit with you.",
+  /** v0.93.1: her look at a still picture shows them standing (the legs are out of the picture). */
+  seenStanding: "I can see you're standing. Perfect, we'll do them standing.",
   /** v0.53.4: asked to stand, they are too close for her to see how they sit or stand. */
   close: "I can't see you properly from here. Please step back from the camera, so I can see you from head to toe.",
 };
@@ -159,11 +175,21 @@ export const CLOSE_RETRY = "Please step back, so I can see you from head to toe.
 /** v0.63.1 (run A-C6F01AAD, resumed): once too close, she must see them properly this long before going back to the
  *  stand question. "Too close" flickered on and off for 45 s, and she said "step back" and "please stand up" in turn. */
 export const CLOSE_CLEAR_MS = 2500;
+/** v0.93.1 (run A-635414C9): a raised hand with the posture unknown waits this long for her look before it is taken as
+ *  "stay seated" (the patient stood, legs below the picture, and the hand sat them down). */
+export const HAND_LOOK_MS = 12000;
 
 export class StandInvite {
   state: "waiting" | "asking" | "done" = "waiting";
   choice: Posture | null = null;
-  readonly watch = new PostureWatch(STAND_STEADY_MS);
+  // v0.93.1: never assumed from the hips (run A-635414C9): from the legs, or from Leena's look (`hint`).
+  readonly watch = new PostureWatch(STAND_STEADY_MS, false, false);
+  /** v0.93.1: a look has been asked for / answered; the hand raised while the posture was unknown; seen standing by the look. */
+  private lookAsked = false;
+  private lookAnswered = false;
+  private handAt: number | null = null;
+  private fromLook = false;
+  private lastFrame: PostureFrame | null = null;
   private seenSince: number | null = null;
   private lastAck = -Infinity;
   private lastSitAck = -Infinity;
@@ -188,6 +214,21 @@ export class StandInvite {
   /** v0.32.0: the first look has already watched the patient settle, so the ask needn't wait again. */
   settled() { this.settledEarly = true; }
 
+  /** v0.93.1: what Leena's look at a still picture saw (null: no answer, or it couldn't tell). Only while the posture
+   *  is still unknown from the legs; the legs, once seen, win. */
+  hint(p: Posture | null) {
+    this.lookAnswered = true;
+    if (!p || this.state === "done" || this.watch.get() !== null) return;
+    this.watch.set(p, this.lastFrame ?? undefined);
+    this.fromLook = p === "standing";
+  }
+  /** Asks for a look once (the screen takes it from the step's `wantLook`). */
+  private wantLook(): boolean {
+    if (this.lookAsked) return false;
+    this.lookAsked = true;
+    return true;
+  }
+
   /**
    * Every frame of an arm exercise. `ready`: the patient is placed well enough
    * to be asked (in view, the right way round). `tap`: the I'll sit button was
@@ -198,6 +239,7 @@ export class StandInvite {
   update(nowMs: number, f: PostureFrame, ready: boolean, tap = false, tooClose = false): InviteStep {
     const switched = this.watch.update(nowMs, f);
     const now = this.watch.get();
+    this.lastFrame = f;
 
     if (this.state === "waiting") {
       if (!ready) { this.seenSince = null; return { pending: false }; }
@@ -211,12 +253,30 @@ export class StandInvite {
       this.state = "asking";
       this.sitClock = 0;
       this.lastT = nowMs;
+      // v0.93.1: the legs don't say how they sit or stand: she looks at one still picture meanwhile.
+      if (now === null && this.wantLook()) return { pending: true, event: "asked (posture unknown: Leena looks)", wantLook: true };
       return { pending: true, event: "asked" };
     }
 
     if (this.state === "asking") {
-      if (now === "standing") return this.finish("standing", nowMs, "stood up");
-      if (tap) return this.finish("seated", nowMs, "chose to stay seated (hand raised)");
+      if (now === "standing") {
+        return this.fromLook
+          ? this.finish("standing", nowMs, `seen standing (Leena's look)${this.handAt !== null ? ", the raised hand not taken as seated" : ""}`, LINES.seenStanding)
+          : this.finish("standing", nowMs, "stood up");
+      }
+      // v0.93.1 (run A-635414C9): a raised hand means "stay seated" only when she has seen them seated. With the
+      // posture unknown she waits for her look (up to HAND_LOOK_MS); standing, it is no answer at all (above).
+      if (tap && this.handAt === null) {
+        this.handAt = nowMs;
+        if (now === null && !this.lookAnswered) {
+          const want = this.wantLook();
+          return { pending: true, event: "hand raised, posture unknown: waiting for Leena's look", wantLook: want || undefined };
+        }
+      }
+      if (this.handAt !== null && (now === "seated" || this.lookAnswered || nowMs - this.handAt >= HAND_LOOK_MS)) {
+        return this.finish("seated", nowMs, `chose to stay seated (hand raised${now === "seated" ? "" : this.lookAnswered ? ", the look couldn't tell" : ", no look in time"})`);
+      }
+      if (this.handAt !== null) return { pending: true };
       const dt = Math.min(500, Math.max(0, nowMs - (this.lastT ?? nowMs)));
       this.lastT = nowMs;
       if (ready && tooClose) {

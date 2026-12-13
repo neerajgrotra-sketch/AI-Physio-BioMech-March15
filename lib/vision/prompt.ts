@@ -30,7 +30,7 @@ Rules:
 - say: if something needs fixing, ONE line Leena says to the patient, warm and plain, at most 25 words, the most
   important problem first (safety first), telling them what to do. No degrees, no numbers, no medical words.
 - Never comment on the person's appearance, body, age, home or tidiness beyond safety, and never guess who they are.
-- pose (only when the text says the picture is of the calibration lift): which arm is raised, in the patient's own
+- pose (only when the text says the picture is of the calibration lift, or asks whether they sit or stand): which arm is raised, in the patient's own
   left and right (the picture is not mirrored: their left side appears on the right of the picture), whether it is
   raised forward in front of them or out to the side, whether the elbow is straight, and whether they sit or stand.
   "unclear" when you can't tell. Describe the movement only.
@@ -78,7 +78,7 @@ export const LOOK_TOOL = {
       },
       pose: {
         type: "object",
-        description: "Calibration pictures only: what the arms are doing. 'unclear' when you can't tell.",
+        description: "Calibration pictures, and pictures asking whether they sit or stand, only: what the arms are doing and the posture. 'unclear' when you can't tell.",
         properties: {
           arm_up: { type: "string", enum: [...POSE_CHOICES.arm_up], description: "Which arm is raised, the patient's own left/right." },
           direction: { type: "string", enum: [...POSE_CHOICES.direction], description: "Raised forward in front of them, or out to the side." },

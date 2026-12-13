@@ -140,3 +140,22 @@ describe("the space description", () => {
     expect(cleanLooks("x")).toBeUndefined();
   });
 });
+
+describe("v0.93.1: the posture look (the stand question can't tell sitting from standing)", () => {
+  it("goes at once, at most twice, waits while another look is in flight, and doesn't hold back the station's look", () => {
+    const vw = new VisionWatch();
+    const a = vw.posture(0);
+    expect(a.state).toBe("now");
+    expect(a.trig?.why).toBe("posture");
+    expect(vw.posture(100).state).toBe("wait");
+    vw.done();
+    expect(vw.placed(1000, "front")).not.toBeNull(); // no 20 s gap after a posture look
+    vw.done();
+    expect(vw.posture(1100).state).toBe("now");
+    vw.done();
+    expect(vw.posture(1200).state).toBe("never");
+  });
+  it("asks the AI for the posture", () => {
+    expect(lookText({ why: "posture", view: "front", side: null, posture: "either", exercises: ["Right Arm Raise"], standing: false })).toMatch(/sitting or standing/);
+  });
+});

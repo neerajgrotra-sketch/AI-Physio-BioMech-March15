@@ -192,6 +192,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // v0.22.0: asking to stand for the arm exercises, once a session (lib/session/standInvite.ts),
   // the hand-pressed "I'll sit" button, and how long each exercise was done seated / standing.
   const standRef = useRef<StandInvite | null>(null);
+  // v0.93.1: the stand question wants Leena's look at a still picture (it can't tell sitting from standing).
+  const postureLookRef = useRef(false);
   // v0.32.0: Leena looks first (lib/session/firstLook.ts): no ask and no outline until she has seen the patient.
   const lookRef = useRef<FirstLook | null>(null);
   // v0.42.3: how the patient sits or stands as the legs show it (never assumed): Leena sits only once she has seen it.
@@ -421,6 +423,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
         for (const ev of move?.events ?? []) {
           if (ev.kind === "setup_log") debugLog(ev.tag, ev.text);
           else if (ev.kind === "setup_restart") positionTrackerRef.current.reset();
+          else if (ev.kind === "posture_look") postureLookRef.current = true;
         }
         if (move?.say) voice.say({ source: move.say.source, text: move.say.text, key: move.say.key, interrupt: move.say.urgent });
       }
@@ -583,6 +586,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   /** v0.22.0: ask to stand once this session (null: don't ask). */
   const configureStandInvite = useCallback((mode: StandMode | null, support: string | null, side?: "left" | "right") => {
     standRef.current = mode ? new StandInvite(mode, support) : null;
+    postureLookRef.current = false;
     lookRef.current = new FirstLook();
     legsRef.current = new PostureWatch(1200, true);
     void side; // the hand buttons' side; a raised hand needs none
@@ -624,6 +628,17 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     voice.say({ source: "system", text: HANDS_CUT_LINE, key: "tilt_up" });
   }, []);
 
+  /** v0.93.1: whether the stand question is waiting for a look (the screen takes the picture and calls postureHint). */
+  const postureLookWanted = useCallback(() => postureLookRef.current, []);
+  /** v0.93.1: what the look saw (null: no answer or unclear). */
+  const postureHint = useCallback((p: Posture | null) => {
+    postureLookRef.current = false;
+    const inv = standRef.current;
+    if (!inv) return;
+    inv.hint(p);
+    debugLog("STAND", `Leena's look: ${p ?? "couldn't tell"}${inv.watch.get() ? `, posture ${inv.watch.get()}` : ""}`);
+  }, []);
+
   const takePosture = useCallback((prescriptionId: string): Posture | "mixed" | null => {
     const pt = postureTimeRef.current[prescriptionId];
     const total = pt ? pt.seated + pt.standing : 0;
@@ -634,6 +649,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
 
   return {
     configureStandInvite,
+    postureLookWanted,
+    postureHint,
     setPlan,
     tapSit,
     takePosture,

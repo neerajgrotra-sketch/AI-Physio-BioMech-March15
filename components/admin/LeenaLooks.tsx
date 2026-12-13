@@ -17,6 +17,7 @@ const WHY: Record<string, string> = {
   cant_place: "Placing took long",
   misses: "Reps not counting",
   calibration: "Calibration lift",
+  posture: "Sitting or standing?",
 };
 const FIELDS: { key: SpaceField; label: string }[] = [
   { key: "room", label: "Room" },

@@ -359,6 +359,29 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## Standing with the legs out of the picture (v0.93.1, run A-635414C9, the owner: "Leena could not figure out user was actually standing … accepted that user was sitting … when user put their hand up while standing")
+
+- The patient stood up close to the laptop, then stepped back with the hips in view and the knees below the picture.
+  The stand question's `PostureWatch` assumed "seated" from the hips a second after they first showed (they never rose
+  after that, so standing was never read), and the raised hand then made it "we'll do them seated": the upper-body
+  outline, no feet, Leena on her chair. Her look at the calibration lift said "Standing" and nothing used it.
+- `StandInvite`'s watch no longer assumes (`PostureWatch(…, assume)`; the first look's was already legs only); once known
+  (the legs, or the look) the hips moving still change it. With the posture unknown at the ask, the step has `wantLook`:
+  the set-up goal's event `posture_look` -> useFramingIntelligence `postureLookWanted` -> SessionRunner takes one picture
+  (`VisionWatch.posture`, why "posture", at most `POSTURE_LOOKS` 2, not counted in the gap between looks, the station's
+  look not lost behind it) -> `postureHint(pose.posture)` -> `StandInvite.hint` (the legs win over it). Seen standing:
+  `LINES.seenStanding`, the choice standing, so the set-up needs the whole body (`full_body`) and placement asks for the feet.
+- A raised hand is "stay seated" only once she has seen them seated: with the posture unknown it waits for the look
+  (`HAND_LOOK_MS` 12 s; standing = not seated); the look can't tell, fails or never comes = seated, as before. No look
+  possible (vision off): as before. The sit clock (35 s) is unchanged.
+- The calibration's rest step judged stillness on nearly every frame (the full spread less 2 frames); facing the camera a
+  still arm reads ±5° frame to frame, so "keep still" was said to a still arm. Now `REST_TRIM_SHARE` 10% of the frames at
+  each end, at most `REST_TRIM_MAX` 6 (a real move is never trimmed away). The start line (finish + 5, finish = rest + 30%
+  of the way to the target: 51° for a rest of 19° and a target of 110°) is the calibration rule, not changed.
+- `condenseLog` (the thumbs-down review) read the saved log's clock-time `timestamp` as a date and `details` (the field is
+  `detail`): no times, and an earlier run's lines kept. It reads the time from the entry's id (`entryTime`) and keeps the
+  first look's and the stand question's lines (FRAMING "STAND" / "LOOK").
+
 ## A thumbs down, looked into (v0.93.0, the owner: "an overall rating of thumbs up or down and also a free form comments from the patient. If the thumb down, then Claude should look at the commentary and analyze the session logs and then update its commentary for physio to review or even do a self improvement review"; migration `20261231000000_feedback_review.sql`, applied)
 
 - The questions end with a last screen: 👍 / 👎 and an optional comment box (`Questionnaire.overall`, `comment`, up to

@@ -19,6 +19,17 @@ describe("the log, condensed for the review", () => {
     expect(condenseLog(entries, t(0))).toBe('1:05 VOICE Said [coach]: "A little higher."\n2:10 BRAIN Decided: ease | struggling');
     expect(condenseLog(null, t(0))).toBe("");
   });
+  it("v0.93.1: reads the time from the saved log's id and its `detail` field (the shape SessionRunner saves)", () => {
+    const at = (sec: number) => `${Date.parse(t(sec))}-ab12cd`;
+    const saved = [
+      { id: at(-7200), category: "VOICE", message: "an earlier run", detail: "", timestamp: "01:05:27.45 a.m." },
+      { category: "APP", message: "app v0.93.1", timestamp: "03:05:27.45 a.m." },
+      { id: at(94), category: "VISION", message: "Fine: standing", detail: "posture", timestamp: "03:07:01.45 a.m." },
+      { id: at(95), category: "FRAMING", message: "STAND", detail: "asked, posture ?", timestamp: "03:07:02.45 a.m." },
+      { id: at(96), category: "FRAMING", message: "position plan", detail: "x", timestamp: "03:07:03.45 a.m." },
+    ];
+    expect(condenseLog(saved, t(0))).toBe("APP app v0.93.1\n1:34 VISION Fine: standing | posture\n1:35 STAND asked, posture ?");
+  });
   it("cuts the middle of a long log and says so", () => {
     const many = Array.from({ length: 3000 }, (_, k) => ({ category: "REP", message: `rep ${k} counted, peak ninety something`, timestamp: t(k) }));
     const out = condenseLog(many, t(0), 20_000);

@@ -42,7 +42,17 @@ export const LOG_KEEP = new Set(["APP", "SESSION", "COACHING", "VOICE", "BRAIN",
   "SPEC", "PLAN", "FLOW", "GOALS", "RESULTS", "ERROR"]);
 export const LOG_MAX_CHARS = 60_000;
 
-type LogEntry = { level?: unknown; category?: unknown; message?: unknown; details?: unknown; timestamp?: unknown };
+type LogEntry = { id?: unknown; level?: unknown; category?: unknown; message?: unknown; detail?: unknown; details?: unknown; timestamp?: unknown };
+
+/** v0.93.1: when an entry was written, in epoch ms. The saved log's `timestamp` is a clock time on the patient's screen
+ *  ("03:05:27.45 a.m."), not a date; the `id` starts with the epoch ms ("1797149127457-x3f"). An ISO timestamp is read too. */
+export function entryTime(e: { id?: unknown; timestamp?: unknown }): number {
+  const m = typeof e.id === "string" ? /^(\d{12,14})(?:-|$)/.exec(e.id) : null;
+  if (m) return Number(m[1]);
+  if (typeof e.timestamp === "string" && /^\d{4}-\d{2}-\d{2}T/.test(e.timestamp)) return Date.parse(e.timestamp);
+  if (typeof e.timestamp === "number" && e.timestamp > 1e12) return e.timestamp;
+  return NaN;
+}
 
 /** The coaching lines of the log since the run started, as "m:ss CATEGORY message", the middle cut when too long. */
 export function condenseLog(entries: unknown, startedAt: string | null, maxChars = LOG_MAX_CHARS): string {
@@ -51,15 +61,21 @@ export function condenseLog(entries: unknown, startedAt: string | null, maxChars
   const lines: string[] = [];
   for (const e of entries as LogEntry[]) {
     if (!e || typeof e !== "object") continue;
-    const cat = typeof e.category === "string" ? e.category : "";
+    let cat = typeof e.category === "string" ? e.category : "";
+    let msgRaw = e.message, detRaw: unknown = typeof e.detail === "string" ? e.detail : e.details;
+    // v0.93.1: the first look and the stand question log under FRAMING, as message "STAND" / "LOOK" with the words in
+    // the detail: kept, under their own name.
+    if (cat === "FRAMING" && (e.message === "STAND" || e.message === "LOOK")) { cat = e.message; msgRaw = detRaw; detRaw = ""; }
     if (!LOG_KEEP.has(cat)) continue;
-    const msg = cut(e.message, 300);
+    const msg = cut(msgRaw, 300);
     if (!msg || (cat === "VOICE" && /^Dropped/.test(msg))) continue;
-    const t = typeof e.timestamp === "string" ? Date.parse(e.timestamp) : NaN;
+    const t = entryTime(e);
     if (!Number.isNaN(t0) && !Number.isNaN(t) && t < t0 - 60_000) continue; // an earlier run of the same assignment
     const s = !Number.isNaN(t0) && !Number.isNaN(t) ? Math.max(0, Math.round((t - t0) / 1000)) : null;
     const when = s === null ? "" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} `;
-    const det = typeof e.details === "string" && e.details.trim() ? ` | ${cut(e.details, 160)}` : "";
+    // v0.93.1: the saved log's field is `detail` (`details` read too).
+    const d = typeof detRaw === "string" ? detRaw : "";
+    const det = d.trim() ? ` | ${cut(d, 160)}` : "";
     lines.push(`${when}${cat} ${msg}${det}`);
   }
   let text = lines.join("\n");
