@@ -170,6 +170,10 @@ const issue = (id: string, say: string, retry: string, arrow: Arrow): PositionIs
 export const CUT_TOP_MARGIN = 0.05;
 export const HANDS_CUT_LINE = "Your hands are going out of the top of the picture. Please move back a little, or tilt the camera up, so I can see your raised arms.";
 
+/** v0.96.1: a whole arm (shoulder to wrist) is this many torso lengths, at most / at least. */
+export const ARM_MAX_TORSO = 1.45;
+export const ARM_MIN_TORSO = 0.9;
+
 export function assessPosition(
   frame: PoseFrame | null,
   setup: PositionSetup,
@@ -256,7 +260,10 @@ export function assessPosition(
     const sh = at(`${s}_shoulder`), el = at(`${s}_elbow`), wr = at(`${s}_wrist`);
     return sh && el && wr ? dist(sh, el) + dist(el, wr) : null;
   };
-  const arm = Math.max(armOf("left") ?? 0, armOf("right") ?? 0) || torso * 1.15;
+  // v0.96.1 (run A-635414C9: seated well back, backlit, a wrist guessed down by the knees made the arm three torsos long
+  // and "move further from the camera" was said to someone already far back): a seen arm is kept to what a body allows.
+  const armSeen = Math.max(armOf("left") ?? 0, armOf("right") ?? 0);
+  const arm = !armSeen ? torso * 1.15 : hipMid ? Math.min(Math.max(armSeen, torso * ARM_MIN_TORSO), torso * ARM_MAX_TORSO) : armSeen;
   const shinOf = (s: string): number | null => {
     const kn = at(`${s}_knee`), an = at(`${s}_ankle`);
     return kn && an ? dist(kn, an) : null;

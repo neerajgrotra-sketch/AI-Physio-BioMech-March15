@@ -24,16 +24,18 @@ export const SCAN_POINTS: Record<ScanGroup, string[]> = {
 export const SEEN_SCORE = 0.5;
 
 /** Mean brightness (0-255) and contrast (standard deviation) of an RGBA pixel buffer. */
-export function lightingOf(rgba: ArrayLike<number>): { brightness: number; contrast: number } | null {
+export function lightingOf(rgba: ArrayLike<number>): { brightness: number; contrast: number; glare: number } | null {
   const n = Math.floor(rgba.length / 4);
   if (!n) return null;
-  let sum = 0, sum2 = 0;
+  let sum = 0, sum2 = 0, blown = 0;
   for (let i = 0; i < n; i++) {
     const l = 0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2];
     sum += l; sum2 += l * l;
+    if (l >= 240) blown++;
   }
   const mean = sum / n;
-  return { brightness: Math.round(mean), contrast: Math.round(Math.sqrt(Math.max(0, sum2 / n - mean * mean))) };
+  // v0.96.1: `glare`, the share of blown-out pixels (a window or the sun behind the patient: run A-635414C9's 6-11%).
+  return { brightness: Math.round(mean), contrast: Math.round(Math.sqrt(Math.max(0, sum2 / n - mean * mean))), glare: Math.round((blown / n) * 1000) / 1000 };
 }
 
 export type Rating = "good" | "fair" | "poor";

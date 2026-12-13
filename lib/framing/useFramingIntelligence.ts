@@ -410,7 +410,9 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     const setup = goalNow ? fitSetup(own, goalNow.view.choice ?? goalNow.view.outline) : own;
     // The preview is mirrored (front camera): see CameraViewport. One frame of placement, the same step the flow
     // tests play (lib/conductor/placement.ts): the set-up checked once per exercise, the tracker, the flow told.
-    let { tracked } = placeFrame(flowRef.current, positionTrackerRef.current, frame, setup, prescription.id, nowMs);
+    // v0.96.1 (run A-635414C9: "Please sit down on your chair" to a seated patient): while the goal runs it alone judges
+    // sitting or standing (one reading); the tracker checks only the fit, for the outline's coverage.
+    let { tracked } = placeFrame(flowRef.current, positionTrackerRef.current, frame, goalNow ? { ...setup, posture: "either" as const } : setup, prescription.id, nowMs);
 
     const seenNow = !!frame?.personDetected && tracked.issue?.id !== "no_person";
     // v0.53.5 (run A-D6252B9C): standing read from knees at or just past the bottom edge too.
@@ -429,7 +431,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
         const move = c.tick({
           t: nowMs, voice: { busy: voice.busy() }, arm: { metric: null, sample: EMPTY_SAMPLE }, held: false,
           setup: { frame, seen: seenNow, tooClose, posture: postureNow, tracked, want: invite ? "either" : own.posture,
-            gauge: gaugeOf(frame as unknown as Parameters<typeof gaugeOf>[0]) },
+            gauge: gaugeOf(frame as unknown as Parameters<typeof gaugeOf>[0]), light: lightRef.current },
         });
         for (const ev of move?.events ?? []) {
           if (ev.kind === "setup_log") debugLog(ev.tag, ev.text);
@@ -644,6 +646,12 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
 
   /** v0.96.0: sitting or standing as settled with the patient (the set-up's choice, else what it has seen; null: not
    *  known). Her look at the room is told this, so it never asks for the other posture. */
+  // v0.96.1: the picture's lighting, sampled by the screen while the opening runs (the backlight line).
+  const lightRef = useRef<{ glare: number; brightness: number } | null>(null);
+  const setLighting = useCallback((l: { glare: number; brightness: number } | null) => { lightRef.current = l; }, []);
+  /** The opening is still running (the screen samples the lighting meanwhile). */
+  const openingRunning = useCallback(() => !!setupGoalRef.current && !setupGoalRef.current.done(), []);
+
   const chosenPosture = useCallback((): Posture | null => {
     const g = setupGoalRef.current;
     if (g && !g.done()) return g.choice ?? g.posture();
@@ -670,6 +678,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   }, []);
 
   return {
+    setLighting,
+    openingRunning,
     chosenPosture,
     configureStandInvite,
     postureLookWanted,

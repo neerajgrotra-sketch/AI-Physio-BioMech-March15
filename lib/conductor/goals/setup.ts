@@ -54,6 +54,16 @@ export const HEARD_MAX_MS = 15000;
 /** The hips this many torso lengths above where they sat: they are getting up; she waits. */
 export const RISE_SHIFT = 0.2;
 export const RISE_WAIT_MS = 8000;
+/** v0.96.1: the hips must stay up this long to count as getting up (backlit tracking jitters). */
+export const RISE_STEADY_MS = 800;
+/** v0.96.1: where they sit = the median of the hips over this long, while not rising. */
+export const HIP_WINDOW_MS = 3000;
+/** v0.96.1 (run A-635414C9, 48 s of silence): after the offer is heard she decides within this long, whatever happens. */
+export const DECIDE_MAX_MS = 25000;
+/** v0.96.1: this share of blown-out pixels = bright light behind them (a window, the sun). */
+export const GLARE_SHARE = 0.06;
+/** Not seen this long with glare: the light line (once). */
+export const LIGHT_AFTER_MS = 2500;
 /** A fixed posture asked for again this often while waiting. */
 export const ASK_AGAIN_MS = 10000;
 /** A change of posture while fitting must last this long. */
@@ -74,6 +84,8 @@ export const SETUP_LINES = {
   fitStanding: "Now fit yourself inside the outline, from your head to your feet.",
   nowStanding: "You're standing now. That's fine, let's fit you in the standing outline.",
   nowSeated: "You've sat down. That's fine, let's fit you in the seated outline.",
+  light: "There's bright light behind you, and it's hard for me to see you. If you can, close the blind, or turn so the window isn't behind you.",
+  noStand: "That's fine, we'll do them seated. Now line yourself up with the outline.",
 };
 
 /** One frame, as the hook sees it. */
@@ -85,7 +97,24 @@ export type SetupInput = {
   tracked: TrackedPosition;         // the positioning tracker, this frame (for the outline in force)
   want: "seated" | "standing" | "either"; // what the session's exercises need here
   gauge?: BodyGauge;                // how big and where the body is (FitCoach's progress)
+  light?: { glare: number; brightness: number } | null; // the picture's lighting (v0.96.1)
 };
+
+type Lm = { x: number; y: number; score?: number } | undefined;
+/**
+ * v0.96.1 (run A-635414C9: up close and sideways in the sun, the legs read "standing" and the hips "seated"): a frame
+ * the posture can be read from: both shoulders and both hips seen, the hips below the shoulders, the shoulders level
+ * against the torso (not a body tipped across the picture).
+ */
+export function uprightIn(frame: PoseFrame | null): boolean {
+  if (!frame) return false;
+  const L = frame.landmarks as Record<string, Lm>;
+  const ok = (k: string) => !!L[k] && (L[k]!.score ?? 1) >= 0.5;
+  if (!["left_shoulder", "right_shoulder", "left_hip", "right_hip"].every(ok)) return false;
+  const sy = (L.left_shoulder!.y + L.right_shoulder!.y) / 2, hy = (L.left_hip!.y + L.right_hip!.y) / 2;
+  const torso = hy - sy;
+  return torso > 0.05 && Math.abs(L.left_shoulder!.y - L.right_shoulder!.y) < torso * 0.5;
+}
 
 export type SetupStage = "finding" | "deciding" | "fitting";
 export type SetupView = {
@@ -121,7 +150,12 @@ export class SetupGoal implements Goal {
   private heardAt: number | null = null;
   private settledSince: number | null = null;
   private seatedHip: number | null = null;
+  private hips: { t: number; y: number }[] = [];
+  private riseRawSince: number | null = null;
   private riseSince: number | null = null;
+  private unseenSince: number | null = null;
+  private lightSaid = false;
+  private readableNow = false;
   private riseSaid = false;
   private askedAt = -Infinity;
   private fitStartedAt = 0;
@@ -151,7 +185,10 @@ export class SetupGoal implements Goal {
     const quiet = !s.voice.busy;
     this.lastFrame = inp.posture;
     const before = this.watch.get();
-    this.watch.update(t, inp.seen ? inp.posture : { legs: "unknown", hipY: null, torso: null });
+    // Only a frame the posture can be read from counts (v0.96.1): seen properly, not too close, upright.
+    const readable = inp.seen && !inp.tooClose && uprightIn(inp.frame);
+    this.readableNow = readable;
+    this.watch.update(t, readable ? inp.posture : { legs: "unknown", hipY: null, torso: null });
     const p = this.watch.get();
     if (p !== before) log(`posture: ${p ?? "unknown"} (${inp.posture.legs !== "unknown" ? "legs" : "hips or look"})`);
 
@@ -165,10 +202,19 @@ export class SetupGoal implements Goal {
     };
 
     let issue: PositionIssue | null = null;
+    // Bright light behind them and nobody seen: say so once (v0.96.1, run A-635414C9: the sun behind the patient).
+    if (inp.seen) this.unseenSince = null; else this.unseenSince ??= t;
+    if (!this.lightSaid && this.stage !== "fitting" && quiet && (inp.light?.glare ?? 0) >= GLARE_SHARE
+      && this.unseenSince !== null && t - this.unseenSince >= LIGHT_AFTER_MS) {
+      this.lightSaid = true;
+      log(`bright light behind them (${Math.round((inp.light!.glare) * 100)}% of the picture blown out)`);
+      out.say = { text: SETUP_LINES.light, source: "system", key: "setup_light", kind: "light" };
+    }
     if (this.stage === "finding") {
-      if (inp.seen && !inp.tooClose) this.goodSince ??= t; else this.goodSince = null;
-      issue = close ? closeIssue : inp.seen ? inp.tracked.issue : null;
-      fitSay(issue, "adjusting");
+      if (readable) this.goodSince ??= t; else this.goodSince = null;
+      // The tracker's own instruction, only while adjusting: "hold still" means nothing before the outline is chosen.
+      issue = close ? closeIssue : inp.seen && inp.tracked.state === "adjusting" ? inp.tracked.issue : null;
+      if (!out.say) fitSay(issue, "adjusting");
       if (this.goodSince !== null && t - this.goodSince >= SEEN_MS) {
         this.stage = "deciding"; this.decideAt = t;
         log(`seen properly${p ? `, ${p}` : ", posture not known yet"}: deciding how they'll do the exercises`);
@@ -256,7 +302,7 @@ export class SetupGoal implements Goal {
     const mode = this.invite.mode;
     if (this.offerAt === null) {
       if (!quiet) return { issue: null };
-      this.offerAt = t; this.quietSince = null; this.seatedHip = inp.posture.hipY;
+      this.offerAt = t; this.quietSince = null;
       const text = `${this.invite.support ? `${this.invite.support} ` : ""}${mode === "firm" ? SETUP_LINES.offerFirm : SETUP_LINES.offerSoft}`;
       log(`offered standing (${mode})`);
       return { say: { text, source: "system", key: "setup_offer", kind: "offer" }, issue: { id: "setup_offer", say: text, retry: "", arrow: "stand" } };
@@ -265,22 +311,32 @@ export class SetupGoal implements Goal {
     // Heard: the voice quiet a moment after the offer (or long enough anyway).
     if (this.heard(t, quiet)) this.heardAt ??= t;
     if (p === "standing") { this.riseSince = null; return choose("standing", "stood up after the offer", SETUP_LINES.chooseStanding); }
-    // Getting up: the hips rising from where they sat. She waits (and says so once).
-    const hip = inp.posture.hipY, torso = inp.posture.torso;
-    // Where the hips sit follows small shifts, never a rise in progress (a slow rise would drag it up with it).
-    if (p === "seated" && hip !== null && this.riseSince === null && torso && torso > 1e-3) {
-      if (this.seatedHip === null) this.seatedHip = hip;
-      else this.seatedHip += (hip - this.seatedHip) * (hip > this.seatedHip ? 0.1 : 0.005);
+    // Never left waiting (v0.96.1, run A-635414C9: a false "getting up" and 48 s of silence): decided within DECIDE_MAX_MS.
+    if (this.heardAt !== null && t - this.heardAt >= DECIDE_MAX_MS)
+      return choose("seated", `no clear stand within ${DECIDE_MAX_MS / 1000} s of the offer`, SETUP_LINES.noStand);
+    // Getting up: the hips steadily above where they sit (the median of the last HIP_WINDOW_MS while not rising).
+    const hip = this.readableNow ? inp.posture.hipY : null, torso = inp.posture.torso;
+    const anchor = this.seatedHip;
+    const raw = hip !== null && anchor !== null && !!torso && torso > 1e-3 && (anchor - hip) / torso > RISE_SHIFT;
+    if (raw) this.riseRawSince ??= t; else this.riseRawSince = null;
+    const rising = this.riseRawSince !== null && t - this.riseRawSince >= RISE_STEADY_MS;
+    if (hip !== null && this.riseSince === null) {
+      this.hips.push({ t, y: hip });
+      while (this.hips.length && t - this.hips[0].t > HIP_WINDOW_MS) this.hips.shift();
+      const ys = this.hips.map((h) => h.y).sort((a, b) => a - b);
+      this.seatedHip = ys[Math.floor(ys.length / 2)];
     }
-    const rising = hip !== null && this.seatedHip !== null && !!torso && torso > 1e-3 && (this.seatedHip - hip) / torso > RISE_SHIFT;
-    if (rising || (inp.tooClose && this.riseSince !== null)) {
+    if (rising) {
       this.riseSince ??= t;
       this.settledSince = null;
       if (t - this.riseSince < RISE_WAIT_MS) {
         if (!this.riseSaid && quiet) { this.riseSaid = true; log("getting up: waiting"); return { say: { text: SETUP_LINES.rising, source: "system", key: "setup_rising", kind: "rising" }, issue: offerIssue }; }
         return { issue: offerIssue };
       }
-    } else this.riseSince = null;
+      // Up a while but never read as standing: where they are now is where they sit; carry on watching.
+      log("no stand seen after the rise: watching again from here");
+      this.hips = hip !== null ? [{ t, y: hip }] : []; this.seatedHip = hip; this.riseRawSince = null; this.riseSince = null;
+    } else if (!raw) this.riseSince = null;
     if (this.heardAt === null) return { issue: offerIssue };
     // Settled seated (or still unknown) after the offer: seated.
     if (inp.tooClose) { this.settledSince = null; return { issue: offerIssue }; }
