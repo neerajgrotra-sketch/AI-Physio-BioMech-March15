@@ -1,177 +1,180 @@
 import { describe, expect, it } from "vitest";
 import type { PoseFrame } from "@/lib/types/pose";
 import type { TrackedPosition } from "@/lib/positioning/positionCoach";
-import { FirstLook, LOOK_LINES, NOBODY_MS } from "@/lib/session/firstLook";
-import { LINES, SIT_ACCEPT_MS, StandInvite, askLines } from "@/lib/session/standInvite";
+import { StandInvite } from "@/lib/session/standInvite";
+import { FIT_LINES } from "@/lib/setup/fitCoach";
 import { COOPERATIVE, simulate, type SimResult } from "../simulator";
-import { ASK_RETRY_MS, SetupGoal, type SetupInput } from "./setup";
+import { SETUP_LINES, STAY_MS, SetupGoal, type SetupInput } from "./setup";
 
-// The opening of a session on the conductor: Leena looks, asks the stand question, and waits until the patient is
-// placed, played with the real voice on the simulator's clock.
+// The session's opening on the conductor (v0.96.0, outline first): find the patient, decide sitting or standing from
+// the body (no buttons, no gestures), then fit them in the outline for that posture. Played with the real voice on the
+// simulator's clock.
 
 const p = (x: number, y: number) => ({ x, y, score: 0.9 });
-/** A person facing the camera; `hand` up or down. */
-function person(hand: "up" | "down" = "down"): PoseFrame {
+function person(): PoseFrame {
   return {
     timestamp: 0, personDetected: true, sourceWidth: 1280, sourceHeight: 720,
     landmarks: {
       nose: p(0.5, 0.3), left_shoulder: p(0.58, 0.4), right_shoulder: p(0.42, 0.4),
-      left_elbow: p(0.58, 0.55), left_wrist: p(0.58, 0.7),
-      right_elbow: hand === "up" ? p(0.42, 0.3) : p(0.42, 0.55), right_wrist: hand === "up" ? p(0.42, 0.18) : p(0.42, 0.7),
+      left_elbow: p(0.58, 0.55), left_wrist: p(0.58, 0.7), right_elbow: p(0.42, 0.55), right_wrist: p(0.42, 0.7),
     } as PoseFrame["landmarks"],
   };
 }
 const ADJUSTING: TrackedPosition = { state: "adjusting", issue: { id: "move_back", say: "Move back a little.", retry: "Back a little.", arrow: "back" }, progress: 0 };
 const LOCKED: TrackedPosition = { state: "locked", issue: null, progress: 1 };
 
-type Scene = { seen?: boolean; legs?: "seated" | "standing" | "unknown"; hand?: "up" | "down"; close?: boolean; placed?: boolean; click?: number | null };
-/** The camera over time: `at(t)` gives the scene at t. */
+type Scene = { seen?: boolean; legs?: "seated" | "standing" | "unknown"; hipY?: number; close?: boolean; locked?: boolean; size?: number };
 const camera = (at: (t: number) => Scene, want: SetupInput["want"] = "either") => (t: number): SetupInput => {
   const s = at(t);
   const seen = s.seen ?? true;
   return {
-    frame: seen ? person(s.hand) : null, seen, tooClose: !!s.close,
-    posture: seen ? { legs: s.legs ?? "seated", hipY: 0.7, torso: 0.3 } : { legs: "unknown", hipY: null, torso: null },
-    tracked: s.placed ? LOCKED : ADJUSTING, want, click: s.click ?? null,
+    frame: seen ? person() : null, seen, tooClose: !!s.close,
+    posture: seen ? { legs: s.legs ?? "seated", hipY: s.hipY ?? 0.7, torso: 0.3 } : { legs: "unknown", hipY: null, torso: null },
+    tracked: s.locked ? LOCKED : ADJUSTING, want,
+    gauge: seen ? { size: s.size ?? 0.3, cx: 0.5 } : null,
   };
 };
 
 const STILL = { ...COOPERATIVE, liftOn: "never" as const };
 const heard = (r: SimResult) => r.events.filter((e) => e.event === "started").map((e) => e.text);
 const startOf = (r: SimResult, text: string) => r.events.find((e) => e.event === "started" && e.text === text);
-const endOf = (r: SimResult, text: string) => r.events.find((e) => e.event === "ended" && e.text === text);
 const logs = (r: SimResult) => r.moves.filter((m) => m.ev.kind === "setup_log").map((m) => (m.ev as { text: string }).text);
+const restarts = (r: SimResult) => r.moves.filter((m) => m.ev.kind === "setup_restart").map((m) => m.t);
 
-describe("the session's set-up on the conductor", () => {
-  it("no stand question: 'I can't see you yet', then what she saw, then the goal waits for placement", () => {
-    const g = new SetupGoal(new FirstLook(), null);
-    let placedAt = Infinity;
-    const r = simulate([g], STILL, {
-      setup: camera((t) => ({ seen: t >= 5000, legs: "seated", placed: t >= placedAt }), "seated"),
-      onTick: (t) => { if (placedAt === Infinity && g.view.stage === "placing") placedAt = t + 4000; },
-      maxMs: 40000,
-    });
-    expect(heard(r)[0]).toBe(LOOK_LINES.nobody);
-    expect(startOf(r, LOOK_LINES.nobody)!.t).toBeGreaterThanOrEqual(NOBODY_MS);
-    expect(heard(r)).toContain("There you are, I can see you're sitting. I'll grab a chair and sit with you. Now let's get you lined up with the outline.");
-    expect(r.moves.some((m) => m.ev.kind === "setup_restart")).toBe(true);
-    expect(g.done()).toBe(true);
-    expect(r.log.some((l) => l.includes("goal setup reached: saw them seated, no stand question, placed"))).toBe(true);
+/** Runs the goal; the tracker locks `lockAfter` ms after each fit starts (a fresh tracker), unless the scene says so. */
+function run(goal: SetupGoal, scene: (t: number, fitAt: number) => Scene, want: SetupInput["want"] = "either", maxMs = 60000, lockAfter = 3000) {
+  let fitAt = Infinity;
+  let doneAt = Infinity;
+  let lastChoice: string | null = null;
+  const r = simulate([goal], STILL, {
+    setup: camera((t) => {
+      const s = scene(t, fitAt);
+      return { ...s, locked: s.locked ?? t >= fitAt + lockAfter };
+    }, want),
+    onTick: (t) => {
+      // A fresh fit (stage fitting, or a new choice): the real tracker restarts on setup_restart.
+      if (goal.stage === "fitting" && (fitAt === Infinity || goal.choice !== lastChoice)) { fitAt = t; lastChoice = goal.choice; }
+      if (goal.done() && doneAt === Infinity) doneAt = t;
+    },
+    maxMs,
   });
+  return { r, doneAt, fitAt: () => fitAt };
+}
 
-  it("while she looks, the rep gate waits on 'looking' and says nothing", () => {
-    const g = new SetupGoal(new FirstLook(), null);
-    const views: string[] = [];
-    simulate([g], STILL, { setup: camera(() => ({ legs: "seated" })), maxMs: 1000, onTick: () => views.push(g.view.failure?.id ?? "none") });
-    expect(views.slice(2).every((v) => v === "looking")).toBe(true);
-  });
-
-  /** Plays the stand question; `scene(t, askAt)` sees when the ask began (the gate's "stand_choice"). */
-  function ask(scene: (t: number, askAt: number) => Scene, mode: "soft" | "firm" = "soft", maxMs = 70000) {
-    const invite = new StandInvite(mode, null);
-    const g = new SetupGoal(new FirstLook(), invite);
-    let askAt = Infinity, placedAt = Infinity;
-    const r = simulate([g], STILL, {
-      setup: camera((t) => ({ ...scene(t, askAt), placed: t >= placedAt })),
-      onTick: (t) => {
-        if (askAt === Infinity && g.view.failure?.id === "stand_choice") askAt = t;
-        if (placedAt === Infinity && g.view.stage === "placing") placedAt = t + 3000;
-      },
-      maxMs,
-    });
-    return { r, g, invite, askAt };
-  }
-  const ASK = askLines("soft", null, true);
-
-  it("the stand question: asked once she has looked, repeated, and a hand raised after it was heard keeps them seated", () => {
-    const { r, g, invite, askAt } = ask((t, a) => ({ legs: "seated", hand: t >= a + 15000 && t < a + 17500 ? "up" : "down" }));
-    expect(heard(r)).toContain(ASK.ask);
-    expect(heard(r)).toContain(ASK.retry);
-    // The repeat waits for the ask to end, then ASK_RETRY_MS from when it was asked.
-    expect(startOf(r, ASK.retry)!.t).toBeGreaterThanOrEqual(Math.max(endOf(r, ASK.ask)!.t, askAt + ASK_RETRY_MS));
-    expect(heard(r)).toContain(LINES.sit);
-    expect(invite.choice).toBe("seated");
-    expect(logs(r)).toContain("hand raised: staying seated");
-    expect(g.done()).toBe(true);
-  });
-
-  it("a hand raised while she is still asking doesn't count (it must be heard first)", () => {
-    // Up from 1 s into the ask until 4 s in, while the ~11 s question is still being said.
-    const { r, invite } = ask((t, a) => ({ legs: "seated", hand: t >= a + 1000 && t < a + 4000 ? "up" : "down" }), "soft", 30000);
-    expect(invite.choice).toBeNull();
-    expect(logs(r)).not.toContain("hand raised: staying seated");
-  });
-
-  it("v0.93.1 (run A-635414C9): legs out of the picture, standing, a hand raised: Leena's look settles it as standing", () => {
+describe("the session's opening: outline first (v0.96.0)", () => {
+  it("run A-F7435B4F: close, stands up while moving back, the tracker locked seated early: never asked to sit, placed standing", () => {
     const invite = new StandInvite("soft", null);
-    const g = new SetupGoal(new FirstLook(), invite);
-    let askAt = Infinity, placedAt = Infinity, hinted = false;
-    const r = simulate([g], STILL, {
-      setup: camera((t) => ({ legs: "unknown", hand: t >= askAt + 15000 && t < askAt + 17500 ? "up" : "down", placed: t >= placedAt })),
-      onTick: (t) => {
-        if (askAt === Infinity && g.view.failure?.id === "stand_choice") askAt = t;
-        if (!hinted && t >= askAt + 19000) { hinted = true; invite.hint("standing"); } // the look's answer
-        if (placedAt === Infinity && g.view.stage === "placing") placedAt = t + 3000;
-      },
-      maxMs: 60000,
+    const g = new SetupGoal(invite);
+    // 0-9 s too close, getting smaller (moving back slowly); seated legs from 9 s; the old tracker "locked" 12-20 s
+    // (the seated placement that ran in that run); stands up 22 s on, still a little close for 2 s; fits standing.
+    const { r, doneAt } = run(g, (t, fitAt) => ({
+      close: t < 9000 || (t >= 22000 && t < 24000),
+      size: t < 9000 ? 0.6 - t / 30000 : 0.3,
+      legs: t < 9000 ? "unknown" : t < 22000 ? "seated" : "standing",
+      hipY: t < 22000 ? 0.7 : 0.45,
+      locked: fitAt === Infinity ? t >= 12000 && t < 20000 : undefined,
+    }), "either", 70000);
+    const said = heard(r);
+    expect(said).toContain(SETUP_LINES.close);
+    expect(said).toContain(FIT_LINES.keepGoingBack);
+    expect(said).not.toContain(FIT_LINES.nobody);
+    expect(said).not.toContain(SETUP_LINES.sitAsk);
+    expect(said.some((s) => /sit (down|on)/i.test(s))).toBe(false);
+    expect(said.some((s) => s.includes(SETUP_LINES.offerSoft))).toBe(true);
+    expect(said).toContain(SETUP_LINES.chooseStanding);
+    expect(g.choice).toBe("standing");
+    expect(g.done()).toBe(true);
+    // The early lock never counted: placed only after the standing fit started afresh.
+    expect(doneAt).toBeGreaterThan(Math.max(...restarts(r)));
+    expect(doneAt).toBeGreaterThan(22000);
+    expect(g.view.failure).toBeNull();
+  });
+
+  it("the outline is up from the first frame: neutral while she doesn't know, the needed posture when fixed", () => {
+    const g = new SetupGoal(null);
+    run(g, () => ({ seen: false }), "either", 1000);
+    expect(g.view.stage).toBe("finding");
+    expect(g.view.outline).toBeNull();
+    expect(g.view.failure?.id).toBe("setup_finding");
+    const f = new SetupGoal(null);
+    run(f, () => ({ seen: false }), "standing", 1000);
+    expect(f.view.outline).toBe("standing");
+  });
+
+  it("nobody in view: 'I can't see you yet' after a moment", () => {
+    const g = new SetupGoal(null);
+    const { r } = run(g, (t) => ({ seen: t >= 8000 }), "seated", 20000);
+    expect(startOf(r, FIT_LINES.nobody)!.t).toBeGreaterThanOrEqual(2500);
+  });
+
+  it("standing when able, seated and staying seated: one offer, then seated after STAY_MS", () => {
+    const g = new SetupGoal(new StandInvite("soft", null));
+    const { r, doneAt } = run(g, () => ({ legs: "seated" }));
+    const offers = heard(r).filter((s) => s.includes(SETUP_LINES.offerSoft));
+    expect(offers.length).toBe(1);
+    const chose = startOf(r, SETUP_LINES.chooseSeated)!;
+    expect(chose.t - startOf(r, offers[0])!.t).toBeGreaterThanOrEqual(STAY_MS.soft);
+    expect(g.choice).toBe("seated");
+    expect(doneAt).toBeLessThan(Infinity);
+  });
+
+  it("getting up after the offer: 'take your time', never taken as seated meanwhile", () => {
+    const g = new SetupGoal(new StandInvite("soft", null));
+    let offerAt = Infinity;
+    const { r } = run(g, (t) => {
+      if (offerAt === Infinity && g.view.issue?.id === "setup_offer") offerAt = t;
+      const since = t - offerAt;
+      // Hips rising over 3 s from 6 s after the offer (legs unreadable mid-rise), the legs read standing at 16 s.
+      if (since < 6000) return { legs: "seated", hipY: 0.7 };
+      if (since < 16000) return { legs: "unknown", hipY: 0.7 - Math.min(0.15, (since - 6000) / 20000) };
+      return { legs: "standing", hipY: 0.5 };
     });
-    expect(r.moves.filter((m) => m.ev.kind === "posture_look").length).toBeGreaterThanOrEqual(1);
-    expect(invite.choice).toBe("standing");
-    expect(heard(r)).toContain(LINES.seenStanding);
-    expect(heard(r)).not.toContain(LINES.sit);
-    expect(logs(r)).not.toContain("hand raised: staying seated");
+    expect(heard(r)).toContain(SETUP_LINES.rising);
+    expect(heard(r)).not.toContain(SETUP_LINES.chooseSeated);
+    expect(g.choice).toBe("standing");
   });
 
-  it("standing up answers it: 'Great job standing up!'", () => {
-    const { r, invite } = ask((t, a) => ({ legs: t >= a + 13000 ? "standing" : "seated" }));
-    expect(heard(r)).toContain(LINES.stood);
-    expect(invite.choice).toBe("standing");
+  it("already standing when she decides: standing, no offer", () => {
+    const g = new SetupGoal(new StandInvite("soft", null));
+    const { r } = run(g, () => ({ legs: "standing", hipY: 0.5 }), "either", 20000);
+    expect(heard(r)).toContain(SETUP_LINES.alreadyStanding);
+    expect(heard(r).some((s) => s.includes(SETUP_LINES.offerSoft))).toBe(false);
+    expect(g.choice).toBe("standing");
+    expect(g.done()).toBe(true);
   });
 
-  it("already standing when she looks: no question", () => {
-    const { r, invite } = ask(() => ({ legs: "standing" }), "soft", 30000);
-    expect(heard(r)).toContain(LINES.alreadyStanding);
-    expect(heard(r).some((h) => h.includes("please stand up"))).toBe(false);
-    expect(invite.choice).toBe("standing");
+  it("a session done seated, the patient standing: asked to sit, then fitted seated", () => {
+    const g = new SetupGoal(null);
+    let askedAt = Infinity;
+    const { r } = run(g, (t) => {
+      if (askedAt === Infinity && g.view.issue?.id === "setup_sit") askedAt = t;
+      return t < askedAt + 6000 ? { legs: "standing", hipY: 0.5 } : { legs: "seated", hipY: 0.7 };
+    }, "seated", 40000);
+    expect(heard(r)).toContain(SETUP_LINES.sitAsk);
+    expect(heard(r)).toContain(SETUP_LINES.fitSeated);
+    expect(g.choice).toBe("seated");
+    expect(g.done()).toBe(true);
   });
 
-  it("too close to tell while asking: 'step back', then the question again once they're back", () => {
-    const { r } = ask((t, a) => ({ legs: "seated", close: t >= a + 12000 && t < a + 22000 }), "soft", 40000);
-    const back = startOf(r, LINES.close)!;
-    expect(back).toBeTruthy();
-    const again = r.events.filter((e) => e.event === "started" && e.text === ASK.ask);
-    expect(again.length).toBe(2);
-    expect(again[1].t).toBeGreaterThan(back.t);
+  it("legs out of the picture: one look, and its answer decides", () => {
+    const g = new SetupGoal(null);
+    let hinted = false, decAt = Infinity;
+    const { r } = run(g, (t) => {
+      if (decAt === Infinity && g.stage === "deciding") decAt = t;
+      if (!hinted && t > decAt + 3500) { hinted = true; g.hint("standing"); } // the look's answer
+      return { legs: "unknown", hipY: 0.5 };
+    }, "either", 30000);
+    const looks = r.moves.filter((m) => m.ev.kind === "posture_look");
+    expect(looks.length).toBe(1);
+    expect(g.choice).toBe("standing");
   });
 
-  it("staying seated without answering is accepted after SIT_ACCEPT_MS", () => {
-    const { r, invite, askAt } = ask(() => ({ legs: "seated" }), "soft", 70000);
-    expect(invite.choice).toBe("seated");
-    expect(startOf(r, LINES.sit)!.t - askAt).toBeGreaterThanOrEqual(SIT_ACCEPT_MS.soft);
-  });
-
-  it("answered, then standing up while still being placed: praised, and the invite keeps the posture", () => {
-    const invite = new StandInvite("soft", null);
-    const g = new SetupGoal(new FirstLook(), invite);
-    let askAt = Infinity;
-    const r = simulate([g], STILL, {
-      setup: camera((t) => ({ legs: t >= askAt + 25000 ? "standing" : "seated", hand: t >= askAt + 15000 && t < askAt + 17500 ? "up" : "down" })),
-      onTick: (t) => { if (askAt === Infinity && g.view.failure?.id === "stand_choice") askAt = t; },
-      maxMs: 40000,
-    });
-    expect(invite.choice).toBe("seated");
-    expect(heard(r)).toContain(LINES.stoodLater);
-    expect(invite.watch.get()).toBe("standing");
-    expect(g.done()).toBe(false); // never placed in this scene
-  });
-
-  it("a click on 'stay seated' fills the ring and counts when full", () => {
-    let clickAt: number | null = null;
-    const { invite, g } = ask((t, a) => {
-      if (clickAt === null && t >= a + 3000) clickAt = t;
-      return { legs: "seated", click: clickAt };
-    }, "soft", 30000);
-    expect(invite.choice).toBe("seated");
-    expect(g.view.clickDone).toBe(true);
+  it("standing up while being fitted seated (either): the choice follows, and the fit starts again", () => {
+    const g = new SetupGoal(null);
+    const { r } = run(g, (t) => (t < 6000 ? { legs: "seated", hipY: 0.7 } : { legs: "standing", hipY: 0.45 }), "either", 30000, 10000);
+    expect(heard(r)).toContain(SETUP_LINES.nowStanding);
+    expect(restarts(r).length).toBe(2);
+    expect(g.choice).toBe("standing");
+    expect(logs(r)).toContain("placed in the standing outline");
   });
 });

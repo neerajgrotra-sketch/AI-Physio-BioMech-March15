@@ -740,6 +740,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const reachRangeRef = useRef<Record<number, number>>({}); // queue index -> comfortable range (measured degrees)
   const angleBiasRef = useRef(new AngleBias());            // 3D minus measured near the top, for the hand circle
   const deferredIntroRef = useRef(false);                  // the exercise intro waits for the range check
+  // v0.96.0 (run A-F7435B4F: the check gave up, its closing line was dropped behind a look's line and the intro was cut
+  // by the first hold, so calibration seemed to end in silence): after the last check, its closing line is said, then
+  // any remark from her look held back during the check, then the exercise intro; the reps open after that.
+  const afterCalibRef = useRef<{ stage: "closing" | "intro"; at: number; quietAt: number | null } | null>(null);
+  const heldVisionLineRef = useRef<string | null>(null);
   // The session's one picture of where it is (lib/conductor/flow.ts): phase (ending / done replace the old
   // sessionDoneRef and endingRef), the exercise, the placement and for which set-up, presence. Positioning, the rep
   // gate, the freeze, the voice stage and the walk-away watcher all read it.
@@ -1966,6 +1971,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     handSamplesRef.current = [];
     reachRef.current = null;
     calibGoalRef.current = null;
+    afterCalibRef.current = null; heldVisionLineRef.current = null;
     scanGoalRef.current = null;
     conductorRef.current.clear("reset");
     if (fallGoalRef.current) conductorRef.current.open(fallGoalRef.current); // a fall check outlives the exercise
@@ -2184,11 +2190,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const setup = positionSetupFor(p);
     const peers = sessionQueue.getActiveQueue().filter((q) => (q.prescription.station ?? null) === (p.station ?? null));
     const m = initialPatientProfile?.mobility ?? {};
+    const chosenNow = framingIntelligence.chosenPosture();
     const text = lookText({
       why: trig.why, view: setup.view === "side" ? "side" : setup.view === "front" ? "front" : "either",
       side: setup.side === "left" || setup.side === "right" ? setup.side : null,
-      posture: setup.posture, exercises: peers.map((q) => q.displayName ?? q.prescription.name),
-      standing: peers.some((q) => STANDING_EXERCISES.has(q.prescription.id ?? "")) || setup.posture === "standing",
+      // v0.96.0 (run A-F7435B4F: told "they stay seated", the look asked a patient who had chosen to stand to sit down):
+      // the posture settled with the patient.
+      posture: chosenNow ?? setup.posture, chosen: chosenNow, exercises: peers.map((q) => q.displayName ?? q.prescription.name),
+      standing: chosenNow === "standing" || peers.some((q) => STANDING_EXERCISES.has(q.prescription.id ?? "")) || setup.posture === "standing",
       aids: (m.aids ?? []).map((a: string) => a.replace("_", " ")), detail: trig.detail,
       stuckKind: trig.why === "stuck" ? kindOfKey(trig.key) : undefined,
     });
@@ -2211,7 +2220,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       if (fallback && !flowRef.current.over) voice.say({ source: "system", text: fallback });
       return;
     }
-    const line = flowRef.current.over ? null : sayFor(v, visionSaidRef.current);
+    const line = flowRef.current.over ? null : sayFor(v, visionSaidRef.current, framingIntelligence.chosenPosture());
     writeDebugLog(v.ok ? "success" : "warning", "VISION", `${v.ok ? "Fine" : `${v.issues.length} issue(s)`}: ${v.scene} (${model}, ${Date.now() - t0} ms)`,
       [v.issues.map((i: any) => `${i.kind}: ${i.detail}`).join("; "), line ? `says: "${line}"` : v.say ? `not said again: "${v.say}"` : ""].filter(Boolean).join(" | "));
     learn("look", noteLine(trig.why, v));
@@ -2236,7 +2245,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     if (trig.why === "stuck") {
       const kind = kindOfKey(trig.key);
       const a = kind ? stuckMove(kind, v.stuck ?? null) : null;
-      if (!kind || !a) writeDebugLog("warning", "STUCK", "The look gave no cause or move: carrying on as before");
+      // v0.96.0 (run A-F7435B4F: the check had already given up when the look came back, and its line was said anyway).
+      const passed = (kind === "rest_still" || kind === "lift_refused") && (!reachRef.current || reachRef.current.stage === "done");
+      if (passed) writeDebugLog("info", "STUCK", "The look came back after the check ended: its move is not done");
+      else if (!kind || !a) writeDebugLog("warning", "STUCK", "The look gave no cause or move: carrying on as before");
       else {
         const rc = reachRef.current;
         const done = a.move === "say" || a.move === "none" ? true
@@ -2254,6 +2266,13 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           return;
         }
       }
+    }
+    // v0.96.0 (run A-F7435B4F: a look's line cut the calibration's explanation): during calibration her remark waits,
+    // and is said once the check has ended (afterCalibRef).
+    if (line && (reachRef.current || afterCalibRef.current)) {
+      heldVisionLineRef.current = line;
+      writeDebugLog("info", "VISION", `Held until calibration ends: "${line}"`);
+      return;
     }
     if (line) voice.say({ source: "system", text: line, key: "vision" });
     else if (fallback && !v.ok && !flowRef.current.over) voice.say({ source: "system", text: fallback });
@@ -2876,6 +2895,7 @@ At most two short natural spoken sentences. No lists.`
     handSamplesRef.current = [];
     reachRef.current = null;
     calibGoalRef.current = null;
+    afterCalibRef.current = null; heldVisionLineRef.current = null;
     conductorRef.current.clear("reset");
     inferenceLoop.setRepHold(false);
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
@@ -3258,7 +3278,8 @@ At most two short natural spoken sentences. No lists.`
             // v0.94.0: her first look ("looking") and "step back" (stand_close) do count: run A-635414C9 sat 55 s in
             // "looking" with "you're a little close" said over and over.
             const id = pre.failures[0]?.id ?? "";
-            const asking = id === "stand_choice" || id === "stand_wait";
+            // v0.96.0: deciding sitting or standing waits on the patient too.
+            const asking = id === "stand_choice" || id === "stand_wait" || id === "setup_deciding";
             // v0.94.0: placing stuck (the same problem 20 s, or unplaced 35 s): a stuck look, a cause and a new line,
             // once per station (it replaces v0.56.0's "cant_place" look at 30 s).
             if (!vw.inFlight) {
@@ -3656,8 +3677,10 @@ At most two short natural spoken sentences. No lists.`
           });
           const said = move?.say;
           if (said) {
-            voice.say({ source: said.source, text: said.text, maxWaitMs: said.maxWaitMs, interrupt: said.urgent,
-              cutOwn: said.urgent, stillWanted: conductorRef.current.stillValid(said) });
+            // v0.96.0: the check's closing line ("done" / "giveup") is always said: the patient must hear how it ended.
+            const closing = said.kind === "done" || said.kind === "giveup";
+            voice.say({ source: said.source, text: said.text, maxWaitMs: closing ? 20000 : said.maxWaitMs, interrupt: said.urgent,
+              cutOwn: said.urgent, stillWanted: closing ? undefined : conductorRef.current.stillValid(said) });
             if (said.kind === "correction") {
               noStartRef.current = performance.now(); // "no, no": she wags the other arm and shakes her head
               const last = rc.result().attempts.slice(-1)[0];
@@ -3768,7 +3791,25 @@ At most two short natural spoken sentences. No lists.`
           if (rc.stage === "done" && !scanPlanRef.current.needsReach(reachChecksRef.current.length)) {
             scanPlanRef.current.again = false;
             setupWatchRef.current.remember();
-            inferenceLoop.setRepHold(false);
+            // v0.96.0: the reps stay held until the closing line, a held-back remark and the intro have been said.
+            afterCalibRef.current = { stage: "closing", at: snapNow, quietAt: null };
+            writeDebugLog("info", "CALIBRATION", "Calibration finished: closing line, then the exercise intro, then the reps");
+          } else {
+            narratorRef.current.update(null, false);
+            ghostReadyStartRef.current = performance.now();
+          }
+        }
+      }
+      {
+        const ac = afterCalibRef.current;
+        if (ac) {
+          const quiet = !voice.speaking() && !voice.busy();
+          ac.quietAt = quiet ? ac.quietAt ?? snapNow : null;
+          const settled = ac.quietAt !== null && snapNow - ac.quietAt >= 600 && snapNow - ac.at >= 1200;
+          if (ac.stage === "closing" && (settled || snapNow - ac.at >= 20000)) {
+            const held = heldVisionLineRef.current;
+            heldVisionLineRef.current = null;
+            if (held) { voice.say({ source: "system", text: held, key: "vision" }); writeDebugLog("info", "VISION", `Said after calibration: "${held}"`); }
             ghostReadyStartRef.current = performance.now(); // the guide's demonstration starts now
             narratorRef.current.reset();
             if (deferredIntroRef.current) {
@@ -3776,9 +3817,14 @@ At most two short natural spoken sentences. No lists.`
               writeDebugLog("info", "COACHING", "Range check done: exercise intro");
               coachingCallbacksRef.current.onExerciseStarted(Date.now());
             }
-          } else {
-            narratorRef.current.update(null, false);
-            ghostReadyStartRef.current = performance.now();
+            afterCalibRef.current = { stage: "intro", at: snapNow, quietAt: null };
+          } else if (ac.stage === "intro" && ((settled && snapNow - ac.at >= 1500) || snapNow - ac.at >= 25000)) {
+            afterCalibRef.current = null;
+            inferenceLoop.setRepHold(false);
+            writeDebugLog("info", "CALIBRATION", "Reps open");
+            const late = heldVisionLineRef.current; // a look that came back during the intro
+            heldVisionLineRef.current = null;
+            if (late) voice.say({ source: "system", text: late, key: "vision" });
           }
         }
       }

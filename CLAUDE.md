@@ -359,6 +359,36 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## The opening, outline first (v0.96.0, run A-F7435B4F, the owner: "Leena should put the calibration outline on the screen and ask the user to position themselves against the calibration figure … I don't want any screen buttons … Leena needs to be smart")
+
+- What broke: 60 s with no outline ("too close" said 5x and "I can't see you" twice while the patient moved back as
+  asked); the tracker locked them seated while the stand question was open; standing up then "reached" the set-up on
+  the seated placement with the head out of the picture; her look was told "they stay seated" and Claude said "please
+  sit down" to a standing patient, over the calibration; the right arm's check gave up with no closing line said, and
+  the exercise intro ran into the first hold.
+- `SetupGoal` (lib/conductor/goals/setup.ts, rewritten; `setup.test.ts` replays that run) owns the opening, finding ->
+  deciding -> fitting, with the outline on the camera from the first frame (the posture the session needs, or a neutral
+  head-to-hips one while it can be either and isn't known). No buttons or gestures: the raised hand and the I'll sit
+  ring are gone from the opening. Sitting or standing is read from the body (one `PostureWatch` in the goal, the legs,
+  the hips, and Leena's look `hint` when the legs are out of the picture, `posture_look`): a fixed posture is asked for
+  (`sitAsk` / `standAsk`, every `ASK_AGAIN_MS`); "standing when able" gets ONE offer (`offerSoft` / `offerFirm`), then
+  she watches: the hips rising `RISE_SHIFT` -> "That's it, take your time" and she waits; standing -> standing; settled
+  `STAY_MS` (8 s soft, 15 s firm) after the offer was heard -> seated. Then `setup_restart` (the tracker starts afresh,
+  so nothing placed before the choice counts) and fitting in that posture's outline (`fitSetup` in useFramingIntelligence:
+  standing = whole body, head to feet); done when the tracker locks after the fit started, in that posture. A change of
+  posture while fitting follows it (`nowStanding` / `nowSeated`) or asks again (fixed). `StandInvite.decide` takes the
+  choice; afterwards standing up or sitting down re-places them (`replace`, `stoodLater` / `satLater`). Failure ids are
+  `setup_…` (the Playbook's question situation: logged, the goal speaks).
+- `FitCoach` (lib/setup/fitCoach.ts, tested): the instruction once, then "That's it, keep going back" while the body
+  gets smaller (`SIZE_STEP`, `gaugeOf`), its short repeat after `RETRY_MS` without progress, "hold still" once, and
+  "I can't see you yet" only after `NOBODY_MS`, never within `LOST_CLOSE_MS` of "too close" (then "keep stepping back").
+- Her look knows the choice (`lookText` `chosen`; `sayFor(…, posture)` drops a line asking for the other posture,
+  `contradicts`, and uses `STANDING_LINES`). Look lines wait while a calibration check runs and until its intro has
+  been said (`heldVisionLineRef`); a stuck look that comes back after its check ended does nothing.
+- After the last check (`afterCalibRef`): its closing line is never dropped (`maxWaitMs` 20 s), then the held look
+  line, then the exercise intro, and the reps open only once the intro has been said (CALIBRATION "Reps open").
+- Not explained yet: in that run the right arm's lift to 131-169° was refused as "in front" (`in_front`); the cause is not yet known.
+
 ## Doing a finished session again (v0.95.0, a patient's feedback; the owner: "on the protocol assignment … a choice that repeats allowed and number of times or as many times"; migration `20270101000000_session_repeats.sql`, applied)
 
 - The physio chooses on Assign Protocol (under "What Leena will do") and on any session card ("🔁 Once finished:"): no

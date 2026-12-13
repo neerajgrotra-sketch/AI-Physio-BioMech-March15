@@ -57,7 +57,8 @@ export type PositionGuide = {
 };
 import type { PrerequisiteResult } from "@/lib/framing/framingMonitor";
 import { PostureWatch, StandInvite, legsOf, type StandMode, type Posture } from "@/lib/session/standInvite";
-import { FirstLook, tooCloseIn } from "@/lib/session/firstLook";
+import { tooCloseIn } from "@/lib/session/firstLook";
+import { gaugeOf } from "@/lib/setup/fitCoach";
 import { type TapButton } from "@/lib/session/handTap";
 import { FramingEvaluator } from "@/lib/framing/framingEvaluator";
 import type { PatientProfile } from "@/lib/patient/patientTypes";
@@ -194,8 +195,6 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   const standRef = useRef<StandInvite | null>(null);
   // v0.93.1: the stand question wants Leena's look at a still picture (it can't tell sitting from standing).
   const postureLookRef = useRef(false);
-  // v0.32.0: Leena looks first (lib/session/firstLook.ts): no ask and no outline until she has seen the patient.
-  const lookRef = useRef<FirstLook | null>(null);
   // v0.42.3: how the patient sits or stands as the legs show it (never assumed): Leena sits only once she has seen it.
   const legsRef = useRef(new PostureWatch(1200, true));
   // v0.22.1: every exercise's set-up, so the first placement suits the whole protocol (planSetup).
@@ -294,6 +293,15 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     const invite = isArm ? standRef.current : null;
     if (invite) setup = { ...setup, posture: "either" as const, coverage: invite.choice === "standing" ? "full_body" as const : setup.coverage };
     return { setup, invite };
+  }, []);
+
+  /**
+   * v0.96.0: the set-up the outline and the placement use for a posture (null: the neutral head-to-hips outline).
+   * Standing is head to feet (with the station's room above the head); seated keeps the station's own coverage.
+   */
+  const fitSetup = useCallback((setup: PositionSetup, posture: Posture | null): PositionSetup => {
+    if (!posture) return { ...setup, coverage: setup.coverage === "full_body" ? "torso_and_hips" : setup.coverage };
+    return { ...setup, posture, coverage: posture === "standing" ? "full_body" : setup.coverage };
   }, []);
 
   const reset = useCallback((message = "Position yourself in view.", keepPlacement = false) => {
@@ -395,13 +403,15 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
 
     // Positioning coach, every frame: the first thing to fix, steadied
     // over time; "met" only once the patient is placed and has held still.
-    const { setup, invite } = setupOf(prescription);
+    const { setup: own, invite } = setupOf(prescription);
+    // v0.96.0: while the set-up goal runs, the outline (and the placement) is the posture it is working with: the one
+    // chosen, else what the session needs, else what she has seen (null: the neutral outline).
+    const goalNow = setupGoalRef.current && !setupGoalRef.current.done() ? setupGoalRef.current : null;
+    const setup = goalNow ? fitSetup(own, goalNow.view.choice ?? goalNow.view.outline) : own;
     // The preview is mirrored (front camera): see CameraViewport. One frame of placement, the same step the flow
     // tests play (lib/conductor/placement.ts): the set-up checked once per exercise, the tracker, the flow told.
     let { tracked } = placeFrame(flowRef.current, positionTrackerRef.current, frame, setup, prescription.id, nowMs);
 
-    const sitButton: PositionGuide["sitButton"] = undefined; // v0.35.0: no on-screen button (a raised hand instead)
-    const look = lookRef.current;
     const seenNow = !!frame?.personDetected && tracked.issue?.id !== "no_person";
     // v0.53.5 (run A-D6252B9C): standing read from knees at or just past the bottom edge too.
     const legsNow = legsOf(features.posture, frame as unknown as Parameters<typeof legsOf>[1]);
@@ -418,7 +428,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       if (c.current === SETUP) {
         const move = c.tick({
           t: nowMs, voice: { busy: voice.busy() }, arm: { metric: null, sample: EMPTY_SAMPLE }, held: false,
-          setup: { frame, seen: seenNow, tooClose, posture: postureNow, tracked, want: setup.posture, click: sitTappedRef.current },
+          setup: { frame, seen: seenNow, tooClose, posture: postureNow, tracked, want: invite ? "either" : own.posture,
+            gauge: gaugeOf(frame as unknown as Parameters<typeof gaugeOf>[0]) },
         });
         for (const ev of move?.events ?? []) {
           if (ev.kind === "setup_log") debugLog(ev.tag, ev.text);
@@ -428,18 +439,19 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
         if (move?.say) voice.say({ source: move.say.source, text: move.say.text, key: move.say.key, interrupt: move.say.urgent });
       }
       view = goal.done() ? null : goal.view;
-      if (view?.clickDone) sitTappedRef.current = null;
-    } else if (invite) {
-      // After the question: nothing is enforced; standing up is praised, sitting down after choosing to stand is a new
-      // choice (StandInvite's done state).
-      sitTappedRef.current = null;
+    } else if (invite && invite.state === "done") {
+      // After the set-up: nothing is enforced, but a change of posture is a new choice, and they are placed again in
+      // that posture's outline (v0.96.0, run A-F7435B4F).
       const step = invite.update(nowMs, postureNow, seenNow, false, tooClose);
       if (step.event) debugLog("STAND", `${step.event}${invite.choice ? ` (choice: ${invite.choice})` : ""}, posture ${invite.watch.get() ?? "?"}`);
       if (step.say) voice.say({ source: "system", text: step.say.text, key: step.say.key });
+      if (step.replace) {
+        positionTrackerRef.current.reset();
+        flowRef.current.unplace("posture changed");
+        debugLog("STAND", `placing again in the ${invite.choice} outline`);
+      }
     }
-    const lookPending = view?.stage === "looking";
-    const standPending = view?.stage === "asking";
-    const raise: PositionGuide["raise"] = view?.raise;
+    const raise = undefined as PositionGuide["raise"];
     if (view?.issue) tracked = { ...tracked, state: "adjusting", progress: 0, issue: view.issue };
     if (invite) {
       // Seated / standing time per exercise, once chosen and placed (for the physio's result).
@@ -475,12 +487,15 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       // No outline while looking or while the stand question is open (the owner: a standing outline showed while she
       // said "one moment"). After that, the outline for the posture she saw or they chose, when the set-up allows either;
       // once chosen, the posture they are in now (v0.53.6: a seated patient was shown the standing outline).
-      silhouette: lookPending || standPending ? null : silhouetteFor(outlineSetup(setup, (invite?.state === "done" ? invite.watch.get() : null) ?? invite?.choice ?? look?.posture ?? null)),
-      looking: lookPending,
-      coachSeated: invite ? invite.state === "done" && invite.choice === "seated"
+      // v0.96.0: the outline is on the screen from the first frame (the owner: "Leena should put the calibration
+      // outline on the screen and ask the user to position themselves against it"): the set-up goal's posture while it
+      // runs, then the posture chosen (and followed: a seated patient is never shown the standing outline).
+      silhouette: silhouetteFor(goalNow ? setup : outlineSetup(setup, (invite?.state === "done" ? invite.choice : null) ?? null)),
+      looking: false,
+      coachSeated: goalNow ? (goalNow.view.choice ?? goalNow.view.outline) === "seated"
+        : invite ? invite.choice === "seated"
         // v0.42.3 (the owner: she sat down although she had not seen him sitting): only once the legs show it.
-        : !lookPending && legsRef.current.get() === "seated",
-      sitButton,
+        : legsRef.current.get() === "seated",
       raise,
       faces: setup.view === "side" && setup.side === "right" ? "left" : "right",
       setupLine: setupInstruction(setup),
@@ -587,11 +602,10 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   const configureStandInvite = useCallback((mode: StandMode | null, support: string | null, side?: "left" | "right") => {
     standRef.current = mode ? new StandInvite(mode, support) : null;
     postureLookRef.current = false;
-    lookRef.current = new FirstLook();
     legsRef.current = new PostureWatch(1200, true);
-    void side; // the hand buttons' side; a raised hand needs none
-    // v0.81.0: the set-up goal, opened on the conductor (it holds the first look and the stand question).
-    setupGoalRef.current = new SetupGoal(lookRef.current, standRef.current);
+    void side; // the hand buttons' side; nothing is pressed any more
+    // v0.96.0: the set-up goal, opened on the conductor: outline first, sitting or standing read from the body.
+    setupGoalRef.current = new SetupGoal(standRef.current);
     conductorRef.current.open(setupGoalRef.current);
     postureTimeRef.current = {};
     if (mode) debugLog("STAND", `will ask to stand (${mode})`);
@@ -628,11 +642,19 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     voice.say({ source: "system", text: HANDS_CUT_LINE, key: "tilt_up" });
   }, []);
 
+  /** v0.96.0: sitting or standing as settled with the patient (the set-up's choice, else what it has seen; null: not
+   *  known). Her look at the room is told this, so it never asks for the other posture. */
+  const chosenPosture = useCallback((): Posture | null => {
+    const g = setupGoalRef.current;
+    if (g && !g.done()) return g.choice ?? g.posture();
+    return standRef.current?.choice ?? g?.choice ?? legsRef.current.get();
+  }, []);
   /** v0.93.1: whether the stand question is waiting for a look (the screen takes the picture and calls postureHint). */
   const postureLookWanted = useCallback(() => postureLookRef.current, []);
   /** v0.93.1: what the look saw (null: no answer or unclear). */
   const postureHint = useCallback((p: Posture | null) => {
     postureLookRef.current = false;
+    setupGoalRef.current?.hint(p);
     const inv = standRef.current;
     if (!inv) return;
     inv.hint(p);
@@ -648,6 +670,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   }, []);
 
   return {
+    chosenPosture,
     configureStandInvite,
     postureLookWanted,
     postureHint,

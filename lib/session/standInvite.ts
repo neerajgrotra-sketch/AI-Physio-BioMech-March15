@@ -141,6 +141,8 @@ export type InviteStep = {
   event?: string;
   /** v0.93.1: she can't tell from the legs whether they sit or stand: a look at one still picture is wanted. */
   wantLook?: boolean;
+  /** v0.96.0: the posture changed after the set-up: place them again, in the new posture's outline. */
+  replace?: boolean;
 };
 
 export function askLines(mode: StandMode, support: string | null, seenSitting = true): { ask: string; retry: string } {
@@ -161,9 +163,9 @@ export const LINES = {
   stood: "Great job standing up!",
   sit: "That's fine, we'll do them seated. I'll grab a chair and sit with you.",
   alreadyStanding: "There you are, and you're already standing. Perfect.",
-  stoodLater: "Great, you're standing now. Nice work!",
+  stoodLater: "You're standing now. Great. Let me fit the outline to you.",
   /** v0.53.6: they chose to stand, then sat down: she goes along with it (the seated outline, she sits too). */
-  satLater: "You've sat down. That's fine, we'll carry on seated. I'll sit with you.",
+  satLater: "You've sat down. That's fine, we'll carry on seated. Let me fit the outline to you.",
   /** v0.93.1: her look at a still picture shows them standing (the legs are out of the picture). */
   seenStanding: "I can see you're standing. Perfect, we'll do them standing.",
   /** v0.53.4: asked to stand, they are too close for her to see how they sit or stand. */
@@ -205,10 +207,21 @@ export class StandInvite {
   ask: string;
   retry: string;
 
-  constructor(readonly mode: StandMode, private support: string | null = null) {
+  constructor(readonly mode: StandMode, readonly support: string | null = null) {
     const l = askLines(mode, support);
     this.ask = l.ask;
     this.retry = l.retry;
+  }
+
+  /** v0.96.0: the set-up goal (lib/conductor/goals/setup.ts) has settled sitting or standing with the patient, from
+   *  their body: the invite is done, and from here watches for a change of posture (re-placing them, below). */
+  decide(choice: Posture, nowMs: number) {
+    this.state = "done";
+    this.choice = choice;
+    this.close = false;
+    if (this.watch.get() !== choice) this.watch.set(choice, this.lastFrame ?? undefined);
+    this.watch.setSteady(SWITCH_STEADY_MS);
+    if (choice === "standing") this.lastAck = nowMs;
   }
 
   /** v0.32.0: the first look has already watched the patient settle, so the ask needn't wait again. */
@@ -301,13 +314,17 @@ export class StandInvite {
       return { pending: true };
     }
 
-    // Done: nothing is enforced; standing up is praised, sitting down is fine.
+    // Done: nothing is enforced. v0.96.0 (run A-F7435B4F: standing up kept the seated placement, the head out of the
+    // picture): standing up after choosing to sit is a new choice too, and the patient is placed again in the standing
+    // outline (`replace`), as sitting down already was.
     if (switched === "standing") {
+      const was = this.choice;
+      this.choice = "standing";
       if (nowMs - this.lastAck >= ACK_GAP_MS) {
         this.lastAck = nowMs;
-        return { pending: false, say: { text: LINES.stoodLater, key: "stood_later" }, event: "stood up mid-session" };
+        return { pending: false, say: { text: LINES.stoodLater, key: "stood_later" }, event: "stood up mid-session", replace: was !== "standing" };
       }
-      return { pending: false, event: "stood up mid-session (praised recently)" };
+      return { pending: false, event: "stood up mid-session (praised recently)", replace: was !== "standing" };
     }
     // v0.53.6 (run A-E3B09505: the patient stood, then sat down; Leena kept asking for their feet in the standing
     // outline): sitting down after choosing to stand is a new choice. She says so once and carries on seated (the
@@ -318,9 +335,9 @@ export class StandInvite {
         this.choice = "seated";
         if (nowMs - this.lastSitAck >= ACK_GAP_MS) {
           this.lastSitAck = nowMs;
-          return { pending: false, say: { text: LINES.satLater, key: "sat_later" }, event: "sat down: carrying on seated" };
+          return { pending: false, say: { text: LINES.satLater, key: "sat_later" }, event: "sat down: carrying on seated", replace: true };
         }
-        return { pending: false, event: "sat down: carrying on seated (said recently)" };
+        return { pending: false, event: "sat down: carrying on seated (said recently)", replace: true };
       }
       return { pending: false, event: "sat down mid-session" };
     }

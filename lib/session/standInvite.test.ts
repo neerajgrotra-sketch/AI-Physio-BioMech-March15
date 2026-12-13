@@ -54,14 +54,26 @@ describe("StandInvite", () => {
     expect(run(inv, S + 3000, S + 20000, seated).every((s) => !s.pending)).toBe(true);
   });
 
-  it("standing up mid-session is praised; sitting down again is not remarked on", () => {
+  it("v0.96.0: standing up after choosing to sit is a new choice, and re-places them; sitting down again too", () => {
     const inv = new StandInvite("soft");
     run(inv, 0, S + 1500, seated, true, S + 500);
     const up = run(inv, S + 3000, S + 8000, standing);
     expect(up.find((s) => s.say)?.say?.text).toBe(LINES.stoodLater);
+    expect(up.some((s) => s.replace)).toBe(true);
+    expect(inv.choice).toBe("standing");
     const down = run(inv, S + 9000, S + 14000, seated);
-    expect(down.some((s) => s.say)).toBe(false);
-    expect(down.some((s) => s.event === "sat down mid-session")).toBe(true);
+    expect(down.some((s) => s.replace)).toBe(true);
+    expect(inv.choice).toBe("seated");
+  });
+
+  it("v0.96.0: decide() settles the invite with the set-up's choice, then watches for a change", () => {
+    const inv = new StandInvite("soft");
+    inv.decide("standing", 0);
+    expect(inv.state).toBe("done");
+    expect(inv.choice).toBe("standing");
+    expect(run(inv, 0, 2000, standing).some((s) => s.say || s.replace)).toBe(false);
+    const down = run(inv, 2100, 8000, seated);
+    expect(down.filter((s) => s.say).map((s) => s.say!.text)).toEqual([LINES.satLater]);
     expect(inv.choice).toBe("seated");
   });
 
@@ -72,12 +84,13 @@ describe("StandInvite", () => {
     const down = run(inv, S + 5000, S + 10000, seated);
     expect(down.filter((s) => s.say).map((s) => s.say!.text)).toEqual([LINES.satLater]);
     expect(inv.choice).toBe("seated");
-    // Up again, then down again within a minute: seen (praised at most every 45 s), the choice stays seated, nothing said on sitting.
+    // Up again, then down again within a minute: each a new choice that re-places them, the words at most every 45 s.
     const up = run(inv, S + 11000, S + 16000, standing);
-    expect(up.some((s) => s.event?.startsWith("stood up mid-session"))).toBe(true);
-    expect(inv.choice).toBe("seated");
+    expect(up.some((s) => s.event?.startsWith("stood up mid-session") && s.replace)).toBe(true);
+    expect(inv.choice).toBe("standing");
     const again = run(inv, S + 17000, S + 22000, seated);
     expect(again.some((s) => s.say)).toBe(false);
+    expect(again.some((s) => s.replace)).toBe(true);
   });
 
   it("a brief dip under 3 s while standing changes nothing", () => {
