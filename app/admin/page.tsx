@@ -22,6 +22,8 @@ import { patientOverview, sinceWords, upNext } from "@/lib/patient/overview";
 import LeenaLooks from "@/components/admin/LeenaLooks";
 import CoachPlans from "@/components/admin/CoachPlans";
 import CalibrationChecks from "@/components/admin/CalibrationChecks";
+import { cleanSavedPlans } from "@/lib/coach/exercisePlan";
+import { cleanChecks } from "@/lib/session/calibrationRecord";
 import { cleanLooks, type LookRecord } from "@/lib/vision/look";
 import { looksLikeEmail } from "@/lib/portal/portal";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -119,6 +121,7 @@ interface SessionResult {
   id: string; prescription_id: string | null; patient_id: string | null;
   started_at: string; completed_at: string | null; duration_ms: number | null;
   mobility_score: number | null; claude_summary: string | null;
+  physio_notes?: string | null; // v0.89.0: the physio's own notes on the run
   physio_reviewed?: boolean; reviewed_at?: string | null; // v0.65.0
   patient_feedback?: "great" | "okay" | "hard" | null; // the patient's own answer at the end (v0.24.2)
   scan_quality?: Array<{ group: string; rating: string; seenPct: number | null; lighting: string; brightness: number | null; why: string }> | null; // v0.31.0
@@ -444,6 +447,60 @@ function PatientFormPanel({ initial, onSave, onCancel, saving, title, patientId,
 
 // ─── Session Results Drill-down ───────────────────────────────────────────────
 
+/** v0.89.0 (the owner: the run's panel was "very long … Leena's plan and what Leena saw etc. should be all reorganized"):
+ *  Leena's coaching on a run, one tab at a time (only the tabs with something in them). */
+function LeenaTabs({ tabs }: { tabs: Array<{ id: string; label: string; show: boolean; node: React.ReactNode }> }) {
+  const shown = tabs.filter((t) => t.show);
+  const [tab, setTab] = useState<string | null>(null);
+  if (!shown.length) return null;
+  const cur = shown.find((t) => t.id === tab) ?? shown[0];
+  return (
+    <div>
+      <SectionHeader title="Leena's coaching" />
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" as const, borderBottom: `1px solid ${C.border}`, marginBottom: 4 }}>
+        {shown.map((t) => (
+          <button key={t.id} onClick={() => setTab(t.id)} style={{
+            background: "none", border: "none", borderBottom: `2px solid ${t.id === cur.id ? C.blue : "transparent"}`, marginBottom: -1,
+            padding: "8px 12px", fontSize: 14, fontWeight: t.id === cur.id ? 700 : 500, color: t.id === cur.id ? C.blue : C.textMuted, cursor: "pointer",
+          }}>{t.label}</button>
+        ))}
+      </div>
+      <div>{cur.node}</div>
+    </div>
+  );
+}
+
+/** v0.89.0 (the owner): the physio's own notes on a run, saved to session_results.physio_notes with their own client. */
+function RunNotes({ resultId, initial }: { resultId: string; initial: string }) {
+  const supabase = getSupabaseClient();
+  const [text, setText] = useState(initial);
+  const [saved, setSaved] = useState(initial);
+  const [state, setState] = useState<"idle" | "saving" | "error">("idle");
+  const [err, setErr] = useState<string | null>(null);
+  const dirty = text !== saved;
+  const save = async () => {
+    setState("saving"); setErr(null);
+    const value = text.trim() ? text.trim().slice(0, 4000) : null;
+    const { error } = await supabase.from("session_results").update({ physio_notes: value }).eq("id", resultId);
+    if (error) { setState("error"); setErr(error.message); return; }
+    setSaved(value ?? ""); setText(value ?? ""); setState("idle");
+  };
+  return (
+    <div>
+      <SectionHeader title="Physio notes" />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={4000}
+        placeholder="Your notes on this run: what you saw, what to change next time. Only your clinic sees these."
+        style={{ width: "100%", boxSizing: "border-box" as const, background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 14px", fontSize: 14, color: C.text, lineHeight: 1.6, fontFamily: "inherit", resize: "vertical" as const }} />
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 8 }}>
+        <Btn onClick={save} disabled={!dirty || state === "saving"}>{state === "saving" ? "Saving…" : "Save notes"}</Btn>
+        <span style={{ fontSize: 12, color: state === "error" ? C.red : C.textMuted }}>
+          {state === "error" ? `Not saved: ${err}` : dirty ? "Unsaved changes" : saved ? "Saved" : ""}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, onClose, onReviewed }: { prescriptionId: string; resultId?: string; sessionTitle: string; patient?: Pick<Patient, "date_of_birth" | "mobility"> | null; onClose: () => void; onReviewed?: () => void; }) {
   const supabase = getSupabaseClient();
   const [result, setResult] = useState<SessionResult | null>(null);
@@ -502,7 +559,7 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(15,17,23,0.40)", zIndex: 300, display: "flex", justifyContent: "flex-end" }} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={{ width: "min(720px, 100vw)", height: "100vh", background: C.surface, borderLeft: `1px solid ${C.border}`, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div style={{ width: "min(1200px, 100vw)", height: "100vh", background: C.surface, borderLeft: `1px solid ${C.border}`, display: "flex", flexDirection: "column", overflow: "hidden" }}>
 
         {/* Header */}
         <div style={{ padding: "16px 24px", borderBottom: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
@@ -527,117 +584,52 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
 
-              {/* ── SUMMARY DASHBOARD ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                {/* Mobility score */}
-                <div style={{ background: C.bg, border: `1px solid ${scoreColor}40`, borderRadius: 12, padding: "20px", textAlign: "center", gridRow: "span 1" }}>
-                  <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 6 }}>Mobility Score</div>
-                  <div style={{ fontSize: 64, fontWeight: 800, color: scoreColor, lineHeight: 1 }}>{score ?? "—"}</div>
-                  <div style={{ fontSize: 12, color: C.textMuted, marginTop: 4 }}>out of 100</div>
-                </div>
-                {/* Session meta */}
-                <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "20px", display: "flex", flexDirection: "column", gap: 10 }}>
-                  {result.patient_feedback && (
-                    <div title="The patient's own answer to &quot;How was today's session?&quot;"><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Patient said</div>
-                      <div style={{ fontSize: 15, fontWeight: 700, color: result.patient_feedback === "hard" ? C.red : result.patient_feedback === "great" ? C.green : C.text, marginTop: 2 }}>
-                        {result.patient_feedback === "great" ? "😊 Great" : result.patient_feedback === "okay" ? "😐 Okay" : "😞 Hard"}</div></div>
-                  )}
-                  {Array.isArray(result.scan_quality) && result.scan_quality.length > 0 && (
-                    <div title="How well the camera saw the patient in each body scan (lighting, body points seen)">
-                      <div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Camera scan</div>
-                      {result.scan_quality.map((q, i) => (
-                        <div key={i} style={{ fontSize: 13, marginTop: 2, color: q.rating === "poor" ? C.red : q.rating === "fair" ? C.orange : C.green, fontWeight: 600 }}>
-                          {q.group === "lower" ? "Legs" : "Upper body"}: {q.rating}
-                          <span style={{ color: C.textMuted, fontWeight: 400 }}> · {q.seenPct ?? "?"}% seen · lighting {q.lighting}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {result.duration_ms && (
-                    <div><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Duration</div><div style={{ fontSize: 15, fontWeight: 700, color: C.text, marginTop: 2 }}>{formatDuration(result.duration_ms)}</div></div>
-                  )}
-                  {result.completed_at && (
-                    <div><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Completed</div><div style={{ fontSize: 13, color: C.text, marginTop: 2 }}>{formatDate(result.completed_at)}</div></div>
-                  )}
-                  <div><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>Exercises</div><div style={{ fontSize: 13, color: C.text, marginTop: 2 }}>{result.exercise_results.length}</div></div>
-                </div>
-              </div>
-              {/* v0.85.0-v0.86.0 (C2-C4): the plan's full cycle (before, during, after), then what she decided during the session. */}
-              <CoachPlans key={result.id} raw={result.coach_plans} cycleRaw={result.plan_cycle} agreementRaw={result.coach_agreement} resultId={result.id} />
-
-              {Array.isArray(result.adaptations) && result.adaptations.length > 0 && (() => {
-                // v0.44.0: what Leena decided during the session (lib/brain), by exercise; refusals are her guardrails at work.
-                const done = result.adaptations.filter((x) => x.action !== "refused");
-                const refusedN = result.adaptations.reduce((n, x) => n + (x.refused?.length ?? 0), 0);
-                const nameOf = (slug: string) => clinicalName(slug) ?? slug.replace(/_/g, " ");
+              {/* ── SUMMARY: one row of numbers (v0.89.0, the owner: metrics, then the replay) ── */}
+              {(() => {
+                const exs = result.exercise_results ?? [];
+                const counted = exs.reduce((n, x) => n + (x.reps_successful ?? 0), 0);
+                const prescribed = exs.reduce((n, x) => n + (x.reps_prescribed ?? 0), 0);
+                const tried = exs.reduce((n, x) => n + (x.reps_attempted ?? 0), 0);
+                const done = exs.filter((x) => (x.reps_successful ?? 0) >= (x.reps_prescribed ?? 1)).length;
+                const card = (label: string, value: React.ReactNode, sub?: React.ReactNode, color: string = C.text, hint?: string) => (
+                  <div title={hint} style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "14px 16px" }}>
+                    <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em" }}>{label}</div>
+                    <div style={{ fontSize: 26, fontWeight: 800, color, lineHeight: 1.2, marginTop: 4 }}>{value}</div>
+                    {sub && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 2 }}>{sub}</div>}
+                  </div>
+                );
                 return (
-                  <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "16px 20px", marginTop: 14 }}>
-                    <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 8 }}>
-                      What Leena decided · {done.length}{refusedN ? ` · ${refusedN} refused by the safety limits` : ""}
-                    </div>
-                    {done.length === 0 && <div style={{ fontSize: 13, color: C.textMuted }}>Nothing changed: every move she proposed was outside the limits.</div>}
-                    {done.map((x, i) => (
-                      <div key={i} style={{ fontSize: 13, color: C.text, padding: "5px 0", borderTop: i ? `1px solid ${C.border}` : "none" }}
-                        title={[x.why ? `Why: ${x.why}` : "", x.refused?.length ? `Refused: ${x.refused.join("; ")}` : ""].filter(Boolean).join("\n")}>
-                        <span style={{ color: C.textMuted }}>{x.exercise ? nameOf(x.exercise) : "?"}{x.at ? ` · ${new Date(x.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}: </span>
-                        <span style={{ fontWeight: x.action === "ease" || x.action === "move_on" || x.action === "flag_for_physio" ? 700 : 400, color: x.action === "flag_for_physio" ? C.orange : C.text }}>{adaptationLine(x)}</span>
-                      </div>
-                    ))}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
+                    {card("Mobility score", score ?? "—", "out of 100", scoreColor)}
+                    {card("Reps counted", `${counted}/${prescribed}`, tried > counted ? `${tried} tried` : undefined)}
+                    {card("Exercises", `${done}/${prescriptionExercises.length || exs.length}`, "completed in full")}
+                    {card("Duration", result.duration_ms ? formatDuration(result.duration_ms) : "—", result.completed_at ? formatDate(result.completed_at) : undefined)}
+                    {result.patient_feedback && card("Patient said",
+                      result.patient_feedback === "great" ? "😊 Great" : result.patient_feedback === "okay" ? "😐 Okay" : "😞 Hard", undefined,
+                      result.patient_feedback === "hard" ? C.red : result.patient_feedback === "great" ? C.green : C.text,
+                      "The patient's own answer to \"How was today's session?\"")}
+                    {Array.isArray(result.scan_quality) && result.scan_quality.length > 0 && card("Camera scan",
+                      (() => { const worst = result.scan_quality!.some((q) => q.rating === "poor") ? "poor" : result.scan_quality!.some((q) => q.rating === "fair") ? "fair" : "good"; return worst; })(),
+                      result.scan_quality.map((q) => `${q.group === "lower" ? "Legs" : "Upper body"}: ${q.seenPct ?? "?"}% seen, lighting ${q.lighting}`).join(" · "),
+                      result.scan_quality.some((q) => q.rating === "poor") ? C.red : result.scan_quality.some((q) => q.rating === "fair") ? C.orange : C.green,
+                      "How well the camera saw the patient in each body scan (lighting, body points seen)")}
                   </div>
                 );
               })()}
-
-              {Array.isArray(result.calibration) && result.calibration.length > 0 && (
-                // v0.55.0 (station set-up): what Leena measured about the set-up, and every time she took it again.
-                <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "16px 20px", marginTop: 14 }}>
-                  <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 8 }}>
-                    What Leena learned · {result.calibration.filter((x) => x.kind === "change").length} change{result.calibration.filter((x) => x.kind === "change").length === 1 ? "" : "s"} noticed
-                  </div>
-                  {result.calibration.map((x, i) => (
-                    <div key={i} style={{ fontSize: 13, color: x.kind === "change" ? C.orange : C.text, padding: "5px 0", borderTop: i ? `1px solid ${C.border}` : "none" }}>
-                      <span style={{ color: C.textMuted }}>{x.station ? `${stationLabel({ view: x.station.startsWith("front") ? "front" : "side", side: x.station.includes("right") ? "right" : x.station.includes("left") ? "left" : null })}` : ""}{x.at ? ` · ${new Date(x.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}: </span>
-                      {x.text}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* v0.71.0: each calibration, its rules and what was learned, for the physio to verify. */}
-              <CalibrationChecks raw={result.calibration_checks} />
-
-              {/* v0.67.0: how Claude saw the patient's space at each look. */}
-              <LeenaLooks looks={cleanLooks(result.looks) ?? []} />
 
               {/* v0.69.0 (step 4): the run's exercise videos, when the patient consented. */}
               <SessionVideos run={result as any} />
 
-              {usage.length > 0 && (() => {
-                // v0.44.3 (the owner): tokens and cost of the AI behind this assignment, by kind of call (lib/ai/pricing.ts).
-                const { total, byRoute } = sumUsage(usage);
-                const cell = (label: string, value: string, hint?: string) => (
-                  <div title={hint}><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>{label}</div><div style={{ fontSize: 15, color: C.text, marginTop: 2, fontWeight: 700 }}>{value}</div></div>
-                );
-                return (
-                  <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "16px 20px", marginTop: 14 }}>
-                    <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 10 }}>
-                      AI use for this assignment · {total.calls} calls{" "}
-                      <span style={{ textTransform: "none" as const, letterSpacing: 0 }}>(every run of it; list prices, voice estimated)</span>
-                    </div>
-                    <div style={{ display: "flex", gap: 28, flexWrap: "wrap" as const, marginBottom: 10 }}>
-                      {cell("Cost", money(total.cost), "Claude at list prices; the voice estimated from the characters spoken")}
-                      {cell("Tokens in", tokenCount(total.input + total.cacheRead + total.cacheWrite), total.cacheRead ? `${tokenCount(total.cacheRead)} read from the cache` : undefined)}
-                      {cell("Tokens out", tokenCount(total.output))}
-                      {cell("Voice", `${tokenCount(total.chars)} chars`, `About ${Math.round(total.chars / 15 / 60)} min of speech`)}
-                    </div>
-                    {Object.entries(byRoute).sort((a, b) => b[1].cost - a[1].cost).map(([route, t], i) => (
-                      <div key={route} style={{ fontSize: 13, color: C.text, padding: "5px 0", borderTop: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", gap: 12 }}>
-                        <span>{ROUTE_NAMES[route] ?? route} <span style={{ color: C.textMuted }}>· {t.calls} {t.calls === 1 ? "call" : "calls"} · {route === "tts" ? `${tokenCount(t.chars)} chars` : `${tokenCount(t.input + t.cacheRead + t.cacheWrite)} in / ${tokenCount(t.output)} out`}</span></span>
-                        <span style={{ fontWeight: 700 }}>{money(t.cost)}</span>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
+              {/* ── CLINICAL SUMMARY ── */}
+              {result.claude_summary && (
+                <div>
+                  <SectionHeader title="Clinical Summary" />
+                  <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "16px 18px", fontSize: 13, color: C.text, lineHeight: 1.8, whiteSpace: "pre-wrap" as const }}>{result.claude_summary}</div>
+                </div>
+              )}
+
+              {/* v0.89.0 (the owner): the physio's own notes on this run (session_results.physio_notes, the clinic's update policy). */}
+              <RunNotes key={`notes-${result.id}`} resultId={result.id} initial={result.physio_notes ?? ""} />
 
               {/* ── EXERCISE BREAKDOWN ── */}
               <div>
@@ -820,13 +812,86 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                 </div>
               </div>
 
-              {/* ── CLINICAL SUMMARY ── */}
-              {result.claude_summary && (
-                <div>
-                  <SectionHeader title="Clinical Summary" />
-                  <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "16px 18px", fontSize: 13, color: C.text, lineHeight: 1.8, whiteSpace: "pre-wrap" as const }}>{result.claude_summary}</div>
+              {/* v0.89.0 (the owner: "Leena's plan and what Leena saw … should be all reorganized"): her coaching in tabs. */}
+              <LeenaTabs tabs={[
+                { id: "plan", label: "Plan and review", show: !!cleanSavedPlans(result.coach_plans), node: (<>
+              {/* v0.85.0-v0.86.0 (C2-C4): the plan's full cycle (before, during, after), then what she decided during the session. */}
+              <CoachPlans key={result.id} raw={result.coach_plans} cycleRaw={result.plan_cycle} agreementRaw={result.coach_agreement} resultId={result.id} />
+                </>) },
+                { id: "decided", label: `What she decided${Array.isArray(result.adaptations) && result.adaptations.length ? ` (${result.adaptations.filter((x) => x.action !== "refused").length})` : ""}`, show: Array.isArray(result.adaptations) && result.adaptations.length > 0, node: (<>
+              {Array.isArray(result.adaptations) && result.adaptations.length > 0 && (() => {
+                // v0.44.0: what Leena decided during the session (lib/brain), by exercise; refusals are her guardrails at work.
+                const done = result.adaptations.filter((x) => x.action !== "refused");
+                const refusedN = result.adaptations.reduce((n, x) => n + (x.refused?.length ?? 0), 0);
+                const nameOf = (slug: string) => clinicalName(slug) ?? slug.replace(/_/g, " ");
+                return (
+                  <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "16px 20px", marginTop: 14 }}>
+                    <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 8 }}>
+                      What Leena decided · {done.length}{refusedN ? ` · ${refusedN} refused by the safety limits` : ""}
+                    </div>
+                    {done.length === 0 && <div style={{ fontSize: 13, color: C.textMuted }}>Nothing changed: every move she proposed was outside the limits.</div>}
+                    {done.map((x, i) => (
+                      <div key={i} style={{ fontSize: 13, color: C.text, padding: "5px 0", borderTop: i ? `1px solid ${C.border}` : "none" }}
+                        title={[x.why ? `Why: ${x.why}` : "", x.refused?.length ? `Refused: ${x.refused.join("; ")}` : ""].filter(Boolean).join("\n")}>
+                        <span style={{ color: C.textMuted }}>{x.exercise ? nameOf(x.exercise) : "?"}{x.at ? ` · ${new Date(x.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}: </span>
+                        <span style={{ fontWeight: x.action === "ease" || x.action === "move_on" || x.action === "flag_for_physio" ? 700 : 400, color: x.action === "flag_for_physio" ? C.orange : C.text }}>{adaptationLine(x)}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+                </>) },
+                { id: "setup", label: "Calibration and set-up", show: (Array.isArray(result.calibration) && result.calibration.length > 0) || !!cleanChecks(result.calibration_checks)?.length, node: (<>
+              {/* v0.71.0: each calibration, its rules and what was learned, for the physio to verify. */}
+              <CalibrationChecks raw={result.calibration_checks} />
+
+              {Array.isArray(result.calibration) && result.calibration.length > 0 && (
+                // v0.55.0 (station set-up): what Leena measured about the set-up, and every time she took it again.
+                <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "16px 20px", marginTop: 14 }}>
+                  <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 8 }}>
+                    What Leena learned · {result.calibration.filter((x) => x.kind === "change").length} change{result.calibration.filter((x) => x.kind === "change").length === 1 ? "" : "s"} noticed
+                  </div>
+                  {result.calibration.map((x, i) => (
+                    <div key={i} style={{ fontSize: 13, color: x.kind === "change" ? C.orange : C.text, padding: "5px 0", borderTop: i ? `1px solid ${C.border}` : "none" }}>
+                      <span style={{ color: C.textMuted }}>{x.station ? `${stationLabel({ view: x.station.startsWith("front") ? "front" : "side", side: x.station.includes("right") ? "right" : x.station.includes("left") ? "left" : null })}` : ""}{x.at ? ` · ${new Date(x.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}: </span>
+                      {x.text}
+                    </div>
+                  ))}
                 </div>
               )}
+                </>) },
+                { id: "space", label: `How she saw the space${cleanLooks(result.looks)?.length ? ` (${cleanLooks(result.looks)!.length})` : ""}`, show: !!cleanLooks(result.looks)?.length, node: (<>
+                  <LeenaLooks looks={cleanLooks(result.looks) ?? []} />
+                </>) },
+              ]} />
+
+              {usage.length > 0 && (() => {
+                // v0.44.3 (the owner): tokens and cost of the AI behind this assignment, by kind of call (lib/ai/pricing.ts).
+                const { total, byRoute } = sumUsage(usage);
+                const cell = (label: string, value: string, hint?: string) => (
+                  <div title={hint}><div style={{ fontSize: 10, color: C.textDim, textTransform: "uppercase" as const, letterSpacing: "0.04em" }}>{label}</div><div style={{ fontSize: 15, color: C.text, marginTop: 2, fontWeight: 700 }}>{value}</div></div>
+                );
+                return (
+                  <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 12, padding: "16px 20px", marginTop: 14 }}>
+                    <div style={{ fontSize: 11, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 10 }}>
+                      AI use for this assignment · {total.calls} calls{" "}
+                      <span style={{ textTransform: "none" as const, letterSpacing: 0 }}>(every run of it; list prices, voice estimated)</span>
+                    </div>
+                    <div style={{ display: "flex", gap: 28, flexWrap: "wrap" as const, marginBottom: 10 }}>
+                      {cell("Cost", money(total.cost), "Claude at list prices; the voice estimated from the characters spoken")}
+                      {cell("Tokens in", tokenCount(total.input + total.cacheRead + total.cacheWrite), total.cacheRead ? `${tokenCount(total.cacheRead)} read from the cache` : undefined)}
+                      {cell("Tokens out", tokenCount(total.output))}
+                      {cell("Voice", `${tokenCount(total.chars)} chars`, `About ${Math.round(total.chars / 15 / 60)} min of speech`)}
+                    </div>
+                    {Object.entries(byRoute).sort((a, b) => b[1].cost - a[1].cost).map(([route, t], i) => (
+                      <div key={route} style={{ fontSize: 13, color: C.text, padding: "5px 0", borderTop: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", gap: 12 }}>
+                        <span>{ROUTE_NAMES[route] ?? route} <span style={{ color: C.textMuted }}>· {t.calls} {t.calls === 1 ? "call" : "calls"} · {route === "tts" ? `${tokenCount(t.chars)} chars` : `${tokenCount(t.input + t.cacheRead + t.cacheWrite)} in / ${tokenCount(t.output)} out`}</span></span>
+                        <span style={{ fontWeight: 700 }}>{money(t.cost)}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* ── COPY TO CLIPBOARD ── */}
               <Btn onClick={() => {
@@ -845,6 +910,7 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                     return `  ${i + 1}. ${name}: ${ex.reps_successful}/${ex.reps_prescribed} reps | avg ROM ${ex.avg_metric_degrees !== null ? Math.round(ex.avg_metric_degrees) + "°" : "n/a"} | target ${ex.target_metric_degrees !== null ? Math.round(ex.target_metric_degrees) + "°" : "n/a"}\n${repLines}`;
                   }),
                   result.claude_summary ? `\nClinical Summary:\n${result.claude_summary}` : "",
+                  result.physio_notes ? `\nPhysio notes:\n${result.physio_notes}` : "",
                 ].join("\n");
                 navigator.clipboard.writeText(lines);
               }} variant="ghost">📋 Copy Full Report</Btn>

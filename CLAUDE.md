@@ -336,6 +336,18 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The page: Tools -> Coaching scoreboard (`components/admin/CoachScoreboard.tsx`, the physio's client, the last 120 days,
   up to 1,000 runs). Until a spec is approved only the "without a plan" column fills in.
 
+## A run's result, reorganised (v0.89.0, the owner: "very disorganized. Very long … very skinny panel … physios have a very hard time managing this panel")
+
+- `SessionResultsPanel` (app/admin/page.tsx) is 1,200 px wide (was 720) and runs in the physio's order: one row of
+  numbers (score, reps counted of prescribed and tried, exercises completed in full, duration, the patient's feeling,
+  the camera scan), the session replay (`SessionVideos`), the clinical summary, the physio's notes, the exercise
+  breakdown, then Leena's coaching in tabs (`LeenaTabs`, only tabs with something in them: Plan and review
+  (`CoachPlans`), What she decided (the adaptations), Calibration and set-up (`CalibrationChecks` and What Leena
+  learned), How she saw the space (`LeenaLooks`)), then the AI use and cost, and Copy Full Report (with the notes).
+- Physio notes (`RunNotes`): the run's `session_results.physio_notes` (a column that existed, unused), up to 4,000
+  characters, saved with the physio's own client (the clinic's update policy, like Mark reviewed). Never sent to the
+  patient (the portal selects named columns) nor to Leena.
+
 ## When the patient struggles (v0.88.0, the owner after run A-25DE63B1: "what will a real physio do … it's ok, you are doing great, bring it down, take a breather and let's try again … lower the goal and accept the rep")
 
 - `lib/coaching/struggle.ts` (pure, `struggle.test.ts`) `StruggleWatch`, run every frame after the rep machine in
