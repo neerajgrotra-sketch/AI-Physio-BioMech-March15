@@ -359,6 +359,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## The after-session questions (v0.92.0, the owner: "after the session ends, a 3-5 questionnaire with a simple scale to select from … and include a question about the coach"; migration `20261230000000_session_questionnaire.sql`, applied)
+
+- `lib/session/questionnaire.ts` (pure, `questionnaire.test.ts`) `QUESTIONS`: pain during the exercises (0-10, the
+  numeric pain rating scale), pain now against before the session (better / the same / worse), how hard it was (too
+  easy … too hard, 1-5), and about Leena: instructions easy to follow and how helpful (1-5 each). `cleanQuestionnaire`,
+  `answerWords`, `feelingOf` (keeps `patient_feedback` great / okay / hard filled for the greeting, scoreboard and
+  portal), `questionnaireFacts` (the next greeting: pain of `PAIN_ATTENTION` 4 or more, worse after, hard to follow).
+- `components/session/QuestionnaireOverlay.tsx` replaces v0.35.0's raised-hand question (FeedbackOverlay is gone): after
+  the closing words ("Before you go, I have a few quick questions…"), one question at a time over the whole screen,
+  big buttons to tap, Leena reading each aloud (preloaded), Back and Skip; nothing tapped for `IDLE_MS` 2 min ends it with
+  what was answered. Not in captures. Saved as `session_results.questionnaire` (`{ v, answers, skipped, at }`) with the
+  results, or after them through app/api/session/feedback.
+- Alerts (lib/review/alerts.ts): pain `PAIN_SAFETY` 7+ safety, 4-6 attention, pain worse after attention, hard / too
+  hard attention, Leena rated `LOW_COACH` 2 or under (either question) attention ("check the coaching in the replay").
+  The admin result shows a "Pain (patient)" number and "The patient's answers after the session" (`PatientAnswers`);
+  Copy Full Report includes them.
+
 ## The why behind the flags, in clinical language (v0.91.0, the physios: "give some more details … in proper clinical language … why 31% of attempts did not count or why plan was partly met"; "how is pain recorded?")
 
 - `lib/review/clinicalDetail.ts` (pure, `clinicalDetail.test.ts`): `reasonClinical` names each failure reason clinically

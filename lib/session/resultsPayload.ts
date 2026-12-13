@@ -18,6 +18,7 @@ import { cleanLearned, type Learned } from "@/lib/session/learned";
 import { cleanLooks, type LookRecord } from "@/lib/vision/look";
 import { cleanChecks, type CalibrationCheck } from "@/lib/session/calibrationRecord";
 import { readPatientSummary } from "@/lib/session/patientSummary";
+import { cleanQuestionnaire, type Questionnaire } from "@/lib/session/questionnaire";
 
 export type CleanSession = {
   started_at: string;
@@ -30,6 +31,8 @@ export type CleanSession = {
   /** v0.64.0: the patient's summary, JSON text (lib/session/patientSummary.ts). */
   summary_patient?: string;
   patient_feedback?: "great" | "okay" | "hard";
+  /** v0.92.0: the after-session questions (lib/session/questionnaire.ts). */
+  questionnaire?: Questionnaire;
   /** v0.31.0: each body scan's quality (lib/session/scanQuality.ts), at most 20. */
   scan_quality?: CleanScan[];
   /** v0.44.0: what Leena's brain did (lib/brain/gate.ts Adaptation), at most 60. */
@@ -143,6 +146,7 @@ export function cleanSession(raw: any): CleanSession | null {
     ...(typeof raw?.summary_clinical === "string" && raw.summary_clinical.trim() ? { summary_clinical: raw.summary_clinical.slice(0, 8000) } : {}),
     ...(typeof raw?.summary_patient === "string" && readPatientSummary(raw.summary_patient) ? { summary_patient: raw.summary_patient.slice(0, 2000) } : {}),
     ...(raw?.patient_feedback === "great" || raw?.patient_feedback === "okay" || raw?.patient_feedback === "hard" ? { patient_feedback: raw.patient_feedback } : {}),
+    ...(cleanQuestionnaire(raw?.questionnaire) ? { questionnaire: cleanQuestionnaire(raw?.questionnaire)! } : {}),
     ...(cleanScans(raw?.scan_quality) ? { scan_quality: cleanScans(raw?.scan_quality) } : {}),
     ...(cleanAdaptations(raw?.adaptations) ? { adaptations: cleanAdaptations(raw?.adaptations) } : {}),
     ...(cleanLearned(raw?.calibration) ? { calibration: cleanLearned(raw?.calibration)! } : {}),

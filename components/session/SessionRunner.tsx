@@ -78,7 +78,9 @@ import PoseCanvasOverlay from "@/components/camera/PoseCanvasOverlay";
 import AngleOverlay from "@/components/session/AngleOverlay";
 import AngleCheck from "@/components/session/AngleCheck";
 import BodyScanOverlay, { SCAN_MS } from "@/components/session/BodyScanOverlay";
-import FeedbackOverlay, { type Feedback } from "@/components/session/FeedbackOverlay";
+type Feedback = "great" | "okay" | "hard";
+import QuestionnaireOverlay from "@/components/session/QuestionnaireOverlay";
+import { feelingOf, answerWords, QUESTIONS, type Questionnaire } from "@/lib/session/questionnaire";
 import PatientProfileSelector from "@/components/session/PatientProfileSelector";
 
 import { useSessionLibrary } from "@/components/providers/SessionLibraryProvider";
@@ -301,6 +303,8 @@ const COMMON_LINES = [
   "Hold… 2… 1.", "Hold… 3… 2… 1.", "Hold… 4… 3… 2… 1.", "Hold… 5… 4… 3… 2… 1.", "2… 1.", "3… 2… 1.", "4… 3… 2… 1.", "5… 4… 3… 2… 1.",
   ...FALL_LINES, // v0.82.0: ready before they are needed
   ...STOP_LINES, STOP_TELL_LINE, // v0.83.0
+  ...QUESTIONS.map((q) => q.spoken), "Thank you! Your physio will see your answers.", // v0.92.0: the after-session questions
+  "Thank you for telling me. Your physio will see your answers and can adjust things for you.", "That's okay. Thank you for today.",
 ];
 
 function getExerciseRequirement(id: string | undefined): string {
@@ -882,24 +886,37 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // v0.35.0: the raised-hand answer counts only once the question has been asked (the finale line has ended).
   const [feedbackListen, setFeedbackListen] = useState(false);
   const feedbackRef = useRef<Feedback | null>(null);
+  const questionnaireRef = useRef<Questionnaire | null>(null); // v0.92.0: the after-session questions
   const feedbackSentRef = useRef(false);           // included in the saved results, or sent after
   const resultIdRef = useRef<string | null>(null);  // the saved session_results row
   const sendFeedback = useCallback(() => {
-    const f = feedbackRef.current;
-    if (!f || feedbackSentRef.current || !resultIdRef.current || !prescriptionId) return;
+    const f = feedbackRef.current, q = questionnaireRef.current;
+    if ((!f && !q) || feedbackSentRef.current || !resultIdRef.current || !prescriptionId) return;
     feedbackSentRef.current = true;
-    fetch("/api/session/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: prescriptionId, resultId: resultIdRef.current, feedback: f }) })
-      .then((r) => writeDebugLog(r.ok ? "success" : "error", "RESULTS", `Feedback saved: ${f}${r.ok ? "" : ` (failed ${r.status})`}`))
+    fetch("/api/session/feedback", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: prescriptionId, resultId: resultIdRef.current, ...(f ? { feedback: f } : {}), ...(q ? { questionnaire: q } : {}) }) })
+      .then((r) => writeDebugLog(r.ok ? "success" : "error", "RESULTS", `Feedback saved: ${f ?? "-"}${q ? " with the questions" : ""}${r.ok ? "" : ` (failed ${r.status})`}`))
       .catch(() => writeDebugLog("error", "RESULTS", "Feedback not saved"));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prescriptionId]);
-  const onFeedback = useCallback((f: Feedback, how: "hand" | "touch") => {
-    feedbackRef.current = f;
-    writeDebugLog("success", "SESSION", `Patient feedback: ${f} (${how})`);
-    voice.say({ source: "celebrate", text: f === "hard" ? "Thank you for telling me. Your physio will see it." : "Thank you! I'm glad it felt good." });
+  // v0.92.0: the after-session questions (QuestionnaireOverlay) replace the raised-hand "felt good / felt hard".
+  const onAskQuestion = useCallback((spoken: string) => {
+    voice.say({ source: "celebrate", text: spoken, interrupt: true, cutOwn: true });
+  }, []);
+  const onQuestionnaire = useCallback((q: Questionnaire, how: "finished" | "timed_out") => {
+    const answered = Object.keys(q.answers).length;
+    if (answered || q.skipped.length) {
+      questionnaireRef.current = q;
+      feedbackRef.current = feelingOf(q.answers);
+    }
+    writeDebugLog("success", "SESSION", `Questions ${how === "finished" ? "answered" : "timed out"}: ${answered} of ${QUESTIONS.length}`,
+      QUESTIONS.map((x) => `${x.id}=${answerWords(x.id, q.answers[x.id]) ?? (q.skipped.includes(x.id) ? "skipped" : "-")}`).join(", "));
+    const pain = q.answers.pain ?? 0;
+    voice.say({ source: "celebrate", interrupt: true, cutOwn: true, text: !answered ? "That's okay. Thank you for today."
+      : pain >= 4 || q.answers.pain_change === 1 ? "Thank you for telling me. Your physio will see your answers and can adjust things for you."
+      : "Thank you! Your physio will see your answers." });
     sendFeedback();
-    window.setTimeout(() => setFeedbackAsk(false), 1200);
+    window.setTimeout(() => setFeedbackAsk(false), 600);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendFeedback]);
 
@@ -1974,9 +1991,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
             if (said) return;
             said = true;
             writeDebugLog("info", "COACHING", `Finale (${from})`);
-            // v0.24.2: then "how was it?", answered on the camera (FeedbackOverlay) for up to 30 s.
+            // v0.24.2: then "how was it?" (v0.92.0: the questions, QuestionnaireOverlay).
             // v0.35.0 (the owner: two choices, answered with a hand, no on-screen buttons).
-            voice.say({ source: "celebrate", text: `${text} How was today's session? Raise a hand if it felt good. If it felt hard, just keep your hands down.`,
+            // v0.92.0: then a few questions, tapped on screen (QuestionnaireOverlay), each read aloud once this line ends.
+            voice.say({ source: "celebrate", text: `${text} Before you go, I have a few quick questions. Just tap your answer on the screen.`,
               onDone: () => setFeedbackListen(true) });
             // In case the line never reports its end: listen once the voice has been quiet a moment. v0.35.1 (run
             // A-039231F2): a fixed 15 s fallback fired while an 18 s closing line was still playing, and "hard" was taken
@@ -1989,11 +2007,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
             window.setTimeout(() => window.clearInterval(poll), 60000);
           };
           feedbackRef.current = null;
+          questionnaireRef.current = null;
           feedbackSentRef.current = false;
           resultIdRef.current = null;
           setFeedbackListen(false);
-          setFeedbackAsk(true);
-          window.setTimeout(() => setFeedbackAsk(false), 45000);
+          setFeedbackAsk(true); // the questions end themselves (answered, or IDLE_MS with nothing tapped)
           const timer = window.setTimeout(() => finale(fixed, "fixed: the AI took too long"), 4000);
           fetch("/api/coach", {
             method: "POST",
@@ -2390,7 +2408,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
         };
       });
 
-      if (feedbackRef.current) feedbackSentRef.current = true; // goes with the results
+      if (feedbackRef.current || questionnaireRef.current) feedbackSentRef.current = true; // goes with the results
       const res = await fetch("/api/session/results", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2399,6 +2417,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           session: { started_at: startedAt, completed_at: completedAt, duration_ms: durationMs, mobility_score: mobilityScore, claude_summary: aiSummary, summary_clinical: aiSummary,
             summary_patient: encodePatientSummary(forPatient),
             ...(feedbackRef.current ? { patient_feedback: feedbackRef.current } : {}),
+            ...(questionnaireRef.current ? { questionnaire: questionnaireRef.current } : {}),
             scan_quality: scanResultsRef.current, adaptations: brainRef.current.adaptations, calibration: learnedRef.current,
             looks: looksRef.current, calibration_checks: calibChecksRef.current, coach_plans: plansRef.current,
             plan_cycle: plansRef.current.length ? { built: planBuiltRef.current, track: planTrackRef.current.record() } : null },
@@ -2421,7 +2440,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           writeDebugLog("success", "GOALS", `Goal${achieved.length === 1 ? "" : "s"} achieved: ${achieved.join("; ")}`);
           setSessionSummary((s) => (s ? { ...s, trophies: achieved } : s));
         }
-        if (feedbackRef.current && !feedbackSentRef.current) {
+        if ((feedbackRef.current || questionnaireRef.current) && !feedbackSentRef.current) {
           // Sent with the results only if it was chosen before they went; otherwise now.
           resultIdRef.current = out.id ?? null;
           sendFeedback();
@@ -2620,7 +2639,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           else if (Array.isArray(v)) v.forEach((x) => typeof x === "string" && x.length <= 160 && lines.add(x));
         }
       }
-      preloadLines([...lines].slice(0, 230)); // v0.44.4: 170 (the quick check's own lines); v0.55.0: 220 (each arm, changes, re-checks); v0.55.1: 230 (side bends the wrong way)
+      preloadLines([...lines].slice(0, 240)); // v0.44.4: 170 (the quick check's own lines); v0.55.0: 220 (each arm, changes, re-checks); v0.55.1: 230 (side bends the wrong way); v0.92.0: 240 (the after-session questions)
     }
     exerciseLandmarkConfidenceRef.current = {};
     exercisePeakMetricsRef.current = {};
@@ -4955,7 +4974,6 @@ At most two short natural spoken sentences. No lists.`
                     <span style={{ width: 8, height: 8, borderRadius: 4, background: "#F85149", boxShadow: "0 0 6px #F85149" }} /> Recording for your physio
                   </div>
                 )}
-                {feedbackAsk && <FeedbackOverlay frameRef={ghostFrameRef} listen={feedbackListen} onPick={onFeedback} />}
                 {/* Positioning coach: until the patient is placed and still (before the first rep) */}
                 {/* v0.36.1: the shown guide (the "Turning on your camera…" placeholder before the first frame); reading the real one
                     here crashed the page in that moment (v0.36.0, the owner's six-exercise protocol). */}
@@ -5840,6 +5858,8 @@ At most two short natural spoken sentences. No lists.`
           onDone={() => { setRestScreen(null); restScreen.onDone(); }}
         />
       )}
+
+      {feedbackAsk && <QuestionnaireOverlay ready={feedbackListen} onAsk={onAskQuestion} onDone={onQuestionnaire} />}
 
       {/* ── POST-SESSION SUMMARY OVERLAY ── */}
       {sessionSummary && !feedbackAsk && (

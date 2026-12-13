@@ -21,7 +21,7 @@ import { LEVEL_WORDS, type Alert, type AlertLevel } from "@/lib/review/alerts";
 export type RunItem = RunSummary & { title: string; patientId: string | null; patientName: string | null; ref: string | null; runNo: number; runCount: number };
 
 const SELECT = "id, prescription_id, patient_id, started_at, duration_ms, mobility_score, patient_feedback, physio_reviewed, reviewed_at, " +
-  "physio_notes, adaptations, plan_cycle, calibration_checks, scan_quality, looks, " +
+  "physio_notes, adaptations, plan_cycle, calibration_checks, scan_quality, looks, questionnaire, " +
   "exercise_results(sequence_order, reps_prescribed, reps_successful, reps_failed, avg_metric_degrees, target_metric_degrees, failed_hold_count, failed_height_count, failed_balance_count, failed_isolation_count, movement_timeline, exercise_templates(slug))";
 
 /** One patient's runs, or (no patient) the clinic's unreviewed runs; newest first. */
