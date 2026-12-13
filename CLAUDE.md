@@ -359,6 +359,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## The set-up memory (v0.102.0, docs/LEENA.md Part 8 M1, the owner: "I need all the pieces to be tied together … whenever the session starts, we have all the necessary information for the calibration to happen and user positioning to happen"; migration `20270103000000_setup_memory.sql`, applied)
+
+- `lib/setup/setupMemory.ts` (pure, `setupMemory.test.ts`): `SetupMemory` (each arm's check: outcome, range, rest, 3D
+  plane and elbow; each station's body at rest, `BodyReading`; the room from her last look, `roomFrom`), built by
+  `MemoryRecorder` in SessionRunner (`memoryRef`; arms at each check's end, a station's body at a change of position and
+  at save, `noteStation`: SetupWatch's remembered body, else its new `latest()` steady body while placed and calm), saved
+  as `session_results.setup_memory` (`cleanMemory` in resultsPayload). Body proportions and choices only, no picture.
+- app/session/page.tsx loads the patient's newest one (`lastSetup`, `fresh`: `MEMORY_DAYS` 60; not for captures).
+  SessionRunner: `rememberLine` joins the camera line ("Last time you sat in a chair with arms facing the camera…",
+  advice); the first arm check is brief (`briefFromMemory`) when that arm was learned last time (`KEPT_OUTCOMES` learned,
+  small) and the body matches then (`bodyMatches`: SetupWatch's `differences` with the build); an arm today's check
+  learned no references for takes last session's (`fallbackRefs`, matching body only). MEMORY log lines at Begin and for
+  each decision. Never skips a check, changes a target or what counts. Next: M2 (one set-up plan before Begin), M3.
+
 ## A positioning spec per exercise (v0.100.0, the owner: "for each exercise … a user positioning … how much body needs to be visible, how much head and the space on top of the frame, the arms cannot be cut off … attached in the coaching section … carried over to the coach"; migration `20270102000000_positioning_specs.sql`, applied)
 
 - `lib/positioning/positioningSpec.ts` (pure, `positioningSpec.test.ts`): one `PositioningSpec` per movement (`specKeyOf`,

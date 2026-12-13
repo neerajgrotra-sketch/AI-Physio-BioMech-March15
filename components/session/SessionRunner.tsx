@@ -33,6 +33,7 @@ import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { ScanPlan, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
+import { MemoryRecorder, briefFromMemory, fallbackRefs, memoryLines, rememberLine, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
 import { StuckWatch, stuckMove, kindOfKey, stuckLine, CAUSE_WORDS } from "@/lib/setup/stuck";
 import { VisionWatch, sayFor, noteLine, lookText, poseAgrees, poseLine, type IssueKind, type LookRecord, type LookTrigger } from "@/lib/vision/look";
 import { grabFrame } from "@/lib/vision/frameGrab";
@@ -580,6 +581,8 @@ interface SessionRunnerProps {
   previousSession?: { mobilityScore: number; sessionTitle: string; claudeSummary: string };
   /** v0.23.0: the patient's recent sessions (app/session/page.tsx), for the coach's memory. */
   pastSessions?: PastSession[];
+  /** v0.102.0 (docs/LEENA.md M1): how the patient was set up last time, if within MEMORY_DAYS. */
+  lastSetup?: SetupMemory | null;
   /** Saved status and progress of this assignment, to offer resuming it. */
   savedStatus?: string | null;
   savedPauseReason?: string | null;
@@ -635,7 +638,7 @@ const CAMERA_STALLED_LINE = "I've lost the camera picture for a moment. Hold on 
 const CAMERA_BACK_LINE = "That's better, I can see again.";
 const CAMERA_LOST_LINE = "I can't get the camera picture back, so I'll save your session for now. You can carry on later today.";
 
-export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, portalActive, patientName, previousSession, pastSessions, savedStatus, savedPauseReason, savedProgress, coachSettings: savedCoach, capture, sessionVideo, brief, planLines, repeatRound = null, repeatsLeft = null }: SessionRunnerProps = {}) {
+export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, portalActive, patientName, previousSession, pastSessions, lastSetup = null, savedStatus, savedPauseReason, savedProgress, coachSettings: savedCoach, capture, sessionVideo, brief, planLines, repeatRound = null, repeatsLeft = null }: SessionRunnerProps = {}) {
   const { sessions } = useSessionLibrary();
   const exercises = ACTIVE_EXERCISE_LIBRARY;
   const cameraRef = useRef<CameraViewportHandle | null>(null);
@@ -723,6 +726,13 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const reachChecksRef = useRef<ReachPlan[]>([]);
   const currentReachRef = useRef<{ plan: ReachPlan; index: number; again: boolean } | null>(null);
   const setupWatchRef = useRef(new SetupWatch());
+  // v0.102.0 (docs/LEENA.md M1): how this patient is set up today, saved for the next session (lib/setup/setupMemory.ts).
+  const memoryRef = useRef(new MemoryRecorder());
+  /** The body at a station, for the memory: the one remembered after its calibration, else the last steady one. */
+  const noteStation = (station: string | null | undefined) => {
+    const body = setupWatchRef.current.remembered() ?? setupWatchRef.current.latest();
+    memoryRef.current.station(stationKey(station), body, new Date().toISOString());
+  };
   const learnedRef = useRef<Learned[]>([]);
   // v0.56.0 (the owner's decision 2026-12-06): Leena's look, a few still pictures of the set-up (face pixelated,
   // never stored) to the AI (lib/vision/look.ts): when each station is placed, a poor scan, placing stuck, repeated misses.
@@ -1369,9 +1379,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       // v0.69.0: filmed for their physio (they consented); said once, as the camera comes on.
       + (sessionVideo && !capture ? " As you agreed, I'll record a video of your exercises for your physio." : "")
       // v0.83.0: the stop signal, told once as the camera comes on.
-      + (coach.stopSignalOn && !capture ? " " + STOP_TELL_LINE : "");
+      + (coach.stopSignalOn && !capture ? " " + STOP_TELL_LINE : "")
+      // v0.102.0 (docs/LEENA.md M1): how they were set up last time, so they can do the same (advice, never a gate).
+      + (lastSetup && !capture && rememberLine(lastSetup) ? " " + rememberLine(lastSetup) : "");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combinedQueue, coach.visionOn, sessionVideo, coach.stopSignalOn]);
+  }, [combinedQueue, coach.visionOn, sessionVideo, coach.stopSignalOn, lastSetup]);
   useEffect(() => {
     if (prescriptionId && coach.naturalVoice) preloadLines([openerLine, cameraLine]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1950,6 +1962,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           if (changesPosition(prevStation, nextStation)) {
             writeDebugLog("info", "PLAN", `Change of position: ${prevStation} -> ${nextStation}`);
             voice.say({ source: "system", text: stationChangeLine(nextStation!) });
+            noteStation(prevStation);
             setupWatchRef.current.forget();
           }
           // Same camera set-up as the last exercise: the patient stays placed.
@@ -2231,6 +2244,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     writeDebugLog(v.ok ? "success" : "warning", "VISION", `${v.ok ? "Fine" : `${v.issues.length} issue(s)`}: ${v.scene} (${model}, ${Date.now() - t0} ms)`,
       [v.issues.map((i: any) => `${i.kind}: ${i.detail}`).join("; "), line ? `says: "${line}"` : v.say ? `not said again: "${v.say}"` : ""].filter(Boolean).join(" | "));
     learn("look", noteLine(trig.why, v));
+    memoryRef.current.look(roomFrom(v.space ?? null, v.issues.map((i: any) => i.kind), new Date().toISOString()));
     looksRef.current.push({
       at: new Date().toISOString(), why: trig.why, station: p.station ?? null, exercise: p.name ?? null,
       ok: v.ok, scene: v.scene, issues: v.issues, said: line, space: v.space ?? null, model: model || null, ms: Date.now() - t0,
@@ -2507,7 +2521,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
             ...(questionnaireRef.current ? { questionnaire: questionnaireRef.current } : {}),
             scan_quality: scanResultsRef.current, adaptations: brainRef.current.adaptations, calibration: learnedRef.current,
             looks: looksRef.current, calibration_checks: calibChecksRef.current, coach_plans: plansRef.current,
-            plan_cycle: plansRef.current.length ? { built: planBuiltRef.current, track: planTrackRef.current.record() } : null },
+            plan_cycle: plansRef.current.length ? { built: planBuiltRef.current, track: planTrackRef.current.record() } : null,
+            setup_memory: (noteStation(sessionQueue.getActivePrescription()?.station), memoryRef.current.take(new Date().toISOString())) },
           exercises: exerciseRows,
         }),
       });
@@ -2686,6 +2701,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
     globalDebugLog = []; // clear buffer from any previous session
     writeDebugLog("info", "SESSION", `Beginning — ${combinedQueue.length} exercise(s), patient: ${patientProfile.type}`, `app ${versionLabel()}`);
     if (planLines?.length) writeDebugLog("info", "PLAN", planLines[0], planLines.slice(1).join(" | "));
+    if (!capture) { const ml = memoryLines(lastSetup); writeDebugLog("info", "MEMORY", ml[0], ml.slice(1).join(" | ")); }
     // The coaching specs that coach this session (v0.84.0, docs/COACH_PLAN.md C1): approved by the clinic, given to the AI.
     for (const e of brief?.exercises ?? []) {
       writeDebugLog("info", "SPEC", e.spec ? `${e.name}: ${specLine(e.spec, e.specVersion ?? 1)}` : `${e.name}: no approved coaching spec`);
@@ -2749,6 +2765,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
     brainBackAtRef.current = null;
     pbSaidRef.current = new Set();
     clearFormRefs();
+    memoryRef.current = new MemoryRecorder();
     deferredIntroRef.current = false;
     scanGoalRef.current = null;
     fallWatchRef.current.reset(); stopWatchRef.current.reset(); stopHeldRef.current = 0; fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null); stopGoalRef.current = null; stopClickRef.current = null; stopEndAtRef.current = null; setStopConfirm(null);
@@ -2925,6 +2942,7 @@ At most two short natural spoken sentences. No lists.`
     brainBackAtRef.current = null;
     pbSaidRef.current = new Set();
     clearFormRefs();
+    memoryRef.current = new MemoryRecorder();
     deferredIntroRef.current = false;
     scanGoalRef.current = null;
     fallWatchRef.current.reset(); stopWatchRef.current.reset(); stopHeldRef.current = 0; fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null); stopGoalRef.current = null; stopClickRef.current = null; stopEndAtRef.current = null; setStopConfirm(null);
@@ -3199,9 +3217,11 @@ At most two short natural spoken sentences. No lists.`
           const pW = sessionQueue.getActivePrescription();
           const atRest = ghostPhaseInfRef.current === "ready" && !reachRef.current && !scanQRef.current && !scanHeld() && !restScreenRef.current
             && inferenceLoop.isCalibrated();
+          // v0.102.0: calm (between reps, no check) also feeds the last steady body, for the set-up memory.
+          const calm = ghostPhaseInfRef.current === "ready" && !reachRef.current && !restScreenRef.current;
           const change = setupWatchRef.current.update({
-            t: Date.now(), present, placed: framingIntelligence.prerequisiteResultRef.current.allMet, atRest,
-            body: readBody(frame as any, inferenceLoop.getFeatures()?.posture ?? null, atRest),
+            t: Date.now(), present, placed: framingIntelligence.prerequisiteResultRef.current.allMet, atRest, calm,
+            body: readBody(frame as any, inferenceLoop.getFeatures()?.posture ?? null, calm),
           });
           if (change && pW) applyChange(change, pW);
         }
@@ -3620,8 +3640,13 @@ At most two short natural spoken sentences. No lists.`
           const plan = reachChecksRef.current[index];
           reachScanRef.current = false;
           currentReachRef.current = { plan, index, again };
+          // v0.102.0 (docs/LEENA.md M1): the first check is the brief one too when this arm was learned last session and
+          // the body matches then (same distance, facing, posture and build). Never skipped: only the explanation is.
+          const memBrief = index === 0 && !again && lastSetup && !capture
+            ? briefFromMemory(lastSetup, plan.side, plan.kind, pR.station, setupWatchRef.current.latest()) : null;
+          if (memBrief) writeDebugLog("info", "MEMORY", memBrief.ok ? `Brief first check: ${memBrief.why}` : `Full first check: ${memBrief.why}`);
           reachRef.current = new ReachCheck({ side: plan.side, kind: plan.kind, start: pR.startThreshold ?? 50, target: pR.targetThreshold ?? 110,
-            nowMs: snapNow, brief: index > 0 || again, pathLimit: pathLimit(formOf(pR).maxPlaneDeg) });
+            nowMs: snapNow, brief: index > 0 || again || !!memBrief?.ok, pathLimit: pathLimit(formOf(pR).maxPlaneDeg) });
           calibKeyRef.current = `${index}:${again ? "again" : "first"}:${snapNow}`;
           calibLookedRef.current = false;
           restRestartsSeenRef.current = 0;
@@ -3759,6 +3784,19 @@ At most two short natural spoken sentences. No lists.`
               if (kindR === "forward") formRefsRef.current.forwardRef[a] = f.plane; else formRefsRef.current.sideRef[a] = f.plane;
               formRefsRef.current.straightRef[a] = f.elbow;
             }
+            // v0.102.0 (docs/LEENA.md M1): an arm today's check learned no references for (skipped, no lift, refused)
+            // takes last session's, only when the body matches then: they swing with how the patient sits.
+            if (lastSetup && !capture) {
+              for (const a of (sideR === "both" ? ["right", "left"] : [sideR]) as Array<"right" | "left">) {
+                if (r.refs[a]) continue;
+                const fb = fallbackRefs(lastSetup, a, kindR, pR.station, setupWatchRef.current.latest());
+                if (!fb) continue;
+                if (kindR === "forward") formRefsRef.current.forwardRef[a] = fb.plane; else formRefsRef.current.sideRef[a] = fb.plane;
+                formRefsRef.current.straightRef[a] = fb.elbow;
+                writeDebugLog("info", "MEMORY", `${a} arm: no references today, using ${fb.why}`);
+                learn("arm", `${a} arm ${kindR === "forward" ? "forward" : "out to the side"}: last session's form references used (${fb.why})`);
+              }
+            }
             applyForms(); // v0.77.0: every exercise, the one running included, judges against them from now on
             // v0.31.0: one check serves every exercise of that movement in the session.
             if (r.peak !== null && !r.skipped) {
@@ -3785,6 +3823,11 @@ At most two short natural spoken sentences. No lists.`
               const key = calibKeyRef.current;
               if (key) { check.look = calibLooksRef.current.get(key) ?? null; calibByKeyRef.current.set(key, check); }
               calibChecksRef.current.push(check);
+              // v0.102.0: kept for the next session (only "learned" and "small" are used from it).
+              for (const a of (sideR === "both" ? ["right", "left"] : [sideR]) as Array<"right" | "left">) {
+                memoryRef.current.arm({ side: a, kind: kindR, station: stationKey(pR.station), outcome: check.outcome,
+                  range: r.peak, rest: r.rest, plane: r.refs[a]?.plane ?? null, elbow: r.refs[a]?.elbow ?? null, at: check.at ?? new Date().toISOString() });
+              }
               if (r.refsRejected) writeDebugLog("warning", "CALIBRATION", `Reference refused: ${r.refsRejected}`);
               checkLines(check).forEach((l, i) => writeDebugLog(i === 0 ? (check.outcome === "standard" ? "warning" : "success") : "info", "CALIBRATION", l));
               calibKeyRef.current = null;
