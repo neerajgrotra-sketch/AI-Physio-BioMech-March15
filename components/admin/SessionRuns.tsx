@@ -15,13 +15,14 @@ import { useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { C } from "@/components/admin/ui";
 import { assignmentCode } from "@/lib/app/assignment";
+import { repeatBadge } from "@/lib/session/repeats";
 import { endedWords, runRef, runSummary, type RunRow, type RunSummary } from "@/lib/review/runs";
 import { LEVEL_WORDS, type Alert, type AlertLevel } from "@/lib/review/alerts";
 
-export type RunItem = RunSummary & { title: string; patientId: string | null; patientName: string | null; ref: string | null; runNo: number; runCount: number };
+export type RunItem = RunSummary & { title: string; patientId: string | null; patientName: string | null; ref: string | null; runNo: number; runCount: number; repeatRound: number | null };
 
 const SELECT = "id, prescription_id, patient_id, started_at, duration_ms, mobility_score, patient_feedback, physio_reviewed, reviewed_at, " +
-  "physio_notes, adaptations, plan_cycle, calibration_checks, scan_quality, looks, questionnaire, " +
+  "physio_notes, repeat_round, adaptations, plan_cycle, calibration_checks, scan_quality, looks, questionnaire, " +
   "exercise_results(sequence_order, reps_prescribed, reps_successful, reps_failed, avg_metric_degrees, target_metric_degrees, failed_hold_count, failed_height_count, failed_balance_count, failed_isolation_count, movement_timeline, exercise_templates(slug))";
 
 /** One patient's runs, or (no patient) the clinic's unreviewed runs; newest first. */
@@ -62,6 +63,7 @@ export async function loadRuns(supabase: SupabaseClient, opts: { patientId?: str
       return {
         ...runSummary(run, total), title: s?.title ?? "Session", patientId: r.patient_id, patientName: patients.get(r.patient_id) ?? null,
         ref: runRef(r.prescription_id ? assignmentCode(r.prescription_id) : null, runNo, runCount), runNo, runCount,
+        repeatRound: typeof r.repeat_round === "number" ? r.repeat_round : null,
       };
     });
 }
@@ -173,6 +175,7 @@ export function RunsList({ runs, onOpen, showPatient, empty, filter = true, page
                   {showPatient && r.patientName && <span style={{ fontSize: 14, fontWeight: 750 }}>{r.patientName}</span>}
                   <span style={{ fontSize: 14, fontWeight: showPatient ? 500 : 700, color: showPatient ? C.textMuted : C.text }}>{r.title}</span>
                   <RunRef value={r.ref} />
+                  {r.repeatRound ? <span title={repeatBadge(r.repeatRound) ?? ""} style={{ fontSize: 11, fontWeight: 700, padding: "1px 7px", borderRadius: 10, background: "#E8F6EE", color: "#1F7A4A", border: "1px solid #1F7A4A40" }}>🔁 Extra round{r.repeatRound > 1 ? ` ${r.repeatRound}` : ""}</span> : null}
                   {r.runCount > 1 && <span style={{ fontSize: 11, color: C.textDim }}>run {r.runNo} of {r.runCount}</span>}
                 </div>
                 <div style={{ fontSize: 12.5, color: C.textMuted }}>

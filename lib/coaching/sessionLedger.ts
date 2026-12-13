@@ -84,6 +84,9 @@ export class SessionLedger {
   /** v0.47.0: the Session Brief (lib/brief/brief.ts): the goal, the objective, the physio's coaching brief. */
   private brief: SessionBrief | null = null;
   setBrief(b: SessionBrief | null) { this.brief = b; }
+  /** v0.95.0: a line about the whole session (an extra round), given to every prompt. */
+  private extra: string | null = null;
+  setSessionNote(note: string | null) { this.extra = note; }
 
   get current(): ExerciseRecord | null { return this.exercises[this.exercises.length - 1] ?? null; }
 
@@ -170,6 +173,7 @@ export class SessionLedger {
       `Done: ${passed} of ${ex.repTarget} counted, ${ex.reps.length - passed} missed.`,
       ...exerciseFacts(ex.brief),
       ...(this.brief ? sessionFacts(this.brief) : []),
+      ...(this.extra ? [this.extra] : []),
     ];
     if (ex.range !== null) lines.push(`Comfortable range today (range check): ${deg(ex.range)}.`);
     if (ex.reps.length) {

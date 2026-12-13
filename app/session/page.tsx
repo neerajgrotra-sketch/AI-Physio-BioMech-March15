@@ -20,6 +20,8 @@ import { compileBrief, type BriefInput } from '@/lib/brief/brief';
 import { readReview, reviewFacts } from '@/lib/coach/planReview';
 import { cleanSpec, forSlug, specKeyOf } from '@/lib/coach/coachingSpec';
 import SessionPageClient from './SessionPageClient';
+import { cleanRepeat, repeatState, roundsToday } from '@/lib/session/repeats';
+import { staffCaller } from '@/lib/server/portalAuth';
 
 // v0.44.6: always fresh (the patient's history, the session's status, the Coach Lab settings); see serviceClient.ts.
 export const dynamic = 'force-dynamic';
@@ -124,6 +126,8 @@ export default async function SessionPage({ searchParams }: PageProps) {
       capture_posture,
       progress,
       keep_order,
+      repeats_allowed,
+      repeat_limit,
       session_blocks (
         id,
         sequence_order,
@@ -483,8 +487,27 @@ export default async function SessionPage({ searchParams }: PageProps) {
     if (lab.therapyVideo && (await videoConsentActive(supabase, patientId))) sessionVideo = { quality: lab.therapyVideoQuality };
   }
 
+  // v0.95.0: a finished session opened again is an extra round (lib/session/repeats.ts), if the physio allows it and
+  // today's rounds aren't used up (the clinic's day). A signed-in member of the clinic (a physio trying it) is not.
+  let repeat: { round: number | null; leftAfter: number | null; blocked: string | null } | undefined;
+  if (patientId && !capture) {
+    const setting = cleanRepeat((data as { repeats_allowed?: boolean }).repeats_allowed, (data as { repeat_limit?: number | null }).repeat_limit);
+    const how = { status: (data as { status?: string }).status ?? null, pause_reason: (data as { pause_reason?: string | null }).pause_reason ?? null, progress: (data as { progress?: SessionProgress | null }).progress ?? null };
+    const staff = await staffCaller().catch(() => null);
+    if (!(staff && staff.clinicId === clinicId)) {
+      const [{ data: runs }, { data: cl }] = await Promise.all([
+        supabase.from('session_results').select('started_at, repeat_round').eq('prescription_id', prescriptionId).not('repeat_round', 'is', null).order('started_at', { ascending: false }).limit(50),
+        clinicId ? supabase.from('clinics').select('timezone').eq('id', clinicId).maybeSingle() : Promise.resolve({ data: null }),
+      ]);
+      const tz = (cl as { timezone?: string | null } | null)?.timezone ?? null;
+      const st = repeatState(how, setting, roundsToday((runs ?? []) as { started_at: string; repeat_round: number | null }[], new Date(), tz));
+      if (st.finished) repeat = st.may ? { round: st.round, leftAfter: st.leftAfter, blocked: null } : { round: null, leftAfter: 0, blocked: st.why };
+    }
+  }
+
   return (
     <SessionPageClient
+      repeat={repeat}
       prescriptionId={prescriptionId}
       prescriptions={runList}
       restBoundaries={runRests}

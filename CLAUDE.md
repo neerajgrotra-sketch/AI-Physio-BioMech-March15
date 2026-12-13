@@ -359,6 +359,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## Doing a finished session again (v0.95.0, a patient's feedback; the owner: "on the protocol assignment … a choice that repeats allowed and number of times or as many times"; migration `20270101000000_session_repeats.sql`, applied)
+
+- The physio chooses on Assign Protocol (under "What Leena will do") and on any session card ("🔁 Once finished:"): no
+  repeats, up to 1 / 2 / 3 / 5 extra rounds a day, or as often as they like (`sessions.repeats_allowed`, `repeat_limit`,
+  null = no limit; new assignments start allowed, up to 2; existing ones allowed, no limit, as before).
+  `lib/session/repeats.ts` (pure, `repeats.test.ts`): `cleanRepeat`, `repeatWords`, `dayKey` / `roundsToday` (the
+  clinic's day, `clinics.timezone`), `repeatState` (finished = complete or closed by the physio; finished early is still
+  to do, not a repeat), `repeatBadge`, `repeatFact`.
+- A repeat is another run of the SAME assignment (same link and code): app/session/page.tsx works out the round when a
+  patient opens a finished session (not a capture; never for signed-in staff of the clinic, so physio re-runs are
+  unlimited and unmarked); over the limit or not allowed shows `RepeatDone` (SessionPageClient) instead of the session.
+  SessionRunner (`repeatRound`, `repeatsLeft`): `postProgress` is skipped (the assignment stays completed), the run is
+  saved with `session_results.repeat_round` (`cleanSession` keeps 1-100), Leena gets `repeatFact` in the greeting, the
+  plan request and every prompt (`SessionLedger.setSessionNote`), and the welcome screen says it's an extra round.
+- The physio sees "🔁 Extra round" on the run (runs list, the result's header, Copy Full Report). The portal's Home
+  offers "Want to go again?" (`PortalView.repeatable`, up to `MAX_REPEATABLE` 3 finished sessions with rounds left today).
+
 ## A set-up that notices when it's stuck (v0.94.0, the owner: placement, calibration and the stand question "are still mostly fixed steps … your run showed how they break when something unexpected happens")
 
 - `lib/setup/stuck.ts` (pure, `stuck.test.ts`) `StuckWatch` notices: placing on the same problem `PLACING_SAME_MS` 20 s,

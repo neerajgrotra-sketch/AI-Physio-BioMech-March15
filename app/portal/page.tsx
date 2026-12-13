@@ -29,15 +29,15 @@ export default async function PortalPage() {
 
   const [sessionsQ, resultsQ, notesQ, notesNotifQ, clinicQ, goalsQ] = await Promise.all([
     db.from('sessions')
-      .select('id, title, objective, status, created_at, scheduled_date, estimated_duration_mins, progress, pause_reason, session_blocks(sequence_order, session_block_exercises(sequence_order, exercise_templates(display_name)))')
+      .select('id, title, objective, status, created_at, scheduled_date, estimated_duration_mins, progress, pause_reason, repeats_allowed, repeat_limit, session_blocks(sequence_order, session_block_exercises(sequence_order, exercise_templates(display_name)))')
       .eq('patient_id', pid).is('capture_subject_id', null)
       .order('created_at', { ascending: false }).limit(100),
     db.from('session_results')
-      .select('id, prescription_id, started_at, completed_at, duration_ms, mobility_score, summary_patient, patient_feedback, exercise_results(template_id, sequence_order, reps_prescribed, reps_successful, avg_metric_degrees, target_metric_degrees)')
+      .select('id, prescription_id, started_at, completed_at, duration_ms, mobility_score, summary_patient, patient_feedback, repeat_round, exercise_results(template_id, sequence_order, reps_prescribed, reps_successful, avg_metric_degrees, target_metric_degrees)')
       .eq('patient_id', pid).order('started_at', { ascending: false }).limit(200),
     db.from('patient_notes').select('id, body, author_name, created_at').eq('patient_id', pid).order('created_at', { ascending: false }).limit(100),
     db.from('patient_notifications').select('id, kind, title, body, session_id, created_at, read_at').eq('patient_id', pid).order('created_at', { ascending: false }).limit(40),
-    db.from('clinics').select('name').eq('id', me.patient.clinic_id).maybeSingle(),
+    db.from('clinics').select('name, timezone').eq('id', me.patient.clinic_id).maybeSingle(),
     db.from('patient_goals').select(GOAL_SELECT).eq('patient_id', pid).neq('status', 'archived').order('created_at'),
   ])
 
@@ -50,6 +50,7 @@ export default async function PortalPage() {
       id: s.id, title: s.title, objective: s.objective, status: s.status, created_at: s.created_at,
       scheduled_date: s.scheduled_date, estimated_duration_mins: s.estimated_duration_mins,
       progress: s.progress, pause_reason: s.pause_reason, exercises: names,
+      repeats_allowed: s.repeats_allowed, repeat_limit: s.repeat_limit,
     }
   })
 
@@ -64,7 +65,7 @@ export default async function PortalPage() {
   const results: ResultRow[] = rawResults.map((r) => ({
     id: r.id, prescription_id: r.prescription_id, started_at: r.started_at, completed_at: r.completed_at,
     duration_ms: r.duration_ms, mobility_score: r.mobility_score, summary_patient: r.summary_patient,
-    patient_feedback: r.patient_feedback,
+    patient_feedback: r.patient_feedback, repeat_round: r.repeat_round ?? null,
     exercises: [...(r.exercise_results ?? [])].sort((a: any, b: any) => (a.sequence_order ?? 0) - (b.sequence_order ?? 0)).map((e: any) => ({
       slug: tmpl.get(e.template_id)?.slug ?? '',
       name: tmpl.get(e.template_id)?.name ?? 'Exercise',
@@ -73,7 +74,7 @@ export default async function PortalPage() {
     })),
   }))
 
-  const view = buildPortal(sessions, results)
+  const view = buildPortal(sessions, results, new Date(), (clinicQ.data as any)?.timezone ?? null)
   // v0.66.0: the physio's goals (progress in % and words, never degrees) and the trophies.
   const goals = portalGoals(((goalsQ.data ?? []) as any[]).map(toGoal), results.map((r) => ({
     at: r.started_at,

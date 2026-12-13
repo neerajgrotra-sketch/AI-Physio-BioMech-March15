@@ -199,6 +199,28 @@ function Home({ view, goals, firstName, notes, goNotes, goProgress, showRun }: {
         {view.waiting.length > 0 && <p style={{ color: P.ink3, fontSize: 13, margin: '10px 2px 0' }}>Use a laptop or tablet with a camera, with room to move. Leena, your coach, will guide you.</p>}
       </section>
 
+      {/* v0.95.0: finished sessions the physio lets them do again (an extra round, marked for the physio). */}
+      {(view.repeatable ?? []).length > 0 && (
+        <section>
+          <SectionTitle>Want to go again?</SectionTitle>
+          <div style={{ display: 'grid', gap: 12 }}>
+            {view.repeatable.map((r) => (
+              <Card key={r.id} style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: P.green, textTransform: 'uppercase', letterSpacing: '.04em' }}>🔁 Extra round</div>
+                  <div style={{ fontFamily: P.fontHead, fontSize: 20, fontWeight: 700, margin: '4px 0' }}>{r.title}</div>
+                  <div style={{ color: P.ink3, fontSize: 14 }}>{r.label}{r.minutes ? ` · about ${r.minutes} min` : ''}</div>
+                </div>
+                <a href={startUrl(r.id)} style={{ flex: '0 0 auto', textDecoration: 'none', border: `1px solid ${P.border}`, background: P.white, color: P.violet, fontWeight: 700, fontSize: 16, padding: '12px 20px', borderRadius: 12 }}>
+                  Do it again ▶
+                </a>
+              </Card>
+            ))}
+          </div>
+          <p style={{ color: P.ink3, fontSize: 13, margin: '10px 2px 0' }}>Only if you feel up to it: go gently, and stop if anything hurts.</p>
+        </section>
+      )}
+
       <div style={{ display: 'grid', gap: 18, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
         <section>
           <SectionTitle>Last session</SectionTitle>

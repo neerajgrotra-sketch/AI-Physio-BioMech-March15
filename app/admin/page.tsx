@@ -62,6 +62,7 @@ import { ceilingFor, cleanPrecautions, isActive, MAX_PRECAUTION_NOTE, MAX_PRECAU
 import { alsoSeen, cleanWatch, defaultWatch, SAY_MAX, tallyLine, watchFor, watchItems, watchTally } from "@/lib/brief/watchFor";
 import { cleanCommunication, communicationSummary, COMMUNICATION_OPTIONS, type Communication } from "@/lib/brief/communication";
 import { linesWords, type RepLines } from "@/lib/interpreter/formSettings";
+import { cleanRepeat, DEFAULT_REPEATS, LIMIT_CHOICES, repeatBadge, repeatWords, type RepeatSetting } from "@/lib/session/repeats";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -118,6 +119,7 @@ interface PrescribedSession {
   progress?: { done: number[]; total: number; updated_at: string } | null;
   paused_at?: string | null;
   pause_reason?: string | null;
+  repeats_allowed?: boolean; repeat_limit?: number | null; // v0.95.0
 }
 
 interface SessionResult {
@@ -652,6 +654,7 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" as const }}>
               <span style={{ fontSize: 17, fontWeight: 750, color: C.text }}>{sessionTitle}</span>
               <RunRef value={ref} big />
+              {repeatBadge((result as any)?.repeat_round) && <span title={repeatBadge((result as any)?.repeat_round)!} style={{ fontSize: 12, fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: C.greenDim, color: C.green }}>🔁 Extra round{(result as any).repeat_round > 1 ? ` ${(result as any).repeat_round}` : ""}</span>}
               {runIds.length > 1 && runNo > 0 && <span style={{ fontSize: 12, color: C.textDim }}>run {runNo} of {runIds.length}</span>}
             </div>
             <div style={{ fontSize: 12, color: C.textMuted, marginTop: 3 }}>Session results{result ? ` · ${formatDateTime(result.started_at)}` : ""}</div>
@@ -1031,6 +1034,7 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
               <Btn onClick={() => {
                 const lines = [
                   `Session: ${sessionTitle}${ref ? ` (#${ref})` : ""}`,
+                  ...(repeatBadge((result as any)?.repeat_round) ? [repeatBadge((result as any)?.repeat_round)!] : []),
                   `Date: ${result.completed_at ? formatDate(result.completed_at) : "—"}`,
                   `Mobility Score: ${score ?? "—"}/100`,
                   `Duration: ${result.duration_ms ? formatDuration(result.duration_ms) : "—"}`,
@@ -1075,6 +1079,8 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
   const [saving, setSaving] = useState(false);
   // v0.54.0: run the exercises in the physio's order instead of grouping them by position (sessions.keep_order).
   const [keepOrder, setKeepOrder] = useState(false);
+  // v0.95.0: may the patient do the session again once it's finished, and how many extra rounds a day (null = no limit).
+  const [repeats, setRepeats] = useState<RepeatSetting>(DEFAULT_REPEATS);
   // Per-patient tolerances for each exercise (lib/coach/patientTolerances.ts):
   // only what the physio changes is saved; the rest comes from the clinic.
   const [tols, setTols] = useState<PatientTolerances[]>([]);
@@ -1113,8 +1119,10 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
           watch: (r.watch_for as string[] | null) ?? [] };
       }));
       setTols(rows.map(r => cleanTolerances(r.tolerances)));
-      const { data: sess } = await supabase.from("sessions").select("keep_order").eq("id", editing.id).maybeSingle();
+      const { data: sess } = await supabase.from("sessions").select("keep_order, repeats_allowed, repeat_limit").eq("id", editing.id).maybeSingle();
       setKeepOrder(!!(sess as { keep_order?: boolean } | null)?.keep_order);
+      const sr = sess as { repeats_allowed?: boolean; repeat_limit?: number | null } | null;
+      setRepeats(cleanRepeat(sr?.repeats_allowed ?? true, sr?.repeat_limit ?? null));
       setStep("override");
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1138,7 +1146,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
         if (error) throw error;
       }
       const mins = protocolMinutes(selectedTemplate.exercises.map((ex, i) => ({ ...ex, default_reps: overrides[i]?.reps ?? ex.default_reps, default_hold_ms: overrides[i]?.hold_ms ?? ex.default_hold_ms })));
-      await supabase.from("sessions").update({ keep_order: keepOrder, ...(mins ? { estimated_duration_mins: mins } : {}) }).eq("id", editing.id);
+      await supabase.from("sessions").update({ keep_order: keepOrder, repeats_allowed: repeats.allowed, repeat_limit: repeats.limit, ...(mins ? { estimated_duration_mins: mins } : {}) }).eq("id", editing.id);
       onAssign();
     } catch (err) { alert("Couldn't save: " + (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err))); }
     finally { setSaving(false); }
@@ -1169,7 +1177,7 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
     setSaving(true);
     try {
       const { data: session, error: sErr } = await supabase
-        .from("sessions").insert({ title: selectedTemplate.title, objective: selectedTemplate.objective, patient_id: patient.id, physio_id: null, estimated_duration_mins: protocolMinutes(selectedTemplate.exercises) || 1, status: "pending", source_protocol_id: selectedTemplate.id, keep_order: keepOrder }).select().single();
+        .from("sessions").insert({ title: selectedTemplate.title, objective: selectedTemplate.objective, patient_id: patient.id, physio_id: null, estimated_duration_mins: protocolMinutes(selectedTemplate.exercises) || 1, status: "pending", source_protocol_id: selectedTemplate.id, keep_order: keepOrder, repeats_allowed: repeats.allowed, repeat_limit: repeats.limit }).select().single();
       if (sErr) throw sErr;
       const { data: block, error: bErr } = await supabase.from("session_blocks").insert({ session_id: session.id, protocol_id: selectedTemplate.id, sequence_order: 0, rest_before_ms: 0 }).select().single();
       if (bErr) throw bErr;
@@ -1452,6 +1460,19 @@ function AssignSessionPanel({ patient, templates, onAssign, onCancel, editing }:
               <input type="checkbox" checked={keepOrder} onChange={e => setKeepOrder(e.target.checked)} />
               Keep my order (don't group the exercises by position)
             </label>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" as const, fontSize: 13, color: C.text, marginTop: 4 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                <input type="checkbox" checked={repeats.allowed} onChange={e => setRepeats(r => ({ ...r, allowed: e.target.checked }))} />
+                Let the patient do it again once it's finished
+              </label>
+              {repeats.allowed && (
+                <select value={repeats.limit === null ? "any" : String(repeats.limit)} onChange={e => setRepeats(r => ({ ...r, limit: e.target.value === "any" ? null : Number(e.target.value) }))}
+                  style={{ fontSize: 13, padding: "3px 6px", border: `1px solid ${C.border}`, borderRadius: 6, background: C.surface, color: C.text }}>
+                  {LIMIT_CHOICES.map(n => <option key={n ?? "any"} value={n === null ? "any" : String(n)}>{n === null ? "as often as they like" : `up to ${n} extra round${n === 1 ? "" : "s"} a day`}</option>)}
+                </select>
+              )}
+            </div>
+            <div style={{ fontSize: 12, color: C.textDim, lineHeight: 1.5 }}>Each extra round is saved as its own run, marked 🔁 for you, and Leena knows it's a repeat.</div>
             {plan.conflicts.length > 0 && <div style={{ fontSize: 12, color: C.red, lineHeight: 1.5 }}>This protocol has an exercise the patient can't do. Choose another protocol, or update the patient's profile if it has changed.</div>}
           </div>
         );
@@ -1554,6 +1575,14 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
     onRefresh();
   };
 
+  // v0.95.0: change whether the patient may do a finished session again, on any assignment.
+  const setRepeatOf = async (s: PrescribedSession, value: string) => {
+    const r: RepeatSetting = value === "no" ? { allowed: false, limit: s.repeat_limit ?? null } : cleanRepeat(true, value === "any" ? null : Number(value));
+    const { error } = await supabase.from("sessions").update({ repeats_allowed: r.allowed, repeat_limit: r.limit }).eq("id", s.id);
+    if (error) { alert("Couldn't change it: " + error.message); return; }
+    onRefresh();
+  };
+
   const handleDeleteSession = async (sessionId: string, title: string) => {
     if (!confirm(`Delete session "${title}"? This cannot be undone.`)) return;
     setDeletingId(sessionId);
@@ -1612,6 +1641,19 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
             {s.exercises.length > 6 && <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 12, background: C.surface, border: `1px solid ${C.border}`, color: C.textMuted }}>+{s.exercises.length - 6} more</span>}
           </div>
         )}
+        {!compact && (() => {
+          const r = cleanRepeat(s.repeats_allowed ?? true, s.repeat_limit ?? null);
+          return (
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: C.textMuted }} title={repeatWords(r)}>
+              🔁 Once finished:
+              <select value={!r.allowed ? "no" : r.limit === null ? "any" : String(r.limit)} onChange={e => setRepeatOf(s, e.target.value)}
+                style={{ fontSize: 12, padding: "2px 4px", border: `1px solid ${C.border}`, borderRadius: 6, background: C.surface, color: C.text }}>
+                <option value="no">no repeats</option>
+                {LIMIT_CHOICES.map(n => <option key={n ?? "any"} value={n === null ? "any" : String(n)}>{n === null ? "may repeat as often as they like" : `up to ${n} extra round${n === 1 ? "" : "s"} a day`}</option>)}
+              </select>
+            </label>
+          );
+        })()}
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" as const }}>
           <Btn onClick={() => window.open(`/session?prescription=${s.id}`, "_blank")} small>{s.status === "completed" ? "↺ Re-run" : s.status === "paused" || s.status === "in_progress" ? "▶ Continue session" : "▶ Run session"}</Btn>
           {s.status === "completed" && <Btn onClick={() => { setViewingRunId(undefined); setViewingResultsId(s.id); setViewingResultsTitle(s.title); }} small variant="ghost">📊 Results</Btn>}
