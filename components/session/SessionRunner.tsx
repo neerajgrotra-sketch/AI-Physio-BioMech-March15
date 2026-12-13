@@ -62,6 +62,7 @@ import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAn
 import { getEffectiveActiveMetricValue, pathSidewaysNow, abdFrontNow, planeLimitFor } from "@/lib/interpreter/movementInterpreter";
 import { makeForm, formOf, repLines, linesWords, type ArmRefs, type RepLines } from "@/lib/interpreter/formSettings";
 import { pathLimit } from "@/lib/interpreter/liftPath";
+import { oppositeOf, reachSampleOf } from "@/lib/session/reachSample";
 import { checkFrom, checkLines, type CalibrationCheck, type CheckLook } from "@/lib/session/calibrationRecord";
 import type { Settled } from "@/lib/engine/restSettle";
 import { versionLabel, APP_VERSION, APP_COMMIT, APP_BRANCH } from "@/lib/app/version";
@@ -627,11 +628,6 @@ function reachKey(slug: string, side: string | null | undefined): string | null 
   const kind = slug.startsWith("shoulder_flexion") ? "forward" : slug.startsWith("shoulder_abduction") ? "side" : null;
   if (!kind) return null;
   return `${kind}:${side === "left" || side === "right" ? side : "both"}`;
-}
-/** The other arm's reading on the exercise's own scale (for the wrong-arm call). */
-function oppositeOf(feats: any, kind: "forward" | "side", side: "right" | "left"): number | null {
-  const other = side === "left" ? "right" : "left";
-  return feats?.[kind === "side" ? `${other}ShoulderAbductionDeg` : `${other}ArmElevationDeg`] ?? null;
 }
 
 const SIT_BACK_LINE = "This one is done sitting down. Please sit back on your chair, then straighten your knees from there.";
@@ -3675,54 +3671,17 @@ At most two short natural spoken sentences. No lists.`
         // v0.82.0: the quick check waits while the fall check (higher) has the conductor.
         if (rc && pR && conductorRef.current.current !== FALL && conductorRef.current.current !== STOP) {
           const feats = inferenceLoop.getFeatures();
-          const armSide = sdR ?? "right";
-          const straight = feats?.[armSide === "left" ? "leftElbowBent" : "rightElbowBent"] !== true;
-          const elev3d = sdR && kindR === "forward" ? inferenceLoop.getWorld3D()[sdR]?.elevDeg ?? null : null;
-          const w3all = inferenceLoop.getWorld3D();
-          const w3 = sdR ? w3all[sdR] : null;
-          // v0.35.1: an arm's form references only while that arm itself is up (with either arm counting, below, the
-          // resting arm's readings would otherwise be taken as its "forward" and "straight").
-          const armUp = (a: "right" | "left") => {
-            const k = kindR === "side" ? (a === "right" ? "rightShoulderAbductionDeg" : "leftShoulderAbductionDeg") : (a === "right" ? "rightArmElevationDeg" : "leftArmElevationDeg");
-            const v = feats?.[k as "rightArmElevationDeg"] ?? null;
-            return v !== null && v >= (pR.targetThreshold ?? 110) - 10;
-          };
-          const armForm = (a: "right" | "left") => armUp(a)
-            ? { plane: w3all[a]?.planeDeg ?? null, elbow: w3all[a]?.elbowDeg ?? null } : { plane: null, elbow: null };
-          const arms = { right: armForm("right"), left: armForm("left") };
-          // The wrong arm during the range check (the owner's run A-19D3F7EA:
-          // nothing was said). The rep coach watches the other arm here too,
-          // and only its wrong-arm call is spoken; the check waits meanwhile.
-          // v0.71.0: the check itself watches the other arm now (reachCheck.ts rules: the wrong arm, both arms), and says
-          // it as a correction that is never dropped; the rep coach's call held the check and could expire.
-          // Both arms on a one-arm exercise (the session's one check). v0.35.1 (run A-039231F2: the owner lifted only the
-          // right arm, the exercise's arm, and the check, reading the lower arm, never saw a lift and was skipped):
-          // the higher of the two arms counts.
-          // v0.55.0: a one-arm check reads that arm itself (it may not be the exercise's arm).
-          const ownKey = sdR ? (kindR === "side" ? (sdR === "right" ? "rightShoulderAbductionDeg" : "leftShoulderAbductionDeg")
-            : (sdR === "right" ? "rightArmElevationDeg" : "leftArmElevationDeg")) : null;
-          const reachMetric = ownKey ? (feats?.[ownKey as "rightArmElevationDeg"] ?? null)
-            : sideR === "both" && pR.side !== "both"
-            ? (() => {
-                const k2 = kindR === "side" ? ["rightShoulderAbductionDeg", "leftShoulderAbductionDeg"] : ["rightArmElevationDeg", "leftArmElevationDeg"];
-                const a = feats?.[k2[0] as "rightArmElevationDeg"] ?? null, b = feats?.[k2[1] as "leftArmElevationDeg"] ?? null;
-                return a === null && b === null ? null : Math.max(a ?? -Infinity, b ?? -Infinity);
-              })()
-            : ghostActiveMetricRef.current;
+          // v0.104.0 (docs/LEENA.md M3): what the check reads, shared with the calibration replay (lib/session/reachSample.ts).
+          const { metric: reachMetric, sample: reachSample } = reachSampleOf({
+            feats: feats as any, frame, world3d: inferenceLoop.getWorld3D(), kind: kindR, side: sideR,
+            exerciseSide: pR.side, target: pR.targetThreshold, exerciseMetric: ghostActiveMetricRef.current,
+            baselineReady: inferenceLoop.isCalibrated(),
+          });
           // v0.45.0: the conductor runs the check (lib/conductor/goals/calibrate.ts). Each line carries the moment it
           // was chosen for and is checked again as it starts playing (`stillValid`); the hold line and "slowly down"
           // are said at once, over the rest of the check's own explanation (`cutOwn`). The wrong arm holds it.
           const move = conductorRef.current.tick({
-            t: snapNow, voice: { busy: voice.busy() }, held: false,
-            arm: { metric: reachMetric, sample: { off: sdR && kindR === "forward" ? handOffset(frame, sdR) : null, straight, elev3d,
-              plane3d: w3?.planeDeg ?? null, elbow3d: w3?.elbowDeg ?? null, arms: sdR ? undefined : arms,
-              // v0.71.0: forward checks too (the sideways rule reads the elbow's sideways share).
-              abd: {
-                right: { elev: feats?.rightArmElevationDeg ?? null, out: feats?.rightArmOutShare ?? null },
-                left: { elev: feats?.leftArmElevationDeg ?? null, out: feats?.leftArmOutShare ?? null },
-              },
-              other: sdR ? oppositeOf(feats, kindR, sdR) : null,
-              baselineReady: inferenceLoop.isCalibrated() } },
+            t: snapNow, voice: { busy: voice.busy() }, held: false, arm: { metric: reachMetric, sample: reachSample },
           });
           const said = move?.say;
           if (said) {

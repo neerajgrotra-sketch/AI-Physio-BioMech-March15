@@ -359,6 +359,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## Calibration replayable (v0.104.0, docs/LEENA.md Part 8 M3)
+
+- `lib/session/reachSample.ts` (pure, `reachSample.test.ts`): `reachSampleOf` makes the quick check's per-frame reading
+  and sample (the arm, or the higher arm for a both-arms check on a one-arm exercise, or the exercise's own metric; hand
+  offset, straight, 3D elevation, plane and elbow, form references only from an arm that is up, both arms' sideways
+  share, the other arm, baseline ready) and `oppositeOf`; SessionRunner's check uses it (it was inline in the tick).
+- `replay` / `replayRecording` take `onFrame` (each frame's features, the clock, calibrated, placed, the metric, the
+  prescription; reading only). `lib/testing/calibrationReplay.ts` `replayCalibration(rec, { brief, rest, cps, check })`
+  starts a real `ReachCheck` at the first placed, calibrated frame, feeds it through `reachSampleOf`, with a pretend voice
+  (`SPEECH_CPS` 15, `SPEECH_GAP_MS`); returns the live hold (`liveFrom` / `liveTo`, from the recording's rep hold), when
+  it started and ended, the outcome (`checkFrom`, or unfinished / not started), peak, lifts and lines. `calibRow`,
+  `calibSummary`. `check` overrides the check's options for a trial.
+- `calibrationScorecard.test.ts`: every arm recording, two columns: the rules alone (`brief`, asked at once) and the full
+  talking; deterministic, and a check always ends within `ENDS_WITHIN_MS` 90 s. Older recordings' patients followed older,
+  shorter words, so the full column says more about timing than the rules. Run it before every calibration PR and put
+  the table in the PR. Not replayed: the rest step retaking the baseline live, the look and stuck moves, the start budget.
+
 ## One set-up plan before Begin (v0.103.0, docs/LEENA.md Part 8 M2)
 
 - `lib/setup/setupPlan.ts` (pure, `setupPlan.test.ts`): `stationsOf` (the queue's stations in order, each with
@@ -371,7 +388,7 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   space, a tilted camera); aids and the stand offer in words; `card` and `say`; `setupPlanLines`.
 - SessionRunner `setupPlan` (memo): the welcome screen's "Before you start" shows its steps (it was one fixed list:
   "2 to 3 metres back, so your whole body is in view" for every session); `say` joins the camera line; SETUP log lines at
-  Begin. Advice only: nothing waits on it; placement still decides from the camera. Next: M3 (calibration replayable).
+  Begin. Advice only: nothing waits on it; placement still decides from the camera.
 
 ## The set-up memory (v0.102.0, docs/LEENA.md Part 8 M1, the owner: "I need all the pieces to be tied together … whenever the session starts, we have all the necessary information for the calibration to happen and user positioning to happen"; migration `20270103000000_setup_memory.sql`, applied)
 

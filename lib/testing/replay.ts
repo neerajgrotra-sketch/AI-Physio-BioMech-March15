@@ -45,6 +45,10 @@ export function replay(
     world3d?: (i: number) => { right: Arm3D | null; left: Arm3D | null };
     repHold?: (i: number) => boolean;
     frozen?: (i: number) => boolean;
+    /** v0.104.0 (docs/LEENA.md M3): each frame's features once the loop's steps have run, for the calibration replay.
+     *  Reading only: it changes nothing here. */
+    onFrame?: (i: number, f: ReturnType<typeof smoothMovementFeatures>, ctx: {
+      now: number; calibrated: boolean; positioned: boolean; metric: number | null; p: ExercisePrescription }) => void;
   } = {}
 ) {
   const positioned = opts.positioned ?? (() => true);
@@ -144,6 +148,7 @@ export function replay(
     for (const e of bendFlow.update(rep, p, out.activeMetricValue)) bends.push({ ...e, t: now });
     for (const e of struggle.update(rep, p, out.activeMetricValue, now)) struggles.push({ ...e, t: now });
     metric.push(out.activeMetricValue);
+    opts.onFrame?.(i, f, { now, calibrated, positioned: positioned(i), metric: out.activeMetricValue, p });
     sides.push({ right: sideOf(f, "right"), left: sideOf(f, "left") });
     const w3 = opts.world3d && frame.personDetected ? opts.world3d(i) : null;
     readings.push(frame.personDetected ? angleValues(p.id, f as unknown as Record<string, unknown>, w3) : angleValues(p.id, null));
@@ -188,6 +193,7 @@ export function replayRecording(rec: Recording, opts: {
   // Try other form references than the ones recorded (to test a change against real runs).
   forwardRef?: { right: number | null; left: number | null };
   straightRef?: { right: number | null; left: number | null };
+  onFrame?: Parameters<typeof replay>[2] extends infer O ? O extends { onFrame?: infer F } ? F : never : never;
 } = {}) {
   const d = decodeFrames(rec);
   // v0.77.0: the exercise carries the settings it ran with (no module settings to set and put back).
@@ -201,6 +207,7 @@ export function replayRecording(rec: Recording, opts: {
     repHold: (i) => d[i].repHold,
     frozen: (i) => d[i].frozen,
     world3d: (i) => d[i].world3d,
+    onFrame: opts.onFrame,
   });
   const events: RecEvent[] = out.events
     .filter((e) => e.kind !== "hold")
