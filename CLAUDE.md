@@ -336,6 +336,29 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The page: Tools -> Coaching scoreboard (`components/admin/CoachScoreboard.tsx`, the physio's client, the last 120 days,
   up to 1,000 runs). Until a spec is approved only the "without a plan" column fills in.
 
+## Which runs need a look, and the physio's review (v0.90.0, the owner: "for each session there should be a session id for reference … even though the mobility score is 100 … there should be alerts, i.e. partly met, signs of struggle, with alert icons so that physios can at a glance see the sessions that had issues and prioritize reviewing them"; migration `20261229000000_run_review_notes.sql`, applied)
+
+- `lib/review/alerts.ts` (pure, `alerts.test.ts`) `alertsOf`: from what a run saved, each thing worth a look, at three
+  levels: safety (a possible fall, the stop signal, past a precaution's ceiling), attention (plan partly / not met from
+  `plan_cycle.review`, signs of struggle (adaptations with situation `struggling`: targets lowered, breathers, moved
+  on), felt hard, finished early, `MISS_SHARE` 25% of attempts missed (at least `MISS_MIN` 3), reach under `LOW_REACH`
+  90%, score under `LOW_SCORE` 70, a hazard Leena's look saw (`SPACE_HAZARDS`: a chair on wheels, a swivel chair, trip
+  hazards, very little space)), set-up (an arm check fell back to the usual settings, a poor camera scan). `levelOf`,
+  `priorityOf` (safety 100, attention 10, set-up 2). `runSummary` carries `misses`, `alerts`, `level`, `priority`, `note`;
+  `byPriority` orders To review (the most serious first, then newest).
+- A run's reference (`runRef`): its assignment's code, `-n` when the assignment was run more than once (`A-C6F01AAD-3`);
+  `loadRuns` numbers every run of each assignment. Shown copyable (`RunRef`) on each row and in the result's header.
+- The runs list (`RunsList`, components/admin/SessionRuns.tsx): a coloured edge and a badge for the most serious level,
+  the alerts as chips with icons (`AlertChips`, hover for the detail), "Missed for" fault chips, the physio's review text
+  (💬), and a filter bar (`RunFilters`: All, Safety, Needs attention, Check set-up, Looks fine). The patient page's header
+  and Session runs say how many need a look (`flaggedWords`).
+- The result: "Why this run needs a look" (each alert and its detail) under the numbers, or "No flags"; "📝 Your review"
+  (`RunReview`) replaces Physio notes: the notes (`physio_notes`, with `physio_notes_by` / `physio_notes_at`) and
+  ✓ Save and mark reviewed / Undo review in one card, who reviewed it and when; the header's "📝 Review this run" takes
+  you there. Each exercise in the breakdown has a comment (`ExerciseComment`, saved on leaving the box into
+  `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
+  portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
+
 ## A run's result, reorganised (v0.89.0, the owner: "very disorganized. Very long … very skinny panel … physios have a very hard time managing this panel")
 
 - `SessionResultsPanel` (app/admin/page.tsx) is 1,200 px wide (was 720) and runs in the physio's order: one row of
