@@ -1,6 +1,5 @@
-// Replays a recording's frames through the real opening (placement + SetupGoal), with a pretend voice. Scratch-tested.
-import { gunzipSync } from "node:zlib";
-import { readFileSync } from "node:fs";
+// Replays a recording's frames through the real opening (placement + SetupGoal), with a pretend voice. No Node imports:
+// the admin's positioning trial runs it in the browser (v0.101.0); loadRecording (Node) is in loadRecording.ts.
 import { decodeFrames, type Recording } from "./recording";
 import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 import { positionSetupFor, PositionTracker, type PositionSetup } from "@/lib/positioning/positionCoach";
@@ -10,10 +9,6 @@ import { SetupGoal } from "@/lib/conductor/goals/setup";
 import { StandInvite, legsOf } from "@/lib/session/standInvite";
 import { tooCloseIn } from "@/lib/session/firstLook";
 import { gaugeOf } from "@/lib/setup/fitCoach";
-
-export function loadRecording(path: string): Recording {
-  return JSON.parse(gunzipSync(readFileSync(path)).toString("utf8"));
-}
 
 export type OpeningLine = { t: number; text: string };
 export function replayOpening(rec: Recording, o: { invite?: "soft" | "firm" | null; cps?: number } = {}) {
