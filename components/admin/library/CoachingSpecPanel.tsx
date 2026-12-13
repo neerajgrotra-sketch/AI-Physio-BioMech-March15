@@ -8,7 +8,7 @@
 // after approval makes a new version that must be approved again (the database's trigger). Checked as it is typed
 // (cleanSpec): degrees in a cue, cues too long, missing parts block approval.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { C, Btn, Field, Input, SectionHeader, Textarea, Badge, Select } from "@/components/admin/ui";
 import {
@@ -31,6 +31,10 @@ export function CoachingSpecPanel({ template, templates, showToast }: {
 }) {
   const supabase = useMemo(() => getSupabaseClient(), []);
   const key = specKeyOf(template.slug);
+  // The toast function may be a new one on every render of the page (it was, v0.87.1): keep it out of load's
+  // dependencies, or showing a toast reloads the saved row over a fresh draft ("Draft with Claude" flashed and reverted).
+  const toastRef = useRef(showToast);
+  toastRef.current = showToast;
   const [row, setRow] = useState<Row | null>(null);
   const [spec, setSpec] = useState<CoachingSpec | null>(null);
   const [draftedBy, setDraftedBy] = useState<{ by: string; model: string | null }>({ by: "physio", model: null });
@@ -46,14 +50,14 @@ export function CoachingSpecPanel({ template, templates, showToast }: {
   const load = useCallback(async () => {
     if (!key) { setLoaded(true); return; }
     const { data, error } = await supabase.from("coaching_specs").select("id, spec, status, version, drafted_by, draft_model, approved_at, updated_at").eq("exercise_key", key).maybeSingle();
-    if (error) showToast(`Couldn't load the coaching spec: ${error.message}`, false);
+    if (error) toastRef.current(`Couldn't load the coaching spec: ${error.message}`, false);
     const r = (data as Row | null) ?? null;
     setRow(r);
     setSpec(r ? cleanSpec(r.spec).spec : null);
     setDraftedBy({ by: r?.drafted_by ?? "physio", model: r?.draft_model ?? null });
     setDirty(false);
     setLoaded(true);
-  }, [key, supabase, showToast]);
+  }, [key, supabase]);
   useEffect(() => { load(); }, [load]);
 
   if (!key) return <p style={{ color: C.textMuted, fontSize: 13 }}>This template has no coaching spec yet (it isn&apos;t one of the exercises Leena measures).</p>;

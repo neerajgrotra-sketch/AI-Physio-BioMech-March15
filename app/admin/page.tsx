@@ -29,6 +29,9 @@ import { VARIANTS as LEENA_VARIANTS } from "@/lib/coach/leena";
 import { allVariantLines } from "@/lib/voice/lineVariants";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import CoachScoreboard from "@/components/admin/CoachScoreboard";
+import { CoachingSpecPanel } from "@/components/admin/library/CoachingSpecPanel";
+import type { TemplateRow } from "@/components/admin/library/TemplatesView";
+import { specStatusOf, specsByKey, type SpecRow } from "@/lib/coach/specStatus";
 import { ExerciseTemplate, CoachingStrings } from "@/lib/supabase/types";
 import { BRAND, BrandLogo } from "@/components/brand/brand";
 import { versionLabel, APP_BUILT_AT } from "@/lib/app/version";
@@ -2249,17 +2252,26 @@ function ExerciseLibraryTab({ showToast }: { showToast: (msg: string, ok?: boole
   const [typeFilter, setTypeFilter] = useState("all");
   const [sortBy, setSortBy] = useState<"name" | "type" | "reps">("type");
   const [groupByType, setGroupByType] = useState(true);
+  // Each exercise's coaching spec (one per movement, shared by its sides): the card's status and the Coaching panel.
+  const [specs, setSpecs] = useState<Map<string, SpecRow>>(new Map());
+  const [coachingFor, setCoachingFor] = useState<ExerciseTemplate | null>(null);
+
+  const loadSpecs = useCallback(async () => {
+    const { data } = await supabase.from("coaching_specs").select("exercise_key, status, version, approved_at");
+    setSpecs(specsByKey(data as SpecRow[] | null));
+  }, [supabase]);
 
   const loadTemplates = useCallback(async () => {
     setLoading(true);
     const [{ data: v }, { data: m }] = await Promise.all([
       supabase.from("exercise_templates").select("*").eq("is_vanilla", true).order("exercise_type").order("display_name"),
       supabase.from("exercise_templates").select("*").eq("is_vanilla", false).order("display_name"),
+      loadSpecs(),
     ]);
     setVanillaTemplates(v ?? []);
     setMyTemplates(m ?? []);
     setLoading(false);
-  }, [supabase]);
+  }, [supabase, loadSpecs]);
 
   useEffect(() => { loadTemplates(); }, [loadTemplates]);
 
@@ -2388,10 +2400,24 @@ function ExerciseLibraryTab({ showToast }: { showToast: (msg: string, ok?: boole
           </div>
         )}
 
+        {/* Coaching: the movement's coaching spec (shared by every side) */}
+        {(() => {
+          const st = specStatusOf(t.slug, specs);
+          const tone = st.kind === "approved" ? C.green : st.kind === "draft" ? C.orange : C.textMuted;
+          return (
+            <div title={st.hint} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: tone, fontWeight: 600 }}>
+              <span style={{ width: 7, height: 7, borderRadius: "50%", background: tone, flexShrink: 0 }} />
+              <span>{st.label}</span>
+              {st.kind !== "none" && <span style={{ color: C.textDim, fontWeight: 400 }}>· {st.hint}</span>}
+            </div>
+          );
+        })()}
+
         {/* Actions */}
         <div style={{ display: "flex", gap: 6, padding: "8px 0", borderTop: `1px solid ${C.border}`, marginTop: (t as any).media_url ? 0 : 4 }}>
           {t.is_vanilla && <Btn onClick={() => handleCustomise(t)} small variant="ghost" fullWidth>Customise →</Btn>}
           <Btn onClick={() => setEditingTemplate({ ...t })} small variant="ghost" fullWidth>Edit</Btn>
+          {specStatusOf(t.slug, specs).key && <Btn onClick={() => setCoachingFor(t)} small variant="ghost" fullWidth>Coaching</Btn>}
         </div>
       </div>
     );
@@ -2453,6 +2479,34 @@ function ExerciseLibraryTab({ showToast }: { showToast: (msg: string, ok?: boole
           ))}
         </div>
       )}
+
+      {/* ── Coaching panel: the same editor as Movement Library → Coaching ── */}
+      {coachingFor && (() => {
+        const st = specStatusOf(coachingFor.slug, specs);
+        const close = () => { setCoachingFor(null); loadSpecs(); };
+        return (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(15,17,23,0.40)", zIndex: 200, display: "flex", justifyContent: "flex-end" }} onClick={e => { if (e.target === e.currentTarget) close(); }}>
+            <div style={{ width: "min(820px, 100vw)", height: "100vh", background: C.surface, borderLeft: `1px solid ${C.border}`, display: "flex", flexDirection: "column", overflow: "hidden", color: C.text }}>
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, padding: "18px 24px", borderBottom: `1px solid ${C.border}` }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Coaching: {st.movement}</h3>
+                  <div style={{ fontSize: 12, color: C.textMuted, marginTop: 4 }}>
+                    One spec for every side of this movement. Only an approved spec reaches sessions; Leena plans and coaches with it.
+                  </div>
+                </div>
+                <button onClick={close} aria-label="Close" style={{ background: "none", border: "none", color: C.textMuted, fontSize: 20, cursor: "pointer" }}>✕</button>
+              </div>
+              <div style={{ flex: 1, overflowY: "auto", padding: 24 }}>
+                <CoachingSpecPanel
+                  template={coachingFor as unknown as TemplateRow}
+                  templates={[...vanillaTemplates, ...myTemplates] as unknown as TemplateRow[]}
+                  showToast={showToast}
+                />
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── Edit / Customise panel ── */}
       {editingTemplate && (
@@ -2631,7 +2685,7 @@ function AdminShell() {
   }, []);
 
   const handleLogout = async () => { await supabase.auth.signOut(); window.location.href = "/login"; };
-  const showToast = (msg: string, ok = true) => { setToast({ msg, ok }); setTimeout(() => setToast(null), 3500); };
+  const showToast = useCallback((msg: string, ok = true) => { setToast({ msg, ok }); setTimeout(() => setToast(null), 3500); }, []);
 
   const loadShared = useCallback(async () => {
     const [{ data: sess }, { data: tmpl }] = await Promise.all([
