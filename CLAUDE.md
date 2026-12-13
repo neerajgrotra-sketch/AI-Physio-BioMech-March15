@@ -336,6 +336,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The page: Tools -> Coaching scoreboard (`components/admin/CoachScoreboard.tsx`, the physio's client, the last 120 days,
   up to 1,000 runs). Until a spec is approved only the "without a plan" column fills in.
 
+## Fixes from run A-25DE63B1 (v0.87.2, the owner's first run with an approved spec and plans)
+
+- The brain never decided on a planned exercise: the spec (8 faults, 3 cues each, ~6,200 characters) and the plan pushed
+  its view past the decide route's 8,000-character cap ("No decision (view missing or too long)"). `specFacts(spec,
+  focus)` now gives the plan's focus faults in full and the rest as one line with their first cue (`exerciseFacts` passes
+  the plan's focus; every prompt gets the shorter form), and `MAX_VIEW` is 20,000.
+- The tracker missed Leena's corrections: "That's out to the side…" is said mid-lift, before the attempt is judged, so it
+  was neither a spec cue nor after a faulty rep, and the review said "no corrective cue was given". A correction said
+  during an attempt (`midRep`) is now the cue for the fault that attempt shows.
+- The live angle panel jumped sides every rep: its side came from the average of every point seen, the raised hand too.
+  `panelSide` (angleDraw.ts) reads the torso only (`torsoX`) and moves only past `SIDE_SWITCH` 12% of the width over the
+  middle; AngleOverlay keeps the side.
+- The debug log kept the newest 1,500 entries, so a 25-minute run lost its start (the greeting, the plan request, the
+  first reps). `keepLog` (lib/debug/logKeep.ts): TRACE and FRAMING keep their newest 2,000, everything else its newest 3,000.
+- Seen, not changed (next: the struggle response, the owner's request): every line while the patient struggled pushed
+  for height ("A little higher", "Reach a little higher for me"); nothing eased off, reassured or offered a breather.
+
 ## Leena's inputs and situations (docs/LEENA.md, 2026-12-04, the owner's request)
 
 - The design for the Session Brief (one compiled set of inputs from template, clinic, patient and assignment, with a

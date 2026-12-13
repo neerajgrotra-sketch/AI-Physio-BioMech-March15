@@ -156,7 +156,7 @@ export function exerciseFacts(e: BriefExercise | null | undefined): string[] {
   if (e.why) out.push(`Why this exercise (the clinical objective; for you, not to recite): ${e.why}.`);
   if (e.note) out.push(`The physio's note for this exercise (already said to the patient; follow it in your coaching): "${e.note}".`);
   out.push(...watchFacts(e.watch ?? []));
-  out.push(...specFacts(e.spec));
+  out.push(...specFacts(e.spec, e.plan?.focus.map((f) => f.faultId)));
   out.push(...planFacts(e.plan));
   if (e.ceiling != null) out.push(`PRECAUTION from the physio${e.precaution ? ` (${e.precaution})` : ""}: the patient must not go higher than ${ceilingWords(e.slug, e.ceiling)}. Never encourage them higher than that; if they go past it, tell them that's high enough.`);
   if (e.stretch !== null) out.push(`Stretch target set by the physio: ${stretchWords(e.slug, e.stretch)}. Once the patient is reaching the target comfortably, you may encourage them toward it, only if it's comfortable, never past it, and never call missing it a failure.`);

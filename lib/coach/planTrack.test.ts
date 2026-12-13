@@ -40,6 +40,22 @@ describe("plan tracker (C3)", () => {
     expect(t.current!.focus[0].cued).toBe(2);
   });
 
+  it("takes a correction said during the lift as the cue for the fault that attempt then shows (run A-25DE63B1)", () => {
+    const t = tracker();
+    t.rep({ ok: true, reason: null, at: 2000 });
+    t.said("That's out to the side. Lower your arm, and lift it forward, in front of you.", "correction", 9000);
+    expect(t.current!.focus[1].cued).toBe(0); // not tied yet: the attempt hasn't been judged
+    t.rep({ ok: false, reason: "failed_form", at: 9500 });
+    expect(t.current!.focus[1]).toMatchObject({ seen: 1, cued: 1 });
+    expect(t.current!.events.some((e) => e.kind === "cue" && /a correction/.test(e.text))).toBe(true);
+    t.rep({ ok: true, reason: null, at: 14000 });
+    expect(t.current!.focus[1]).toMatchObject({ fixed: 1, tried: 1, fixed2: 1 });
+    // A correction during a clean attempt ties to nothing.
+    t.said("That's out to the side.", "correction", 15000);
+    t.rep({ ok: true, reason: null, at: 16000 });
+    expect(t.current!.focus[1].cued).toBe(1);
+  });
+
   it("is off track when the first fault stays after two cues, or after three misses in a row", () => {
     const t = tracker();
     for (let i = 0; i < 3; i++) {

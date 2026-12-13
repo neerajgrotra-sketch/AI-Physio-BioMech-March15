@@ -132,6 +132,7 @@ import { situationsOf, type Situation } from "@/lib/brain/situations";
 import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
 import { uploadRecording } from "@/lib/session/recordingUpload";
 import { encodePatientSummary, headline, patientPrompt, patientSummary, type SummaryInput } from "@/lib/session/patientSummary";
+import { keepLog } from "@/lib/debug/logKeep";
 import {
   recordSnapshot,
   recordRepCompleted,
@@ -168,7 +169,8 @@ function writeDebugLog(level: LogLevel, category: string, message: string, detai
     }),
     level, category, message, detail
   };
-  globalDebugLog = [entry, ...globalDebugLog].slice(0, 1500); // ~10 min with the 1 s TRACE
+  // The noisy kinds keep their newest 2,000, the rest their newest 3,000 (keepLog, v0.87.2: a flat 1,500 lost the start).
+  globalDebugLog = keepLog([entry, ...globalDebugLog]);
   if (globalSetDebugLog) globalSetDebugLog([...globalDebugLog]);
 }
 

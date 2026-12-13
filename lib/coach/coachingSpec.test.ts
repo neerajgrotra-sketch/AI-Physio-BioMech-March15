@@ -69,3 +69,18 @@ describe("coaching spec", () => {
     expect(specLine(STARTER_SPECS.shoulder_flexion, 2)).toMatch(/^coaching spec v2: 8 faults/);
   });
 });
+
+describe("specFacts with today's focus (v0.87.2, run A-25DE63B1)", () => {
+  it("gives the plan's focus faults in full and the rest in one line, so the brain's view stays small", () => {
+    const spec = STARTER_SPECS.shoulder_flexion;
+    const all = specFacts(spec).join("\n");
+    const focused = specFacts(spec, ["out_to_side"]);
+    const text = focused.join("\n");
+    expect(text).toMatch(/Fault \d+ .*Cues, in turn/);
+    expect(focused.filter((l) => l.startsWith("Fault ")).length).toBe(1);
+    expect(text).toMatch(/Also in the spec, after today's focus:/);
+    expect(text.length).toBeLessThan(all.length);
+    // No focus given: every fault in full, as before.
+    expect(specFacts(spec).filter((l) => l.startsWith("Fault ")).length).toBe(spec.faults.length);
+  });
+});

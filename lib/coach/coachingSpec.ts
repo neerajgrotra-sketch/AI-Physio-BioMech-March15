@@ -161,14 +161,21 @@ export function forSlug(spec: CoachingSpec, slug: string): CoachingSpec {
 }
 
 /** For the AI's session record: an approved spec, in every prompt for its exercise. */
-export function specFacts(spec: CoachingSpec | null | undefined): string[] {
+/** `focus`: the fault ids today's plan works on (v0.87.2). With them, only those faults are given in full and the rest as
+ *  one line with their first cue: the whole spec (8 faults, 3 cues each, about 6,000 characters for the forward raise)
+ *  pushed the brain's view past its limit in run A-25DE63B1, so the brain was never heard on a planned exercise. */
+export function specFacts(spec: CoachingSpec | null | undefined, focus?: string[]): string[] {
   if (!spec) return [];
   const out: string[] = [];
+  const inFocus = (id: string) => !focus?.length || focus.includes(id);
   out.push(`COACHING SPEC (approved by the clinic's physio; coach to it): objective ${spec.objectives.clinical}; in the patient's words: "${spec.objectives.patient}". Why it matters (you may say it once): "${spec.why}"`);
   if (spec.phases.length) out.push(`A good rep: ${spec.phases.map((p) => `${PHASE_LABEL[p.phase].toLowerCase()}: ${p.focus}`).join("; ")}.`);
   spec.faults.forEach((f, i) => {
+    if (!inFocus(f.id)) return;
     out.push(`Fault ${i + 1} (${i === 0 ? "most important" : "then"}), ${f.label}${measuredFault(f.id) ? " (the camera checks it)" : " (not measured: watch the reps in words)"}: ${f.why} Cues, in turn: ${f.cues.map((c) => `"${c}"`).join(", then ")}.`);
   });
+  const rest = spec.faults.filter((f) => !inFocus(f.id));
+  if (rest.length) out.push(`Also in the spec, after today's focus: ${rest.map((f) => `${f.label.toLowerCase()} ("${f.cues[0] ?? ""}")`).join("; ")}.`);
   if (spec.easier.length) out.push(`If they struggle, easier (only within what the physio set): ${spec.easier.join("; ")}.`);
   if (spec.harder.length) out.push(`If it is easy, harder (never past the physio's target, stretch or precaution): ${spec.harder.join("; ")}.`);
   if (spec.stopIf.length) out.push(`Stop pushing, ease off and flag it for the physio if: ${spec.stopIf.join("; ")}.`);
