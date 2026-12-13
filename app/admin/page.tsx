@@ -709,9 +709,19 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                     border: `1px solid ${summary.level === "safety" ? C.red : summary.level === "attention" ? C.orange : C.blue}40`, borderRadius: 12, padding: "14px 16px" }}>
                     <div style={{ fontSize: 13, fontWeight: 750, color: C.text, marginBottom: 8 }}>Why this run needs a look</div>
                     <AlertChips alerts={summary.alerts} size={13} />
-                    <ul style={{ margin: "10px 0 0", paddingLeft: 18, fontSize: 13, color: C.text, lineHeight: 1.6 }}>
-                      {summary.alerts.map((a) => <li key={a.id}><b>{a.label}:</b> {a.detail}</li>)}
-                    </ul>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
+                      {summary.alerts.map((a) => (
+                        <div key={a.id} style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 14px" }}>
+                          <div style={{ fontSize: 13.5, color: C.text, lineHeight: 1.55 }}><span aria-hidden>{a.icon}</span> <b>{a.label}.</b> {a.detail}</div>
+                          {/* v0.91.0: the clinical breakdown behind the flag, per exercise */}
+                          {a.more && a.more.length > 0 && (
+                            <ul style={{ margin: "8px 0 0", paddingLeft: 20, fontSize: 13, color: C.text, lineHeight: 1.6 }}>
+                              {a.more.map((m, i) => <li key={i} style={{ marginBottom: 4 }}>{m}</li>)}
+                            </ul>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 ) : (
                   <div style={{ background: C.greenDim, border: `1px solid ${C.green}40`, borderRadius: 12, padding: "10px 16px", fontSize: 13, color: C.text }}>
@@ -1009,7 +1019,7 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                   `Date: ${result.completed_at ? formatDate(result.completed_at) : "—"}`,
                   `Mobility Score: ${score ?? "—"}/100`,
                   `Duration: ${result.duration_ms ? formatDuration(result.duration_ms) : "—"}`,
-                  summary?.alerts.length ? `Flags: ${summary.alerts.map((x) => `${x.label} (${x.detail})`).join("; ")}` : "Flags: none",
+                  summary?.alerts.length ? `Flags:\n${summary.alerts.map((x) => `  - ${x.label}: ${x.detail}${x.more?.length ? `\n${x.more.map((m) => `      ${m}`).join("\n")}` : ""}`).join("\n")}` : "Flags: none",
                   "", "Exercise Results:",
                   ...result.exercise_results.sort((a, b) => a.sequence_order - b.sequence_order).map((ex, i) => {
                     const plan = prescriptionExercises.find(p => p.sequence_order === ex.sequence_order);

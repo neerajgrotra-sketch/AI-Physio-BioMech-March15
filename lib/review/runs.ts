@@ -131,6 +131,7 @@ export function runSummary(r: RunRow, sessionTotal: number | null): RunSummary {
   const alerts = ended === "none" ? [] : alertsOf({
     ended, exercisesDone: done, exercisesTotal: total, reps, misses, reach, score, feeling: r.patient_feedback,
     adaptations: r.adaptations, planCycle: r.plan_cycle, calibrationChecks: r.calibration_checks, scanQuality: r.scan_quality, looks: r.looks,
+    exercises: ex,
   });
   const note = typeof r.physio_notes === "string" && r.physio_notes.trim() ? r.physio_notes.trim() : null;
   return {
