@@ -29,6 +29,7 @@
 import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 import type { ExercisePrescription, MetricSource } from "@/lib/types/exercise";
 import type { PoseFrame } from "@/lib/types/pose";
+import { mergePositioning, type PositioningSpec } from "./positioningSpec";
 
 // A landmark counts as seen for positioning at this score (stricter than
 // for measuring, so the patient is placed where tracking is solid).
@@ -57,6 +58,9 @@ export type PositionSetup = {
   /** v0.97.0: how high the arm goes in this exercise (degrees from straight down: the target, or the stretch), so the
    *  room asked for is the room the movement needs, not arms overhead. Unset: overhead. */
   reachDeg?: number;
+  /** v0.100.0: the clinic's positioning spec for this exercise (positioningSpec.ts), the strictest of the station's
+   *  exercises once merged by planSetup. Absent: the defaults. */
+  spec?: PositioningSpec | null;
 };
 
 export type Arrow = "left" | "right" | "back" | "closer" | "turn" | "tilt_up" | "tilt_down" | "sit" | "stand" | null;
@@ -87,7 +91,7 @@ const ARM_ABDUCTION: MetricSource[] = ["rightShoulderAbductionDeg", "leftShoulde
 const KNEE: MetricSource[] = ["rightKneeExtensionDeg", "leftKneeExtensionDeg", "bilateralKneeExtensionDeg", "kneeToHipExtensionScore"];
 
 export function positionSetupFor(p: ExercisePrescription): PositionSetup {
-  const own = setupOf(p);
+  const own = { ...setupOf(p), ...(p.positioning ? { spec: p.positioning } : {}) };
   // v0.41.0: a Library capture needs the whole body, head to feet, seated or standing (cleaner data: the posture is
   // seen, not guessed from the upper body).
   return p.wholeBody ? { ...own, coverage: "full_body" } : own;
@@ -96,7 +100,7 @@ export function positionSetupFor(p: ExercisePrescription): PositionSetup {
 /** v0.97.0: how high an arm exercise takes the arm: the higher of the target and the stretch, plus a margin. */
 function armReach(p: ExercisePrescription): number | undefined {
   const t = Math.max(p.targetThreshold ?? 0, (p as { encourageThreshold?: number | null }).encourageThreshold ?? 0);
-  return t > 0 ? Math.min(180, t + REACH_MARGIN_DEG) : undefined;
+  return t > 0 ? Math.min(180, t + (p.positioning?.reachMarginDeg ?? REACH_MARGIN_DEG)) : undefined;
 }
 /** Degrees above the target the room allows for (a patient going a little past it). */
 export const REACH_MARGIN_DEG = 15;
@@ -155,7 +159,8 @@ export function planSetup(own: PositionSetup, plan: PositionSetup[]): PositionSe
   for (const q of plan) if ((COVER_RANK[q.coverage] ?? 0) > (COVER_RANK[coverage] ?? 0)) coverage = q.coverage;
   const room = Array.from(new Set(plan.map((q) => q.reach).filter((r) => r === "stand_up" || r === "arm_up_forward" || r === "arm_up_side")))
     .filter((r) => r !== own.reach);
-  return { ...own, coverage, room, forLater: coverage !== own.coverage };
+  const spec = mergePositioning([own.spec, ...plan.map((q) => q.spec)]);
+  return { ...own, coverage, room, forLater: coverage !== own.coverage, ...(spec ? { spec } : {}) };
 }
 
 export function silhouetteFor(setup: PositionSetup): Silhouette {

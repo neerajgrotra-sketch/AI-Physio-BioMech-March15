@@ -11,6 +11,7 @@ import { decodeFrames, type Recording } from "./recording";
 import { replayOpening } from "./openingReplay";
 import { measurable, judges } from "@/lib/positioning/measurable";
 import { positionSetupFor } from "@/lib/positioning/positionCoach";
+import type { PositioningSpec } from "@/lib/positioning/positioningSpec";
 
 /** The camera must be able to measure this long in a row to count as "measurable from". */
 export const STEADY_MS = 1500;
@@ -50,4 +51,9 @@ export function scoreOpening(rec: Recording): OpeningScore {
     linesBefore: r.lines.filter((l) => placedAt === null || l.t < placedAt).length,
     lagMs: measurableAt !== null && placedAt !== null ? placedAt - measurableAt : null,
   };
+}
+
+/** v0.100.0: the same recording replayed under a different positioning spec (tuning one before saving it). */
+export function withPositioning(rec: Recording, spec: PositioningSpec | null): Recording {
+  return { ...rec, prescription: { ...rec.prescription, positioning: spec } };
 }

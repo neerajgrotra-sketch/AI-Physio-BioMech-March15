@@ -18,7 +18,8 @@ import { resolveCoachSettings } from '@/lib/coach/coachSettings';
 import { getServiceClient } from '@/lib/supabase/serviceClient';
 import { compileBrief, type BriefInput } from '@/lib/brief/brief';
 import { readReview, reviewFacts } from '@/lib/coach/planReview';
-import { cleanSpec, forSlug, specKeyOf } from '@/lib/coach/coachingSpec';
+import { cleanSpec, forSlug, specKeyOf, SPEC_KEY_NAME } from '@/lib/coach/coachingSpec';
+import { cleanPositioning, isDefault, positioningWords } from '@/lib/positioning/positioningSpec';
 import SessionPageClient from './SessionPageClient';
 import { cleanRepeat, repeatState, roundsToday } from '@/lib/session/repeats';
 import { staffCaller } from '@/lib/server/portalAuth';
@@ -463,6 +464,23 @@ export default async function SessionPage({ searchParams }: PageProps) {
   });
   boundaries.sort((a, b) => a.afterIndex - b.afterIndex);
 
+  // v0.100.0: the clinic's positioning spec per movement (lib/positioning/positioningSpec.ts): what placement must see
+  // for each exercise. Captures too. No row: the defaults (the rules before v0.100.0).
+  const positioningLines: string[] = [];
+  if (clinicId && mapped.length) {
+    const keys = Array.from(new Set(mapped.map((p) => specKeyOf(p.id)).filter((k): k is string => !!k)));
+    if (keys.length) {
+      const { data: rows } = await supabase.from('positioning_specs').select('exercise_key, spec')
+        .eq('clinic_id', clinicId).in('exercise_key', keys);
+      for (const r of (rows ?? []) as Array<{ exercise_key: string; spec: unknown }>) {
+        const spec = cleanPositioning(r.spec);
+        if (isDefault(spec)) continue;
+        for (const p of mapped) if (specKeyOf(p.id) === r.exercise_key) p.positioning = spec;
+        positioningLines.push(`Positioning, ${SPEC_KEY_NAME[r.exercise_key] ?? r.exercise_key}: ${positioningWords(spec, r.exercise_key)}`);
+      }
+    }
+  }
+
   // A capture (v0.41.0): the whole body in the picture, seated or standing, so the posture can be seen and checked.
   if (capture) for (const p of mapped) p.wholeBody = true;
 
@@ -511,7 +529,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
       prescriptionId={prescriptionId}
       prescriptions={runList}
       restBoundaries={runRests}
-      planLines={planWords}
+      planLines={[...planWords, ...positioningLines]}
       sessionTitle={data.title}
       patientProfile={patientProfile}
       patientName={patientName}
