@@ -102,6 +102,8 @@ export function alertsOf(r: AlertInput): Alert[] {
   if (qa.pain_change === 1 && !(qa.pain !== undefined && qa.pain >= PAIN_ATTENTION))
     out.push({ id: "pain_worse", level: "attention", icon: "🤕", label: "Pain worse after",
       detail: `The patient said their pain is worse than before the session${qa.pain !== undefined ? ` (pain during the exercises ${qa.pain}/10)` : ""}.` });
+  if (q?.overall === "down") out.push({ id: "thumbs", level: "attention", icon: "👎", label: "Thumbs down",
+    detail: q.comment ? `The patient gave the session a thumbs down: "${q.comment.length > 200 ? `${q.comment.slice(0, 200)}…` : q.comment}"` : "The patient gave the session a thumbs down, with no comment." });
   if (q) {
     if (qa.effort !== undefined && qa.effort >= 4) out.push({ id: "hard", level: "attention", icon: "😞", label: qa.effort === 5 ? "Too hard" : "Felt hard",
       detail: `The patient said today's session was ${qa.effort === 5 ? "too hard" : "hard"}.` });

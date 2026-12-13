@@ -48,6 +48,7 @@ import { C, Badge, Field, Input, Textarea, Select, UnitToggle, Btn, SectionHeade
 import { AlertChips, flaggedWords, loadRuns, RunRef, RunsList, type RunItem } from "@/components/admin/SessionRuns";
 import { byPriority, runRef, runSummary } from "@/lib/review/runs";
 import { QUESTIONS, answerWords, cleanQuestionnaire, PAIN_ATTENTION, PAIN_SAFETY, LOW_COACH } from "@/lib/session/questionnaire";
+import { AREA_WORDS, readFeedbackReview, type FeedbackReview } from "@/lib/review/feedbackReview";
 import { LibraryTab } from "@/components/admin/library/LibraryTab";
 import { adaptationLine, type Adaptation } from "@/lib/brain/gate";
 import { sumUsage, money, tokenCount, ROUTE_NAMES, type UsageRow } from "@/lib/ai/pricing";
@@ -130,6 +131,7 @@ interface SessionResult {
   physio_reviewed?: boolean; reviewed_at?: string | null; // v0.65.0
   patient_feedback?: "great" | "okay" | "hard" | null; // the patient's own answer at the end (v0.24.2)
   questionnaire?: unknown; // v0.92.0: the after-session questions (lib/session/questionnaire.ts)
+  feedback_review?: unknown; // v0.93.0: Claude's review after a thumbs down (lib/review/feedbackReview.ts)
   scan_quality?: Array<{ group: string; rating: string; seenPct: number | null; lighting: string; brightness: number | null; why: string }> | null; // v0.31.0
   adaptations?: Adaptation[] | null; // v0.44.0: what Leena's brain did
   calibration?: Array<{ at: string; station: string | null; kind: "arm" | "rest" | "change"; text: string }> | null; // v0.55.0
@@ -741,6 +743,8 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
 
               {/* v0.69.0 (step 4): the run's exercise videos, when the patient consented. */}
               <PatientAnswers raw={result.questionnaire} />
+              <FeedbackReviewCard resultId={result.id} questionnaire={result.questionnaire} raw={result.feedback_review}
+                onSaved={(review) => setResult((r) => (r ? { ...r, feedback_review: review } : r))} />
 
               <SessionVideos run={result as any} />
 
@@ -1030,7 +1034,8 @@ function SessionResultsPanel({ prescriptionId, resultId, sessionTitle, patient, 
                   `Date: ${result.completed_at ? formatDate(result.completed_at) : "—"}`,
                   `Mobility Score: ${score ?? "—"}/100`,
                   `Duration: ${result.duration_ms ? formatDuration(result.duration_ms) : "—"}`,
-                  (() => { const q = cleanQuestionnaire(result.questionnaire); return q ? `Patient's answers:\n${QUESTIONS.map((x) => `  - ${x.physio}: ${answerWords(x.id, q.answers[x.id]) ?? (q.skipped.includes(x.id) ? "skipped" : "not answered")}`).join("\n")}` : ""; })(),
+                  (() => { const q = cleanQuestionnaire(result.questionnaire); return q ? `Patient's answers:\n${QUESTIONS.map((x) => `  - ${x.physio}: ${answerWords(x.id, q.answers[x.id]) ?? (q.skipped.includes(x.id) ? "skipped" : "not answered")}`).join("\n")}${q.overall ? `\n  - Overall: thumbs ${q.overall}` : ""}${q.comment ? `\n  - Comment: "${q.comment}"` : ""}` : ""; })(),
+                  (() => { const fr = readFeedbackReview(result.feedback_review); return fr ? `Leena's review after the patient's feedback:\n  ${fr.complaint}\n  Updated commentary: ${fr.commentary}\n${fr.findings.map((f) => `  - ${AREA_WORDS[f.area]}: ${f.what} (${f.evidence})`).join("\n")}\n  Leena's self-review:\n${fr.selfReview.map((l) => `  - ${l.change} (${l.why})`).join("\n")}${fr.forPhysio ? `\n  For you: ${fr.forPhysio}` : ""}` : ""; })(),
                   summary?.alerts.length ? `Flags:\n${summary.alerts.map((x) => `  - ${x.label}: ${x.detail}${x.more?.length ? `\n${x.more.map((m) => `      ${m}`).join("\n")}` : ""}`).join("\n")}` : "Flags: none",
                   "", "Exercise Results:",
                   ...result.exercise_results.sort((a, b) => a.sequence_order - b.sequence_order).map((ex, i) => {
@@ -3049,6 +3054,99 @@ function PatientAnswers({ raw }: { raw: unknown }) {
         {row("patient", "Pain and effort")}
         {row("coach", "About Leena")}
       </div>
+      {(q.overall || q.comment) && (
+        <div style={{ display: "flex", gap: 14, alignItems: "flex-start", marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.border}` }}>
+          {q.overall && <span title={`Overall: thumbs ${q.overall}`} style={{ fontSize: 30, lineHeight: 1 }}>{q.overall === "up" ? "👍" : "👎"}</span>}
+          <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, color: q.overall === "down" ? C.red : q.overall === "up" ? C.green : C.text }}>
+              {q.overall === "down" ? "Thumbs down" : q.overall === "up" ? "Thumbs up" : "No overall rating"}
+            </div>
+            {q.comment ? <div style={{ whiteSpace: "pre-wrap" as const, fontStyle: "italic" }}>&ldquo;{q.comment}&rdquo;</div> : <div style={{ color: C.textMuted }}>No comment.</div>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// v0.93.0: Claude's review after the patient's thumbs down (app/api/coach/feedback-review): what the patient seems unhappy
+// about, what the log shows, an updated commentary, and Leena's self-review. The physio can ask for it on any run with
+// answers or a comment, and again.
+function FeedbackReviewCard({ resultId, questionnaire, raw, onSaved }: {
+  resultId: string; questionnaire: unknown; raw: unknown; onSaved: (review: FeedbackReview) => void;
+}) {
+  const q = cleanQuestionnaire(questionnaire);
+  const review = readFeedbackReview(raw);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!q && !review) return null;
+  const run = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await fetch("/api/coach/feedback-review", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ resultId, force: true }) });
+      const j = await r.json().catch(() => ({}));
+      if (j?.review) onSaved(j.review); else setErr(j?.error ?? `Failed (${r.status})`);
+    } catch { setErr("Couldn't reach the server"); }
+    setBusy(false);
+  };
+  const down = q?.overall === "down";
+  if (!review) {
+    return (
+      <div style={{ background: C.bg, border: `1px dashed ${C.border}`, borderRadius: 12, padding: "12px 16px", display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" as const }}>
+        <span style={{ fontSize: 13, color: C.textMuted }}>
+          {down ? "The patient gave a thumbs down. Leena's review of the session isn't here yet (it is written a minute after the session)." : "Want Leena to look back at this session in light of the patient's answers?"}
+        </span>
+        <Btn onClick={run} disabled={busy}>{busy ? "Analysing… (up to a minute)" : "🔍 Analyse with Claude"}</Btn>
+        {err && <span style={{ fontSize: 12, color: C.red, width: "100%" }}>{err}</span>}
+      </div>
+    );
+  }
+  const box = { background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 14px" };
+  return (
+    <div style={{ background: C.orangeDim, border: `1px solid ${C.orange}40`, borderRadius: 12, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" as const, alignItems: "center" }}>
+        <div style={{ fontSize: 14, fontWeight: 750, color: C.text }}>
+          🔍 Leena looked back at this session{review.trigger === "thumbs_down" ? " after the patient's thumbs down" : ""}
+        </div>
+        <span style={{ fontSize: 12, color: C.textMuted }}>
+          {review.at ? formatDate(review.at) : ""}{review.model ? ` · ${review.model}` : ""} ·{" "}
+          <button type="button" onClick={run} disabled={busy} style={{ background: "none", border: "none", padding: 0, color: C.blue, cursor: "pointer", fontSize: 12 }}>
+            {busy ? "Analysing…" : "Analyse again"}
+          </button>
+        </span>
+      </div>
+      {err && <span style={{ fontSize: 12, color: C.red }}>{err}</span>}
+      {review.complaint && <div style={{ fontSize: 14, color: C.text }}><b>What the patient seems unhappy about:</b> {review.complaint}</div>}
+      {review.findings.length > 0 && (
+        <div>
+          <div style={{ fontSize: 12, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 6 }}>What the session log shows</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {review.findings.map((f, k) => (
+              <div key={k} style={box}>
+                <div style={{ fontSize: 13, color: C.text }}><Badge color={C.orange} label={AREA_WORDS[f.area]} /> {f.what}</div>
+                {f.evidence && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 4, fontFamily: "ui-monospace, monospace" }}>{f.evidence}</div>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <div>
+        <div style={{ fontSize: 12, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 6 }}>Updated commentary for you</div>
+        <div style={{ ...box, fontSize: 13, color: C.text, lineHeight: 1.7, whiteSpace: "pre-wrap" as const }}>{review.commentary}</div>
+        <div style={{ fontSize: 11, color: C.textMuted, marginTop: 4 }}>Replaces the clinical summary written at the end of the session (kept below), which was written before the patient&apos;s view was known.</div>
+      </div>
+      {review.selfReview.length > 0 && (
+        <div>
+          <div style={{ fontSize: 12, color: C.textMuted, textTransform: "uppercase" as const, letterSpacing: "0.06em", marginBottom: 6 }}>Leena&apos;s self-review: what she&apos;ll change</div>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: C.text, lineHeight: 1.7 }}>
+            {review.selfReview.map((l, k) => (
+              <li key={k}><b>{l.change}</b> <span style={{ color: C.textMuted }}>— {l.why} ({AREA_WORDS[l.area]}, {l.scope === "all_patients" ? "for every patient" : "for this patient"})</span></li>
+            ))}
+          </ul>
+          {review.nextSession && <div style={{ fontSize: 12, color: C.textMuted, marginTop: 6 }}>Carried into this patient&apos;s next session: &ldquo;{review.nextSession}&rdquo;</div>}
+        </div>
+      )}
+      {review.forPhysio && <div style={{ fontSize: 13, color: C.text }}><b>For you to check:</b> {review.forPhysio}</div>}
     </div>
   );
 }

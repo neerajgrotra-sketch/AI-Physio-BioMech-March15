@@ -12,6 +12,7 @@
 // ============================================================
 
 import { cleanQuestionnaire, questionnaireFacts, type Questionnaire } from "@/lib/session/questionnaire";
+import { feedbackFacts } from "@/lib/review/feedbackReview";
 
 export type PastExercise = {
   slug: string;
@@ -24,7 +25,9 @@ export type PastExercise = {
 };
 export type PastSession = { at: string; score: number | null; exercises: PastExercise[]; feedback?: "great" | "okay" | "hard" | null;
   /** v0.92.0: the after-session questions (lib/session/questionnaire.ts), as saved. */
-  questionnaire?: unknown };
+  questionnaire?: unknown;
+  /** v0.93.0: Claude's review after a thumbs down (lib/review/feedbackReview.ts), as saved. */
+  feedbackReview?: unknown };
 
 export type ExerciseHistory = {
   slug: string;
@@ -47,6 +50,8 @@ export type PatientHistory = {
   lastFeedback: "great" | "okay" | "hard" | null;
   /** v0.92.0: the last session's answers to the after-session questions, if any. */
   lastQuestionnaire?: Questionnaire | null;
+  /** v0.93.0: Leena's lessons from the last session's thumbs down, for her next session with this patient. */
+  lastLessons?: string[];
   exercises: Record<string, ExerciseHistory>;
 };
 
@@ -95,7 +100,8 @@ export function buildHistory(sessions: PastSession[], now: Date = new Date()): P
   });
   const lastFeedback = list.find((x) => x.feedback)?.feedback ?? null;
   const lastQuestionnaire = cleanQuestionnaire(list[0].questionnaire);
-  return { sessions: list.length, lastAt, daysSince, streak, thisWeek, lastFeedback, lastQuestionnaire, exercises };
+  const lastLessons = feedbackFacts(list[0].feedbackReview);
+  return { sessions: list.length, lastAt, daysSince, streak, thisWeek, lastFeedback, lastQuestionnaire, lastLessons, exercises };
 }
 
 /** A counted rep beats every earlier session's best (only once there is a past to beat). */
@@ -124,7 +130,7 @@ export function historyFacts(h: PatientHistory | null, slugs: string[] = []): st
   ];
   if (h.lastFeedback === "hard") out.push("Last time the patient said the session felt hard: check in gently and reassure them.");
   if (h.lastFeedback === "great") out.push("Last time the patient said the session felt great.");
-  out.push(...questionnaireFacts(h.lastQuestionnaire ?? null));
+  out.push(...questionnaireFacts(h.lastQuestionnaire ?? null), ...(h.lastLessons ?? []));
   for (const slug of slugs) {
     const e = h.exercises[slug];
     if (!e) continue;

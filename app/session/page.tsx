@@ -301,7 +301,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
     try {
       const { data: past } = await supabase
         .from('session_results')
-        .select('started_at, mobility_score, patient_feedback, questionnaire, prescription_id, exercise_results(template_id, sequence_order, reps_successful, reps_prescribed, avg_metric_degrees, comfortable_range_deg, posture, movement_timeline)')
+        .select('started_at, mobility_score, patient_feedback, questionnaire, feedback_review, prescription_id, exercise_results(template_id, sequence_order, reps_successful, reps_prescribed, avg_metric_degrees, comfortable_range_deg, posture, movement_timeline)')
         .eq('patient_id', patientId)
         .order('started_at', { ascending: false })
         .limit(30);
@@ -331,6 +331,7 @@ export default async function SessionPage({ searchParams }: PageProps) {
         score: r.mobility_score ?? null,
         feedback: r.patient_feedback ?? null,
         questionnaire: r.questionnaire ?? null,
+        feedbackReview: r.feedback_review ?? null,
         exercises: (r.exercise_results ?? []).map((e: any) => {
           const peaks = (Array.isArray(e.movement_timeline) ? e.movement_timeline : [])
             .filter((t: any) => t?.outcome === 'success' && typeof t?.peakRomDeg === 'number').map((t: any) => t.peakRomDeg as number);
