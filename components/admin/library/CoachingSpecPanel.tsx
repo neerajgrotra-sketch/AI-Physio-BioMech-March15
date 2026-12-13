@@ -18,6 +18,7 @@ import {
 import { starterFor } from "@/lib/coach/starterSpecs";
 import { WATCH, watchFor } from "@/lib/brief/watchFor";
 import type { TemplateRow } from "@/components/admin/library/TemplatesView";
+import { PositioningSpecPanel } from "@/components/admin/library/PositioningSpecPanel";
 
 type Row = {
   id: string; spec: unknown; status: "draft" | "approved"; version: number; drafted_by: string; draft_model: string | null;
@@ -213,6 +214,8 @@ export function CoachingSpecPanel({ template, templates, showToast }: {
         <p style={{ fontSize: 12, color: C.textMuted, margin: 0 }}>Approving it means a physio has checked the words Leena will use. Empty lines
           are dropped when it is saved; a change after approval makes a new version that needs approving again.</p>
       </>)}
+
+      <PositioningSpecPanel exerciseKey={key} showToast={showToast} />
     </div>
   );
 }

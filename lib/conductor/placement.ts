@@ -16,6 +16,7 @@ import {
 } from "@/lib/positioning/positionCoach";
 import type { SessionFlow } from "./flow";
 import { ADVISORY, measurable } from "@/lib/positioning/measurable";
+import { missingPoints, needLine } from "@/lib/positioning/positioningSpec";
 
 export function placeFrame(flow: SessionFlow, tracker: PositionTracker, frame: PoseFrame | null, setup: PositionSetup,
   exerciseId: string, nowMs: number): { assessment: PositionAssessment; tracked: TrackedPosition } {
@@ -23,9 +24,20 @@ export function placeFrame(flow: SessionFlow, tracker: PositionTracker, frame: P
   // v0.98.0 (docs/LEENA.md Part 7): a framing complaint (too close, the head or hips out of the picture, off to one
   // side) never holds a session the camera can measure: the joints the exercise reads, and room for its movement, are
   // in view. The complaint is kept as advice. Not after the hands left the picture (that room is then required).
-  if (!assessment.ok && assessment.issue && ADVISORY.has(assessment.issue.id) && !flow.placement.handsCut) {
+  // v0.100.0: unless the clinic's positioning spec says framing must be right too.
+  if (!assessment.ok && assessment.issue && ADVISORY.has(assessment.issue.id) && !flow.placement.handsCut &&
+      (setup.spec?.framingAdvice ?? true)) {
     const m = measurable(frame, setup);
     if (m?.ok) assessment = { ok: true, issue: null, body: m.body, advice: assessment.issue };
+  }
+  // v0.100.0: the points the clinic's positioning spec asks for beyond the floor (the head, the feet…) must be in view.
+  if (assessment.ok) {
+    const miss = missingPoints(frame, setup.spec, setup.side);
+    if (miss.length) {
+      const { say, retry } = needLine(miss);
+      assessment = { ok: false, body: assessment.body, advice: assessment.advice,
+        issue: { id: "need_point", say, retry, arrow: null, detail: `positioning spec: ${miss.join(", ")}` } };
+    }
   }
   const facingWrong = !!assessment.issue && FACING_ISSUES.has(assessment.issue.id);
   if (flow.checkSetup(exerciseId, setupFamily(setup), facingWrong)) tracker.reset();

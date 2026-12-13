@@ -14,6 +14,7 @@
 
 import type { PoseFrame } from "@/lib/types/pose";
 import { POSITION_MIN_SCORE, type PositionSetup } from "./positionCoach";
+import { POSITIONING_DEFAULTS } from "./positioningSpec";
 
 /** Framing complaints that never stop a session the camera can measure. */
 export const ADVISORY = new Set([
@@ -48,9 +49,13 @@ export function measurable(frame: PoseFrame | null, setup: PositionSetup): Measu
   const W = frame.sourceWidth ?? 0, H = frame.sourceHeight ?? 0;
   const A = W > 0 && H > 0 ? W / H : 16 / 9;
   const lm = frame.landmarks as Record<string, { x: number; y: number; score?: number } | undefined>;
+  // v0.100.0: the clinic's positioning spec may ask for more (never less: the numbers are clamped at these floors).
+  const spec = setup.spec ?? POSITIONING_DEFAULTS;
+  const SCORE = Math.max(POSITION_MIN_SCORE, spec.minScore), E = Math.max(EDGE, spec.edge);
+  const MIN_ARM = Math.max(MIN_UPPER_ARM * 0.6, spec.minUpperArm);
   const inside = (k: string) => {
     const p = lm[k];
-    return !!p && (p.score ?? 0) >= POSITION_MIN_SCORE && p.x >= EDGE && p.x <= 1 - EDGE && p.y >= EDGE && p.y <= 1 - EDGE;
+    return !!p && (p.score ?? 0) >= SCORE && p.x >= E && p.x <= 1 - E && p.y >= E && p.y <= 1 - E;
   };
   const at = (k: string) => ({ x: lm[k]!.x * A, y: lm[k]!.y });
   const missing: string[] = [];
@@ -81,7 +86,7 @@ export function measurable(frame: PoseFrame | null, setup: PositionSetup): Measu
       const sh = s === "right" ? rSh : lSh, el = at(`${s}_elbow`), wr = at(`${s}_wrist`);
       xs.push(el.x, wr.x); ys.push(el.y, wr.y);
       const upper = Math.hypot(el.x - sh.x, el.y - sh.y);
-      if (upper < MIN_UPPER_ARM) { missing.push(`a bigger ${s} arm (come a little closer)`); continue; }
+      if (upper < MIN_ARM) { missing.push(`a bigger ${s} arm (come a little closer)`); continue; }
       const reach = upper * HAND_REACH;
       // Where the hand gets to: up by cos, out (to its own side for abduction, forward side on) by sin.
       const handY = sh.y + reach * Math.cos(deg);
@@ -93,7 +98,7 @@ export function measurable(frame: PoseFrame | null, setup: PositionSetup): Measu
         // Side on: forward is the way the nose points.
         handX = sh.x + Math.sign(nose.x - shMid.x) * reach * Math.sin(Math.min(deg, Math.PI / 2));
       }
-      if (handY < EDGE || handX < EDGE * A || handX > A * (1 - EDGE)) missing.push(`room for the ${s} hand`);
+      if (handY < E || handX < E * A || handX > A * (1 - E)) missing.push(`room for the ${s} hand`);
       ys.push(handY); xs.push(handX);
     }
   }

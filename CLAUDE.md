@@ -359,6 +359,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## A positioning spec per exercise (v0.100.0, the owner: "for each exercise … a user positioning … how much body needs to be visible, how much head and the space on top of the frame, the arms cannot be cut off … attached in the coaching section … carried over to the coach"; migration `20270102000000_positioning_specs.sql`, applied)
+
+- `lib/positioning/positioningSpec.ts` (pure, `positioningSpec.test.ts`): one `PositioningSpec` per movement (`specKeyOf`,
+  every side shares it), per clinic (`positioning_specs`, RLS the clinic's staff, no approval step: it can only ask for
+  more). The floor (`floorOf`: the joints the measurement reads, measurable.ts / assessPosition) is code and locked. Editable
+  (`fieldsFor` the movement): `mustSee` (`POINT_GROUPS` head, hips, knees, ankles, other_arm), `reachMarginDeg` (0-40, was
+  `REACH_MARGIN_DEG` 15), `minScore` (0.5-0.8), `edge` (0.02-0.10), `minUpperArm`, `framingAdvice` (off = too close, off
+  centre or tilted holds the start). `cleanPositioning` clamps; `changedPositioning` is what is saved; the defaults are the
+  rules before v0.100.0 (the opening scorecard is unchanged).
+- app/session/page.tsx sets `ExercisePrescription.positioning` (captures too; non-default only) and adds a PLAN line per
+  spec. `positionSetupFor` puts it on `PositionSetup.spec` (and the reach margin into `reachDeg`); `planSetup` merges a
+  station's (`mergePositioning`: union of points, the highest numbers, advice only if all allow); `measurable` reads its
+  score, edge and arm size (never below the floor); `placeFrame` keeps framing as advice only with `framingAdvice`, and a
+  missing `mustSee` point is issue `need_point` (`needLine`: "I need to see your head and your feet in the picture…").
+- Edited in the coaching spec panel (`components/admin/library/PositioningSpecPanel.tsx`, under the coaching spec, in the
+  Library and the Exercise Library). `withPositioning` (openingScorecard.ts) replays a recording under another spec.
+
 ## The start budget (v0.99.0, docs/LEENA.md Part 7 A2, the owner: "do step 2")
 
 - `lib/conductor/startBudget.ts` (pure, `startBudget.test.ts`) `StartBudget`: per exercise (the queue index), each hold

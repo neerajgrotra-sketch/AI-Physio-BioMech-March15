@@ -192,6 +192,9 @@ export type ExercisePrescription = {
   /** v0.41.0: a Library capture: the whole body, head to feet, must be in the picture whatever the posture, so the
    *  posture can be seen and the recording is complete (positionSetupFor). */
   wholeBody?: boolean;
+  /** v0.100.0: the clinic's positioning spec for this movement (lib/positioning/positioningSpec.ts): what must be in
+   *  the picture beyond the joints measured, the room above the target, how sure the camera must be. Absent: defaults. */
+  positioning?: import("@/lib/positioning/positioningSpec").PositioningSpec | null;
   /** v0.47.0: the Session Brief's part for this exercise (lib/brief/brief.ts): why, the physio's note, the stretch. */
   brief?: import("@/lib/brief/brief").BriefExercise | null;
   /** v0.54.0: the session plan's station (lib/plan/sessionPlan.ts): exercises done in the same position. Placement
