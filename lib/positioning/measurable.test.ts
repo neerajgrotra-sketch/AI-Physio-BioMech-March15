@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { measurable, judges } from "./measurable";
+import { measurable, judges, armLost, armLostLine } from "./measurable";
 import { assessPosition, positionSetupFor, PositionTracker } from "./positionCoach";
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
 import { frameFromPixels, place, seatedFront, sideBendFront, type PixelBody } from "@/lib/testing/poses";
@@ -82,5 +82,69 @@ describe("placement: framing is advice once the exercise can be measured (v0.98.
     let last: ReturnType<typeof placeFrame> | null = null;
     for (let t = 0; t <= 2000; t += 33) last = placeFrame(flow, tracker, at(b), FLEX_R, "x", t);
     expect(last!.tracked.state).not.toBe("locked");
+  });
+});
+
+describe("once placed, the exercise must stay measurable (v0.104.1, run A-22AEC991)", () => {
+  const placedFor = (frame: ReturnType<typeof at>) => {
+    const flow = new SessionFlow(), tracker = new PositionTracker();
+    for (let t = 0; t <= 2000; t += 33) placeFrame(flow, tracker, frame, FLEX_R, "x", t);
+    expect(tracker.isLocked()).toBe(true);
+    return { flow, tracker };
+  };
+  const run = (p: { flow: SessionFlow; tracker: PositionTracker }, frame: ReturnType<typeof at>, from: number, to: number) => {
+    let last: ReturnType<typeof placeFrame> | null = null;
+    for (let t = from; t <= to; t += 33) last = placeFrame(p.flow, p.tracker, frame, FLEX_R, "x", t);
+    return last!;
+  };
+
+  it("armLost: nothing lost while measurable, or while the arm is lifted", () => {
+    expect(armLost(at(closeLow()), FLEX_R)).toBeNull();
+    const up = closeLow();
+    up.right_elbow = { x: up.right_shoulder!.x, y: up.right_shoulder!.y - 100 };
+    delete up.right_wrist;
+    expect(armLost(at(up), FLEX_R)).toBeNull(); // the hands-cut watch's, not this
+    // Facing the camera at shoulder height: the arm points at the lens, the elbow just under the shoulder in the
+    // picture, the upper arm looking short: a lift, not a lost arm.
+    const fwd = closeLow();
+    fwd.right_elbow = { x: fwd.right_shoulder!.x, y: fwd.right_shoulder!.y + 15 };
+    fwd.right_wrist = { x: fwd.right_shoulder!.x, y: fwd.right_shoulder!.y + 5 };
+    expect(armLost(at(fwd), FLEX_R)).toBeNull();
+    expect(armLost(at(seatedFront()), KNEE_R)).toBeNull();
+  });
+
+  it("armLost: the hand out of the picture, or no room left above to lift", () => {
+    const b = closeLow();
+    delete b.right_wrist;
+    expect(armLost(at(b), FLEX_R)).toMatchObject({ sides: ["right"], why: "unseen" });
+    expect(armLost(at(place(seatedFront(), 1.6, 640, 300)), FLEX_R)).toMatchObject({ why: "room" });
+    expect(armLostLine(["left"], "unseen").say).toContain("your whole left arm");
+    expect(armLostLine(["left"], "room").say).not.toMatch(/\d/);
+  });
+
+  it("came right up to the camera after being placed: placed again after UNLOCK_AFTER_MS, not kept (too close is tolerated once placed)", () => {
+    const p = placedFor(at(closeLow()));
+    const b = closeLow();
+    delete b.right_wrist;
+    expect(run(p, at(b), 2100, 4000).tracked.state).toBe("locked"); // a moment out isn't enough
+    const last = run(p, at(b), 4033, 5500);
+    expect(last.tracked.state).toBe("adjusting");
+    expect(last.tracked.issue?.id).toBe("arm_lost");
+    expect(p.flow.placement.locked).toBe(false);
+  });
+
+  it("stood up with the shoulders at the top of the picture: placed again (no room to lift)", () => {
+    const p = placedFor(at(closeLow()));
+    expect(run(p, at(place(seatedFront(), 1.6, 640, 300)), 2100, 5500).tracked.issue?.id).toBe("arm_lost");
+  });
+
+  it("locked again after being placed again, a new bad spell needs its own UNLOCK_AFTER_MS", () => {
+    const p = placedFor(at(closeLow()));
+    const b = closeLow();
+    delete b.right_wrist;
+    run(p, at(b), 2100, 5500);
+    run(p, at(closeLow()), 5533, 8000);
+    expect(p.tracker.isLocked()).toBe(true);
+    expect(run(p, at(b), 8033, 8300).tracked.state).toBe("locked");
   });
 });

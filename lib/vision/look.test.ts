@@ -172,3 +172,11 @@ describe("v0.93.1: the posture look (the stand question can't tell sitting from 
     expect(sayFor(arms, new Set(), "standing")).toBeNull();
   });
 });
+
+describe("v0.104.1 (run A-22AEC991): sitting or standing is up to the patient", () => {
+  it("contradicts either way where either is fine", () => {
+    expect(contradicts("Could you sit down in your chair, and let both arms rest?", "either")).toBe(true);
+    expect(contradicts("Please stand up tall.", "either")).toBe(true);
+    expect(contradicts("Please move the chair with wheels out of the way.", "either")).toBe(false);
+  });
+});

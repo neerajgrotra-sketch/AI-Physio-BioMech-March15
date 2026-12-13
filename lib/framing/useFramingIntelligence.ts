@@ -532,23 +532,11 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     }
 
     const message = status.fallbackInstruction ?? "Adjust your position.";
-    setFramingPanelState(buildPanelState(message, "warning", status.triggerAiEvaluation));
+    setFramingPanelState(buildPanelState(message, "warning", false));
 
-    if (status.triggerAiEvaluation) {
-      const confidenceReport = buildConfidenceReport(frame, features, prescription, nowMs);
-      evaluatorRef.current.evaluate(
-        prescription, status, confidenceReport, patientProfile,
-        (result) => {
-          if (!result.isStillRelevant) return;
-          setFramingPanelState(
-            buildPanelState(result.patientInstruction ?? "Good position.", result.severity, false)
-          );
-        },
-        (fallback) => {
-          setFramingPanelState(buildPanelState(fallback, status.severity, false));
-        }
-      );
-    }
+    // v0.104.1 (run A-22AEC991): no AI call here any more. Once placed it asked Opus every ~20 s whether the framing was
+    // adequate and only wrote the answer to a panel nobody sees (hidden while positioning and exercising): a paid call
+    // with no effect. A lost arm is now the placement's own check (measurable.ts armLost).
   }, [patientProfile, sampleLandmarkConfidence]);
 
   // ----------------------------------------------------------
@@ -597,16 +585,16 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   }, [runFramingCheck]);
 
   /** v0.22.0: ask to stand once this session (null: don't ask). */
-  const configureStandInvite = useCallback((mode: StandMode | null, support: string | null, side?: "left" | "right") => {
+  const configureStandInvite = useCallback((mode: StandMode | null, support: string | null, side?: "left" | "right", offered = false) => {
     standRef.current = mode ? new StandInvite(mode, support) : null;
     postureLookRef.current = false;
     legsRef.current = new PostureWatch(1200, true);
     void side; // the hand buttons' side; nothing is pressed any more
     // v0.96.0: the set-up goal, opened on the conductor: outline first, sitting or standing read from the body.
-    setupGoalRef.current = new SetupGoal(standRef.current);
+    setupGoalRef.current = new SetupGoal(standRef.current, { offered });
     conductorRef.current.open(setupGoalRef.current);
     postureTimeRef.current = {};
-    if (mode) debugLog("STAND", `will ask to stand (${mode})`);
+    if (mode) debugLog("STAND", offered ? `standing offered in the set-up line (${mode}); not asked again` : `will ask to stand (${mode})`);
   }, []);
   /** The session's exercises, so positioning places the patient once for all those done in the same position
    *  (v0.22.1; by the session plan's station since v0.54.0: the whole session's needs used to be asked for from the

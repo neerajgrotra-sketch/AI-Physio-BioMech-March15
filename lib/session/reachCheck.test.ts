@@ -502,3 +502,31 @@ describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
     });
   });
 });
+
+describe("v0.104.1 (run A-22AEC991): out of place during the check", () => {
+  const brief = () => new ReachCheck({ side: "left", start: 55, target: 110, nowMs: 0, rest: false, brief: true });
+  it("the check's clocks stop while the patient is out of place: no giving up for time it couldn't see them", () => {
+    const away = brief(), paused = brief();
+    run(away, seg(30, 30, 10000));
+    run(paused, seg(30, 30, 10000));
+    // A minute out of place, then back at rest for 3 s.
+    const back = 70000;
+    paused.pause(60000);
+    run(away, seg(30, 30, 3000), S, back);
+    run(paused, seg(30, 30, 3000), S, back);
+    expect(away.stage).toBe("done");                 // gave up on returning
+    expect(paused.stage).not.toBe("done");           // still waiting for the lift
+    // and the lift then counts.
+    run(paused, [...seg(30, 120, 1200), ...seg(120, 120, 3500), ...seg(120, 30, 1200), ...seg(30, 30, 800)], S, back + 3000);
+    expect(paused.stage).toBe("done");
+    expect(paused.result().peak).toBeGreaterThan(115);
+  });
+  it("lost mid-hold: the hold starts again when they're back", () => {
+    const c = brief();
+    run(c, [...seg(30, 30, 500), ...seg(30, 120, 1000), ...seg(120, 120, 1500)]);
+    expect(["up", "hold"]).toContain(c.stage);
+    c.pause(5000);
+    expect(() => run(c, seg(120, 120, 300), S, 8000)).not.toThrow();
+    expect(c.stage).not.toBe("done");
+  });
+});

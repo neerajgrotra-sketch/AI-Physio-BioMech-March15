@@ -119,3 +119,23 @@ describe("the session's opening: ready when the camera can measure (v0.97.0)", (
     expect(uprightIn(null)).toBe(false);
   });
 });
+
+describe("v0.104.1 (run A-22AEC991)", () => {
+  it("standing already offered in the set-up line: not offered again once placed", () => {
+    const g = new SetupGoal(new StandInvite("soft", null), { offered: true });
+    const { r, doneAt } = run(g, (t) => ({ legs: "unknown", locked: t >= 3000 }));
+    expect(doneAt).toBeLessThan(3200);
+    expect(heard(r)).not.toContain(SETUP_LINES.offerSoft);
+    const plain = new SetupGoal(new StandInvite("soft", null));
+    expect(heard(run(plain, (t) => ({ legs: "unknown", locked: t >= 3000 })).r)).toContain(SETUP_LINES.offerSoft);
+  });
+  it("too close is said in one wording (the tracker's own 'too close' becomes ours)", () => {
+    const g = new SetupGoal(null);
+    const TOO_CLOSE_T: TrackedPosition = { state: "adjusting", progress: 0,
+      issue: { id: "too_close", say: "Move further from the camera, so I can see your arms when you lift them.", retry: "A little further back from the camera, please.", arrow: "back" } };
+    const r = simulate([g], STILL, { setup: (t) => ({ ...camera(() => ({ legs: "unknown" }))(t), tracked: TOO_CLOSE_T, tooClose: t >= 0 }), maxMs: 6000 });
+    const said = heard(r);
+    expect(said[0]).toBe(SETUP_LINES.close);
+    expect(said).not.toContain(TOO_CLOSE_T.issue!.say);
+  });
+});

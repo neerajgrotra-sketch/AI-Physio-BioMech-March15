@@ -348,7 +348,7 @@ export const SPACE_WARN = new Set<string>(["office_chair_wheels", "swivel_chair"
  * What Leena says about it, or null: nothing when all is well; otherwise Claude's line, with a safety issue
  * always said (and first). An issue already said this session isn't said again (`said` holds the kinds).
  */
-export function sayFor(v: Verdict, said: Set<IssueKind>, posture: "seated" | "standing" | null = null): string | null {
+export function sayFor(v: Verdict, said: Set<IssueKind>, posture: "seated" | "standing" | "either" | null = null): string | null {
   if (v.ok) return null;
   const fresh = v.issues.filter((i) => !said.has(i.kind));
   if (!fresh.length) return null;
@@ -361,14 +361,17 @@ export function sayFor(v: Verdict, said: Set<IssueKind>, posture: "seated" | "st
   // is never said; our own words for the issue, in their posture, instead.
   const sayOk = v.say && !(posture && contradicts(v.say, posture)) ? v.say : null;
   const own = (k: IssueKind) => (posture === "standing" && STANDING_LINES[k] !== undefined ? STANDING_LINES[k]! : ISSUE_LINES[k]);
+  // v0.104.1 (run A-22AEC991: told they could sit or stand, the patient stood; the look then asked them to sit down):
+  // where either is fine, no line asking them to change posture is said, whichever way.
   if (sayOk) return safety && !mentions(sayOk, safety.kind) ? `${own(safety.kind)} ${sayOk}` : sayOk;
   const first = safety ?? fresh[0];
   return own(first.kind) || null;
 }
 
 /** v0.96.0: a line asking the patient to change the posture they are in (sit down while standing, or stand up). */
-export function contradicts(text: string, posture: "seated" | "standing"): boolean {
+export function contradicts(text: string, posture: "seated" | "standing" | "either"): boolean {
   const t = text.toLowerCase();
+  if (posture === "either") return contradicts(text, "seated") || contradicts(text, "standing");
   if (posture === "standing") return /\b(sit|sitting) (down|back)\b|\btake a seat\b|\bhave a seat\b|\bsit on (the|your|a) chair\b|\bplease sit\b/.test(t);
   return /\bstand (up|tall)\b|\bget up\b|\bplease stand\b/.test(t);
 }
@@ -428,7 +431,9 @@ export function lookText(a: LookAsk): string {
     `Why I'm looking: ${WHY_WORDS[a.why]}.`,
     `This position: ${view}, ${a.posture === "either" ? "seated or standing" : a.posture}.`,
     `Exercises here: ${a.exercises.slice(0, 8).join(", ") || "unknown"}.`,
-    a.standing ? "They will stand up during these exercises." : "They stay seated for these exercises.",
+    // v0.104.1 (run A-22AEC991): where either is fine, the patient may sit or stand and change at any time.
+    a.posture === "either" && !a.chosen ? "They may sit or stand for these exercises, as they like, and may change during the session: never ask them to sit down or to stand up."
+      : a.standing ? "They will stand up during these exercises." : "They stay seated for these exercises.",
     // v0.96.0: whether they sit or stand is already settled with them (run A-F7435B4F: told a standing patient to sit).
     a.chosen ? `They have chosen to ${a.chosen === "standing" ? "stand" : "sit"} for these exercises: never ask them to ${a.chosen === "standing" ? "sit down" : "stand up"}. For a chair with wheels, ask them to move it out of the way${a.chosen === "seated" ? " or keep it steady" : ""}.` : "",
     a.aids?.length ? `Aids from their profile: ${a.aids.join(", ")}.` : "",

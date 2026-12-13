@@ -22,6 +22,9 @@ describe("the opening scorecard over real recordings", () => {
       const sec = (v: number | null) => (v === null ? "  -  " : (v / 1000).toFixed(1).padStart(5));
       rows.push(`${f.slice(0, 44).padEnd(44)} measurable ${sec(s.measurableAt)}  placed ${sec(s.placedAt)}  live ${sec(s.liveAt)}  lines ${s.linesBefore}`);
       if (s.measurableAt !== null && (s.placedAt === null || s.lagMs! > MAX_LAG_MS)) bad.push(`${f}: measurable at ${sec(s.measurableAt)}, placed ${sec(s.placedAt)}`);
+      // v0.104.1: a recording that starts already placed (the part after a pause, A-22AEC991-0b) has no opening to
+      // compare; placementRecordings.test.ts covers what happens after placement.
+      if (s.liveAt !== null && s.liveAt < 100) continue;
       if (s.liveAt !== null && (s.placedAt === null || s.placedAt > s.liveAt + LATER_THAN_LIVE_MS)) bad.push(`${f}: live placed at ${sec(s.liveAt)}, now ${sec(s.placedAt)}`);
     }
     console.log(`Opening scorecard (seconds from the recording's start)\n${rows.join("\n")}`);

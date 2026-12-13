@@ -359,6 +359,35 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## Fixes from run A-22AEC991 (v0.104.1, the owner: "she has no clue that I am out of calibration … even worse than we ever had")
+
+- Placement kept watching only for "real" problems: once placed, too close and the head off the top are soft (so standing
+  up mid-set isn't stopped), and nothing else asked whether the exercise could still be measured. The patient stood up
+  (shoulders at the top, no room to lift), then came right up to the camera (elbow on the bottom edge, hand in and out
+  of the picture), and the calibration asked for a lift it couldn't see for 35 s. Now `armLost` (measurable.ts): once
+  placed, while the measured arm is down (`DOWN_WITHIN_DEG` 45 from straight down and the elbow `DOWN_DROP_SW` 0.5
+  shoulder widths under the shoulder: a forward raise facing the camera points at the lens and looks short), the same
+  rule as placing (`measurable`, joints seen at `SEEN_SCORE` 0.35, the measurement's own) must hold; else `placeFrame`
+  makes it the hard issue `arm_lost` (`armLostLine`: unseen / no room above / too far), and the tracker places them again
+  after `UNLOCK_AFTER_MS`. Over the saved recordings it trips only where the arm really couldn't be measured.
+- `PositionTracker` forgot an old bad spell on locking again (`badSince`): it unlocked on the first bad frame after a re-lock.
+- The quick check waits while they are out of place (SessionRunner `reachAwayRef`: CALIBRATION "Waiting: out of place",
+  the placement's line said), its clocks stopped (`ReachCheck.pause`: no giving up or nagging for time it couldn't see
+  them; the rest step and a hold start again).
+- The stand offer: the set-up plan's spoken line already says "sit … or stand" (`SetupPlan.offersStanding`), so the
+  opening doesn't offer it again at placement (`SetupGoal(invite, { offered })`; said there, after being fitted seated,
+  with half the body in the picture). Where either posture is fine (`setup.posture` "either"), her look is told so and
+  never asks them to sit down or stand up (`contradicts(…, "either")`, `sayFor(…, "either")`, the stuck move's line too):
+  her look had said "Could you sit down in your chair" to the patient who had stood up as offered.
+- One wording for too close in the opening (the tracker's `too_close` said as `SETUP_LINES.close`); the tracker's own
+  line no longer says "arms above your head" (the room is up to the target: "your arms when you lift them").
+- "I can see someone else close to you" only while someone else is in view (`others > 0`): a one-frame second person
+  had kept the lock unsure for a second with only the patient there. The lock still pauses the reps.
+- The welcome screen's top was cut off ("Welcome back…"): centred in a scrolling box; now `safe center`.
+- The framing monitor no longer asks Opus every ~20 s once placed (its answer went to a hidden panel).
+- Tests: `placementRecordings.test.ts` (that run's recordings through `placementTimeline` in openingReplay.ts), the
+  opening scorecard skips recordings that start already placed (the part after a pause).
+
 ## Calibration replayable (v0.104.0, docs/LEENA.md Part 8 M3)
 
 - `lib/session/reachSample.ts` (pure, `reachSample.test.ts`): `reachSampleOf` makes the quick check's per-frame reading

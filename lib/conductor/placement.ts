@@ -11,11 +11,11 @@
 
 import type { PoseFrame } from "@/lib/types/pose";
 import {
-  assessPosition, FACING_ISSUES, setupFamily, type PositionAssessment, type PositionSetup, type PositionTracker,
+  assessPosition, FACING_ISSUES, setupFamily, TOLERATED_WHEN_LOCKED, type PositionAssessment, type PositionSetup, type PositionTracker,
   type TrackedPosition,
 } from "@/lib/positioning/positionCoach";
 import type { SessionFlow } from "./flow";
-import { ADVISORY, measurable } from "@/lib/positioning/measurable";
+import { ADVISORY, armLost, armLostLine, measurable } from "@/lib/positioning/measurable";
 import { missingPoints, needLine } from "@/lib/positioning/positioningSpec";
 
 export function placeFrame(flow: SessionFlow, tracker: PositionTracker, frame: PoseFrame | null, setup: PositionSetup,
@@ -37,6 +37,19 @@ export function placeFrame(flow: SessionFlow, tracker: PositionTracker, frame: P
       const { say, retry } = needLine(miss);
       assessment = { ok: false, body: assessment.body, advice: assessment.advice,
         issue: { id: "need_point", say, retry, arrow: null, detail: `positioning spec: ${miss.join(", ")}` } };
+    }
+  }
+  // v0.104.1 (run A-22AEC991): once placed, the measured arm must stay in the picture. Too close and the head off the
+  // top are tolerated once placed (soft), so a patient who came right up to the camera with the hand out of the
+  // picture stayed "placed" and the calibration asked for lifts it couldn't see. The tracker unlocks after
+  // UNLOCK_AFTER_MS of this, the reps and the check pause, and the placement ladder says the line (kept while the arm
+  // is still lost, so the words don't change to the opening's framing advice).
+  if ((tracker.isLocked() || tracker.showing() === "arm_lost") && !flow.placement.handsCut && (assessment.ok || assessment.issue?.soft || TOLERATED_WHEN_LOCKED.has(assessment.issue?.id ?? ""))) {
+    const lost = armLost(frame, setup);
+    if (lost) {
+      const { say, retry } = armLostLine(lost.sides, lost.why);
+      assessment = { ok: false, body: null, advice: assessment.advice,
+        issue: { id: "arm_lost", say, retry, arrow: lost.why === "small" ? "closer" : "back", detail: `can't measure from here: ${lost.missing.join(", ")}` } };
     }
   }
   const facingWrong = !!assessment.issue && FACING_ISSUES.has(assessment.issue.id);

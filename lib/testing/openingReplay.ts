@@ -48,3 +48,33 @@ export function replayOpening(rec: Recording, o: { invite?: "soft" | "firm" | nu
   }
   return { goal, lines, logs, trace };
 }
+
+/** v0.104.1: placement over a whole recording (not stopping once placed): each change of the tracker's state or
+ *  instruction, with the time (ms from the first frame). `placed`: start as already placed (a recording that begins
+ *  after placement, such as the part after a pause). */
+export function placementTimeline(rec: Recording, o: { placed?: boolean; either?: boolean } = {}) {
+  const frames = decodeFrames(rec);
+  const p = rec.prescription;
+  const own0 = positionSetupFor(p);
+  const own: PositionSetup = o.either === false ? own0 : { ...own0, posture: "either" };
+  const flow = new SessionFlow();
+  flow.setPhase?.("placing" as never);
+  const tracker = new PositionTracker();
+  const out: { t: number; state: string; issue: string | null }[] = [];
+  const t0 = frames[0]?.frame.timestamp ?? 0;
+  let last = "";
+  for (const d of frames) {
+    const t = d.frame.timestamp - t0;
+    const frame = d.frame.personDetected ? d.frame : null;
+    if (o.placed && !out.length) {
+      // Lock it on the first frame, as the live session was.
+      placeFrame(flow, tracker, frame, own, p.id, t);
+      (tracker as unknown as { locked: boolean }).locked = true;
+      flow.placed(true);
+    }
+    const { tracked } = placeFrame(flow, tracker, frame, own, p.id, t);
+    const key = `${tracked.state}|${tracked.issue?.id ?? ""}`;
+    if (key !== last) { out.push({ t, state: tracked.state, issue: tracked.issue?.id ?? null }); last = key; }
+  }
+  return out;
+}
