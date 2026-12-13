@@ -359,6 +359,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## The why behind the flags, in clinical language (v0.91.0, the physios: "give some more details … in proper clinical language … why 31% of attempts did not count or why plan was partly met"; "how is pain recorded?")
+
+- `lib/review/clinicalDetail.ts` (pure, `clinicalDetail.test.ts`): `reasonClinical` names each failure reason clinically
+  (flexion `failed_form` "deviation from the sagittal plane (abduction compensation)", abduction "elevation in the sagittal
+  plane rather than the coronal plane", isolation, hold with the prescribed seconds, range, knee extension, bilateral,
+  balance); `missDetail` per exercise: misses of attempts, the target, each reason with its count and peaks, and how many
+  peaked within `NEAR_START_DEG` 5° of the start line (`nearStartMisses`: more likely incidental movement or tracking
+  noise than a real attempt); `planDetail` per planned exercise: counted of attempts, each focus fault seen / cued /
+  resolved after a cue, the review's change and next focus. `Alert.more` carries these lines; "Why this run needs a look"
+  shows each alert as a card with them, and Copy Full Report prints them. The misses alert says how many were near the
+  start line (`missesWords`): in A-25DE63B1, 13 of the 16.
+- Pain is not recorded anywhere. The plan review and the clinical summary prompts now forbid saying pain was or wasn't
+  reported (the review had written "no pain reported"); reviews saved before v0.91.0 may still say it.
+
 ## A run's result, reorganised (v0.89.0, the owner: "very disorganized. Very long … very skinny panel … physios have a very hard time managing this panel")
 
 - `SessionResultsPanel` (app/admin/page.tsx) is 1,200 px wide (was 720) and runs in the physio's order: one row of

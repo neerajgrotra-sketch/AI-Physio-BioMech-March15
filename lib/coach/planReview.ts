@@ -43,7 +43,9 @@ session overall, by calling write_review exactly once.
 - nextFocus: the fault or idea the next plan should start with, a few words.
 - outcome / summary / nextTime for the whole session: how well the plans served the patient and the one thing to
   change next session. Say if the session ended early.
-Be specific and honest; never invent numbers that are not given; no diagnosis.`;
+Be specific and honest; never invent numbers that are not given; no diagnosis.
+The app does not record pain, symptoms or how the patient felt during exercises: never say pain was or wasn't reported,
+felt or absent, and never infer comfort from the counts.`;
 
 const OUT = { type: "string", enum: [...OUTCOMES] };
 export const REVIEW_TOOL = {

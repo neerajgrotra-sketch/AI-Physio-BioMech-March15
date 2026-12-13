@@ -2299,7 +2299,8 @@ Write a clinical summary covering:
 6. Any compensation or isolation failures that warrant attention
 7. Recommended focus for the next session
 
-Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing language. Write as if handing this to the treating physiotherapist.`;
+Format: 3-5 short clinical paragraphs. No bullet points. No patient-facing language. Write as if handing this to the treating physiotherapist.
+The app does not record pain or symptoms: never state that pain was or was not reported, felt or absent.`;
 
       const res = await fetch("/api/coach", {
         method: "POST",

@@ -10,8 +10,11 @@
 // or calibration, which makes the numbers less trustworthy). `priority` orders the review list. Pure, tested.
 // ============================================================
 
+import { missDetail, nearStartMisses, planDetail, type DetailExercise } from "@/lib/review/clinicalDetail";
+
 export type AlertLevel = "safety" | "attention" | "setup";
-export type Alert = { id: string; level: AlertLevel; icon: string; label: string; detail: string };
+/** `more`: the clinical breakdown behind the flag (v0.91.0), one line per exercise. */
+export type Alert = { id: string; level: AlertLevel; icon: string; label: string; detail: string; more?: string[] };
 
 export type AlertInput = {
   ended: "complete" | "part" | "none";
@@ -27,6 +30,8 @@ export type AlertInput = {
   calibrationChecks?: unknown;
   scanQuality?: unknown;
   looks?: unknown;
+  /** v0.91.0: each exercise's rep timeline, for the clinical breakdown of misses. */
+  exercises?: DetailExercise[];
 };
 
 /** Attempts missed of those tried, from this share (with at least `MISS_MIN`), is worth a look. */
@@ -72,8 +77,9 @@ export function alertsOf(r: AlertInput): Alert[] {
 
   // ── Attention ──
   const outcome = r.planCycle && typeof r.planCycle === "object" ? (r.planCycle as any).review?.outcome : null;
-  if (outcome === "not_met") out.push({ id: "plan", level: "attention", icon: "🎯", label: "Plan not met", detail: (r.planCycle as any).review?.summary ?? "Leena's review: the plan's aim wasn't reached." });
-  else if (outcome === "partly") out.push({ id: "plan", level: "attention", icon: "🎯", label: "Plan partly met", detail: (r.planCycle as any).review?.summary ?? "Leena's review: the plan's aim was partly reached." });
+  const planMore = outcome === "not_met" || outcome === "partly" ? planDetail(r.planCycle) : [];
+  if (outcome === "not_met") out.push({ id: "plan", level: "attention", icon: "🎯", label: "Plan not met", detail: (r.planCycle as any).review?.summary ?? "Leena's review: the plan's aim wasn't reached.", more: planMore });
+  else if (outcome === "partly") out.push({ id: "plan", level: "attention", icon: "🎯", label: "Plan partly met", detail: (r.planCycle as any).review?.summary ?? "Leena's review: the plan's aim was partly reached.", more: planMore });
 
   const struggles = withSit("struggling");
   const eased = struggles.filter((a) => a.action === "ease" && a.detail && typeof a.detail.target === "number").length;
@@ -90,7 +96,7 @@ export function alertsOf(r: AlertInput): Alert[] {
     detail: `${r.exercisesDone} of ${r.exercisesTotal} exercises done in full.` });
   const tried = r.reps + r.misses;
   if (r.misses >= MISS_MIN && tried > 0 && r.misses / tried >= MISS_SHARE)
-    out.push({ id: "misses", level: "attention", icon: "✕", label: `Missed ${r.misses} of ${tried}`, detail: `${Math.round((r.misses / tried) * 100)}% of attempts didn't count.` });
+    out.push({ id: "misses", level: "attention", icon: "✕", label: `Missed ${r.misses} of ${tried}`, detail: missesWords(r.misses, tried, nearStartMisses(r.exercises ?? [])), more: missDetail(r.exercises ?? []) });
   if (r.reach !== null && r.reach < LOW_REACH) out.push({ id: "reach", level: "attention", icon: "📉", label: `Reach ${r.reach}%`, detail: "On average short of the target." });
   if (r.score !== null && r.score < LOW_SCORE) out.push({ id: "score", level: "attention", icon: "📉", label: `Score ${r.score}`, detail: "A low score for this run." });
 
@@ -103,6 +109,14 @@ export function alertsOf(r: AlertInput): Alert[] {
     detail: "A body scan rated poor (lighting or body points not seen): readings may be less reliable." });
 
   return out.sort((a, b) => ORDER.indexOf(a.level) - ORDER.indexOf(b.level));
+}
+
+/** The misses flag in words, saying how many barely left the start line (v0.91.0: in run A-25DE63B1, 13 of 16). */
+export function missesWords(misses: number, tried: number, near: number): string {
+  const pct = `${Math.round((misses / tried) * 100)}% of attempts didn't count.`;
+  if (!near) return pct;
+  const real = misses - near;
+  return `${pct} ${near === misses ? (misses === 2 ? "Both" : "All of them") : `${near} of the ${misses}`} barely left the start line, so ${real === 0 ? "none was a genuine failed lift" : real === 1 ? "only 1 was a genuine failed lift" : `only ${real} were genuine failed lifts`}; the rest look like small movements at rest or tracking noise.`;
 }
 
 /** The most serious level among the alerts, or null when the run looks fine. */
