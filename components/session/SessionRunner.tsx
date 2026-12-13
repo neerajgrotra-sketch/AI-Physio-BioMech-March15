@@ -36,7 +36,7 @@ import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/s
 import { MemoryRecorder, briefFromMemory, fallbackRefs, memoryLines, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
 import { makeSetupPlan, setupPlanLines, stationsOf } from "@/lib/setup/setupPlan";
 import { StuckWatch, stuckMove, kindOfKey, stuckLine, CAUSE_WORDS } from "@/lib/setup/stuck";
-import { VisionWatch, sayFor, noteLine, lookText, poseAgrees, poseLine, type IssueKind, type LookRecord, type LookTrigger } from "@/lib/vision/look";
+import { VisionWatch, sayFor, contradicts, noteLine, lookText, poseAgrees, poseLine, type IssueKind, type LookRecord, type LookTrigger } from "@/lib/vision/look";
 import { grabFrame } from "@/lib/vision/frameGrab";
 import { STANDING_EXERCISES } from "@/lib/patient/mobility";
 import { armLine, restLine, changeLine as learnedChangeLine, type Learned, type LearnedKind } from "@/lib/session/learned";
@@ -706,6 +706,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const reachRef = useRef<ReachCheck | null>(null);
   // v0.45.0 (docs/LEENA.md S3): the conductor decides what Leena does; the quick check is its first goal.
   const conductorRef = useRef(new Conductor((w) => writeDebugLog("info", "CONDUCTOR", w)));
+  /** v0.104.1: when the quick check lost the patient (out of place), to stop its clocks meanwhile. */
+  const reachAwayRef = useRef<number | null>(null);
   const calibGoalRef = useRef<CalibrateGoal | null>(null);
   // v0.44.6: the first showing of the demonstration starts once Leena has been quiet DEMO_QUIET_MS (see its use).
   const demoGateRef = useRef({ lastRun: 0, lastReps: 0, quietSince: 0, released: false });
@@ -2216,7 +2218,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const setup = positionSetupFor(p);
     const peers = sessionQueue.getActiveQueue().filter((q) => (q.prescription.station ?? null) === (p.station ?? null));
     const m = initialPatientProfile?.mobility ?? {};
-    const chosenNow = framingIntelligence.chosenPosture();
+    // v0.104.1 (run A-22AEC991): where the exercises can be done either way, "placed seated" is not a choice to hold
+    // them to: they may stand up later (and did), and the look must never ask them to sit down or stand up.
+    const freePosture = setup.posture === "either";
+    const chosenNow = freePosture ? null : framingIntelligence.chosenPosture();
     const text = lookText({
       why: trig.why, view: setup.view === "side" ? "side" : setup.view === "front" ? "front" : "either",
       side: setup.side === "left" || setup.side === "right" ? setup.side : null,
@@ -2246,7 +2251,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       if (fallback && !flowRef.current.over) voice.say({ source: "system", text: fallback });
       return;
     }
-    const line = flowRef.current.over ? null : sayFor(v, visionSaidRef.current, framingIntelligence.chosenPosture());
+    const line = flowRef.current.over ? null : sayFor(v, visionSaidRef.current, freePosture ? "either" : framingIntelligence.chosenPosture());
     writeDebugLog(v.ok ? "success" : "warning", "VISION", `${v.ok ? "Fine" : `${v.issues.length} issue(s)`}: ${v.scene} (${model}, ${Date.now() - t0} ms)`,
       [v.issues.map((i: any) => `${i.kind}: ${i.detail}`).join("; "), line ? `says: "${line}"` : v.say ? `not said again: "${v.say}"` : ""].filter(Boolean).join(" | "));
     learn("look", noteLine(trig.why, v));
@@ -2280,7 +2285,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         const rc = reachRef.current;
         const done = a.move === "say" || a.move === "none" ? true
           : !flowRef.current.over && !!rc && rc.act(a.move === "standard_settings" ? "standard" : a.move);
-        const extra = done && !flowRef.current.over && (a.move === "say" || a.move === "accept_rest") ? a.say : null;
+        const extraRaw = done && !flowRef.current.over && (a.move === "say" || a.move === "accept_rest") ? a.say : null;
+        // v0.104.1: never a line asking them to sit down or stand up where either is fine.
+        const extra = extraRaw && freePosture && contradicts(extraRaw, "either") ? null : extraRaw;
         const note = stuckLine(kind, a, done);
         writeDebugLog(done ? "info" : "warning", "STUCK", note, extra ? `says: "${extra}"` : undefined);
         const pS = sessionQueue.getActivePrescription();
@@ -2921,7 +2928,8 @@ At most two short natural spoken sentences. No lists.`
     {
       // v0.22.0: ask once to stand for the arm exercises when the physio set standing (or when able).
       const m = initialPatientProfile?.mobility ?? {};
-      framingIntelligence.configureStandInvite(standAsk(m), supportLine(m), buttonSide(m));
+      // v0.104.1: not offered again once placed when the camera line already said they may sit or stand.
+      framingIntelligence.configureStandInvite(standAsk(m), supportLine(m), buttonSide(m), setupPlan.offersStanding && !capture);
       framingIntelligence.setPlan(sessionQueue.getActiveQueue().map((it) => it.prescription).filter(Boolean));
     }
     handSamplesRef.current = [];
@@ -3043,7 +3051,10 @@ At most two short natural spoken sentences. No lists.`
             wrongLimb: repCoachRef.current.wrongArmNow,
             wrongMove: pathSidewaysNow() || abdFrontNow() || repCoachRef.current.wrongWayNow,
             overCeiling: ceilingRepRef.current.over,
-            peopleUnsure: inferenceLoop.people().state === "unsure",
+            // v0.104.1 (run A-22AEC991): "I can see someone else close to you" was said with only the patient in view (the
+            // tracking saw a second person for a moment). Said only while someone else is really in view; a lone
+            // tracking jump still pauses the reps (the lock) and relocks by itself.
+            peopleUnsure: inferenceLoop.people().state === "unsure" && inferenceLoop.people().others > 0,
             peopleAsk: inferenceLoop.people().asking,
           });
           for (const e of evs) writeDebugLog("info", "SITUATION", eventLine(e));
@@ -3631,6 +3642,27 @@ At most two short natural spoken sentences. No lists.`
       // Before each arm's first forward raise: lift it as high as is
       // comfortable and hold, once. The rep counter is held meanwhile, and
       // the guide's demonstration and the rep coach wait.
+      {
+        // v0.104.1 (run A-22AEC991: the patient came right up to the camera, the hand out of the picture, and the check
+        // kept asking for a lift it couldn't see): the check waits while they are out of place, its clocks stopped
+        // (`ReachCheck.pause`), and Leena says what to fix (the placement's own line: arm_lost, too close…).
+        const rcP = reachRef.current;
+        const here = sessionPhaseRef.current === "running" && placedForCoaching;
+        if (!rcP || rcP.stage === "done") reachAwayRef.current = null;
+        else if (!here) {
+          if (reachAwayRef.current === null) {
+            reachAwayRef.current = snapNow;
+            const why = framingIntelligence.prerequisiteResultRef.current.failures?.[0];
+            writeDebugLog("warning", "CALIBRATION", `Waiting: out of place (${why?.id ?? sessionPhaseRef.current})`, why?.clinicalNote);
+            if (sessionPhaseRef.current === "running" && why?.patientMessage) voice.say({ source: "position", text: why.patientMessage, key: why.id });
+          }
+        } else if (reachAwayRef.current !== null) {
+          const ms = snapNow - reachAwayRef.current;
+          reachAwayRef.current = null;
+          rcP.pause(ms);
+          writeDebugLog("info", "CALIBRATION", `Back in place after ${(ms / 1000).toFixed(1)} s: the check carries on`);
+        }
+      }
       if (sessionPhaseRef.current === "running" && placedForCoaching) {
         const pR = ghostPrescriptionRef.current;
         // v0.17.0: every shoulder raise (forward or out to the side, one arm
@@ -5208,7 +5240,9 @@ At most two short natural spoken sentences. No lists.`
                 {welcomeOnScreen && (
                   <div style={{
                     position: "absolute", inset: 0, borderRadius: 18, background: "#141A2E", overflowY: "auto",
-                    display: "flex", flexDirection: "column", justifyContent: isMobile ? "flex-start" : "center", gap: isMobile ? 12 : 20,
+                    // v0.104.1 (run A-22AEC991: "Welcome back…" cut off at the top): centred in a box that scrolls, content taller
+                    // than the box overflowed above its top, out of reach. "safe center" falls back to the start.
+                    display: "flex", flexDirection: "column", justifyContent: isMobile ? "flex-start" : "safe center", gap: isMobile ? 12 : 20,
                     padding: isMobile ? 16 : "24px 40px",
                   }}>
                     {welcomeLine(patientHistory) && (

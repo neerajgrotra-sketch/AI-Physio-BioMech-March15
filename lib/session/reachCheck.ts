@@ -362,6 +362,22 @@ export class ReachCheck {
   }
   private outOfTime = false;
 
+  /**
+   * v0.104.1 (run A-22AEC991): the patient was out of place (placement lost: the arm out of the picture, gone) for
+   * `ms`: the check's clocks stop meanwhile, so it doesn't give up or nag for time it couldn't see them, and anything
+   * measured mid-movement starts over (the rest step's stillness, a lift's steady top and hold).
+   */
+  pause(ms: number): void {
+    if (ms <= 0 || this.stage === "done") return;
+    this.stepAt += ms; this.stageAt += ms; this.began += ms; this.created += ms; this.lastNow += ms;
+    this.restNagAt += ms; this.liftAt += ms;
+    // Mid-lift: the hold and the way down start again from now (they read the clock unchecked in those stages).
+    this.steadySince = null; this.wrongSince = null;
+    this.holdSince = this.stage === "hold" ? this.lastNow : null;
+    this.downSince = this.stage === "down" ? this.lastNow : null;
+    this.restSince = null; this.restWin = { m: [], o: [] }; this.restTail = [];
+  }
+
   act(move: StuckReachMove): boolean {
     if (this.stage === "done") return false;
     if (move === "accept_rest" && !this.inRestStep) return false;

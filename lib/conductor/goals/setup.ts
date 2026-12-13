@@ -38,6 +38,9 @@ export const GLARE_SHARE = 0.06;
 /** Not seen this long with glare: the light line (once). */
 export const LIGHT_AFTER_MS = 2500;
 
+/** The tracker's own "too close" issues: said in our words (SETUP_LINES.close). */
+export const TOO_CLOSE = new Set(["too_close", "too_close_wide"]);
+
 export const SETUP_LINES = {
   close: "You're a little close to the camera. Step back slowly, until I can see you from your head to your hips.",
   closeRetry: "A little further back, please.",
@@ -106,8 +109,13 @@ export class SetupGoal implements Goal {
   private lightSaid = false;
   private startedAt: number | null = null;
 
-  /** `invite`: the profile allows standing (its mode, soft or firm, and the support line); null: no offer. */
-  constructor(readonly invite: StandInvite | null) {}
+  /** `invite`: the profile allows standing (its mode, soft or firm, and the support line); null: no offer.
+   *  `o.offered` (v0.104.1, run A-22AEC991): the set-up plan already told them, before the camera came on, that they
+   *  could sit or stand; she doesn't offer it again (said at placement, after being fitted seated, with only half of
+   *  them in the picture, it made no sense: standing there would take the head out of the picture). */
+  constructor(readonly invite: StandInvite | null, o: { offered?: boolean } = {}) {
+    if (o.offered) this.offered = true;
+  }
 
   /** The posture as she knows it now (null: not known). */
   posture(): Posture | null { return this.watch.get(); }
@@ -160,7 +168,10 @@ export class SetupGoal implements Goal {
     // measurable.ts), "too close" no longer holds the start: run A-635414C9's recording locked at 9 s and waited to 51 s.
     const close = this.closeSince !== null && t - this.closeSince >= CLOSE_MS && inp.tracked.state !== "locked";
     const closeIssue: PositionIssue = { id: "setup_close", say: SETUP_LINES.close, retry: SETUP_LINES.closeRetry, arrow: "back" };
-    const issue = close ? closeIssue : inp.tracked.issue;
+    // v0.104.1 (run A-22AEC991): "too close" was said twice in different words ("…so I can see your arms above your
+    // head", the tracker's, then "…from your head to your hips", ours). One line for it: ours.
+    const trackedClose = !!inp.tracked.issue && TOO_CLOSE.has(inp.tracked.issue.id);
+    const issue = close || trackedClose ? closeIssue : inp.tracked.issue;
     if (!say) {
       // "Hold still" only for a body she can actually read (not a close-up or a frame tipped across the picture).
       const state = close ? "adjusting" : inp.tracked.state === "hold_still" && !readable ? "adjusting" : inp.tracked.state;
@@ -185,7 +196,7 @@ export class SetupGoal implements Goal {
     if (say) move.say = say;
     if (events.length) move.events = events;
     this.view = {
-      stage: "finding", issue: close ? closeIssue : null,
+      stage: "finding", issue: close || trackedClose ? closeIssue : null,
       failure: this.finished ? null : fail(`set-up: finding${issue ? ` (${issue.id})` : ""}`),
       outline: inp.want !== "either" ? inp.want : p, choice: this.choice,
     };

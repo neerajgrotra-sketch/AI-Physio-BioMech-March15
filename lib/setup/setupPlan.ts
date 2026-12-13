@@ -57,6 +57,9 @@ export type SetupPlan = {
   card: { title: string; steps: string[] };
   /** Said once as the camera turns on (one or two short sentences). */
   say: string;
+  /** v0.104.1: `say` already tells them they may sit or stand (the first position is either, and standing is offered),
+   *  so the set-up goal doesn't offer it again once they are placed. */
+  offersStanding: boolean;
 };
 
 // A laptop camera sees about 40° top to bottom: the height to fit, with a margin, over 2 tan 20°.
@@ -163,6 +166,7 @@ export function makeSetupPlan(o: {
     stations, seat, room, support, remembered,
     card: { title: "Before you start: set up", steps },
     say,
+    offersStanding: !!say && !!o.standOffer && able && first?.posture === "either",
   };
 }
 

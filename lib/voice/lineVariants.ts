@@ -29,7 +29,7 @@ export const LINE_VARIANTS: Record<string, string[]> = {
     "Could you move back a little more?",
     "A bit further back, please. Nearly there.",
   ],
-  "Move further from the camera, so I can see your arms above your head.": [
+  "Move further from the camera, so I can see your arms when you lift them.": [
     "Please move back a bit, so your arms fit in the picture when you lift them.",
     "A little further back, so I can see your hands when you raise them.",
   ],

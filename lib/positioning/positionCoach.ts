@@ -341,7 +341,7 @@ export function assessPosition(
   const feetWord = setup.coverage === "upper_body" || (setup.coverage === "torso_and_hips" && setup.reach !== "leg_forward") ? "your hips" : "your feet";
 
   if (span > 1 - 2 * M || (topOut && bottomOut)) {
-    const room = setup.reach === "stand_up" ? "room to stand up" : setup.reach.startsWith("arm") ? "your arms above your head" : feetWord;
+    const room = setup.reach === "stand_up" ? "room to stand up" : setup.reach.startsWith("arm") ? "your arms when you lift them" : feetWord;
     return {
       ok: false, body: null,
       issue: { ...issue("too_close", handsCut ? HANDS_CUT_LINE : `Move further from the camera, so I can see ${room}.`, "A little further back from the camera, please.", "back"), soft: !handsCut && (setup.reach === "stand_up" || setup.reach.startsWith("arm")) },
@@ -507,6 +507,11 @@ export class PositionTracker {
     return this.locked;
   }
 
+  /** The instruction being shown now (its id), if any. */
+  showing(): string | null {
+    return this.shown?.id ?? null;
+  }
+
   update(a: PositionAssessment, nowMs: number): TrackedPosition {
     if (this.locked) {
       if (a.ok || (a.issue && (TOLERATED_WHEN_LOCKED.has(a.issue.id) || a.issue.soft))) {
@@ -570,6 +575,9 @@ export class PositionTracker {
     const progress = Math.min(1, (nowMs - this.okSince) / LOCK_STILL_MS);
     if (progress >= 1) {
       this.locked = true;
+      // v0.104.1: a bad spell from before (the last time it was locked) must not count: it unlocked on the first bad
+      // frame after locking again, without UNLOCK_AFTER_MS.
+      this.badSince = null;
       this.shown = null;
       return { state: "locked", issue: null, progress: 1 };
     }

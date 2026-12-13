@@ -100,3 +100,14 @@ describe("the set-up plan (v0.103.0, docs/LEENA.md M2)", () => {
     expect(seatFor({}, r.take(AT))).toContain("firm chair");
   });
 });
+
+describe("v0.104.1 (run A-22AEC991)", () => {
+  it("the spoken set-up already offers sitting or standing: the opening doesn't offer it again", () => {
+    const st = stationsOf([rx("shoulder_flexion_left", "Left Arm Raise", "front", { cameraPosition: "front" })]);
+    const offer = makeSetupPlan({ stations: st, mobility: {}, memory: null, standOffer: "soft" });
+    expect(offer.say).toMatch(/or stand/);
+    expect(offer.offersStanding).toBe(true);
+    expect(makeSetupPlan({ stations: st, mobility: {}, memory: null, standOffer: null }).offersStanding).toBe(false);
+    expect(makeSetupPlan({ stations: st, mobility: { standing: "cannot" }, memory: null, standOffer: "soft" }).offersStanding).toBe(false);
+  });
+});

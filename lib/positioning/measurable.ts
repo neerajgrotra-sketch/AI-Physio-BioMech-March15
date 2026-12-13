@@ -43,7 +43,8 @@ export function judges(setup: PositionSetup): boolean {
 const SIDES = (side: string | undefined): ("right" | "left")[] =>
   side === "right" ? ["right"] : side === "left" ? ["left"] : ["right", "left"];
 
-export function measurable(frame: PoseFrame | null, setup: PositionSetup): Measurable | null {
+/** `scoreFloor` (v0.104.1): the score a joint needs, in place of the placing one (armLost: what the measurement reads). */
+export function measurable(frame: PoseFrame | null, setup: PositionSetup, scoreFloor?: number): Measurable | null {
   if (!judges(setup)) return null;
   if (!frame?.personDetected) return { ok: false, missing: ["nobody in view"], body: null };
   const W = frame.sourceWidth ?? 0, H = frame.sourceHeight ?? 0;
@@ -51,7 +52,7 @@ export function measurable(frame: PoseFrame | null, setup: PositionSetup): Measu
   const lm = frame.landmarks as Record<string, { x: number; y: number; score?: number } | undefined>;
   // v0.100.0: the clinic's positioning spec may ask for more (never less: the numbers are clamped at these floors).
   const spec = setup.spec ?? POSITIONING_DEFAULTS;
-  const SCORE = Math.max(POSITION_MIN_SCORE, spec.minScore), E = Math.max(EDGE, spec.edge);
+  const SCORE = scoreFloor ?? Math.max(POSITION_MIN_SCORE, spec.minScore), E = Math.max(EDGE, spec.edge);
   const MIN_ARM = Math.max(MIN_UPPER_ARM * 0.6, spec.minUpperArm);
   const inside = (k: string) => {
     const p = lm[k];
@@ -104,4 +105,68 @@ export function measurable(frame: PoseFrame | null, setup: PositionSetup): Measu
   }
   if (missing.length) return { ok: false, missing, body: null };
   return { ok: true, missing, body: { cx: (Math.min(...xs) + Math.max(...xs)) / 2 / A, top: Math.min(...ys), bottom: Math.max(...ys) } };
+}
+
+/** v0.104.1: an arm this far from straight down (degrees) is being lifted: the hands-cut watch's, not this check's. */
+export const DOWN_WITHIN_DEG = 45;
+/** v0.104.1: and the elbow at least this many shoulder widths below the shoulder (at rest about 0.75-0.8). */
+export const DOWN_DROP_SW = 0.5;
+/** v0.104.1: once placed, the score a joint needs to count as seen (the measurement's own, MIN_LANDMARK_SCORE). */
+export const SEEN_SCORE = 0.35;
+
+export type ArmLost = { sides: ("right" | "left")[]; missing: string[]; why: "unseen" | "room" | "small" };
+
+/**
+ * v0.104.1 (run A-22AEC991, the owner: "I moved back to the camera and she has no clue that I am out of calibration"):
+ * once placed, being too close or the head leaving the top no longer stopped an arm exercise (soft issues, kept so a
+ * patient standing up mid-set isn't stopped for framing). So nothing noticed when the patient stood up with the
+ * shoulders at the top of the picture (no room left to lift), or came right up to the camera with the elbow on the
+ * bottom edge and the hand in and out of the picture: the calibration asked for a lift it couldn't measure for 35 s.
+ * Once placed, the same rule as placing (`measurable`) still holds, read while the arm is down (a lift is the hands-cut
+ * watch's: handsCut.ts). Null when it can be measured, while an arm is lifted, or for set-ups this doesn't judge.
+ */
+export function armLost(frame: PoseFrame | null, setup: PositionSetup): ArmLost | null {
+  if (!judges(setup) || !frame?.personDetected) return null;
+  if (setup.coverage === "torso_and_hips" && !setup.reachDeg) return null; // side bends: the trunk
+  const lm = frame.landmarks as Record<string, { x: number; y: number; score?: number } | undefined>;
+  const W = frame.sourceWidth ?? 0, H = frame.sourceHeight ?? 0;
+  const A = W > 0 && H > 0 ? W / H : 16 / 9;
+  const sides = SIDES(setup.side);
+  const lS = lm.left_shoulder, rS = lm.right_shoulder;
+  const shW = lS && rS ? Math.abs(lS.x - rS.x) * A : null;
+  for (const s of sides) {
+    const sh = lm[`${s}_shoulder`], el = lm[`${s}_elbow`];
+    if (!sh || !el || (sh.score ?? 0) < 0.5 || (el.score ?? 0) < 0.5) continue;
+    const dx = (el.x - sh.x) * A, dy = el.y - sh.y;
+    const fromDown = (Math.atan2(Math.abs(dx), dy) * 180) / Math.PI; // 0 straight down, 90 level, 180 up
+    if (fromDown > DOWN_WITHIN_DEG) return null;
+    // Facing the camera a forward raise points the arm at the lens: the elbow stays under the shoulder in the picture
+    // but close to it (the upper arm looks short). Down means the elbow well below the shoulder.
+    if (shW !== null && dy < DOWN_DROP_SW * shW) return null;
+  }
+  // Once placed, a joint counts as seen at the score the measurement itself reads it at (extractMovementFeatures
+  // MIN_LANDMARK_SCORE): a dip in the tracking that the reps don't mind doesn't place them again.
+  const m = measurable(frame, setup, SEEN_SCORE);
+  if (!m || m.ok) return null;
+  const why = m.missing.some((x) => x.startsWith("room")) ? "room" : m.missing.some((x) => x.includes("bigger")) ? "small" : "unseen";
+  const lostSides = sides.filter((s) => m.missing.some((x) => x.includes(s))) as ("right" | "left")[];
+  return { sides: lostSides.length ? lostSides : sides, missing: m.missing, why };
+}
+
+/** What Leena says when the exercise can no longer be measured once placed. */
+export function armLostLine(sides: ("right" | "left")[], why: ArmLost["why"] = "unseen"): { say: string; retry: string } {
+  const arm = sides.length > 1 ? "both arms" : `your ${sides[0]} arm`;
+  if (why === "room") return {
+    say: `I need a little more room above you to see ${arm} lift. Please move back a little from the camera.`,
+    retry: "A little further back, please.",
+  };
+  if (why === "small") return {
+    say: "You're a little far from the camera now. Please come a little closer.",
+    retry: "A little closer, please.",
+  };
+  const whole = sides.length > 1 ? "both arms, down to your hands" : `your whole ${sides[0]} arm, down to your hand`;
+  return {
+    say: `I can't see ${arm} properly any more. Please move back a little, so I can see ${whole}.`,
+    retry: `A little further back, please, so I can see ${whole}.`,
+  };
 }
