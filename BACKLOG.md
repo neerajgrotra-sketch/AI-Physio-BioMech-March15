@@ -26,6 +26,71 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Direct to consumer: sign up, an AI survey, a protocol, then a physio (the owner, 2026-12-13; parked, leads first)
+
+The owner: besides clinics, people should be able to sign up themselves. An AI-guided survey learns their goals and
+designs a protocol for them, Leena coaches it, and they can upgrade to a remote physio. The first purpose is to capture
+leads for our physios.
+
+**Why now: a competitor.** RehabPal (rehabpal.ai, read 2026-12-13) sells straight to patients:
+- an injury questionnaire builds a program, with real-time form correction and a program that changes each week;
+- pitched at athletes, people after surgery and people with chronic pain;
+- $19.99 a month (early bird $9.99), with a table comparing it to a $150-200 physio visit;
+- claims it doesn't back up ("clinically proven … 90%+ functionality", "40% faster").
+
+It has no physio in the loop. That gap is our angle: Leena, plus a real physio one tap away.
+
+**The funnel, in phases**
+
+1. **Leads only (first).**
+   - A public page and sign-up form: name, email, region, what hurts or what they want to improve, how they heard.
+   - A short AI-guided survey (Claude, one structured tool call like the plan routes).
+   - Saved to a `leads` table: the service role writes, staff read.
+   - Each lead goes to a physio as "New lead" with the survey summary, to contact them. No exercising yet.
+2. **Self-guided trial.** The account becomes a patient of a Rehably-run "direct" clinic, and the survey's protocol runs
+   through the normal session (Brief, plan, review, portal).
+3. **Upgrade to a physio.** A paid step links the person to a physio, who:
+   - reviews the survey and the runs;
+   - takes over the protocol (the existing assign flow);
+   - can meet them live ("Live physio connect").
+   The person's history moves with them.
+4. **Paid plans** (Stripe), later.
+
+**The survey (to design)**
+- Goals in the person's words.
+- Where it hurts, the pain level, and since when.
+- Surgery or injury and its date.
+- What they can do: sit, stand, balance, aids. This fills `patients.mobility`.
+- Red flags first, which stop the self-guided path and send them to a physio or a doctor:
+  - recent surgery without clearance;
+  - a fall;
+  - chest pain, numbness or loss of bladder control;
+  - pain at night or at rest;
+  - unexplained weight loss.
+- Adaptive: one question at a time, skipping what doesn't apply. The output is checked like `cleanPlan`.
+
+**Designing the protocol: guardrails**
+- Only exercises the camera measures, and only with an approved coaching spec. A conservative dose (Gentle
+  tolerances). Precautions taken from the answers.
+- Claude chooses from the library; it never invents exercises or targets.
+- A physio may need to approve each protocol before the first session. Decide with the regulator question below.
+
+**Open questions**
+- **Regulation.** An app that prescribes exercise without a clinician may be a medical device: Health Canada (software
+  as a medical device), the FDA, and app store health rules. Possible routes: keep it to wellness until a physio
+  approves, or have every protocol approved by a physio. Needs legal advice before phase 2.
+- **Licensing.** A physio may only treat people in the province or state where they're licensed. Leads must be routed by
+  region.
+- **Who gets the lead.** Our own physios, or partner clinics: by region, a round robin, or a marketplace. What does a
+  clinic pay for a lead?
+- **Consent and privacy** for people with no clinic yet: whose record is it, and what happens when they move to a
+  clinic's care.
+- **Where it lives in the portals.** Ties to "Three portals" above (the platform owns the direct clinic) and to
+  BACKLOG "Live physio connect".
+- **The home page:** a consumer page beside the clinic page, not instead of it. (The 2026-12-13 review of the clinic
+  home page also found claims to correct: "video can remain on device", "US & Canada data residency", the unsourced
+  94% / 3× / <2s figures, and demo buttons that link nowhere.)
+
 ## Three portals: platform (Rehably), clinic, patient (the owner, 2026-12-06; parked, think it through first)
 
 The owner: the clinic app holds too much (Coach Lab, exercise templates, AI settings) that is really Rehably's own.
