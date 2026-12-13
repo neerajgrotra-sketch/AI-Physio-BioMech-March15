@@ -120,6 +120,8 @@ export type LookAsk = {
   view: "front" | "side" | "either";
   side?: "left" | "right" | null; // side on: which side faces the camera
   posture: "seated" | "standing" | "either";
+  /** v0.96.0: the posture settled with the patient at the start (the set-up's shared reading), if any. */
+  chosen?: "seated" | "standing" | null;
   exercises: string[];  // the station's exercises, by name
   standing: boolean;    // any exercise here stands up (sit to stand, standing exercises)
   aids?: string[];      // walker, cane, chair with arms, caregiver
@@ -346,7 +348,7 @@ export const SPACE_WARN = new Set<string>(["office_chair_wheels", "swivel_chair"
  * What Leena says about it, or null: nothing when all is well; otherwise Claude's line, with a safety issue
  * always said (and first). An issue already said this session isn't said again (`said` holds the kinds).
  */
-export function sayFor(v: Verdict, said: Set<IssueKind>): string | null {
+export function sayFor(v: Verdict, said: Set<IssueKind>, posture: "seated" | "standing" | null = null): string | null {
   if (v.ok) return null;
   const fresh = v.issues.filter((i) => !said.has(i.kind));
   if (!fresh.length) return null;
@@ -354,10 +356,28 @@ export function sayFor(v: Verdict, said: Set<IssueKind>): string | null {
   // v0.63.2 (run A-C6F01AAD): Claude reported a chair on wheels with no line to say, and nothing was said. A safety
   // issue is always said: Claude's line when it names it, else our own words for it.
   const safety = fresh.find((i) => SAFETY.includes(i.kind));
-  if (v.say) return safety && !mentions(v.say, safety.kind) ? `${ISSUE_LINES[safety.kind]} ${v.say}` : v.say;
+  // v0.96.0 (run A-F7435B4F: the patient had chosen to stand; the look saw a wheeled chair and Claude said "Please sit
+  // down on the chair slowly"): sitting or standing is settled before the look, so a line asking for the other posture
+  // is never said; our own words for the issue, in their posture, instead.
+  const sayOk = v.say && !(posture && contradicts(v.say, posture)) ? v.say : null;
+  const own = (k: IssueKind) => (posture === "standing" && STANDING_LINES[k] !== undefined ? STANDING_LINES[k]! : ISSUE_LINES[k]);
+  if (sayOk) return safety && !mentions(sayOk, safety.kind) ? `${own(safety.kind)} ${sayOk}` : sayOk;
   const first = safety ?? fresh[0];
-  return ISSUE_LINES[first.kind] || null;
+  return own(first.kind) || null;
 }
+
+/** v0.96.0: a line asking the patient to change the posture they are in (sit down while standing, or stand up). */
+export function contradicts(text: string, posture: "seated" | "standing"): boolean {
+  const t = text.toLowerCase();
+  if (posture === "standing") return /\b(sit|sitting) (down|back)\b|\btake a seat\b|\bhave a seat\b|\bsit on (the|your|a) chair\b|\bplease sit\b/.test(t);
+  return /\bstand (up|tall)\b|\bget up\b|\bplease stand\b/.test(t);
+}
+
+/** v0.96.0: our own words for a standing patient, where the seated ones would be wrong. */
+export const STANDING_LINES: Partial<Record<IssueKind, string>> = {
+  unsafe_chair: "There's a chair with wheels behind you. If you can, move it out of the way, so it can't roll into you.",
+  armrests: "",
+};
 
 /** Our own line for each issue, when Claude gave none. */
 export const ISSUE_LINES: Record<IssueKind, string> = {
@@ -409,6 +429,8 @@ export function lookText(a: LookAsk): string {
     `This position: ${view}, ${a.posture === "either" ? "seated or standing" : a.posture}.`,
     `Exercises here: ${a.exercises.slice(0, 8).join(", ") || "unknown"}.`,
     a.standing ? "They will stand up during these exercises." : "They stay seated for these exercises.",
+    // v0.96.0: whether they sit or stand is already settled with them (run A-F7435B4F: told a standing patient to sit).
+    a.chosen ? `They have chosen to ${a.chosen === "standing" ? "stand" : "sit"} for these exercises: never ask them to ${a.chosen === "standing" ? "sit down" : "stand up"}. For a chair with wheels, ask them to move it out of the way${a.chosen === "seated" ? " or keep it steady" : ""}.` : "",
     a.aids?.length ? `Aids from their profile: ${a.aids.join(", ")}.` : "",
     a.detail ? `What the measurements show: ${clip(a.detail, 300)}.` : "",
     a.why === "calibration" ? "This picture was taken while the patient holds the calibration lift: fill pose with what the arms are doing." : "",

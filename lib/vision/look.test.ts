@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { VisionWatch, faceBox, cleanVerdict, cleanLooks, cleanSpace, sayFor, noteLine, lookText, GAP_MS, STUCK_MS, MAX_LOOKS, ISSUES, type IssueKind } from "./look";
+import { VisionWatch, faceBox, cleanVerdict, cleanLooks, cleanSpace, sayFor, contradicts, noteLine, lookText, GAP_MS, STUCK_MS, MAX_LOOKS, ISSUES, type IssueKind } from "./look";
 import { LOOK_TOOL, LOOK_SYSTEM } from "./prompt";
 
 describe("VisionWatch: when Leena looks", () => {
@@ -157,5 +157,18 @@ describe("v0.93.1: the posture look (the stand question can't tell sitting from 
   });
   it("asks the AI for the posture", () => {
     expect(lookText({ why: "posture", view: "front", side: null, posture: "either", exercises: ["Right Arm Raise"], standing: false })).toMatch(/sitting or standing/);
+  });
+
+  it("v0.96.0 (run A-F7435B4F): never asks a patient who chose to stand to sit down", () => {
+    const v = cleanVerdict({ ok: false, scene: "office chair", say: "Please sit down on the chair slowly, and keep it still.", issues: [{ kind: "unsafe_chair", detail: "wheels" }] })!;
+    const line = sayFor(v, new Set(), "standing")!;
+    expect(line).not.toMatch(/sit/i);
+    expect(line).toMatch(/move it out of the way/);
+    expect(sayFor(v, new Set(), "seated")).toMatch(/sit down/);
+    expect(contradicts("Please stand up tall.", "seated")).toBe(true);
+    expect(contradicts("Stand a little to your left.", "seated")).toBe(false);
+    expect(contradicts("Take a seat, please.", "standing")).toBe(true);
+    const arms = cleanVerdict({ ok: false, scene: "", say: "", issues: [{ kind: "armrests", detail: "" }] })!;
+    expect(sayFor(arms, new Set(), "standing")).toBeNull();
   });
 });
