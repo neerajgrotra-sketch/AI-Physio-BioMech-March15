@@ -25,6 +25,7 @@
 
 import { VerdictWatch } from "@/lib/review/coachReadout";
 import { SideBendFlow, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
+import { StruggleWatch, type StruggleEvent } from "@/lib/coaching/struggle";
 import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
 import { useRef, useState, useCallback } from "react";
 import { voice } from "@/lib/voice/voice";
@@ -224,6 +225,8 @@ export type CoachingEventCallbacks = {
   onExerciseStarted: (nowMs: number) => void;
   /** v0.58.0: a side bend switched side (alternating) or eased a side's target (lib/exercises/sideBendFlow.ts). */
   onSideBend?: (event: SideBendEvent, nowMs: number) => void;
+  /** v0.88.0: a lift stalled short: counted at their limit, a breather, fewer reps or moving on (lib/coaching/struggle.ts). */
+  onStruggle?: (event: StruggleEvent, nowMs: number) => void;
   /** v0.71.0: the arm settled at a new resting place after a rep; the finish and start lines moved up to it (lib/engine/restSettle.ts). */
   onRestSettled?: (event: Settled, nowMs: number) => void;
   feedFrame: (params: {
@@ -330,10 +333,11 @@ export function useInferenceLoop() {
   // (lib/session/presence.ts): reps stop, at any point of the exercise. A rep
   // in progress is dropped, not failed (the owner's run: stray detections in an
   // empty room started holds and read out "rep failed").
-  const frozenRef = useRef<null | "away" | "reposition" | "scan" | "safety">(null);
+  const frozenRef = useRef<null | "away" | "reposition" | "scan" | "safety" | "breather">(null);
   // v0.53.2 (run A-27B2B914): a knee exercise done standing doesn't count (lib/interpreter/seatedGuard.ts).
   const seatedGuardRef = useRef<{ slug: string; guard: SeatedGuard } | null>(null);
   const sideBendRef = useRef<SideBendFlow | null>(null);
+  const struggleRef = useRef<StruggleWatch | null>(null);
   /** v0.51.0: when the prerequisite gate last held the rep counter (Date.now ms); the Playbook's placement ladder reads it. */
   const gateHeldAtRef = useRef(0);
   // Recordings for replay tests (lib/testing/recording.ts): one per exercise,
@@ -675,6 +679,11 @@ export function useInferenceLoop() {
               for (const ev of sideBendRef.current.update(output.repState, activePrescription, output.activeMetricValue))
                 coachingCallbacks.onSideBend?.(ev, nowMs);
             } else sideBendRef.current = null;
+            // v0.88.0: a lift that stalls short of the target (lib/coaching/struggle.ts); may lower the target in
+            // place so the rep counts at the patient's limit. The replay does the same.
+            if (!struggleRef.current || !struggleRef.current.isFor(activePrescription)) struggleRef.current = new StruggleWatch(activePrescription);
+            for (const ev of struggleRef.current.update(output.repState, activePrescription, output.activeMetricValue, nowMs))
+              coachingCallbacks.onStruggle?.(ev, nowMs);
 
             // ── Recording for replay tests (lib/testing/recording.ts) ──
             // Not after the exercise is complete (its recording was sent then): the frames until the next exercise
@@ -1038,7 +1047,9 @@ export function useInferenceLoop() {
       return out;
     },
     /** Stop reps (any phase) while the patient is away or being repositioned. */
-    setFrozen: (why: null | "away" | "reposition" | "scan" | "safety") => { frozenRef.current = why; },
+    setFrozen: (why: null | "away" | "reposition" | "scan" | "safety" | "breather") => { frozenRef.current = why; },
+    /** v0.88.0: the struggle watch for the exercise under way (straining now, struggles so far, an eased rep pending). */
+    struggle: () => struggleRef.current,
     /** v0.61.0: track several people (MediaPipe's Pose Landmarker) and follow only the patient; read when tracking
      *  starts (Coach Lab `multiPerson`). Off: the single-person detector, with the person lock as a jump guard. */
     setMultiPerson: (on: boolean) => { multiPersonRef.current = on; },

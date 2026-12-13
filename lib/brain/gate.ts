@@ -82,10 +82,10 @@ export class BrainGate {
 export function adaptationLine(a: Adaptation): string {
   const d = a.detail ?? {};
   const what =
-    a.action === "ease" ? `eased it (${[d.target != null ? `target ${d.target}` : "", d.reps != null ? `${d.reps} reps` : "", d.holdS != null ? `hold ${d.holdS}s` : ""].filter(Boolean).join(", ")})`
+    a.action === "ease" ? `eased it (${[d.target != null ? `target ${d.target}` : "", d.reps != null ? `${d.reps} reps` : "", d.holdS != null ? `hold ${d.holdS}s` : ""].filter(Boolean).join(", ")})${d.note ? `: ${d.note}` : ""}`
     : a.action === "offer_rest" ? `gave a ${d.seconds ?? "?"} s rest`
     : a.action === "demonstrate_again" ? "demonstrated it again"
-    : a.action === "move_on" ? "moved on early"
+    : a.action === "move_on" ? `moved on early${d.note ? `: ${d.note}` : ""}`
     : a.action === "flag_for_physio" ? `noted for you: ${d.note ?? ""}`
     : a.action === "encourage_more" ? "encouraged them to the target"
     : a.action === "say" ? "said"

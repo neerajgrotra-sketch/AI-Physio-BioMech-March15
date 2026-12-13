@@ -28,6 +28,9 @@ export type FormSettings = {
   /** v0.78.0: Leena (the AI's ease, a side bend that stops short) may lower the target to no less than this share
    *  (%) of the target in force; 100 = she never lowers it. Coach Lab `easeFloorPct`. */
   easeFloorPct: number;
+  /** v0.88.0: when a lift stalls short of the target, Leena may count it at their limit (lib/coaching/struggle.ts).
+   *  Off by default, so recordings made before it replay as they ran; the session sets it from the Coach Lab. */
+  struggleOn: boolean;
 };
 
 // 0 = straight in front, 90 = straight out to the side. 75 accepts the slightly outward lift many patients have (was
@@ -62,6 +65,7 @@ export const DEFAULT_FORM: FormSettings = Object.freeze({
   straightRef: Object.freeze(noRefs()) as ArmRefs,
   restSettleMs: REST_SETTLE_MS,
   easeFloorPct: EASE_FLOOR_PCT,
+  struggleOn: false,
 }) as FormSettings;
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -80,6 +84,7 @@ export function makeForm(p: Partial<FormSettings> = {}): FormSettings {
     straightRef: refsOf(p.straightRef),
     restSettleMs: Math.max(100, num(p.restSettleMs) ?? REST_SETTLE_MS),
     easeFloorPct: Math.max(50, Math.min(100, num(p.easeFloorPct) ?? EASE_FLOOR_PCT)),
+    struggleOn: p.struggleOn === true,
   };
 }
 
@@ -195,4 +200,5 @@ export function cleanLines(v: unknown): RepLines | null {
 export const settingsOf = (f: FormSettings) => ({
   maxPlaneDeg: f.maxPlaneDeg, holdSlipMs: f.holdSlipMs,
   forwardRef: { ...f.forwardRef }, straightRef: { ...f.straightRef }, sideRef: { ...f.sideRef }, restSettleMs: f.restSettleMs, easeFloorPct: f.easeFloorPct,
+  struggleOn: f.struggleOn,
 });

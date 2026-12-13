@@ -9,6 +9,7 @@
 
 import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
 import { SideBendFlow, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
+import { StruggleWatch, type StruggleEvent } from "@/lib/coaching/struggle";
 import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 import { smoothMovementFeatures } from "@/lib/biomechanics/smoothMovementFeatures";
 import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
@@ -58,6 +59,9 @@ export function replay(
   // v0.58.0: side bends switch side (alternating) and ease a side's target after near misses, as in the loop.
   const bendFlow = new SideBendFlow(p);
   const bends: Array<SideBendEvent & { t: number }> = [];
+  // v0.88.0: a lift that stalls short may count at the patient's limit, as in the loop (lib/coaching/struggle.ts).
+  const struggle = new StruggleWatch(p);
+  const struggles: Array<StruggleEvent & { t: number }> = [];
   const samples: number[] = [];
   let calibStart: number | null = null;
   let calibrated = false;
@@ -138,6 +142,7 @@ export function replay(
       if (st) { applySettled(p, st); settles.push({ t: now, rest: st.rest, finish: st.finish, start: st.start }); }
     }
     for (const e of bendFlow.update(rep, p, out.activeMetricValue)) bends.push({ ...e, t: now });
+    for (const e of struggle.update(rep, p, out.activeMetricValue, now)) struggles.push({ ...e, t: now });
     metric.push(out.activeMetricValue);
     sides.push({ right: sideOf(f, "right"), left: sideOf(f, "left") });
     const w3 = opts.world3d && frame.personDetected ? opts.world3d(i) : null;
@@ -154,7 +159,7 @@ export function replay(
     if (rep.phase === "complete" && completeAt === null) completeAt = now;
   }
 
-  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, bends, settles, metric, sides, readings, elbow3d, coach, verdicts, lineNotes: lineWatch.all(), prescription: p, view: view.currentView() };
+  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, bends, struggles, settles, metric, sides, readings, elbow3d, coach, verdicts, lineNotes: lineWatch.all(), prescription: p, view: view.currentView() };
 }
 
 /** A timeline of [durationMs, value-or-function-of-progress] segments, sampled at `fps`. */
