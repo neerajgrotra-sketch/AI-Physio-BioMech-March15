@@ -21,6 +21,7 @@ import { readPatientSummary } from "@/lib/session/patientSummary";
 import { cleanQuestionnaire, type Questionnaire } from "@/lib/session/questionnaire";
 
 export type CleanSession = {
+  repeat_round?: number;
   started_at: string;
   completed_at: string;
   duration_ms: number;
@@ -154,6 +155,8 @@ export function cleanSession(raw: any): CleanSession | null {
     ...(cleanChecks(raw?.calibration_checks) ? { calibration_checks: cleanChecks(raw?.calibration_checks)! } : {}),
     ...(cleanSavedPlans(raw?.coach_plans) ? { coach_plans: cleanSavedPlans(raw?.coach_plans)! } : {}),
     ...(cleanCycle(raw?.plan_cycle) ? { plan_cycle: cleanCycle(raw?.plan_cycle)! } : {}),
+    // v0.95.0: an extra round the patient chose to do after finishing the assignment.
+    ...(Number.isInteger(raw?.repeat_round) && raw.repeat_round >= 1 && raw.repeat_round <= 100 ? { repeat_round: raw.repeat_round } : {}),
   };
 }
 

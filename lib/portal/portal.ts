@@ -12,6 +12,7 @@ import { buildHistory, type PastSession } from "@/lib/patient/history";
 import { doneCount, isToDo, outcomeOf, totalCount } from "@/lib/session/outcome";
 import { resumePlan, whenWords } from "@/lib/session/resume";
 import { readPatientSummary } from "@/lib/session/patientSummary";
+import { cleanRepeat, repeatState, roundsToday } from "@/lib/session/repeats";
 
 export type SessionRow = {
   id: string;
@@ -24,6 +25,8 @@ export type SessionRow = {
   progress: { done?: number[] | number; total?: number; updated_at?: string } | null;
   pause_reason: string | null;
   exercises: string[];            // display names, in order
+  repeats_allowed?: boolean;      // v0.95.0: may it be done again once finished
+  repeat_limit?: number | null;   //   extra rounds a day (null = no limit)
 };
 
 export type ExerciseRow = {
@@ -44,10 +47,13 @@ export type ResultRow = {
   mobility_score: number | null;
   summary_patient: string | null;
   patient_feedback: string | null;
+  repeat_round?: number | null;   // v0.95.0: an extra round
   exercises: ExerciseRow[];
 };
 
 export type Waiting = SessionRow & { label: string; started: boolean; again: boolean };
+/** v0.95.0: a finished session the patient may do again today. */
+export type Repeatable = { id: string; title: string; label: string; minutes: number | null };
 export type Done = {
   id: string; title: string; at: string; minutes: number | null; score: number | null;
   /** The assignment this run belongs to (a waiting card links to its latest run). */
@@ -71,6 +77,7 @@ export type ExerciseProgress = {
 };
 export type PortalView = {
   waiting: Waiting[];
+  repeatable: Repeatable[];
   done: Done[];
   checkIns: number;
   thisWeek: number;
@@ -120,7 +127,10 @@ export function waitingLabel(s: SessionRow, now: Date = new Date()): string {
   return "Ready when you are";
 }
 
-export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: Date = new Date()): PortalView {
+/** At most this many finished sessions are offered again (the most recently done first). */
+export const MAX_REPEATABLE = 3;
+
+export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: Date = new Date(), tz?: string | null): PortalView {
   const sessionOf = new Map(sessions.map((s) => [s.id, s]));
   const waiting: Waiting[] = sessions
     .filter((s) => isToDo(s))
@@ -133,6 +143,22 @@ export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: D
 
   const sorted = [...results].filter((r) => !Number.isNaN(Date.parse(r.started_at)))
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+
+  // v0.95.0: finished sessions the physio lets them do again, with rounds left today.
+  const lastRun = new Map<string, number>();
+  for (const r of sorted) if (r.prescription_id && !lastRun.has(r.prescription_id)) lastRun.set(r.prescription_id, Date.parse(r.started_at));
+  const repeatable: Repeatable[] = sessions
+    .map((s) => {
+      const runs = sorted.filter((r) => r.prescription_id === s.id).map((r) => ({ started_at: r.started_at, repeat_round: r.repeat_round ?? null }));
+      const st = repeatState(s, cleanRepeat(s.repeats_allowed ?? true, s.repeat_limit ?? null), roundsToday(runs, now, tz));
+      if (!st.may || !lastRun.has(s.id)) return null;
+      const left = st.leftAfter === null ? "" : ` · ${st.leftAfter + 1} more time${st.leftAfter + 1 === 1 ? "" : "s"} today`;
+      return { id: s.id, title: s.title ?? "Session", label: `You've finished this one. Do it again if you'd like${left}`, minutes: s.estimated_duration_mins, at: lastRun.get(s.id)! };
+    })
+    .filter((x): x is Repeatable & { at: number } => !!x)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, MAX_REPEATABLE)
+    .map((x) => ({ id: x.id, title: x.title, label: x.label, minutes: x.minutes }));
 
   const done: Done[] = sorted.map((r) => {
     const ex = r.exercises.map((e) => ({
@@ -192,6 +218,7 @@ export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: D
 
   return {
     waiting,
+    repeatable,
     done,
     checkIns: h.sessions,
     thisWeek: h.thisWeek,

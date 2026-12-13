@@ -32,6 +32,8 @@ export interface SessionPageClientProps {
   /** Saved status and progress, to offer resuming (lib/session/resume.ts). */
   savedStatus?: string | null;
   savedPauseReason?: string | null;
+  /** v0.95.0: opening a finished session: an extra round (`round`), or not allowed now (`blocked`, the words why). */
+  repeat?: { round: number | null; leftAfter: number | null; blocked: string | null };
   savedProgress?: SessionProgress | null;
   /** The clinic's saved coach settings (resolved in SessionRunner). */
   coachSettings?: unknown;
@@ -44,6 +46,20 @@ export interface SessionPageClientProps {
 }
 
 // ─── Screens ──────────────────────────────────────────────────────────────────
+
+/** v0.95.0: a finished session the patient may not do again now (lib/session/repeats.ts). */
+function RepeatDone({ message, portalActive, title }: { message: string; portalActive?: boolean; title: string }) {
+  return (
+    <div style={{ minHeight: "100vh", background: "#0d1117", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, fontFamily: "'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif", padding: 32 }}>
+      <div style={{ fontSize: 48 }}>✅</div>
+      <div style={{ fontSize: 26, fontWeight: 700, color: "#e6edf3", textAlign: "center" }}>{title || "Session"} is done</div>
+      <div style={{ fontSize: 20, color: "#c9d1d9", maxWidth: 560, textAlign: "center", lineHeight: 1.6 }}>{message}</div>
+      <a href={portalActive ? "/portal" : "/"} style={{ marginTop: 8, padding: "14px 28px", background: "#388bfd", color: "#fff", borderRadius: 10, textDecoration: "none", fontSize: 18, fontWeight: 600 }}>
+        {portalActive ? "Back to my portal" : "Done"}
+      </a>
+    </div>
+  );
+}
 
 function ErrorScreen({ message, prescriptionId }: { message: string; prescriptionId: string | null }) {
   return (
@@ -97,6 +113,7 @@ export default function SessionPageClient({
   savedStatus,
   savedPauseReason,
   savedProgress,
+  repeat,
   coachSettings,
   capture,
   brief,
@@ -127,6 +144,8 @@ export default function SessionPageClient({
     );
   }
 
+  if (repeat?.blocked) return <RepeatDone message={repeat.blocked} portalActive={portalActive} title={sessionTitle} />;
+
   return (
     <>
     <Suspense fallback={<SessionLoading />}>
@@ -145,6 +164,8 @@ export default function SessionPageClient({
         savedStatus={savedStatus}
         savedPauseReason={savedPauseReason}
         savedProgress={savedProgress}
+        repeatRound={repeat?.round ?? null}
+        repeatsLeft={repeat?.leftAfter ?? null}
         coachSettings={coachSettings}
         capture={capture}
         brief={brief}

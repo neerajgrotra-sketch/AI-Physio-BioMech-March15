@@ -117,6 +117,7 @@ import type { PatientProfile } from "@/lib/patient/patientTypes";
 import MovementTimelinePanel from "@/components/debug/MovementTimelinePanel";
 import { positionSetupFor } from "@/lib/positioning/positionCoach";
 import { askLines, LINES as STAND_LINES } from "@/lib/session/standInvite";
+import { repeatFact } from "@/lib/session/repeats";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
@@ -558,6 +559,9 @@ interface SessionRunnerProps {
   brief?: import("@/lib/brief/brief").SessionBrief;
   /** v0.54.0: the session plan in words (lib/plan/sessionPlan.ts), logged as PLAN at Begin. */
   planLines?: string[];
+  /** v0.95.0: the extra round this run is (the assignment was already finished), and how many are left after it today (null = no limit). */
+  repeatRound?: number | null;
+  repeatsLeft?: number | null;
   prescriptionQueue?: import("@/lib/types/exercise").ExercisePrescription[];
   /** Rest periods between protocol blocks. afterIndex = last exercise index before rest. */
   restBoundaries?: { afterIndex: number; restMs: number }[];
@@ -630,7 +634,7 @@ const CAMERA_STALLED_LINE = "I've lost the camera picture for a moment. Hold on 
 const CAMERA_BACK_LINE = "That's better, I can see again.";
 const CAMERA_LOST_LINE = "I can't get the camera picture back, so I'll save your session for now. You can carry on later today.";
 
-export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, portalActive, patientName, previousSession, pastSessions, savedStatus, savedPauseReason, savedProgress, coachSettings: savedCoach, capture, sessionVideo, brief, planLines }: SessionRunnerProps = {}) {
+export default function SessionRunner({ prescriptionQueue, restBoundaries: fullBoundaries = [], sessionTitle, initialPatientProfile, prescriptionId, patientId, portalActive, patientName, previousSession, pastSessions, savedStatus, savedPauseReason, savedProgress, coachSettings: savedCoach, capture, sessionVideo, brief, planLines, repeatRound = null, repeatsLeft = null }: SessionRunnerProps = {}) {
   const { sessions } = useSessionLibrary();
   const exercises = ACTIVE_EXERCISE_LIBRARY;
   const cameraRef = useRef<CameraViewportHandle | null>(null);
@@ -1304,7 +1308,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     };
     fetch("/api/coach/plan", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: prescriptionId, exercises: items, names, history: [...historyFacts(patientHistory, slugs), ...(brief?.lastReview ?? [])],
+      body: JSON.stringify({ sessionId: prescriptionId, exercises: items, names, history: [...historyFacts(patientHistory, slugs), ...(brief?.lastReview ?? []), ...(repeatRound ? [repeatFact(repeatRound)!] : [])],
         goal: brief?.patient?.goal ?? null, profile: patientProfile.clinicalNotes ?? null }),
     }).then((r) => r.json()).then((res: { plans?: { index: number; plan: any }[]; basis?: any; model?: string; ms?: number; error?: string }) => {
       const got = Array.isArray(res?.plans) ? res.plans : [];
@@ -1390,6 +1394,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   }, [prescriptionId]);
   const postProgress = useCallback((status: "in_progress" | "paused" | "completed", done: number[], reason?: string) => {
     if (!prescriptionId || !prescriptionQueue) return;
+    // v0.95.0: an extra round leaves the assignment as it is (completed); its run is saved with the results.
+    if (repeatRound) { writeDebugLog("info", "PROGRESS", `Not saved: extra round ${repeatRound} (the assignment stays ${status === "completed" ? "completed" : "as it was"})`); return; }
     void fetch("/api/session/progress", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1400,7 +1406,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       else writeDebugLog("error", "PROGRESS", `Save failed: HTTP ${r.status}`, await r.text().catch(() => ""));
     }).catch((e) => writeDebugLog("error", "PROGRESS", "Save failed", String(e)));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prescriptionId, prescriptionQueue, fullQueue.length]);
+  }, [prescriptionId, prescriptionQueue, fullQueue.length, repeatRound]);
 
   const combinedGoal = useMemo(
     () => inferSessionGoal(combinedQueue.map((i) => i.id)),
@@ -2469,7 +2475,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId: prescriptionId,
-          session: { started_at: startedAt, completed_at: completedAt, duration_ms: durationMs, mobility_score: mobilityScore, claude_summary: aiSummary, summary_clinical: aiSummary,
+          session: { ...(repeatRound ? { repeat_round: repeatRound } : {}), started_at: startedAt, completed_at: completedAt, duration_ms: durationMs, mobility_score: mobilityScore, claude_summary: aiSummary, summary_clinical: aiSummary,
             summary_patient: encodePatientSummary(forPatient),
             ...(feedbackRef.current ? { patient_feedback: feedbackRef.current } : {}),
             ...(questionnaireRef.current ? { questionnaire: questionnaireRef.current } : {}),
@@ -2712,6 +2718,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
     planTrackRef.current = new PlanTracker();
     ledgerRef.current.setHistory(patientHistory);
     ledgerRef.current.setBrief(brief ?? null);
+    ledgerRef.current.setSessionNote(repeatFact(repeatRound));
     brainRef.current = new BrainGate();
     brainBackAtRef.current = null;
     pbSaidRef.current = new Set();
@@ -2761,6 +2768,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
       prevContext += ` ${historyFacts(patientHistory, combinedQueue.map((q) => q.prescription.id)).join(" ")}` +
         " If they are on a streak, mention it in a few words. If it has been more than a week, welcome them back warmly and without guilt. Never say degrees.";
     }
+    if (repeatRound) prevContext += ` ${repeatFact(repeatRound)}`;
 
     // Framing instruction for first exercise
     const firstPrescription = combinedQueue[0].prescription;
@@ -2884,6 +2892,7 @@ At most two short natural spoken sentences. No lists.`
     planTrackRef.current = new PlanTracker();
     ledgerRef.current.setHistory(patientHistory);
     ledgerRef.current.setBrief(brief ?? null);
+    ledgerRef.current.setSessionNote(repeatFact(repeatRound));
     brainRef.current = new BrainGate();
     brainBackAtRef.current = null;
     pbSaidRef.current = new Set();
@@ -5075,6 +5084,12 @@ At most two short natural spoken sentences. No lists.`
                   }}>
                     {welcomeLine(patientHistory) && (
                       <div style={{ fontSize: isMobile ? 18 : "clamp(20px, 1.8vw, 28px)", fontWeight: 800, color: "#FFD27A" }}>{welcomeLine(patientHistory)}</div>
+                    )}
+                    {repeatRound && (
+                      <div style={{ fontSize: isMobile ? 16 : "clamp(18px, 1.5vw, 24px)", fontWeight: 700, color: "#9FE6B8" }}>
+                        🔁 An extra round: you've already done this session. Go gently, and stop if anything hurts.
+                        {repeatsLeft === 0 ? " This is the last extra round for today." : ""}
+                      </div>
                     )}
                     <div style={{ fontSize: isMobile ? 13 : 16, fontWeight: 700, letterSpacing: "0.08em", color: "#9DB8FF" }}>BEFORE YOU START</div>
                     <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: isMobile ? 8 : 14 }}>
