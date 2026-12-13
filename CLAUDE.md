@@ -266,6 +266,13 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`app/api/library/spec/draft`: signed-in staff, 20 an hour, `COACH_SPEC_MODEL` else `COACH_MODEL`, one `write_spec`
   tool call, `lib/coach/specPrompt.ts`; nothing saved until the physio saves; ai_usage route "spec"), edit, Save
   draft, Approve for sessions (blocked while there are problems).
+- The Exercise Library shows it too (v0.87.1, the owner: "I went into the exercises and protocols … I don't see
+  anything"): each card has its coaching status (`lib/coach/specStatus.ts` `specStatusOf`: not set up / draft vN /
+  approved vN / none for an exercise Leena doesn't measure, with what it means) and a Coaching button that opens the same
+  `CoachingSpecPanel` in a side panel. A spec is per movement, so every side's card shows the same status.
+- v0.87.1 also fixes Draft with Claude (and Start from Leena's draft) reverting: the panel reloaded the saved row
+  whenever its `showToast` prop changed, and the admin page made a new one on every render, so the draft's own toast
+  wiped the draft. The panel keeps the toast in a ref; the admin's `showToast` is a `useCallback`.
 - Sessions: app/session/page.tsx attaches the clinic's APPROVED spec to each exercise's Brief (`BriefExercise.spec`,
   `specVersion`; never in captures), and `exerciseFacts` puts `specFacts` into every coaching prompt and the brain for
   that exercise. SPEC log lines at Begin say which version coached each exercise. Words only: counting and the physio's
