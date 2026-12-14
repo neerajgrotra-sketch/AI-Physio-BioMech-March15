@@ -62,6 +62,8 @@ import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { Observation } from "@/lib/coaching/types";
 import { recordMessage, recordVoiceEvent } from "@/lib/debug/movementTimeline";
 import { voice } from "@/lib/voice/voice";
+import { sayInSet, setVoiceBound } from "@/lib/voice/setChannel";
+import type { SetKind } from "@/lib/conductor/setVoice";
 import type { VoiceSource } from "@/lib/voice/director";
 
 // ============================================================
@@ -117,7 +119,10 @@ let introWatch: string | null = null;
 function speakMessage(text: string, source: VoiceSource = "ai") {
   // v0.104.2: no greeting in the intro (the session is under way), and nothing said twice.
   if (source === "intro") { text = introLine(text, introNote ? noteLine(introNote) : null, introWatch); introNote = null; introWatch = null; }
-  const ok = voice.say({ source, text });
+  // v0.108.0: during a set the conductor picks (lib/conductor/setVoice.ts); the intro and the last rep's celebration are
+  // the opening's and the session's own.
+  const kind: SetKind | null = source === "rep" ? "praise" : source === "ai" ? "remark" : source === "wrapup" ? "wrapup" : null;
+  const ok = kind ? sayInSet({ kind, text, source, tag: kind === "praise" ? "rep" : undefined }, { source, text }) : voice.say({ source, text });
   if (ok) {
     const estimatedDurationMs = Math.round((text.length / 15) * 1000);
     recordVoiceEvent({ event: "spoken", text, nowMs: Date.now(), durationEstimateMs: estimatedDurationMs });
@@ -437,7 +442,9 @@ export function useCoachingBrain() {
       }
 
       if (isExpired && trigger === "coach_note") {
-        pendingNoteRef.current = { text: parsed.text, at: Date.now() };
+        // v0.108.0: bound, the conductor keeps it for the next pause.
+        if (setVoiceBound()) { if (voiceEnabledRef.current) sayInSet({ kind: "remark", text: parsed.text, tag: "note", maxWaitMs: NOTE_FRESH_MS }, { source: "ai", text: parsed.text }); }
+        else pendingNoteRef.current = { text: parsed.text, at: Date.now() };
         setPanelState(prev => ({ ...prev, isThinking: false }));
         return;
       }
@@ -473,9 +480,11 @@ export function useCoachingBrain() {
       if (voiceEnabledRef.current) {
         if (trigger === "coach_note") {
           const text = parsed.text;
-          voice.say({ source: "ai", text, maxWaitMs: 1200, onDone: (said) => {
-            if (!said) pendingNoteRef.current = { text, at: Date.now() };
-          } });
+          // v0.108.0: bound, the remark waits in the conductor for a pause (up to NOTE_FRESH_MS), not here.
+          sayInSet({ kind: "remark", text, tag: "note", maxWaitMs: NOTE_FRESH_MS },
+            { source: "ai", text, maxWaitMs: 1200, onDone: (said) => {
+              if (!said) pendingNoteRef.current = { text, at: Date.now() };
+            } });
         } else {
           speakMessage(parsed.text, sourceFor(trigger));
         }
@@ -676,7 +685,7 @@ export function useCoachingBrain() {
     if (note && Date.now() - note.at > NOTE_FRESH_MS) pendingNoteRef.current = null;
     else if (note && readySinceRef.current !== null && nowMs - readySinceRef.current >= NOTE_PAUSE_MS && !voice.busy() && voiceEnabledRef.current) {
       pendingNoteRef.current = null;
-      voice.say({ source: "ai", text: note.text, maxWaitMs: 800 });
+      sayInSet({ kind: "remark", text: note.text, tag: "note" }, { source: "ai", text: note.text, maxWaitMs: 800 });
     }
 
     // Feed observation buffer
@@ -881,9 +890,10 @@ export function useCoachingBrain() {
         if (secs >= 2) {
           // v0.23.3 (run A-1B0CD2D1): ONE line, paced by the voice itself. Separate numbers each took ~1.2 s to
           // play and queued behind one another, so in a 2 s hold the "1" was dropped or cut every time.
-          voice.say({ source: "hold", text: countdownLine(secs, !knowsIt), interrupt: true });
+          const text = countdownLine(secs, !knowsIt);
+          sayInSet({ kind: "hold", text, tag: "count" }, { source: "hold", text, interrupt: true });
         } else if (!knowsIt) {
-          voice.say({ source: "hold", text: message, interrupt: true });
+          sayInSet({ kind: "hold", text: message, tag: "hold" }, { source: "hold", text: message, interrupt: true });
         }
       }
 

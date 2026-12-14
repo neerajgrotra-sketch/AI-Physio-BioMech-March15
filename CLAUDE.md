@@ -2754,3 +2754,21 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   counted) and `outline_line_mid_set`. `openingSession.ts` replays re-entries through the goal.
 - `hipsGuessedAbove` (fallWatch.ts): frames with the hips guessed above the shoulders are tracking errors (round 5's
   false fall check).
+
+## The set has one voice (v0.108.0, docs/OPENING.md step 5, the owner: "is our conductor concept working properly as it is supposed to have full control of the session")
+
+- `SetVoice` (lib/conductor/setVoice.ts, pure, `setVoice.test.ts`): during a set every coaching line is proposed with
+  its kind (`SetKind`: correction, hold, praise, wrapup, cue, again, remark, guide; `RANK`), the moments it is for
+  (`phases`, defaults `PHASES`), `whileHeld` (said while the reps are held: the breather, sit back down, move on),
+  `join` (a personal best rides on the rep's praise). `step` (SessionRunner `setVoiceStep`, every frame from
+  `stageAndPlaybook`) hands at most one to the voice with `stillWanted`; corrections, the hold and praise may cut, the
+  rest wait for quiet; `attemptEnded` drops the attempt's count and cues; praise / between-reps / remarks drop when the
+  next lift starts; a remark waits `REMARK_PAUSE_MS` at rest and `REMARK_AFTER_MS` after a correction or cue; the guide
+  only with nothing else waiting or said within `GUIDE_AFTER_MS`; a new exercise drops all but the wrap-up. `repCueOf`
+  maps the rep coach's kinds. SET log lines.
+- Parts call `sayInSet(line, legacy)` (lib/voice/setChannel.ts): bound (Coach Lab `setVoiceOwner`, "One voice during the
+  set", Coaching cues, default on) it is proposed; off, `legacy` is said as before (v0.107.0).
+- `lib/conductor/voiceOwnership.test.ts`: no `voice.say` with a set source anywhere, every direct `voice.say` call listed
+  by file with its reason (`VOICE_CALLS`; a new one fails until listed), the browser's speech only in voice.ts and the
+  Coach Lab. A new line during a set goes through `sayInSet`.
+

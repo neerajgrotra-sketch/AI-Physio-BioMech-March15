@@ -60,6 +60,8 @@ import { Conductor } from "@/lib/conductor/conductor";
 import { CalibrateGoal } from "@/lib/conductor/goals/calibrate";
 import { OpeningGoal, PLACED_LINE, RESUME_LINE as OPENING_RESUME_LINE } from "@/lib/conductor/goals/opening";
 import { ReentryGoal, NOBODY_LINE, NOBODY_RETRY } from "@/lib/conductor/goals/reentry";
+import { SetVoice, setEventLine, repCueOf, DEFAULT_SOURCE, type RepPhase, type SetKind } from "@/lib/conductor/setVoice";
+import { bindSetVoice, sayInSet } from "@/lib/voice/setChannel";
 import type { SessionState } from "@/lib/conductor/state";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
@@ -768,6 +770,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const reentryRef = useRef<ReentryGoal | null>(null);
   const reentryOn = () => coachRef.current.reentryOwner !== false;
   const reentryHolds = () => !!reentryRef.current && !reentryRef.current.done();
+  // v0.108.0 (Coach Lab setVoiceOwner): during a set every coaching line is proposed (lib/voice/setChannel.ts) and the
+  // conductor picks one at a time, only while it fits what the patient is doing (lib/conductor/setVoice.ts).
+  const setVoiceRef = useRef(new SetVoice());
+  const setOwnerOn = () => coachRef.current.setVoiceOwner !== false;
+  const frozenNowRef = useRef<string | null>(null);
   const deferredIntroRef = useRef(false);                  // the exercise intro waits for the range check
   // v0.96.0 (run A-F7435B4F: the check gave up, its closing line was dropped behind a look's line and the intro was cut
   // by the first hold, so calibration seemed to end in silence): after the last check, its closing line is said, then
@@ -1087,7 +1094,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       writeDebugLog(e === "said" ? "info" : "warning", "VOICE",
         `${e === "said" ? "Said" : e === "cut" ? "Cut" : "Dropped"} [${src}]${why ? ` (${why})` : ""}: "${text.slice(0, 140)}"`);
     });
-    return () => { voice.setLogger(() => {}); voice.stopAll("left the page"); voice.setStage("idle"); };
+    return () => { voice.setLogger(() => {}); voice.stopAll("left the page"); voice.setStage("idle"); bindSetVoice(null); };
   }, []);
 
   const [debugLog, setDebugLog] = useState<DebugLogEntry[]>([]);
@@ -1576,12 +1583,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       // recordRepOutcome is called after so patientContext sentiment/fatigue
       // state stays accurate, but the brain gets the value it was designed for.
       writeDebugLog("info", "COACHING", "Calling coachingBrain.onRepCompleted");
+      setVoiceRef.current.attemptEnded(Date.now(), true);
       coachingBrain.onRepCompleted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
       // v0.88.0: a rep counted at the patient's limit gets its own praise (lib/coaching/struggle.ts).
       const sw = inferenceLoop.struggle();
       if (sw?.easedPending) {
         sw.easedPending = false;
-        voice.say({ source: "rep", text: EASED_LINES[easedSaidRef.current++ % EASED_LINES.length], maxWaitMs: 5000 });
+        const text = EASED_LINES[easedSaidRef.current++ % EASED_LINES.length];
+        sayInSet({ kind: "praise", text, tag: "eased", join: true, maxWaitMs: 5000 }, { source: "rep", text, maxWaitMs: 5000 });
       }
       patientContext.recordRepOutcome("success", null, holdDurationMs);
       planTrackRef.current.rep({ ok: true, reason: null, at: nowMs });
@@ -1596,7 +1605,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         if (!pbSaidRef.current.has(slugPb) && isPersonalBest(patientHistory, slugPb, peakPb)) {
           pbSaidRef.current.add(slugPb);
           writeDebugLog("success", "HISTORY", `Personal best: ${slugPb} ${peakPb?.toFixed(1)} (was ${patientHistory.exercises[slugPb]?.best?.toFixed(1)})`);
-          voice.say({ source: "celebrate", text: "That's your best yet! Brilliant.", key: "pb" });
+          sayInSet({ kind: "praise", text: "That's your best yet! Brilliant.", source: "celebrate", key: "pb", tag: "pb", join: true },
+            { source: "celebrate", text: "That's your best yet! Brilliant.", key: "pb" });
         }
       }
       {
@@ -1624,6 +1634,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         const trig = visionRef.current.rep(Date.now(), prescription.id ?? "", false, (ledgerRef.current.current?.reps ?? []).filter((r) => !r.ok).map((r) => r.reason ?? "?"));
         if (trig) void lookForRef.current(trig, ghostFrameRef.current?.landmarks);
       }
+      setVoiceRef.current.attemptEnded(Date.now(), false);
       coachingBrain.onRepFailed({ prescription, patientProfile, exerciseContext: exerciseCtx, failureReason, nowMs });
       // Accumulate per-rep timeline entry for failed rep
       const failedQueueIdx = sessionQueue.getActiveQueueIndex?.() ?? 0;
@@ -1742,7 +1753,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const slug = p?.id ?? "";
     if (ev.kind === "switch") {
       writeDebugLog("info", "BEND", `Switched to the ${ev.to} (target ${ev.target}°)`);
-      voice.say({ source: "coach", text: switchLine(ev.to), maxWaitMs: 6000 });
+      sayInSet({ kind: "again", text: switchLine(ev.to), tag: "switch", maxWaitMs: 6000 }, { source: "coach", text: switchLine(ev.to), maxWaitMs: 6000 });
       return;
     }
     writeDebugLog("info", "BEND", `Eased the ${ev.side} target ${ev.from}° -> ${ev.to}° (reached ${ev.peak}°, physio's ${ev.base}°, ease ${ev.n})`);
@@ -1751,7 +1762,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     brainRef.current.adaptations.push({ at: new Date(Date.now()).toISOString(), exercise: slug, index: cur?.index ?? 0, situations: ["stopped_short"], action: "ease",
       detail: { target: ev.to, side: ev.side, note: `the ${ev.side} lean stopped short (${ev.peak}° of ${ev.from}°), so its target was eased to ${ev.to}° (the physio's ${ev.base}°, never below ${Math.round(ev.base * 75) / 100}°)` },
       say: easeLine(ev.side, ev.n), why: "near miss on a side bend" });
-    voice.say({ source: "rep", text: easeLine(ev.side, ev.n), maxWaitMs: 4000 });
+    sayInSet({ kind: "praise", text: easeLine(ev.side, ev.n), tag: "ease", maxWaitMs: 4000 }, { source: "rep", text: easeLine(ev.side, ev.n), maxWaitMs: 4000 });
     void nowMs;
   };
   // v0.88.0 (lib/coaching/struggle.ts, the owner after run A-25DE63B1: "what will a real physio do … it's ok, you are
@@ -1783,7 +1794,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         const line = breatherLine(moveOf(slug), both, breathersRef.current);
         writeDebugLog("info", "STRUGGLE", `Stalled at ${ev.peak}° (${ev.why.replace(/_/g, " ")}, floor ${ev.floor}° of the physio's ${ev.base}°): a breather of ${BREATHER_MS / 1000} s, this attempt not counted as a miss`);
         breatherUntilRef.current = Date.now() + BREATHER_MS;
-        voice.say({ source: "correction", text: line, interrupt: true });
+        sayInSet({ kind: "correction", text: line, tag: "breather", whileHeld: true }, { source: "correction", text: line, interrupt: true });
         push("flag_for_physio", { note: `a lift stalled at ${ev.peak}° (target ${ev.base}°${ev.why === "below_floor" ? `, under the lowest Leena may count, ${ev.floor}°` : ev.why === "eased_enough" ? ", eased twice already" : ", the clinic doesn't let Leena lower targets"}): reassured, a ${BREATHER_MS / 1000} s breather, then tried again` },
           line, "struggled: a breather");
         break;
@@ -1793,7 +1804,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         if (cur && cur.slug === slug) cur.repTarget = ev.to;
         planTrackRef.current.adapt({ type: "ease", reps: ev.to }, nowMs);
         const line = fewerLine(ev.left);
-        voice.say({ source: "coach", text: line, maxWaitMs: 8000 });
+        sayInSet({ kind: "again", text: line, tag: "fewer", maxWaitMs: 8000 }, { source: "coach", text: line, maxWaitMs: 8000 });
         push("ease", { reps: ev.to, note: `struggled three times, so ${ev.to} reps instead of ${ev.from}` }, line, "struggled: fewer reps");
         break;
       }
@@ -1801,7 +1812,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         writeDebugLog("info", "STRUGGLE", `Struggled again after ${ev.tried} of ${ev.of} tried: moving on`);
         push("move_on", { note: `struggled four times (${ev.tried} of ${ev.of} reps tried), so Leena moved on` }, MOVE_ON_LINE, "struggled: moved on");
         planTrackRef.current.finish(nowMs, "moved_on");
-        voice.say({ source: "wrapup", text: MOVE_ON_LINE });
+        sayInSet({ kind: "wrapup", text: MOVE_ON_LINE, tag: "move_on", whileHeld: true }, { source: "wrapup", text: MOVE_ON_LINE });
         handleExerciseCompleteRef.current();
         break;
       }
@@ -2211,7 +2222,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     }
     const a = decision.action;
     const p = sessionQueue.getActivePrescription();
-    const say = (source: "ai" | "wrapup") => { if (decision.say) voice.say({ source, text: decision.say, key: "brain" }); };
+    const say = (source: "ai" | "wrapup") => {
+      if (decision.say) sayInSet({ kind: source === "ai" ? "remark" : "wrapup", text: decision.say, source, key: "brain", tag: "brain" }, { source, text: decision.say, key: "brain" });
+    };
     switch (a.type) {
       case "say":
       case "encourage_more":
@@ -3010,6 +3023,7 @@ At most two short natural spoken sentences. No lists.`
     afterCalibRef.current = null; heldVisionLineRef.current = null;
     openingRef.current = null;
     reentryRef.current = null;
+    setVoiceRef.current.clear("reset");
     conductorRef.current.clear("reset");
     inferenceLoop.setRepHold(false);
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
@@ -3084,7 +3098,31 @@ At most two short natural spoken sentences. No lists.`
     // The voice stage, the Situation Playbook and the brain. v0.53.2 (run A-27B2B914): this ran only on frames with a
     // person in them, so with nobody seen at all (the camera went dark) walking away never started: no pause, no
     // countdown, no save, the timer running on. It now runs on every frame, a person or not.
+    // v0.108.0: the conductor's say during the set, one frame (lib/conductor/setVoice.ts).
+    function setVoiceStep(now: number) {
+      const on = setOwnerOn();
+      bindSetVoice(on ? (line) => setVoiceRef.current.propose(line, Date.now()) : null);
+      if (!on) return;
+      const sv = setVoiceRef.current;
+      const running = sessionPhaseRef.current === "running" && !flowRef.current.over && !restScreenRef.current;
+      const out = sv.step({
+        now,
+        inSet: running,
+        phase: (ghostPhaseInfRef.current as RepPhase) ?? "ready",
+        // The opening isn't a hold here: it speaks for itself, and the guide's first showing and a wrong arm are said as before.
+        held: frozenNowRef.current !== null || reentryHolds() || reachRef.current !== null || inferenceLoop.standingInSeated(),
+        voiceBusy: voice.busy(),
+        exercise: sessionQueue.getActiveQueueIndex(),
+      });
+      for (const e of sv.takeEvents()) writeDebugLog(e.what === "said" ? "info" : "warning", "SET", setEventLine(e));
+      if (out) {
+        const l = out.line;
+        const cuts: SetKind[] = ["correction", "hold", "praise"];
+        voice.say({ source: l.source ?? DEFAULT_SOURCE[l.kind], text: l.text, key: l.key, interrupt: cuts.includes(l.kind), stillWanted: out.stillWanted });
+      }
+    }
     function stageAndPlaybook(snapNow: number, placedForCoaching: boolean) {
+      setVoiceStep(snapNow);
       // v0.96.1: while the opening runs, the picture's lighting every half second (bright light behind the patient).
       if (framingIntelligence.openingRunning() && snapNow - openLightAtRef.current >= 500) {
         openLightAtRef.current = snapNow;
@@ -3441,7 +3479,8 @@ At most two short natural spoken sentences. No lists.`
         if (bUntil !== null && (Date.now() >= bUntil || sessionPhaseRef.current !== "running")) {
           breatherUntilRef.current = null;
           if (sessionPhaseRef.current === "running") {
-            voice.say({ source: "coach", text: AGAIN_LINES[(breathersRef.current - 1) % AGAIN_LINES.length], maxWaitMs: 6000 });
+            const text = AGAIN_LINES[(breathersRef.current - 1) % AGAIN_LINES.length];
+            sayInSet({ kind: "again", text, tag: "after_breather", maxWaitMs: 6000 }, { source: "coach", text, maxWaitMs: 6000 });
             writeDebugLog("info", "STRUGGLE", "Breather over: trying again");
           }
         }
@@ -3512,6 +3551,7 @@ At most two short natural spoken sentences. No lists.`
         const fz = fz0 ?? ((rStep.hold && !openingHolds()) || reentryHolds() ? "reposition" : null);
         const why = fz === "safety" ? (fallGoalRef.current ? "possible fall: asking if they're all right" : "arms crossed: asking if they want to stop") : fz === "away" ? "patient out of view" : fz === "reposition" ? (fz0 ? "repositioning" : "placed again, telling them") : fz === "scan" ? "scanning" : fz === "breather" ? "a breather after a struggle" : null;
         inferenceLoop.setFrozen(fz);
+        frozenNowRef.current = fz;
         if (why !== frozenLoggedRef.current) {
           writeDebugLog("info", "SESSION", why ? `Reps paused: ${why}` : "Reps carry on");
           frozenLoggedRef.current = why;
@@ -3532,7 +3572,7 @@ At most two short natural spoken sentences. No lists.`
         }
         if (standing && Date.now() - st.saidAt >= 10000) {
           st.saidAt = Date.now();
-          voice.say({ source: "correction", text: SIT_BACK_LINE, interrupt: true });
+          sayInSet({ kind: "correction", text: SIT_BACK_LINE, tag: "sit_back", whileHeld: true }, { source: "correction", text: SIT_BACK_LINE, interrupt: true });
         }
       }
       if (!frame || !frame.personDetected) {
@@ -3746,7 +3786,7 @@ At most two short natural spoken sentences. No lists.`
           && Date.now() - restSaidAtRef.current > 12000) {
           restSaidAtRef.current = Date.now();
           writeDebugLog("info", "COACHING", "Knee not seen at rest yet: asked to rest the foot down");
-          voice.say({ source: "coach", text: REST_FIRST_LINE });
+          sayInSet({ kind: "again", text: REST_FIRST_LINE, tag: "rest_first", phases: ["ready", "lifting", "top", "holding", "lowering"] }, { source: "coach", text: REST_FIRST_LINE });
         }
       }
       const placedForCoaching = coachable && !pendingIntroRef.current &&
@@ -3768,7 +3808,7 @@ At most two short natural spoken sentences. No lists.`
           if (!cr.over) {
             cr.over = true;
             const line = HIGH_ENOUGH_LINES[ceilingSaidRef.current++ % HIGH_ENOUGH_LINES.length];
-            voice.say({ source: "correction", text: line, interrupt: true });
+            sayInSet({ kind: "correction", text: line, tag: "ceiling" }, { source: "correction", text: line, interrupt: true });
             writeDebugLog("warning", "PRECAUTION", `Past the ceiling ${ceil}° (${v?.toFixed(0)}°): "${line}"`);
           }
         }
@@ -4170,7 +4210,8 @@ At most two short natural spoken sentences. No lists.`
         if (line && pushing) writeDebugLog("info", "STRUGGLE", `Not said (struggling): "${line}"`);
         if (line && !pushing) {
           const k = repCoachRef.current.lastKind;
-          voice.say({ source: k === "wrongArm" || k === "wrongWay" || k === "plane" ? "correction" : "coach", text: line });
+          const src = k === "wrongArm" || k === "wrongWay" || k === "plane" ? "correction" : "coach";
+          sayInSet({ ...repCueOf(k), text: line, source: src, tag: k ?? undefined }, { source: src, text: line });
           // A wrong move: Leena shakes her head and wags a hand ("no, no") while she says it (v0.30.0).
           if (k === "wrongArm" || k === "wrongWay" || k === "plane" || k === "straight" || k === "both") noStartRef.current = performance.now();
         }
@@ -4211,7 +4252,7 @@ At most two short natural spoken sentences. No lists.`
           const narrate = clock && (reps === 0 || clock.cycle >= 1) ? clock : null;
           narratorRef.current.setMovement(abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : (ghostSlugRef.current ?? "").startsWith("standing_side_bend") ? "bend" : "forward", p?.side === "both", sd);
           const say = narratorRef.current.update(narrate, voice.busy());
-          if (say && coachRef.current.demoNarrationOn) voice.say({ source: "guide", text: say });
+          if (say && coachRef.current.demoNarrationOn) sayInSet({ kind: "guide", text: say, tag: "demo" }, { source: "guide", text: say });
         } else {
           narratorRef.current.update(null, false);
         }
