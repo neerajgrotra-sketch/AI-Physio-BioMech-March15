@@ -11,3 +11,5 @@ lib/testing/recordings/*.json.gz
 
 # Ground-truth labels for those recordings (docs/ARCHITECTURE.md): kept with them, never committed.
 lib/testing/recordings/*.labels.json
+# Session debug logs pulled for the session check (scripts/pull-logs.mjs): Leena's lines name the patient. Never committed.
+lib/testing/logs/*.json

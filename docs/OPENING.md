@@ -1,0 +1,88 @@
+# The opening and staying calibrated: one owner (2026-12-14)
+
+The owner, after runs A-22AEC991 and A-84145236: "we cannot even execute a simple exercise properly. Why?" … "we need
+to move forward from here and actually fix the calibration."
+
+## Why it broke
+
+In the first two minutes of a session, these speak or hold the reps, each on its own:
+
+| Part | Where | Speaks | Holds reps |
+|---|---|---|---|
+| Set-up goal (finding, fitting) | conductor/goals/setup.ts via useFramingIntelligence | yes | yes |
+| FitCoach ("keep going back") | setup/fitCoach.ts inside the set-up goal | yes | no |
+| The placement ladder (Playbook `not_placed`, `question`) | SessionRunner, `placementLine` | yes | no |
+| Placement confirmed ("Perfect — I can see you clearly") | SessionRunner | yes | no |
+| Leena's look (station, stuck, calibration, misses) | SessionRunner `lookFor` | yes, three ways | no |
+| The stuck watch | SessionRunner `lookFor` (why "stuck") | yes | no |
+| The calibration (ReachCheck via CalibrateGoal) | SessionRunner tick | yes | yes |
+| Calibration paused while out of place | SessionRunner `reachAwayRef` | yes | yes |
+| The exercise intro (AI), note, plan aim | useCoachingBrain | yes | yes (until said) |
+| Staying calibrated (SetupWatch rebase / recheck) | SessionRunner | yes | yes |
+| Hands out of the picture | useFramingIntelligence `noteHandsCut` | yes | yes |
+| `arm_lost` (v0.104.1) | conductor/placement.ts | via the ladder | yes |
+| Placed again (ResumeGate, v0.104.2) | SessionRunner | yes | yes |
+| Resumed after a pause (v0.104.3) | SessionRunner | yes | yes |
+| People (not just you, chosen) | SessionRunner | yes | yes |
+
+Each was right alone; none knows what the others just said or decided. Every report since v0.96 is two of them
+disagreeing: "Perfect, let's begin" cutting "move back"; a chair warning from the calibration picture; reps opening
+while she still asked them to move; resume carrying on as if placed; "welcome back" after calibration.
+
+## The design
+
+One goal on the conductor, `OpeningGoal` (lib/conductor/goals/opening.ts), owns the session from the camera starting
+until the reps open, and again whenever they must close for the set-up. It is the only thing that speaks in that time,
+apart from safety (the fall check, the stop signal), which stay above it.
+
+Steps, in order, each ending before the next begins:
+
+1. **Find**: the camera is on; nobody in view. Silent for `NOBODY_MS`, then "I can't see you yet…".
+2. **Place**: someone in view; placement (placeFrame, the tracker, `measurable`) gives ONE instruction at a time, the
+   fit coach's progress words, until placed. One confirmation when placed, said only once no instruction is playing.
+3. **Talk slot**: anything waiting to be said about the set-up (her look's safety line, a stand remark) is said here,
+   once, before the calibration. Nothing about the room is said at any other time in the opening.
+4. **Calibrate**: the quick check (ReachCheck, unchanged rules), when the exercise needs one. Its pictures are never said.
+5. **Intro**: the exercise intro, the physio's note, today's aim: one line, no greeting.
+6. **Reps open**, once the intro has been said.
+
+Re-entry (staying calibrated): while the reps run, one watcher sends the opening back to a step:
+
+| What happened | Back to | Then |
+|---|---|---|
+| The arm can't be measured (`arm_lost`), hands past the edge | Place | "That's better, carry on" → reps |
+| Moved closer / further / turned, still measurable | nothing said | rebase the resting place (silent) |
+| Sat down / stood up | Place | recalibrate the resting place, carry on |
+| Away and back within 8 s, same body | nothing said | rebase |
+| Away longer, or the body changed | Place | the quick check again (brief) |
+| Paused (button or window hidden), then resumed | Place | as above; the exercise isn't introduced again |
+
+Rules for every line in the opening:
+- One line at a time; the next is chosen after the last has been said (no queue of stale instructions).
+- Each line says what it was for (`validWhile`); one that no longer fits is dropped as it would start.
+- Reps never open while an opening line is playing.
+- No greeting after the greeting; no line from a step that has ended.
+
+Everything else (her look, the stuck watch, people, the Playbook ladder, hands cut, SetupWatch, ResumeGate) becomes an
+input to the goal: they report, the goal decides.
+
+## How we know it works: the session check
+
+`lib/testing/sessionCheck.ts` replays a saved recording through the opening goal, the rep machine and the real voice
+director (a pretend engine at 15 characters a second) and prints the patient's timeline: every line with its time,
+each step, when the reps open and close, and the reps counted. It fails on:
+- two lines in a row that disagree (placed after an instruction still asking them to move, and the reverse);
+- a rep counted while an opening line plays, or while not placed;
+- a greeting or "welcome back" after the greeting;
+- a line from a step that has ended (calibration lines after it, look remarks during it);
+- placement later than `measurable` allows (the opening scorecard's rule).
+
+Every PR that touches the opening or calibration puts the timeline of A-22AEC991 and A-84145236 in its description.
+
+## Order of work
+
+1. The session check, over today's behaviour (no change players see). It must show the reported faults.
+2. `OpeningGoal` built against the check (pure, not wired); the faults gone in the check.
+3. SessionRunner wired to it; the old speakers removed from the opening (each becomes an input).
+4. The re-entry watcher (the table above), replacing SetupWatch's recheck, ResumeGate, the pause recheck and hands cut.
+5. Tried on a preview link before production.
