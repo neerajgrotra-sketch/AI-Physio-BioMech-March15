@@ -49,6 +49,10 @@ export const LOST_STEADY_MS = 300;
 export type OpeningInput = {
   /** The exercise intro once written (null: none to say). Undefined: still being written. */
   intro?: string | null;
+  /** `external` mode (the live session, step 3): placed (the flow's placement locked). */
+  placed?: boolean;
+  /** `external` mode: a quick check or the station's scan is due or running (the screen runs them). */
+  calibrating?: boolean;
 };
 
 export type OpeningOptions = {
@@ -62,7 +66,24 @@ export type OpeningOptions = {
   nextCheck?: (t: number) => ReachCheck | null;
   /** Whether the exercise is introduced (false on a re-entry, or with no intro). Default: not on a re-entry. */
   intro?: boolean;
+  /**
+   * Step 3 (the live session): placement, the calibration and the intro's words are the screen's (its placement voice,
+   * ReachCheck / the scan goal, useCoachingBrain); this goal decides the order. Find / place say nothing and end when
+   * `opening.placed`; calibrate waits while `opening.calibrating`; intro asks for the intro (event `opening_intro`) and
+   * waits for the voice to settle (`INTRO_SETTLE_MS` quiet, at most `INTRO_MAX_MS`).
+   */
+  external?: boolean;
+  /** Say the confirmation when placed (default true; false for a later exercise kept in the same place). */
+  confirm?: boolean;
 };
+
+/** External intro: quiet this long (after at least INTRO_MIN_MS) = the intro has been said. */
+export const INTRO_SETTLE_MS = 600;
+export const INTRO_MIN_MS = 1200;
+export const INTRO_MAX_MS = 25000;
+/** External calibration: after it, the voice quiet this long before the intro (its closing line said). */
+export const CLOSE_SETTLE_MS = 600;
+export const CLOSE_MAX_MS = 20000;
 
 export class OpeningGoal implements Goal {
   readonly id = OPENING;
@@ -80,6 +101,9 @@ export class OpeningGoal implements Goal {
   /** When the last check ended (its closing line still to be said); 0: not closing. */
   private closing = 0;
   private confirmSaid = false;
+  /** External mode: since when the voice has been quiet (null: speaking). */
+  private quietSince: number | null = null;
+  private introAsked = false;
   private log: MoveEvent[] = [];
   readonly timeline: { t: number; step: OpeningStep }[] = [];
 
@@ -127,15 +151,18 @@ export class OpeningGoal implements Goal {
     const move: CoachMove = { holdReps: true };
     if (this.finished) { move.holdReps = false; return move; }
     const inp = s.setup;
+    const ext = !!this.o.external;
     const quiet = !s.voice.busy;
-    const locked = inp?.tracked.state === "locked";
+    if (quiet) this.quietSince ??= t; else this.quietSince = null;
+    const quietFor = this.quietSince === null ? 0 : t - this.quietSince;
+    const locked = ext ? !!s.opening?.placed : inp?.tracked.state === "locked";
 
     // Placement lost (steady) at any step after place: back to place.
     if (["confirm", "talk", "calibrate", "intro"].includes(this.step_)) {
-      if (inp && !locked) this.lostSince ??= t; else this.lostSince = null;
+      if ((ext || inp) && !locked) this.lostSince ??= t; else this.lostSince = null;
       if (this.lostSince !== null && t - this.lostSince >= LOST_STEADY_MS) {
-        this.note(`placement lost in ${this.step_} (${inp?.tracked.issue?.id ?? "?"}): placing again`);
-        if (this.step_ === "calibrate") this.lostAt = this.lostSince;
+        this.note(`placement lost in ${this.step_}${ext ? "" : ` (${inp?.tracked.issue?.id ?? "?"})`}: placing again`);
+        if (this.step_ === "calibrate" && !ext) this.lostAt = this.lostSince;
         this.reentered = true;
         this.confirmSaid = false;
         this.setup = new SetupGoal(null, { offered: true });
@@ -144,7 +171,13 @@ export class OpeningGoal implements Goal {
       }
     }
 
-    switch (this.step_) {
+    // External placement: the screen's own placement voice speaks; this only waits for it.
+    if (ext && (this.step_ === "find" || this.step_ === "place")) {
+      if (locked) this.go(this.reentered || this.o.confirm !== false ? "confirm" : "talk", t);
+      else if (this.step_ === "find") this.go("place", t);
+    }
+
+    switch (ext && (this.step_ === "find" || this.step_ === "place") ? "_" : this.step_) {
       case "find": case "place": {
         const m = this.setup.step(s);
         if (m.events) this.log.push(...m.events);
@@ -163,7 +196,8 @@ export class OpeningGoal implements Goal {
         if (!this.confirmSaid && quiet) {
           this.confirmSaid = true;
           move.say = this.line(this.reentered ? RESUME_LINE : PLACED_LINE, "confirm",
-            { key: this.reentered ? "opening_resume" : "opening_placed", validWhile: (st) => st.setup?.tracked.state === "locked" });
+            { key: this.reentered ? "opening_resume" : "opening_placed",
+              validWhile: (st) => (ext ? !!st.opening?.placed : st.setup?.tracked.state === "locked") });
         } else if (this.confirmSaid && quiet && t > this.stepAt) {
           this.go("talk", t);
         }
@@ -181,11 +215,23 @@ export class OpeningGoal implements Goal {
           this.go("calibrate", t);
           break;
         }
+        if (ext) { this.go(s.opening?.calibrating ? "calibrate" : "intro", t); break; }
         if (!this.calib) this.calib = this.nextCalib(t);
         this.go(this.calib ? "calibrate" : "intro", t);
         break;
       }
       case "calibrate": {
+        // External: the screen runs the check (or the scan); once it ends, its closing line is said, then the intro.
+        if (ext) {
+          if (s.opening?.calibrating) { this.closing = 0; break; }
+          this.closing ||= t;
+          if ((quietFor >= CLOSE_SETTLE_MS && t - this.closing >= CLOSE_SETTLE_MS) || t - this.closing >= CLOSE_MAX_MS) {
+            this.note("calibration ended");
+            this.closing = 0;
+            this.go("intro", t);
+          }
+          break;
+        }
         // The last check ended: its closing line is said before the opening moves on (never dropped).
         if (this.closing) {
           if (quiet && t > this.closing) { this.closing = 0; this.go("intro", t); }
@@ -208,6 +254,21 @@ export class OpeningGoal implements Goal {
       }
       case "intro": {
         const due = this.o.intro ?? !this.o.reentry;
+        if (ext) {
+          // A check (or scan) became due after all (the baseline was still being taken): it comes first.
+          if (s.opening?.calibrating) { this.go("calibrate", t); break; }
+          if (due && !this.introAsked) {
+            this.introAsked = true;
+            this.log.push({ kind: "opening_intro" });
+            this.note("exercise intro asked for");
+            break;
+          }
+          const waited = t - this.stepAt;
+          const settled = !due || (quietFor >= INTRO_SETTLE_MS && waited >= INTRO_MIN_MS);
+          if ((settled && quiet) || waited >= INTRO_MAX_MS) this.finish(t, waited >= INTRO_MAX_MS ? "reps open (the intro took too long)" : "reps open");
+          if (this.finished) move.holdReps = false;
+          break;
+        }
         if (due && !this.introSaid) {
           const text = s.opening?.intro;
           if (text && quiet) {
@@ -234,6 +295,23 @@ export class OpeningGoal implements Goal {
     if (this.log.length) move.events = [...(move.events ?? []), ...this.log];
     return move;
   }
+
+  private finish(t: number, why: string) {
+    this.go("open", t);
+    this.finished = true;
+    this.note(why);
+    this.log.push({ kind: "opening_open" });
+  }
+
+  /** The start's time limit ran out (lib/conductor/startBudget.ts): the reps open now, whatever is left. */
+  openNow(t: number, why: string) {
+    if (this.finished) return;
+    this.log = [];
+    this.finish(t, `reps open: ${why}`);
+  }
+
+  /** The log lines and events from the last call (for `openNow`, which has no move). */
+  takeEvents(): MoveEvent[] { const l = this.log; this.log = []; return l; }
 
   private nextCalib(t: number): CalibrateGoal | null {
     const c = this.o.nextCheck?.(t) ?? null;

@@ -40,7 +40,10 @@ export type MoveEvent =
   /** v0.82.0, the fall check: a line for the log. */
   | { kind: "fall_log"; text: string }
   /** v0.83.0, the stop signal: a line for the log. */
-  | { kind: "stop_log"; text: string };
+  | { kind: "stop_log"; text: string }
+  /** docs/OPENING.md step 3: the opening asks the screen for the exercise intro, and says the reps open. */
+  | { kind: "opening_intro" }
+  | { kind: "opening_open" };
 
 export type CoachMove = {
   say?: CoachLine;

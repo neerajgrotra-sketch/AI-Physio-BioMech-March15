@@ -58,6 +58,8 @@ import { EMPTY_SAMPLE } from "@/lib/conductor/state";
 import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, reachLines } from "@/lib/session/reachCheck";
 import { Conductor } from "@/lib/conductor/conductor";
 import { CalibrateGoal } from "@/lib/conductor/goals/calibrate";
+import { OpeningGoal, PLACED_LINE, RESUME_LINE as OPENING_RESUME_LINE } from "@/lib/conductor/goals/opening";
+import type { SessionState } from "@/lib/conductor/state";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { getEffectiveActiveMetricValue, pathSidewaysNow, abdFrontNow, planeLimitFor } from "@/lib/interpreter/movementInterpreter";
@@ -304,7 +306,7 @@ function formatPhase(phase: string): string {
 
 // Lines nearly every session says, fetched ahead for the natural voice (v0.20.0).
 const COMMON_LINES = [
-  "That's it. Hold still for a moment.", "Perfect — I can see you clearly. Let's begin.", "Step into view of the camera.",
+  "That's it. Hold still for a moment.", "Perfect — I can see you clearly. Let's begin.", PLACED_LINE, OPENING_RESUME_LINE, "Step into view of the camera.",
   "Hold it there.", "And again.", "Good form on the first one.", "Halfway there.", "One more.", "That's all of them. Well done.",
   "And down, slowly.", "A little higher.", "Keep your arm straight.", "Straighten it a little more.", "And lower it slowly.",
   "Turn sideways, so your right side faces the screen.", "Turn sideways, so your left side faces the screen.", "Turn to face the screen.",
@@ -751,6 +753,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const [rescanTick, setRescanTick] = useState(0);
   const reachRangeRef = useRef<Record<number, number>>({}); // queue index -> comfortable range (measured degrees)
   const angleBiasRef = useRef(new AngleBias());            // 3D minus measured near the top, for the hand circle
+  // docs/OPENING.md step 3 (Coach Lab openingOwner): one owner of each exercise's start (lib/conductor/goals/opening.ts).
+  // Placement, the quick check and the scan still run as before and report to it; it decides when "Perfect" is said,
+  // when her look's remarks are said (before the calibration only), when the intro is asked for, and when the reps open.
+  const openingRef = useRef<OpeningGoal | null>(null);
+  const openingStateRef = useRef<SessionState | null>(null);
+  const perfectSaidRef = useRef(false);
+  const openingOn = () => coachRef.current.openingOwner !== false;
+  const openingHolds = () => !!openingRef.current && !openingRef.current.done();
   const deferredIntroRef = useRef(false);                  // the exercise intro waits for the range check
   // v0.96.0 (run A-F7435B4F: the check gave up, its closing line was dropped behind a look's line and the intro was cut
   // by the first hold, so calibration seemed to end in silence): after the last check, its closing line is said, then
@@ -1805,6 +1815,19 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         writeDebugLog("info", "COACHING", "onExerciseStarted suppressed — in framing/greeting phase");
         return;
       }
+      // docs/OPENING.md step 3: the exercise's start belongs to the opening goal; it asks for the intro when its turn comes.
+      if (openingOn()) {
+        const placedNow = framingIntelligence.prerequisiteResultRef.current.allMet;
+        const confirm = !perfectSaidRef.current || !placedNow;
+        // Back from a pause (v0.104.3's resume): placed again, "That's better", and the exercise isn't introduced again.
+        const reentry = resumingRef.current;
+        resumingRef.current = false;
+        openingRef.current = new OpeningGoal({ external: true, confirm, reentry });
+        pendingIntroRef.current = false;
+        inferenceLoop.setRepHold(true);
+        writeDebugLog("info", "OPENING", `Exercise ${sessionQueue.getActiveQueueIndex() + 1}: the opening starts (${reentry ? "after a pause" : confirm ? "will confirm placement" : "already placed"})`);
+        return;
+      }
       // The range check comes first (the owner's run: the intro said "raise
       // your right arm", the patient started, then the range check cut in).
       // The intro is given when it finishes.
@@ -1899,7 +1922,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     setSessionPhase("confirmed");
     writeDebugLog("info", "SESSION", "Framing confirmed — prerequisites met, starting session");
 
-    voice.say({ source: "system", text: "Perfect — I can see you clearly. Let's begin." });
+    // docs/OPENING.md step 3: with the opening goal, "Perfect" is its line, said once no instruction is still playing.
+    if (!openingOn()) voice.say({ source: "system", text: "Perfect — I can see you clearly. Let's begin." });
 
     // Advance to running after 1.5s
     window.setTimeout(() => {
@@ -2014,6 +2038,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     reachRef.current = null;
     calibGoalRef.current = null;
     afterCalibRef.current = null; heldVisionLineRef.current = null;
+    openingRef.current = null;
     scanGoalRef.current = null;
     conductorRef.current.clear("reset");
     if (fallGoalRef.current) conductorRef.current.open(fallGoalRef.current); // a fall check outlives the exercise
@@ -2025,7 +2050,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           framingIntelligence.forcePreExerciseCheck(null, createEmptyFeatures(), nextItem.prescription, Date.now());
           // The intro (and the guide's demonstration) start once the patient
           // is placed: now if they still are, else when positioning locks.
-          if (framingIntelligence.prerequisiteResultRef.current.allMet) {
+          if (framingIntelligence.prerequisiteResultRef.current.allMet || openingOn()) {
             stableCoachingCallbacks.onExerciseStarted(Date.now());
           } else {
             pendingIntroRef.current = true;
@@ -2327,6 +2352,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     }
     // v0.96.0 (run A-F7435B4F: a look's line cut the calibration's explanation): during calibration her remark waits,
     // and is said once the check has ended (afterCalibRef).
+    // docs/OPENING.md step 3: while an exercise's start is under way, a remark goes to the opening goal: said in its turn
+    // before the calibration, not at all once the calibration has started.
+    const og = openingRef.current;
+    if (line && openingOn() && og && !og.done()) {
+      const kept = og.report(line, `look (${trig.why})`);
+      writeDebugLog("info", "VISION", kept ? `Given to the opening, said before the calibration: "${line}"` : `Not said (the calibration has started): "${line}"`);
+      for (const e of og.takeEvents()) if (e.kind === "setup_log") writeDebugLog("info", "OPENING", e.text);
+      return;
+    }
     if (line && (reachRef.current || afterCalibRef.current)) {
       heldVisionLineRef.current = line;
       writeDebugLog("info", "VISION", `Held until calibration ends: "${line}"`);
@@ -2960,6 +2994,7 @@ At most two short natural spoken sentences. No lists.`
     reachRef.current = null;
     calibGoalRef.current = null;
     afterCalibRef.current = null; heldVisionLineRef.current = null;
+    openingRef.current = null;
     conductorRef.current.clear("reset");
     inferenceLoop.setRepHold(false);
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
@@ -3399,7 +3434,8 @@ At most two short natural spoken sentences. No lists.`
         // on, and the reps open once that has been said (lib/session/resumeGate.ts).
         const rStep = resumeGateRef.current.update(Date.now(), fz0, flowRef.current.phase === "running" && !flowRef.current.over,
           voice.has("system", RESUME_KEY));
-        if (rStep.say) {
+        if (rStep.say && openingHolds()) writeDebugLog("info", "POSITION", "Placed again: the opening says so");
+        else if (rStep.say) {
           if (voice.has("position")) {
             voice.stopOwn(["position"], "placed again");
             voice.say({ source: "system", text: RESUME_LINE, key: RESUME_KEY, interrupt: true });
@@ -3410,7 +3446,7 @@ At most two short natural spoken sentences. No lists.`
           writeDebugLog("info", "POSITION", "Placed again: placement lines stopped, the reps open once she has said so");
         }
         if (rStep.opened) writeDebugLog("info", "POSITION", rStep.opened === "said" ? "Placed again: said, reps open" : "Placed again: reps open (time)");
-        const fz = fz0 ?? (rStep.hold ? "reposition" : null);
+        const fz = fz0 ?? (rStep.hold && !openingHolds() ? "reposition" : null);
         const why = fz === "safety" ? (fallGoalRef.current ? "possible fall: asking if they're all right" : "arms crossed: asking if they want to stop") : fz === "away" ? "patient out of view" : fz === "reposition" ? (fz0 ? "repositioning" : "placed again, telling them") : fz === "scan" ? "scanning" : fz === "breather" ? "a breather after a struggle" : null;
         inferenceLoop.setFrozen(fz);
         if (why !== frozenLoggedRef.current) {
@@ -3625,7 +3661,7 @@ At most two short natural spoken sentences. No lists.`
       // slip mid-exercise must not silence the coaching.)
       // The rep counter stays held from the start of the exercise until its
       // range check is done, so a patient can't start reps before it.
-      inferenceLoop.setRepHold(reachRef.current !== null || reachDue() || restScreenRef.current);
+      inferenceLoop.setRepHold(reachRef.current !== null || reachDue() || restScreenRef.current || openingHolds());
       {
         // v0.25.3 (the owner: "0" and "0 / 6" showed during the scan and quick check): the score ring and rep count
         // appear once the exercise itself has started.
@@ -3890,8 +3926,11 @@ At most two short natural spoken sentences. No lists.`
             scanPlanRef.current.again = false;
             setupWatchRef.current.remember();
             // v0.96.0: the reps stay held until the closing line, a held-back remark and the intro have been said.
-            afterCalibRef.current = { stage: "closing", at: snapNow, quietAt: null };
-            writeDebugLog("info", "CALIBRATION", "Calibration finished: closing line, then the exercise intro, then the reps");
+            if (openingOn() && openingRef.current) writeDebugLog("info", "CALIBRATION", "Calibration finished: the opening goes on (closing line, intro, reps)");
+            else {
+              afterCalibRef.current = { stage: "closing", at: snapNow, quietAt: null };
+              writeDebugLog("info", "CALIBRATION", "Calibration finished: closing line, then the exercise intro, then the reps");
+            }
           } else {
             narratorRef.current.update(null, false);
             ghostReadyStartRef.current = performance.now();
@@ -3907,6 +3946,7 @@ At most two short natural spoken sentences. No lists.`
         if (reachRef.current !== null || reachDue()) holds.push("calibration");
         if (scanHeld()) holds.push("scan");
         if (afterCalibRef.current !== null) holds.push("after_calibration");
+        else if (openingHolds() && reachRef.current === null && !reachDue() && !scanHeld()) holds.push("after_calibration");
         const running = sessionPhaseRef.current === "running" && !restScreenRef.current && !flowRef.current.over;
         const cur = conductorRef.current.current;
         const b = startBudgetRef.current;
@@ -3932,6 +3972,9 @@ At most two short natural spoken sentences. No lists.`
             if (scanGoalRef.current?.timeUp() && fresh) writeDebugLog("info", "SCAN", "ended by the start's time limit");
           } else if (h === "after_calibration" && afterCalibRef.current) {
             afterCalibRef.current.at = 0; // the closing line and the intro are not waited for: the reps open
+          } else if (h === "after_calibration" && openingRef.current && !openingRef.current.done()) {
+            openingRef.current.openNow(snapNow, "the start's time limit");
+            for (const e of openingRef.current.takeEvents()) if (e.kind === "setup_log") writeDebugLog("info", "OPENING", e.text);
           }
         }
         const bs = budgetSummaryRef.current;
@@ -3970,12 +4013,46 @@ At most two short natural spoken sentences. No lists.`
         }
       }
       {
+        // docs/OPENING.md step 3: the opening goal, one frame. It speaks only its own lines (Perfect / That's better,
+        // the remarks given to it) and decides when the intro is asked for and when the reps open.
+        const og = openingRef.current;
+        if (og && !og.done() && sessionPhaseRef.current === "running" && !flowRef.current.over && !restScreenRef.current
+          && conductorRef.current.current !== FALL && conductorRef.current.current !== STOP) {
+          const st: SessionState = {
+            t: snapNow, voice: { busy: voice.busy() }, arm: { metric: null, sample: { off: null, straight: true, elev3d: null } }, held: false,
+            opening: {
+              placed: coachable && framingIntelligence.prerequisiteResultRef.current.allMet,
+              calibrating: reachRef.current !== null || reachDue() || scanHeld() || stationScanDue(),
+            },
+          };
+          openingStateRef.current = st;
+          const move = og.step(st);
+          for (const e of move.events ?? []) {
+            if (e.kind === "setup_log") writeDebugLog("info", "OPENING", e.text);
+            else if (e.kind === "opening_intro") {
+              ghostReadyStartRef.current = performance.now(); // the guide's demonstration starts with the intro
+              narratorRef.current.reset();
+              coachingCallbacksRef.current.onExerciseStarted(Date.now());
+            } else if (e.kind === "opening_open") {
+              inferenceLoop.setRepHold(false);
+              writeDebugLog("info", "CALIBRATION", "Reps open");
+            }
+          }
+          const said = move.say;
+          if (said) {
+            if (said.text === PLACED_LINE) perfectSaidRef.current = true;
+            voice.say({ source: said.source, text: said.text, key: said.key,
+              stillWanted: () => !said.validWhile || !openingStateRef.current || said.validWhile(openingStateRef.current) });
+          }
+        }
+      }
+      {
         // v0.98.0: START log line, once a session: from the camera to placed to the first exercise's reps opening.
         const sc = startClockRef.current;
         if (sc && !sc.logged) {
           const placedNow = flowRef.current.placement.locked;
           if (placedNow && sc.placed === null) sc.placed = snapNow;
-          const held = !placedNow || reachRef.current !== null || reachDue() || restScreenRef.current || afterCalibRef.current !== null || scanHeld();
+          const held = !placedNow || reachRef.current !== null || reachDue() || restScreenRef.current || afterCalibRef.current !== null || scanHeld() || openingHolds();
           if (sc.placed !== null && !held && sessionPhaseRef.current === "running") {
             sc.logged = true;
             const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;

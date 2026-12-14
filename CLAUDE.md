@@ -376,7 +376,12 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`report()`, once, before the calibration only) -> calibrate (`nextCheck`, paused while out of place, closing line
   kept) -> intro (once; `INTRO_WAIT_MS`) -> open when quiet; placement lost before open goes back to place.
   `lib/testing/openingSession.ts` replays a recording through it and the rep machine as a session-check timeline;
-  `openingSession.test.ts` requires no fault on every recording. Next: step 3, SessionRunner wired to it.
+  `openingSession.test.ts` requires no fault on every recording. 
+- Step 3 (v0.105.0, Coach Lab `openingOwner`, default on): SessionRunner runs an `OpeningGoal({ external: true })` per
+  exercise (`openingRef`, made in the stable `onExerciseStarted`; `confirm` unless already placed and "Perfect" said;
+  `reentry` after a pause). It says "Perfect" / "That's better" when quiet and placed, takes her look's remarks
+  (`report`, before the calibration only), asks for the intro (`opening_intro`) after the check / scan, and opens the
+  reps (`opening_open`; `openingHolds()` joins the per-frame rep hold). ResumeGate is quiet while it runs. Next: step 4.
 
 ## The robotic voice on repeat runs (v0.104.4)
 
