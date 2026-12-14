@@ -43,7 +43,10 @@ export type MoveEvent =
   | { kind: "stop_log"; text: string }
   /** docs/OPENING.md step 3: the opening asks the screen for the exercise intro, and says the reps open. */
   | { kind: "opening_intro" }
-  | { kind: "opening_open" };
+  | { kind: "opening_open" }
+  /** docs/OPENING.md step 4 (v0.107.0), placement lost after the reps opened: placed again, and the reps open. */
+  | { kind: "reentry_placed" }
+  | { kind: "reentry_open" };
 
 export type CoachMove = {
   say?: CoachLine;

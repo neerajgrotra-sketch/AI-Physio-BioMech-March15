@@ -14,6 +14,7 @@ import type { SetupInput } from "./goals/setup";
 import type { FallInput } from "./goals/fall";
 import type { StopInput } from "./goals/stop";
 import type { OpeningInput } from "./goals/opening";
+import type { ReentryInput } from "./goals/reentry";
 
 export type SessionState = {
   /** Clock, ms (the screen's Date.now(); the simulator's own clock). */
@@ -42,6 +43,8 @@ export type SessionState = {
   stop?: StopInput;
   /** docs/OPENING.md: the opening's own input (the intro once written). */
   opening?: OpeningInput;
+  /** docs/OPENING.md step 4: placement lost after the reps opened (placed, the first problem, seen, posture). */
+  reentry?: ReentryInput;
 };
 
 export const EMPTY_SAMPLE: ReachSample = { off: null, straight: true, elev3d: null };

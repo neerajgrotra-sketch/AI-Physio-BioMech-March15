@@ -441,7 +441,11 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       // that posture's outline (v0.96.0, run A-F7435B4F).
       const step = invite.update(nowMs, postureNow, seenNow, false, tooClose);
       if (step.event) debugLog("STAND", `${step.event}${invite.choice ? ` (choice: ${invite.choice})` : ""}, posture ${invite.watch.get() ?? "?"}`);
-      if (step.say) voice.say({ source: "system", text: step.say.text, key: step.say.key });
+      // docs/OPENING.md step 4 (v0.107.0, run A-84145236 round 5: "You're standing now… let me fit the outline" over the
+      // hands-cut line, "You've sat down… fit the outline" as the patient lifted): once the session runs, a change of
+      // posture is the re-entry goal's to say (with its next instruction), not a line of its own.
+      if (step.say && quietPostureRef.current && flowRef.current.phase === "running") debugLog("STAND", `not said (the session's owner says it if needed): ${step.say.text}`);
+      else if (step.say) voice.say({ source: "system", text: step.say.text, key: step.say.key });
       // v0.97.0: a change of posture is followed, not re-placed: the tracker unplaces them only if the exercise can no
       // longer be measured from where they are now.
     }
@@ -618,14 +622,17 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
 
   /** v0.45.1: the hands went out of the top of the picture during a rep: drop placement at once (reps stop) and
    *  ask for room above the head before carrying on. */
-  const noteHandsCut = useCallback(() => {
+  const quietPostureRef = useRef(false);
+  /** docs/OPENING.md step 4: the re-entry goal owns placement once the reps are open (posture lines, the hands-cut line). */
+  const setReentryOwner = useCallback((on: boolean) => { quietPostureRef.current = on; }, []);
+  const noteHandsCut = useCallback((speak = true) => {
     if (!flowRef.current.handsCut()) return;
     positionTrackerRef.current.reset();
     const failed: PrerequisiteResult = { allMet: false, failures: [{ id: "tilt_up", patientMessage: HANDS_CUT_LINE, retryMessage: "Move back a little, or tilt the camera up.", clinicalNote: "position: hands out of the top of the picture during a rep" }] };
     prerequisiteResultRef.current = failed;
     setPrerequisiteResult(failed);
     debugLog("hands cut", "hands out of the top of the picture during a rep: placing again");
-    voice.say({ source: "system", text: HANDS_CUT_LINE, key: "tilt_up" });
+    if (speak) voice.say({ source: "system", text: HANDS_CUT_LINE, key: "tilt_up" });
   }, []);
 
   /** v0.104.3: after a pause, the patient may have moved (run A-84145236: closer, then paused): place them again. */
@@ -690,6 +697,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     setupCheckedFor,
     familyOf,
     noteHandsCut,
+    setReentryOwner,
     recheckPlacement,
     // New: prerequisite gate — read by useInferenceLoop via ref,
     // by SessionRunner via state
