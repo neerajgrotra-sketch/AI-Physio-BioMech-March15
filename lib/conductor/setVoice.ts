@@ -76,6 +76,8 @@ export type SetLine = {
   tag?: string;
   /** Extra condition, asked with the latest moment (e.g. the arm still up for "and down"). */
   still?: (s: SetMoment) => boolean;
+  /** v0.108.3: the line is over once this holds (steady `OVER_STEADY_MS`), even while it is being said: it is cut. */
+  over?: (s: SetMoment) => boolean;
   /** Told once whether it was handed to the voice (true) or dropped here (false, with why). */
   onDone?: (handed: boolean, why?: string) => void;
 };
@@ -91,7 +93,13 @@ export type SetMoment = {
   voiceBusy: boolean;
   /** The exercise (queue index): lines for the last one go when it changes, but its wrap-up. */
   exercise?: number;
+  /** The rep coach sees the wrong arm or leg moving, or a lean the wrong way, right now. */
+  wrongLimb?: boolean;
 };
+
+/** v0.108.3 (run A-66952209, the owner: "Leena keeps delivering the full voice notes … it should adapt fast"): how long
+ *  a line's `over` must hold before it is cut (a flicker of the reading doesn't cut it). */
+export const OVER_STEADY_MS = 400;
 
 type Waiting = SetLine & { at: number; id: number };
 export type SetEvent = { what: "said" | "dropped"; kind: SetKind; tag?: string; text: string; why?: string };
@@ -110,7 +118,7 @@ export class SetVoice {
   private readySince: number | null = null;
   /** Attempts ended so far (counted or missed), and the last line handed to the voice with the attempt it was for. */
   private attempt = 0;
-  private playing: { kind: SetKind; source: VoiceSource; attempt: number } | null = null;
+  private playing: { kind: SetKind; source: VoiceSource; attempt: number; text: string; whileHeld?: boolean; over?: (s: SetMoment) => boolean; overSince: number | null } | null = null;
   private exercise: number | undefined = undefined;
 
   /** A part asks to say something. The newest of a kind replaces the one waiting. */
@@ -190,12 +198,32 @@ export class SetVoice {
       const p = this.playing;
       const stop = w.kind === "hold" && s.voiceBusy && p && p.kind === "correction" && p.attempt < this.attempt ? [p.source] : undefined;
       if (stop) this.events.push({ what: "dropped", kind: "correction", text: "(the one still playing)", why: "about the last attempt; the next one's hold started" });
-      this.playing = { kind: w.kind, source: w.source ?? DEFAULT_SOURCE[w.kind], attempt: this.attempt };
+      this.playing = { kind: w.kind, source: w.source ?? DEFAULT_SOURCE[w.kind], attempt: this.attempt, text: w.text, whileHeld: w.whileHeld, over: w.over, overSince: null };
       this.events.push({ what: "said", kind: w.kind, tag: w.tag, text: w.text });
       w.onDone?.(true);
       return { line: w, stillWanted: () => this.latest === null || this.fits(w, this.latest), stop };
     }
     return null;
+  }
+
+  /** v0.108.3 (run A-66952209): each frame, before `step`: is the line being said no longer true? A wrong-arm
+   *  correction went on for 5 s after the patient had already switched arms, and the good lift's hold count waited
+   *  behind it and expired, three times. Cut: a line whose `over` has held `OVER_STEADY_MS`; a correction once a hold has
+   *  started (the patient is doing it right now), unless it is about the hold itself (`whileHeld`). */
+  stale(s: SetMoment): { source: VoiceSource; why: string } | null {
+    const p = this.playing;
+    if (!p) return null;
+    if (!s.voiceBusy) { this.playing = null; return null; }
+    let why: string | null = null;
+    if (p.over) {
+      if (p.over(s)) { p.overSince ??= s.now; if (s.now - p.overSince >= OVER_STEADY_MS) why = "no longer true"; }
+      else p.overSince = null;
+    }
+    if (!why && p.kind === "correction" && !p.whileHeld && s.phase === "holding") why = "they are doing it right: the hold started";
+    if (!why) return null;
+    this.playing = null;
+    this.events.push({ what: "dropped", kind: p.kind, text: p.text, why: `cut while being said: ${why}` });
+    return { source: p.source, why };
   }
 
   /** Is a line of this kind waiting? */

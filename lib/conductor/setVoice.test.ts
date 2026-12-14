@@ -231,3 +231,65 @@ describe("round 6 (v0.108.1)", () => {
     expect(repCueOf("wrongArm").phases).toBeUndefined();
   });
 });
+
+describe("round 7 (v0.108.3): a correction stops once it's no longer true", () => {
+  // Run A-66952209: "That's your right arm. Rest it down and lift your left arm." went on 5 s after the patient had
+  // switched arms; the good lift's "Hold… 3… 2… 1." waited behind it and expired, three times.
+  const WRONG = "That's your right arm. Rest it down and lift your left arm.";
+  function run(o: { wrongUntil: number; phaseAt: (t: number) => RepPhase; holdAt?: number; ms: number }) {
+    let now = 0;
+    const eng = new Pretend(() => now);
+    const voice = new SpeechDirector(eng, () => now);
+    voice.setStage("exercise");
+    const heard: string[] = []; const cut: string[] = [];
+    voice.setLogger((ev, _s, text) => { if (ev === "said") heard.push(text); if (ev === "cut") cut.push(text); });
+    const v = new SetVoice();
+    let cutAt: number | null = null;
+    for (now = 0; now <= o.ms; now += 33) {
+      eng.run(now); voice.tick();
+      if (now === 0) v.propose({ ...repCueOf("wrongArm"), text: WRONG, over: (s) => s.wrongLimb === false }, now);
+      if (o.holdAt !== undefined && now >= o.holdAt && now < o.holdAt + 33) v.propose({ kind: "hold", text: "Hold… 3… 2… 1." }, now);
+      const moment: SetMoment = { now, inSet: true, phase: o.phaseAt(now), held: false, voiceBusy: voice.busy(), exercise: 0, wrongLimb: now < o.wrongUntil };
+      const c = v.stale(moment);
+      if (c) { voice.stopOwn([c.source], c.why); cutAt ??= now; }
+      const out = v.step(moment);
+      if (out) voice.say({ source: out.line.source ?? DEFAULT_SOURCE[out.line.kind], text: out.line.text, interrupt: ["correction", "hold", "praise"].includes(out.line.kind), stillWanted: out.stillWanted });
+    }
+    return { heard, cut, cutAt };
+  }
+
+  it("the wrong arm comes down: the correction is cut soon after, not played to the end", () => {
+    const r = run({ wrongUntil: 1200, phaseAt: () => "ready", ms: 6000 });
+    expect(r.heard).toEqual([WRONG]);
+    expect(r.cut).toContain(WRONG);
+    expect(r.cutAt).toBeGreaterThanOrEqual(1200 + 400);
+    expect(r.cutAt).toBeLessThan(1200 + 600);
+  });
+
+  it("they switch arms and hold: the hold count is heard, the correction cut", () => {
+    const phaseAt = (t: number): RepPhase => t < 1200 ? "ready" : t < 2400 ? "lifting" : "holding";
+    const r = run({ wrongUntil: 1200, phaseAt, holdAt: 2400, ms: 7000 });
+    expect(r.heard).toEqual([WRONG, "Hold… 3… 2… 1."]);
+    expect(r.cut).toContain(WRONG);
+  });
+
+  it("a flicker of the reading doesn't cut it: the wrong arm still up, it plays on", () => {
+    const r = run({ wrongUntil: 99999, phaseAt: () => "ready", ms: 6000 });
+    expect(r.cut).toEqual([]);
+  });
+
+  it("a correction about the hold itself (whileHeld) isn't cut by a hold", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "correction", text: "It's okay, bring it down and take a breather.", whileHeld: true }, 0);
+    expect(v.step(m(0, "ready", { held: true }))).not.toBeNull();
+    expect(v.stale(m(500, "holding", { voiceBusy: true }))).toBeNull();
+  });
+
+  it("a plane correction is cut once the hold starts (they brought the arm in front)", () => {
+    const v = new SetVoice();
+    v.propose({ ...repCueOf("plane"), text: "Bring your arm in front of you." }, 0);
+    expect(v.step(m(0, "top"))).not.toBeNull();
+    expect(v.stale(m(300, "top", { voiceBusy: true }))).toBeNull();
+    expect(v.stale(m(600, "holding", { voiceBusy: true }))?.source).toBe("correction");
+  });
+});

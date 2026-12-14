@@ -147,13 +147,20 @@ const browserEngine: VoiceEngine = {
 let naturalOn = true;
 let sessionId: string | null = null;
 let onNaturalLog: ((what: string) => void) | undefined;
+const refusals = new Set<string>();
 const natural = new NaturalEngine({
   fetchAudio: async (text, signal) => {
     const r = await fetch("/api/tts", {
       method: "POST", headers: { "Content-Type": "application/json" }, signal,
       body: JSON.stringify({ text: forSpeech(text), sessionId }),
     });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      // v0.108.3: say why, once per reason (run A-66952209: OpenAI was out of credits and the log only said "failed").
+      let why = `${r.status}`;
+      try { const j = await r.json(); why = `${r.status} ${j?.error ?? ""} ${String(j?.detail ?? "").replace(/\s+/g, " ").slice(0, 160)}`.trim(); } catch { /* not JSON */ }
+      if (!refusals.has(why)) { refusals.add(why); onNaturalLog?.(`natural voice refused: ${why}`); }
+      return null;
+    }
     return URL.createObjectURL(await r.blob());
   },
   player: (url, r, text) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
 import type { ExercisePrescription } from "@/lib/types/exercise";
-import { makeSetupPlan, metresFor, seatFor, setupPlanLines, stationsOf } from "./setupPlan";
+import { distanceWords, makeSetupPlan, metresFor, seatFor, setupPlanLines, stationsOf } from "./setupPlan";
 import { MemoryRecorder, roomFrom } from "./setupMemory";
 
 const rx = (slug: string, name: string, station: string, setup: Record<string, unknown> = {}): ExercisePrescription => {
@@ -29,7 +29,7 @@ describe("the set-up plan (v0.103.0, docs/LEENA.md M2)", () => {
       mobility: { aids: ["chair_arms"] }, memory: null, standOffer: null,
     });
     expect(p.seat).toBe("in a steady chair with arms");
-    expect(p.stations[0].line).toMatch(/^Sit in a steady chair with arms facing the screen, about [\d.]+ metres back, so I can see/);
+    expect(p.stations[0].line).toMatch(/^Sit in a steady chair with arms facing the screen, about [\d.]+ metres? \(about \d+ feet\) back, so I can see/);
     expect(p.card.steps[0]).toBe(p.stations[0].line);
     expect(p.say).not.toContain("so I can see");
     expect(p.remembered).toBe(false);
@@ -109,7 +109,7 @@ describe("v0.104.1 (run A-22AEC991)", () => {
     // v0.104.3 (run A-84145236): explained as a choice, with why, not "Sit … or stand …" as an order.
     expect(offer.say).toMatch(/^The exercise you're about to do can be done sitting or standing, and your profile says either is fine for you/);
     expect(offer.say).toContain("If you sit, use a steady chair without wheels.");
-    expect(offer.say).toMatch(/Face the screen, about [\d.]+ metres back\./);
+    expect(offer.say).toMatch(/Face the screen, about [\d.]+ metres? \(about \d+ feet\) back\./);
     expect(offer.offersStanding).toBe(true);
     expect(makeSetupPlan({ stations: st, mobility: {}, memory: null, standOffer: null }).offersStanding).toBe(false);
     expect(makeSetupPlan({ stations: st, mobility: { standing: "cannot" }, memory: null, standOffer: "soft" }).offersStanding).toBe(false);

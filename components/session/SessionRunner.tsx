@@ -2372,7 +2372,13 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         if (extra) {
           // A safety issue still comes first; otherwise the new line replaces the look's usual one.
           const safety = line && v.issues.some((i: any) => ["unsafe_chair", "no_space", "trip_hazard", "aid_out_of_reach"].includes(i.kind));
-          voice.say({ source: "system", text: safety ? `${line} ${extra}` : extra, key: "stuck" });
+          // v0.108.3 (run A-66952209): the picture is seconds old; a refused lift's line ("Could you lift your left arm…")
+          // was said after the patient had already lifted the right one. It is said only while the check still waits
+          // for a lift (no lift under way or taken since).
+          const rcNow = reachRef.current;
+          const waitsForLift = kind === "lift_refused" ? () => !!rcNow && reachRef.current === rcNow && rcNow.stage === "intro" : undefined;
+          if (waitsForLift && !waitsForLift()) { writeDebugLog("info", "STUCK", `Not said (they have lifted since): "${extra}"`); return; }
+          voice.say({ source: "system", text: safety ? `${line} ${extra}` : extra, key: "stuck", stillWanted: waitsForLift });
           return;
         }
       }
@@ -3105,7 +3111,7 @@ At most two short natural spoken sentences. No lists.`
       if (!on) return;
       const sv = setVoiceRef.current;
       const running = sessionPhaseRef.current === "running" && !flowRef.current.over && !restScreenRef.current;
-      const out = sv.step({
+      const moment = {
         now,
         inSet: running,
         phase: (ghostPhaseInfRef.current as RepPhase) ?? "ready",
@@ -3113,7 +3119,12 @@ At most two short natural spoken sentences. No lists.`
         held: frozenNowRef.current !== null || reentryHolds() || reachRef.current !== null || inferenceLoop.standingInSeated(),
         voiceBusy: voice.busy(),
         exercise: sessionQueue.getActiveQueueIndex(),
-      });
+        wrongLimb: repCoachRef.current.wrongArmNow || repCoachRef.current.wrongWayNow,
+      };
+      // v0.108.3: a line no longer true is cut while being said (a wrong-arm correction after the patient switched).
+      const cut = sv.stale(moment);
+      if (cut) voice.stopOwn([cut.source], cut.why);
+      const out = sv.step(moment);
       for (const e of sv.takeEvents()) writeDebugLog(e.what === "said" ? "info" : "warning", "SET", setEventLine(e));
       if (out) {
         const l = out.line;
@@ -4212,7 +4223,9 @@ At most two short natural spoken sentences. No lists.`
         if (line && !pushing) {
           const k = repCoachRef.current.lastKind;
           const src = k === "wrongArm" || k === "wrongWay" || k === "plane" ? "correction" : "coach";
-          sayInSet({ ...repCueOf(k), text: line, source: src, tag: k ?? undefined }, { source: src, text: line });
+          // v0.108.3: a wrong-arm (or wrong-way) correction is over once the wrong limb is no longer moving.
+          const over = k === "wrongArm" || k === "wrongWay" ? (m: { wrongLimb?: boolean }) => m.wrongLimb === false : undefined;
+          sayInSet({ ...repCueOf(k), text: line, source: src, tag: k ?? undefined, over }, { source: src, text: line });
           // A wrong move: Leena shakes her head and wags a hand ("no, no") while she says it (v0.30.0).
           if (k === "wrongArm" || k === "wrongWay" || k === "plane" || k === "straight" || k === "both") noStartRef.current = performance.now();
         }
