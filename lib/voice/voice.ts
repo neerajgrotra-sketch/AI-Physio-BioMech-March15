@@ -106,9 +106,43 @@ export function mouthLevel(nowMs: number): number {
   return envelope.update(target, dt);
 }
 
+// v0.109.1 (run A-635414C9: the first line came in the browser's default voice, a man's, then Leena's): the browser
+// loads its voices a moment after the page opens, and a line said before then gets the default voice. The first line
+// waits for them, at most VOICES_WAIT_MS.
+const VOICES_WAIT_MS = 1200;
+let voicesReady = false;
+let voicesWaiters: Array<() => void> = [];
+function voicesLoaded() {
+  if (voicesReady) return;
+  voicesReady = true;
+  const w = voicesWaiters; voicesWaiters = [];
+  w.forEach((f) => f());
+}
+if (typeof window !== "undefined" && window.speechSynthesis) {
+  if (window.speechSynthesis.getVoices().length > 0) voicesReady = true;
+  else window.speechSynthesis.addEventListener?.("voiceschanged", () => {
+    if (window.speechSynthesis.getVoices().length > 0) voicesLoaded();
+  });
+}
+let speakToken = 0;
+
 const browserEngine: VoiceEngine = {
   speak(text, onEnd, onStart) {
     if (typeof window === "undefined" || !window.speechSynthesis) { onEnd(); return; }
+    if (!voicesReady && window.speechSynthesis.getVoices().length > 0) voicesReady = true;
+    if (!voicesReady) {
+      const token = ++speakToken;
+      let gone = false;
+      const go = () => {
+        if (gone) return; gone = true;
+        if (token !== speakToken) { onEnd(); return; } // cancelled while waiting
+        voicesReady = true;
+        browserEngine.speak(text, onEnd, onStart);
+      };
+      voicesWaiters.push(go);
+      window.setTimeout(go, VOICES_WAIT_MS);
+      return;
+    }
     const u = new SpeechSynthesisUtterance(forSpeech(text));
     u.rate = rate;
     u.pitch = 1;
@@ -140,6 +174,7 @@ const browserEngine: VoiceEngine = {
     window.speechSynthesis.speak(u);
   },
   cancel() {
+    speakToken++;
     current = null;
     audible = false;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
