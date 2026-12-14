@@ -84,8 +84,18 @@ export type NaturalDeps = {
   log?: (what: string) => void;
 };
 
+/** v0.108.3 (run A-66952209, the owner: "it flip-flopped between the two voices"): the speech service refused every
+ *  line it hadn't made before (OpenAI: out of credits), so lines made earlier played in Marin and every new one in the
+ *  browser's voice, line by line. After `DOWN_AFTER` failed fetches in a row the natural voice is off for the rest of
+ *  the page: every line, made before or not, in the browser's voice, one voice throughout. */
+export const DOWN_AFTER = 3;
+
 export class NaturalEngine implements VoiceEngine {
   private cache = new Map<string, Promise<string | null>>();
+  private fails = 0;
+  private down = false;
+  /** The natural voice gave up for this page (the speech service kept refusing). */
+  isDown(): boolean { return this.down; }
   private token = 0;
   private playing: Player | null = null;
 
@@ -97,12 +107,13 @@ export class NaturalEngine implements VoiceEngine {
   /** Fetches lines ahead so they play without a wait. v0.42.4: a few at a time (`PRELOAD_AT_ONCE`), so a long list
    *  doesn't hold up the lines being said now. */
   preload(texts: string[]) {
-    if (!this.d.enabled()) return;
+    if (!this.d.enabled() || this.down) return;
     for (const t of texts.flatMap((x) => splitLine(x))) if (!this.cache.has(t) && !this.waiting.includes(t)) this.waiting.push(t);
     this.pump();
   }
 
   private pump() {
+    if (this.down) { this.waiting = []; return; }
     while (this.inFlight < PRELOAD_AT_ONCE && this.waiting.length) {
       const t = this.waiting.shift()!;
       if (this.cache.has(t)) continue;
@@ -118,7 +129,15 @@ export class NaturalEngine implements VoiceEngine {
       const timer = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS * 4); // a preload may take longer than a live line
       p = this.d.fetchAudio(text, ac.signal).catch(() => null).finally(() => clearTimeout(timer));
       // A failed fetch is forgotten, so the line is tried again next time.
-      p.then((url) => { if (!url) this.cache.delete(text); });
+      p.then((url) => {
+        if (url) { this.fails = 0; return; }
+        this.cache.delete(text);
+        if (++this.fails >= DOWN_AFTER && !this.down) {
+          this.down = true;
+          this.waiting = [];
+          this.d.log?.(`natural voice off for this session: ${this.fails} lines refused in a row; the browser voice says every line from now on`);
+        }
+      });
       this.cache.set(text, p);
     }
     return p;
@@ -127,7 +146,7 @@ export class NaturalEngine implements VoiceEngine {
   private cancels = 0;
 
   speak(text: string, onEnd: () => void, onStart?: () => void, limit?: StartLimit): void {
-    if (!this.d.enabled()) { this.d.fallback.speak(text, onEnd, onStart); return; }
+    if (!this.d.enabled() || this.down) { this.d.fallback.speak(text, onEnd, onStart); return; }
     const parts = splitLine(text);
     if (parts.length <= 1) { this.speakOne(parts[0] ?? text, onEnd, onStart, limit); return; }
     // v0.106.1: a long line in parts, all fetched now, played one after another; cancel() stops the rest.
@@ -160,9 +179,9 @@ export class NaturalEngine implements VoiceEngine {
       if (!cached && took > SLOW_LOG_MS && url) this.d.log?.(`natural voice took ${took} ms`);
       if (settled || token !== this.token) return; // cancelled, or given up on
       settled = true;
-      if (!url) {
+      if (!url || this.down) {
         if (limit && took > limit.withinMs) { this.d.log?.("natural voice failed, too late for the browser voice: line skipped"); limit.onLate(took); return; }
-        this.d.log?.("natural voice failed: browser voice");
+        if (!this.down) this.d.log?.("natural voice failed: browser voice");
         this.d.fallback.speak(text, onEnd, onStart);
         return;
       }

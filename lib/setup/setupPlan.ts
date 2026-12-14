@@ -66,6 +66,12 @@ export type SetupPlan = {
 const SPAN_FOR: Record<string, number> = { full_standing: 2.3, full_seated: 1.8, torso_and_hips: 1.5, upper_body: 1.2 };
 const TAN20 = Math.tan((20 * Math.PI) / 180);
 
+/** v0.108.3 (the owner: "when Leena says 2 meters back can she also say feet?"): metres and feet, in words. */
+export function distanceWords(m: number): string {
+  const feet = Math.round(m * 3.28084);
+  return `${m} ${m === 1 ? "metre" : "metres"} (about ${feet} feet)`;
+}
+
 /** About how far back to be, rounded to half a metre (between 1 and 3.5). */
 export function metresFor(coverage: PositionSetup["coverage"], posture: PlanPosture, reachUp: boolean): number {
   const key = coverage === "full_body" ? (posture === "seated" ? "full_seated" : "full_standing") : coverage;
@@ -92,7 +98,7 @@ function stationLine(s: Omit<StationSetup, "line">, seatWords: string | null): s
   const face = s.view === "front" ? "facing the screen"
     : `side on, with your ${s.side ?? "right"} side toward the screen`;
   const extra = s.mustSee.filter((p) => !COVERED[s.coverage].includes(p)).map((p) => POINT_WORDS[p]);
-  return `${how} ${face}, about ${s.metres} metres back, so I can see ${join([COVER_WORDS[s.coverage], ...extra])}.`;
+  return `${how} ${face}, about ${distanceWords(s.metres)} back, so I can see ${join([COVER_WORDS[s.coverage], ...extra])}.`;
 }
 
 const ROOM_FIX: Array<[(r: NonNullable<SetupMemory["room"]>) => boolean, string]> = [
@@ -164,7 +170,7 @@ export function makeSetupPlan(o: {
   // either posture offered, she explains the choice and why, then where to be; never "Sit … or stand …" as an order.
   const offered = !!first && !!o.standOffer && able && first.posture === "either";
   const where = first
-    ? `Face the screen${first.view === "side" ? ` side on, with your ${first.side ?? "right"} side toward it` : ""}, about ${first.metres} metres back.`
+    ? `Face the screen${first.view === "side" ? ` side on, with your ${first.side ?? "right"} side toward it` : ""}, about ${distanceWords(first.metres)} back.`
     : "";
   const choice = offered
     ? `${first!.exercises.length > 1 ? "The exercises you're about to do" : "The exercise you're about to do"} can be done sitting or standing, and your profile says either is fine for you, so choose whichever feels steadier today.${seatRaw ? ` If you sit, ${seatRaw.replace(/^(on|in) /, "use ")}.` : ""} ${where}`

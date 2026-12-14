@@ -2792,3 +2792,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `currentTime / duration`; the browser voice's word boundaries), and the caption is the sentence the sound has reached
   (`sentenceAt` in lib/coach/leena.ts); between lines the last sentence stays. The guessed pace is kept only when the
   progress isn't known.
+
+## Fixes from run A-66952209 (v0.108.3, the owner: "Leena voice broke between Leena's voice and a computer voice … she keeps delivering the full voice notes … it should adapt fast")
+
+- The voice flip-flop: OpenAI's speech API answered 429 "You have no credits remaining" (`credit_balance_exhausted`) to
+  every line, so lines made in an earlier run (cached) played in Marin and every new one in the browser's voice. Credits
+  must be added in OpenAI's billing. Meanwhile one voice: `NaturalEngine` turns the natural voice off for the page after
+  `DOWN_AFTER` 3 failed fetches in a row (`isDown`; every line, cached or not, in the browser voice; making lines ahead
+  stops), and voice.ts logs the service's reason once ("natural voice refused: 502 Speech service: 429 …").
+- Corrections that adapt: a set line can carry `over` (SetVoice), and `stale(moment)` (SessionRunner, every frame
+  before `step`) cuts the line being said once `over` has held `OVER_STEADY_MS` 0.4 s, and cuts any correction once a
+  hold starts (the patient is doing it right; not a `whileHeld` one). Wrong-arm and wrong-way corrections are over once
+  the rep coach no longer sees the wrong limb (`SetMoment.wrongLimb`). That run: three 5 s wrong-arm corrections played
+  on after the patient switched arms, and the good lift's hold count waited behind each and expired.
+- The stuck look's line for a refused calibration lift ("Could you lift your left arm…") is said only while the check
+  still waits for a lift: the picture is seconds old and the patient had already lifted the right arm.
+- Distances in feet too: `distanceWords` (setupPlan.ts), "about 2 metres (about 7 feet) back".

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { NaturalEngine, GIVE_UP_MS, PART_CHARS, PRELOAD_AT_ONCE, splitLine, type Player } from "./naturalEngine";
+import { NaturalEngine, DOWN_AFTER, GIVE_UP_MS, PART_CHARS, PRELOAD_AT_ONCE, splitLine, type Player } from "./naturalEngine";
 
 function setup(fetchAudio: (t: string) => Promise<string | null>) {
   const said: string[] = [];
@@ -156,5 +156,36 @@ describe("NaturalEngine (the natural voice)", () => {
     for (let i = 0; i < 5; i++) await flush();
     expect(played.length).toBe(1);
     expect(ended).not.toHaveBeenCalled();
+  });
+});
+
+describe("one voice when the speech service keeps refusing (v0.108.3, run A-66952209)", () => {
+  it("after DOWN_AFTER refusals in a row, every line is the browser voice, even one made earlier", async () => {
+    let ok = true;
+    const { e, said, played } = setup(async (t) => (ok ? `blob:${t}` : null));
+    e.speak("Hold it there.", () => {}); await flush();          // made while the service worked
+    expect(played).toEqual(["blob:Hold it there."]);
+    ok = false;
+    for (let i = 0; i < DOWN_AFTER; i++) { e.speak(`New line ${i}.`, () => {}); await flush(); await flush(); }
+    expect(e.isDown()).toBe(true);
+    e.speak("Hold it there.", () => {}); await flush();          // cached, but no longer Marin
+    expect(played).toEqual(["blob:Hold it there."]);
+    expect(said[said.length - 1]).toBe("Hold it there.");
+  });
+
+  it("a refusal between good lines doesn't turn it off", async () => {
+    let n = 0;
+    const { e } = setup(async (t) => (++n % 2 === 0 ? null : `blob:${t}`));
+    for (let i = 0; i < 6; i++) { e.speak(`Line ${i}.`, () => {}); await flush(); await flush(); }
+    expect(e.isDown()).toBe(false);
+  });
+
+  it("stops making lines ahead once off", async () => {
+    const f = vi.fn(async () => null);
+    const { e } = setup(f);
+    e.preload(Array.from({ length: 40 }, (_, i) => `Ahead ${i}.`));
+    for (let i = 0; i < 10; i++) await flush();
+    expect(e.isDown()).toBe(true);
+    expect(f.mock.calls.length).toBeLessThan(40);
   });
 });
