@@ -13,6 +13,7 @@ import type { Frame } from "@/lib/session/scanQuality";
 import type { SetupInput } from "./goals/setup";
 import type { FallInput } from "./goals/fall";
 import type { StopInput } from "./goals/stop";
+import type { OpeningInput } from "./goals/opening";
 
 export type SessionState = {
   /** Clock, ms (the screen's Date.now(); the simulator's own clock). */
@@ -39,6 +40,8 @@ export type SessionState = {
   fall?: FallInput;
   /** v0.83.0: the stop check's input (the patient's frame, the End session / Carry on buttons). */
   stop?: StopInput;
+  /** docs/OPENING.md: the opening's own input (the intro once written). */
+  opening?: OpeningInput;
 };
 
 export const EMPTY_SAMPLE: ReachSample = { off: null, straight: true, elev3d: null };
