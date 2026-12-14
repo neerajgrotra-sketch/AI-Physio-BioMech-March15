@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { NaturalEngine, GIVE_UP_MS, PRELOAD_AT_ONCE, type Player } from "./naturalEngine";
+import { NaturalEngine, GIVE_UP_MS, PART_CHARS, PRELOAD_AT_ONCE, splitLine, type Player } from "./naturalEngine";
 
 function setup(fetchAudio: (t: string) => Promise<string | null>) {
   const said: string[] = [];
@@ -109,5 +109,52 @@ describe("NaturalEngine (the natural voice)", () => {
     e.speak("Hold it there.", () => {}, undefined, { withinMs: 0, onLate: late }); await flush();
     expect(played).toEqual(["blob:Hold it there."]);
     expect(late).not.toHaveBeenCalled();
+  });
+
+  // v0.106.1 (run A-84145236 round 4): the greeting with the set-up words came to over 600 characters, was refused by
+  // the speech service, and the robotic voice read it.
+  const LONG = "Back for round four, you're on a roll today! We'll do a few more easy lifts with your right arm for your mobility, but if you're feeling tired at all, we'll just stop, no fuss. "
+    + "The exercise you're about to do can be done sitting or standing, and your profile says either is fine for you, so choose whichever feels steadier today. If you sit, use a steady chair without wheels. Face the screen, about 2 metres back. "
+    + "Last time your chair could roll or swivel. A steady chair without wheels is safer. Last time there was bright light behind you. "
+    + "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise. I'll also take a quick look at your set-up.";
+
+  it("splits a long line into whole sentences under the limit", () => {
+    const parts = splitLine(LONG);
+    expect(LONG.length).toBeGreaterThan(600);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts) { expect(p.length).toBeLessThanOrEqual(PART_CHARS); expect(p).toMatch(/[.!?]$/); }
+    expect(parts.join(" ")).toBe(LONG.replace(/\s+/g, " ").trim());
+    expect(splitLine("Hold it there.")).toEqual(["Hold it there."]);
+    const run = ("word ".repeat(200)).trim();
+    for (const p of splitLine(run)) expect(p.length).toBeLessThanOrEqual(PART_CHARS);
+    expect(splitLine(run).join(" ")).toBe(run);
+  });
+
+  it("says a long line in parts, all in the natural voice, then ends once", async () => {
+    const f = vi.fn(async (t: string) => (t.length > 600 ? null : `blob:${t}`));
+    const { e, played, said } = setup(f);
+    const ended = vi.fn();
+    e.speak(LONG, ended);
+    for (let i = 0; i < 10; i++) await flush();
+    expect(said).toEqual([]);
+    expect(played).toEqual(splitLine(LONG).map((p) => `blob:${p}`));
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops the rest of a long line on cancel", async () => {
+    const f = vi.fn(async (t: string) => `blob:${t}`);
+    const said: string[] = [];
+    const played: string[] = [];
+    let endFirst: (() => void) | null = null;
+    const player = (url: string): Player => ({ play: (start, end) => { played.push(url); start(); endFirst = end; }, stop: () => {} });
+    const e = new NaturalEngine({ fetchAudio: f, player, fallback: { speak: (t, end) => { said.push(t); end(); }, cancel: () => {} }, rate: () => 1, enabled: () => true });
+    const ended = vi.fn();
+    e.speak(LONG, ended); await flush(); await flush();
+    expect(played.length).toBe(1);
+    e.cancel();
+    endFirst!();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(played.length).toBe(1);
+    expect(ended).not.toHaveBeenCalled();
   });
 });

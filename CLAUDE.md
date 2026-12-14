@@ -2723,3 +2723,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   own, `app/api/portal/account`, `checkPortalPhone`), a new password (`auth.updateUser`, `checkPassword`), session video
   (VideoConsent, moved from Home), their physio (the primary on the care team) and clinic contact, the version.
   Billing: no payments in the portal (`billingLines`), the clinic's contact. `lib/portal/account.ts` (pure, tested).
+
+## Long lines in parts (v0.106.1, run A-84145236 round 4, the owner: "after Leena initialized, the robotic voice took over")
+
+- The greeting is joined to the camera line, which carries the set-up plan's words (sitting or standing, the chair,
+  the light, the camera, her look): over /api/tts's 600 characters, so it was refused (400) and the browser voice read
+  it (every run since the set-up plan, v0.103.0). `NaturalEngine` now says a long line in parts (`splitLine`: whole
+  sentences packed to at most `PART_CHARS` 400, then commas, then spaces), all fetched at once and played one after
+  another; `preload` makes the parts; `cancel` stops the rest.

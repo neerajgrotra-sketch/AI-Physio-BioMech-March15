@@ -18,6 +18,10 @@
 //     when it arrives.
 //   - v0.76.1: a line with a start limit (the director's `START_BY`: corrections, holds, counts, cues) whose audio
 //     isn't ready in time is skipped (`limit.onLate`) and never played late; a cached line plays at once.
+//   - v0.106.1 (run A-84145236 round 4, the owner: "after Leena initialized, the robotic voice took over"): the
+//     greeting joined to the set-up plan's words came to over /api/tts's 600 characters, was refused, and the
+//     browser voice read it. A long line is now said in parts (`splitLine`: whole sentences, at most `PART_CHARS`),
+//     each fetched at once and played one after another in the natural voice.
 // The browser parts (fetch, Audio) are passed in, so the logic is tested
 // without a browser (naturalEngine.test.ts).
 // ============================================================
@@ -35,6 +39,38 @@ export const giveUpAfter = (text: string) => Math.min(MAX_WAIT_MS, GIVE_UP_MS + 
 export const SLOW_LOG_MS = 2500;
 /** Lines made ahead at the same time. */
 export const PRELOAD_AT_ONCE = 6;
+
+/** v0.106.1: the longest part of a line sent to the speech service at once (the route takes 600; forSpeech can
+ *  lengthen a line a little, "reps" -> "repetitions"). */
+export const PART_CHARS = 400;
+
+/** A line in parts of at most `max` characters: whole sentences packed together, a sentence too long split at commas,
+ *  then at spaces. One part for a line that fits. */
+export function splitLine(text: string, max = PART_CHARS): string[] {
+  const t = text.trim().replace(/\s+/g, " ");
+  if (t.length <= max) return t ? [t] : [];
+  const pieces: string[] = [];
+  const cut = (s: string, sep: RegExp) => s.split(sep).filter(Boolean);
+  for (const sentence of cut(t, /(?<=[.!?…])\s+/)) {
+    if (sentence.length <= max) { pieces.push(sentence); continue; }
+    for (const clause of cut(sentence, /(?<=[,;:])\s+/)) {
+      if (clause.length <= max) { pieces.push(clause); continue; }
+      let cur = "";
+      for (const w of clause.split(" ")) {
+        if (cur && cur.length + 1 + w.length > max) { pieces.push(cur); cur = ""; }
+        cur = cur ? `${cur} ${w}` : w.slice(0, max);
+      }
+      if (cur) pieces.push(cur);
+    }
+  }
+  const parts: string[] = [];
+  for (const p of pieces) {
+    const last = parts[parts.length - 1];
+    if (last !== undefined && last.length + 1 + p.length <= max) parts[parts.length - 1] = `${last} ${p}`;
+    else parts.push(p);
+  }
+  return parts;
+}
 
 export type Player = { play(onStart: () => void, onEnd: () => void): void; stop(): void };
 export type NaturalDeps = {
@@ -62,7 +98,7 @@ export class NaturalEngine implements VoiceEngine {
    *  doesn't hold up the lines being said now. */
   preload(texts: string[]) {
     if (!this.d.enabled()) return;
-    for (const t of texts) if (!this.cache.has(t) && !this.waiting.includes(t)) this.waiting.push(t);
+    for (const t of texts.flatMap((x) => splitLine(x))) if (!this.cache.has(t) && !this.waiting.includes(t)) this.waiting.push(t);
     this.pump();
   }
 
@@ -88,8 +124,23 @@ export class NaturalEngine implements VoiceEngine {
     return p;
   }
 
+  private cancels = 0;
+
   speak(text: string, onEnd: () => void, onStart?: () => void, limit?: StartLimit): void {
     if (!this.d.enabled()) { this.d.fallback.speak(text, onEnd, onStart); return; }
+    const parts = splitLine(text);
+    if (parts.length <= 1) { this.speakOne(parts[0] ?? text, onEnd, onStart, limit); return; }
+    // v0.106.1: a long line in parts, all fetched now, played one after another; cancel() stops the rest.
+    for (const p of parts) this.audioFor(p);
+    const cancels = this.cancels;
+    const next = (i: number) => {
+      if (cancels !== this.cancels) return;
+      this.speakOne(parts[i], () => (i + 1 < parts.length ? next(i + 1) : onEnd()), i === 0 ? onStart : undefined, i === 0 ? limit : undefined);
+    };
+    next(0);
+  }
+
+  private speakOne(text: string, onEnd: () => void, onStart?: () => void, limit?: StartLimit): void {
     const token = ++this.token;
     const asked = Date.now();
     const cached = this.cache.has(text);
@@ -122,6 +173,7 @@ export class NaturalEngine implements VoiceEngine {
   }
 
   cancel(): void {
+    this.cancels++;
     this.token++;
     this.playing?.stop();
     this.playing = null;
