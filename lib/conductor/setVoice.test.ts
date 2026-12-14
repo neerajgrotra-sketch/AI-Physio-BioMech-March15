@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SetVoice, REMARK_AFTER_MS, REMARK_PAUSE_MS, type SetMoment, type RepPhase } from "./setVoice";
+import { SetVoice, repCueOf, REMARK_AFTER_MS, REMARK_PAUSE_MS, type SetMoment, type RepPhase } from "./setVoice";
 
 const m = (now: number, phase: RepPhase, o: Partial<SetMoment> = {}): SetMoment =>
   ({ now, inSet: true, phase, held: false, voiceBusy: false, exercise: 0, ...o });
@@ -183,5 +183,51 @@ describe("SetVoice with the voice: what the patient hears", () => {
       ms: 4000,
     });
     expect(heard).toEqual(["Keep your arm straight.", "That's out to the side."]);
+  });
+});
+
+describe("round 6 (v0.108.1)", () => {
+  it("the next attempt's hold count stops a correction about the last attempt still playing", () => {
+    let now = 0;
+    const eng = new Pretend(() => now);
+    const voice = new SpeechDirector(eng, () => now);
+    voice.setStage("exercise");
+    const heard: string[] = []; const cut: string[] = [];
+    voice.setLogger((ev, _s, text) => { if (ev === "said") heard.push(text); if (ev === "cut") cut.push(text); });
+    const v = new SetVoice();
+    const CORR = "That's out to the side. Lower your arm, and lift it forward, in front of you.";
+    const phaseAt = (t: number): RepPhase => t < 1600 ? "lifting" : t < 2500 ? "lowering" : t < 3400 ? "lifting" : "holding";
+    for (now = 0; now <= 7000; now += 33) {
+      eng.run(now); voice.tick();
+      if (now === 0) v.propose({ kind: "correction", text: CORR }, now);
+      if (now >= 1584 && now < 1617) v.attemptEnded(now, false);
+      if (now >= 3399 && now < 3432) v.propose({ kind: "hold", text: "Hold… 2… 1." }, now);
+      const out = v.step({ now, inSet: true, phase: phaseAt(now), held: false, voiceBusy: voice.busy(), exercise: 0 });
+      if (out) {
+        if (out.stop) voice.stopOwn(out.stop, "the next attempt's hold");
+        voice.say({ source: out.line.source ?? DEFAULT_SOURCE[out.line.kind], text: out.line.text, interrupt: ["correction", "hold", "praise"].includes(out.line.kind), stillWanted: out.stillWanted });
+      }
+    }
+    expect(heard).toEqual([CORR, "Hold… 2… 1."]);
+    expect(cut).toContain(CORR);
+  });
+
+  it("a form correction waits while the hold is still running, and goes if the rep counts", () => {
+    const v = new SetVoice();
+    v.propose({ ...repCueOf("plane"), text: "Bring your arm in front of you." }, 0);
+    expect(v.step(m(0, "holding"))).toBeNull();
+    v.attemptEnded(900, true);
+    expect(v.has("correction")).toBe(false);
+  });
+
+  it("…and is said once the hold pauses for it (phase top)", () => {
+    const v = new SetVoice();
+    v.propose({ ...repCueOf("plane"), text: "Bring your arm in front of you." }, 0);
+    expect(v.step(m(0, "holding"))).toBeNull();
+    expect(v.step(m(500, "top"))!.line.kind).toBe("correction");
+  });
+
+  it("a wrong-arm call is about now, in any phase", () => {
+    expect(repCueOf("wrongArm").phases).toBeUndefined();
   });
 });

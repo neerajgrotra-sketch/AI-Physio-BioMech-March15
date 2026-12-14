@@ -3117,6 +3117,7 @@ At most two short natural spoken sentences. No lists.`
       for (const e of sv.takeEvents()) writeDebugLog(e.what === "said" ? "info" : "warning", "SET", setEventLine(e));
       if (out) {
         const l = out.line;
+        if (out.stop) voice.stopOwn(out.stop, "the next attempt's hold");
         const cuts: SetKind[] = ["correction", "hold", "praise"];
         voice.say({ source: l.source ?? DEFAULT_SOURCE[l.kind], text: l.text, key: l.key, interrupt: cuts.includes(l.kind), stillWanted: out.stillWanted });
       }

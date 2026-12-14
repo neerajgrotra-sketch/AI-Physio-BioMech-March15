@@ -2772,3 +2772,14 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   by file with its reason (`VOICE_CALLS`; a new one fails until listed), the browser's speech only in voice.ts and the
   Coach Lab. A new line during a set goes through `sayInSet`.
 
+
+## Fixes from run A-84145236 round 6 (v0.108.1, the first run with one voice during the set)
+
+- A correction about one attempt ("That's out to the side. Lower your arm…", ~5 s) played on through the next attempt's
+  hold, and the hold count waited behind it and expired. `SetVoice` counts attempts (`attemptEnded`) and remembers what
+  it last handed over (`playing`): the next attempt's hold count stops a correction from an earlier attempt (`step`
+  returns `stop`, SessionRunner `voice.stopOwn`). A correction still waiting goes when the attempt ends (not a breather's).
+- "Bring your arm in front of you." cut the count of a rep that then counted: the rep coach's plane call fired 0.7 s into
+  a sideways drift while the hold's 1 s slip grace was still running. `repCueOf`: a plane correction is for ready /
+  lifting / top (the hold paused for it), and straight / both cues for lifting / top, never during a running hold.
+- Not tested in that run: placement lost mid-set (step 4, `ReentryGoal`); the patient stayed in place.
