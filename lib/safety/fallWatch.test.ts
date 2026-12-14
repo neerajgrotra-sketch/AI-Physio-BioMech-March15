@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { decodeFrames, type Recording } from "@/lib/testing/recording";
 import type { PoseFrame } from "@/lib/types/pose";
-import { FallWatch, GONE_MS, STILL_MS } from "@/lib/safety/fallWatch";
+import { FallWatch, GONE_MS, STILL_MS, hipsGuessedAbove } from "@/lib/safety/fallWatch";
 
 // A person seen in a 1280 x 720 picture, in metres: the floor at y 0.95, 0.47 of the picture's height a metre.
 const W = 1280, H = 720, AR = W / H, FLOOR = 0.95, M = 0.47;
@@ -127,5 +127,17 @@ describe.skipIf(!files.length)("FallWatch over the real recordings", () => {
       }
     }
     expect(fired).toEqual([]);
+  });
+});
+
+describe("hips guessed above the shoulders (v0.107.0, run A-84145236 round 5)", () => {
+  const fr = (sh: number, hip: number, hipScore: number) => ({ timestamp: 0, personDetected: true, landmarks: {
+    left_shoulder: { x: 0.45, y: sh, score: 1 }, right_shoulder: { x: 0.55, y: sh, score: 1 },
+    left_hip: { x: 0.46, y: hip, score: hipScore }, right_hip: { x: 0.54, y: hip, score: hipScore } } }) as unknown as PoseFrame;
+  it("is a tracking error, whatever the hips' score or place", () => {
+    expect(hipsGuessedAbove(fr(0.45, -0.17, 0.3))).toBe(true);
+    expect(hipsGuessedAbove(fr(0.13, -0.08, 0.8))).toBe(true);
+    expect(hipsGuessedAbove(fr(0.07, 0.4, 1))).toBe(false);
+    expect(hipsGuessedAbove(fr(0.5, 0.48, 1))).toBe(false);
   });
 });

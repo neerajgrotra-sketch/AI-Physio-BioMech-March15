@@ -120,3 +120,28 @@ useCoachingBrain's, asked for with the event `opening_intro`. What changed for t
   (ResumeGate stays quiet meanwhile). Back from a pause: a re-entry opening (no intro).
 - The start budget's "after calibration" limit opens the reps through `openNow`.
 Off (`openingOwner` false): the start as in v0.104.4. Not yet: the re-entry watcher once the reps are open (step 4).
+
+## Step 4, done (v0.107.0): placement lost after the reps opened, one owner (Coach Lab `reentryOwner`, default on)
+
+Run A-84145236 round 5 (the owner: "the conductor is not managing the situation properly; Leena is firing voice which
+does not match what the user is doing or needs to do"). The patient stood up mid-lift; for the next minute four parts
+spoke on their own: the Playbook's placement ladder (a line for every flicker of the problem: too close, tilt up, hold
+still, nobody, every few hundred ms), the hands-cut line, the stand follower ("You're standing now… let me fit the
+outline", later "You've sat down… fit the outline" as the patient lifted) and the resume gate. 29 lines were cut or
+dropped; the session check (new rules `instructions_collide`, `outline_line_mid_set`) finds 11 faults in that log.
+
+`ReentryGoal` (lib/conductor/goals/reentry.ts, `reentry.test.ts`) owns it from the moment placement is lost until the
+reps open again: the reps held; one problem at a time (a new one only once it has lasted `ISSUE_STEADY_MS` 1.2 s;
+"hold still" is progress, never said; nobody in view only after `NOBODY_MS` 1.5 s); its line when the voice has been
+quiet `QUIET_MS`, never over the last; the same problem's short repeat after `RETRY_MS`; a change of posture said once,
+inside the next instruction; placed again: "That's better" once (only if it said something), the reps open once it has
+been heard. While it runs, the placement ladder, the hands-cut line, the posture lines and the resume gate are quiet.
+SessionRunner steps it each frame (REENTRY log lines); `openingSession.ts` replays re-entries through it: round 5's
+recording (A-84145236-0g) re-enters three times with one instruction each, and no recording has a session-check fault.
+
+Also: the fall watch skips frames whose hips are guessed above the shoulders (`hipsGuessedAbove`): in round 5 the model
+put the hips off the top of the picture as the patient came close, the head seemed to fall, and she asked "Are you all
+right?" (the real-recordings test now passes on that recording).
+
+Next (item 2 of the plan): the coaching during the set (rep coach, struggle, praise, the brain) as proposals the
+conductor chooses from, and a test that nothing else calls the voice.

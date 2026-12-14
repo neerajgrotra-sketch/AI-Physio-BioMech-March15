@@ -22,6 +22,7 @@ import { positionSetupFor, PositionTracker, type PositionSetup } from "@/lib/pos
 import { placeFrame } from "@/lib/conductor/placement";
 import { SessionFlow } from "@/lib/conductor/flow";
 import { Conductor } from "@/lib/conductor/conductor";
+import { ReentryGoal } from "@/lib/conductor/goals/reentry";
 import { OpeningGoal, OPENING } from "@/lib/conductor/goals/opening";
 import type { CoachLine } from "@/lib/conductor/move";
 import { EMPTY_SAMPLE } from "@/lib/conductor/state";
@@ -120,6 +121,7 @@ export function replayOpeningSession(rec: Recording, o: {
   const hold: boolean[] = [], positioned: boolean[] = [];
   let open = false, openedAt: number | null = null, openedOnce = false;
   let placedNow = false, lostSince: number | null = null, lastVoiceTick = -Infinity;
+  let reentry: ReentryGoal | null = null;
   let calibDone = false;
 
   d.forEach((x, i) => {
@@ -137,16 +139,31 @@ export function replayOpeningSession(rec: Recording, o: {
     const seen = !!frame && tracked.issue?.id !== "no_person";
     const posture = { legs: legsOf(f.posture, frame as never), hipY: f.hipCenterY, torso: f.torsoLength };
     const tooClose = seen && tooCloseIn(frame as never);
-    // A re-entry once the reps are open: placement lost (steady).
-    if (open) {
-      if (!locked) lostSince ??= t; else lostSince = null;
-      if (lostSince !== null && t - lostSince >= RELOCK_MS) {
-        open = false; lostSince = null;
-        events.push({ t, kind: "reps", open: false, why: "placing again" });
-        goal = new OpeningGoal({ reentry: true });
-        conductor.open(goal);
-      }
+    // docs/OPENING.md step 4: placement lost once the reps are open: the re-entry goal (as SessionRunner), at once.
+    if (open && !locked && !reentry) {
+      open = false;
+      events.push({ t, kind: "reps", open: false, why: "placing again" });
+      events.push({ t, kind: "unplaced", why: "placement lost" });
+      reentry = new ReentryGoal(t, "lost");
     }
+    if (reentry) {
+      const iss = tracked.issue;
+      const rm = reentry.step({ t, voice: { busy: voice.busy() }, arm: arm[i], held: false,
+        reentry: { placed: locked, issue: iss ? { id: iss.id, message: iss.say, retry: iss.retry } : null, seen, posture: f.posture === "seated" || f.posture === "standing" ? f.posture : null } });
+      for (const ev of rm.events ?? []) {
+        if (ev.kind === "setup_log") log.push(`${(t / 1000).toFixed(1)} ${ev.tag} ${ev.text}`);
+        else if (ev.kind === "reentry_placed") voice.stopOwn(["position"], "placed again");
+      }
+      if (rm.say) say(rm.say);
+      if (reentry.done()) {
+        reentry = null; open = true;
+        events.push({ t, kind: "reps", open: true, why: "placed again" });
+      }
+      hold.push(!open);
+      positioned.push(locked);
+      return;
+    }
+    void lostSince; void RELOCK_MS;
     const move = conductor.tick({
       t, voice: { busy: voice.busy() }, arm: arm[i], held: false,
       setup: { frame, seen, tooClose, posture, tracked, want: invite ? "either" : own.posture, gauge: gaugeOf(frame as never) },
@@ -159,7 +176,7 @@ export function replayOpeningSession(rec: Recording, o: {
     if (move?.say) say(move.say);
     if (!calibDone && goal.stepNow !== "calibrate" && goal.stepNow !== "find" && goal.stepNow !== "place" && checkGiven
       && !goal.calibration) { calibDone = true; events.push({ t, kind: "calibration", done: true }); }
-    if (!conductor.has(OPENING) && !open) {
+    if (!conductor.has(OPENING) && !open && !openedOnce) {
       open = true; openedOnce = true; openedAt ??= t;
       events.push({ t, kind: "reps", open: true, why: "opening done" });
     }
@@ -170,7 +187,7 @@ export function replayOpeningSession(rec: Recording, o: {
   function say(line: CoachLine) {
     if (line.source === "intro") events.push({ t, kind: "intro" });
     voice.say({ source: line.source, text: line.text, key: line.key, interrupt: line.urgent, cutOwn: line.urgent,
-      maxWaitMs: line.maxWaitMs, stillWanted: conductor.stillValid(line) });
+      maxWaitMs: line.maxWaitMs, stillWanted: reentry ? undefined : conductor.stillValid(line) });
   }
   void openedOnce;
 

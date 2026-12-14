@@ -59,6 +59,7 @@ import { ReachCheck, AngleBias, STEADY_MS, HOLD_MS, REACH_TIMED_LINES, reachLine
 import { Conductor } from "@/lib/conductor/conductor";
 import { CalibrateGoal } from "@/lib/conductor/goals/calibrate";
 import { OpeningGoal, PLACED_LINE, RESUME_LINE as OPENING_RESUME_LINE } from "@/lib/conductor/goals/opening";
+import { ReentryGoal, NOBODY_LINE, NOBODY_RETRY } from "@/lib/conductor/goals/reentry";
 import type { SessionState } from "@/lib/conductor/state";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
@@ -122,7 +123,7 @@ import { dispatchGhostDraw } from "@/lib/pose/ghostDrawers";
 
 import type { PatientProfile } from "@/lib/patient/patientTypes";
 import MovementTimelinePanel from "@/components/debug/MovementTimelinePanel";
-import { positionSetupFor } from "@/lib/positioning/positionCoach";
+import { positionSetupFor, HANDS_CUT_LINE } from "@/lib/positioning/positionCoach";
 import { askLines, LINES as STAND_LINES } from "@/lib/session/standInvite";
 import { repeatFact } from "@/lib/session/repeats";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
@@ -306,7 +307,7 @@ function formatPhase(phase: string): string {
 
 // Lines nearly every session says, fetched ahead for the natural voice (v0.20.0).
 const COMMON_LINES = [
-  "That's it. Hold still for a moment.", "Perfect — I can see you clearly. Let's begin.", PLACED_LINE, OPENING_RESUME_LINE, "Step into view of the camera.",
+  "That's it. Hold still for a moment.", "Perfect — I can see you clearly. Let's begin.", PLACED_LINE, OPENING_RESUME_LINE, NOBODY_LINE, NOBODY_RETRY, HANDS_CUT_LINE, "Step into view of the camera.",
   "Hold it there.", "And again.", "Good form on the first one.", "Halfway there.", "One more.", "That's all of them. Well done.",
   "And down, slowly.", "A little higher.", "Keep your arm straight.", "Straighten it a little more.", "And lower it slowly.",
   "Turn sideways, so your right side faces the screen.", "Turn sideways, so your left side faces the screen.", "Turn to face the screen.",
@@ -761,6 +762,12 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const perfectSaidRef = useRef(false);
   const openingOn = () => coachRef.current.openingOwner !== false;
   const openingHolds = () => !!openingRef.current && !openingRef.current.done();
+  // docs/OPENING.md step 4 (Coach Lab reentryOwner): placement lost once the reps are open has one owner
+  // (lib/conductor/goals/reentry.ts): the placement ladder, the hands-cut line, the posture lines and the resume gate
+  // are quiet while it runs.
+  const reentryRef = useRef<ReentryGoal | null>(null);
+  const reentryOn = () => coachRef.current.reentryOwner !== false;
+  const reentryHolds = () => !!reentryRef.current && !reentryRef.current.done();
   const deferredIntroRef = useRef(false);                  // the exercise intro waits for the range check
   // v0.96.0 (run A-F7435B4F: the check gave up, its closing line was dropped behind a look's line and the intro was cut
   // by the first hold, so calibration seemed to end in silence): after the last check, its closing line is said, then
@@ -2045,6 +2052,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     calibGoalRef.current = null;
     afterCalibRef.current = null; heldVisionLineRef.current = null;
     openingRef.current = null;
+    reentryRef.current = null;
     scanGoalRef.current = null;
     conductorRef.current.clear("reset");
     if (fallGoalRef.current) conductorRef.current.open(fallGoalRef.current); // a fall check outlives the exercise
@@ -3001,6 +3009,7 @@ At most two short natural spoken sentences. No lists.`
     calibGoalRef.current = null;
     afterCalibRef.current = null; heldVisionLineRef.current = null;
     openingRef.current = null;
+    reentryRef.current = null;
     conductorRef.current.clear("reset");
     inferenceLoop.setRepHold(false);
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
@@ -3141,7 +3150,8 @@ At most two short natural spoken sentences. No lists.`
             // short repeat every 8 s; the problem's id as the line's key, so the positioning voices don't repeat it.
             // v0.81.0: the first look's and the stand question's words are the conductor's set-up goal's (the
             // "question" situation is still watched and logged).
-            else if (e.id === "not_placed") {
+            // docs/OPENING.md step 4: once the reps are open, the re-entry goal says it (one instruction at a time).
+            else if (e.id === "not_placed" && !reentryHolds()) {
               const f = pre.allMet ? null : pre.failures[0];
               const text = placementLine(e.step, f);
               if (text && f) voice.say({ source: "position", text, key: f.id });
@@ -3421,7 +3431,7 @@ At most two short natural spoken sentences. No lists.`
           const active = armEx && sessionPhaseRef.current === "running" && present && framingIntelligence.prerequisiteResultRef.current.allMet && lifting;
           if (handsCutRef.current.update(Date.now(), frame as any, sidesH, active)) {
             writeDebugLog("warning", "POSITION", `Hands out of the top of the picture (${ph}${rs ? `, check ${rs}` : ""}): placing again`);
-            framingIntelligence.noteHandsCut();
+            framingIntelligence.noteHandsCut(!reentryOn());
           }
         }
         // Present or not, placed or not: the flow knows, and says why reps stand still (lib/conductor/flow.ts freeze).
@@ -3441,8 +3451,52 @@ At most two short natural spoken sentences. No lists.`
         const fz0 = fallGoalRef.current || stopGoalRef.current || stopEndAtRef.current !== null ? "safety" : flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHeld() || stationScanDue() || calibrating) ? "scan" : breatherUntilRef.current !== null ? "breather" : null);
         // v0.104.2 (run A-84145236): placed again after a reposition, her placement lines stop, she says it's fine to carry
         // on, and the reps open once that has been said (lib/session/resumeGate.ts).
-        const rStep = resumeGateRef.current.update(Date.now(), fz0, flowRef.current.phase === "running" && !flowRef.current.over,
-          voice.has("system", RESUME_KEY));
+        // docs/OPENING.md step 4: placement lost once the reps are open: the re-entry goal, one frame.
+        const reOn = reentryOn();
+        framingIntelligence.setReentryOwner(reOn);
+        {
+          const runningNow = sessionPhaseRef.current === "running" && !flowRef.current.over && !restScreenRef.current;
+          const safetyNow = fz0 === "safety";
+          const preR = framingIntelligence.prerequisiteResultRef.current;
+          if (reOn && runningNow && !safetyNow && !openingHolds() && !reentryRef.current && !preR.allMet && ghostPhaseInfRef.current !== "complete") {
+            const hc = flowRef.current.placement.handsCut;
+            const why = hc ? "hands_cut" : voice.has("system", "resumed") ? "resume" : "lost";
+            reentryRef.current = new ReentryGoal(Date.now(), why, hc ? { id: "tilt_up", message: HANDS_CUT_LINE, retry: "Move back a little, or tilt the camera up." } : undefined);
+          }
+          const rg = reentryRef.current;
+          if (rg && (!runningNow || !reOn)) reentryRef.current = null;
+          else if (rg && !rg.done() && !safetyNow) {
+            const f0 = preR.allMet ? null : preR.failures[0];
+            const pz = inferenceLoop.getFeatures()?.posture;
+            const st: SessionState = {
+              t: Date.now(), voice: { busy: voice.busy() }, arm: { metric: null, sample: { off: null, straight: true, elev3d: null } }, held: false,
+              reentry: {
+                placed: preR.allMet && present,
+                issue: f0 && f0.patientMessage ? { id: f0.id, message: f0.patientMessage, retry: f0.retryMessage ?? null } : null,
+                seen: present, posture: pz === "seated" || pz === "standing" ? pz : null,
+              },
+            };
+            const reentryNow = st;
+            const move = rg.step(st);
+            for (const e of move.events ?? []) {
+              if (e.kind === "setup_log") writeDebugLog("info", "REENTRY", e.text);
+              else if (e.kind === "reentry_placed") voice.stopOwn(["position"], "placed again");
+            }
+            const said = move.say;
+            // While the walk-away steps run (pause, countdown), they speak; the goal still holds the reps.
+            if (said && !playbookRef.current.isActive("walked_away")) {
+              voice.say({ source: said.source, text: said.text, key: said.key, interrupt: said.urgent,
+                stillWanted: () => {
+                  const p2 = framingIntelligence.prerequisiteResultRef.current;
+                  return !said.validWhile || said.validWhile({ ...reentryNow, reentry: { ...reentryNow.reentry!, placed: p2.allMet } });
+                } });
+            }
+            if (rg.done()) reentryRef.current = null;
+          }
+        }
+        const rStep = reOn ? { hold: false, say: false } as { hold: boolean; say: boolean; opened?: "said" | "time" }
+          : resumeGateRef.current.update(Date.now(), fz0, flowRef.current.phase === "running" && !flowRef.current.over,
+            voice.has("system", RESUME_KEY));
         if (rStep.say && openingHolds()) writeDebugLog("info", "POSITION", "Placed again: the opening says so");
         else if (rStep.say) {
           if (voice.has("position")) {
@@ -3455,7 +3509,7 @@ At most two short natural spoken sentences. No lists.`
           writeDebugLog("info", "POSITION", "Placed again: placement lines stopped, the reps open once she has said so");
         }
         if (rStep.opened) writeDebugLog("info", "POSITION", rStep.opened === "said" ? "Placed again: said, reps open" : "Placed again: reps open (time)");
-        const fz = fz0 ?? (rStep.hold && !openingHolds() ? "reposition" : null);
+        const fz = fz0 ?? ((rStep.hold && !openingHolds()) || reentryHolds() ? "reposition" : null);
         const why = fz === "safety" ? (fallGoalRef.current ? "possible fall: asking if they're all right" : "arms crossed: asking if they want to stop") : fz === "away" ? "patient out of view" : fz === "reposition" ? (fz0 ? "repositioning" : "placed again, telling them") : fz === "scan" ? "scanning" : fz === "breather" ? "a breather after a struggle" : null;
         inferenceLoop.setFrozen(fz);
         if (why !== frozenLoggedRef.current) {

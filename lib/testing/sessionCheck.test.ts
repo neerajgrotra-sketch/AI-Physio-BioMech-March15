@@ -28,6 +28,15 @@ describe("the session check's rules", () => {
       L(20, "SESSION", "Resumed"), L(30, "REP_CYCLE", "✓ REP COMPLETE #2")]);
     expect(check(tl).map((x) => x.rule)).toEqual(["pause_unexplained", "rep_before_replaced_after_resume"]);
   });
+  it("mid-set: instructions over each other, and 'fit the outline' (run A-84145236 round 5)", () => {
+    const tl = fromLog([L(0, "SESSION", "Framing phase started — camera on"), L(5, "FLOW", "placed"), L(10, "REP_CYCLE", "✓ REP COMPLETE #1"),
+      L(20, "FLOW", "placement lost"),
+      L(30, "VOICE", 'Said [position]: "A little further back from the camera, please."'),
+      L(40, "VOICE", 'Cut [position] (by system): "A little further back from the camera, please."'),
+      L(41, "VOICE", 'Said [system]: "You\'re standing now. Great. Let me fit the outline to you."'),
+      L(50, "VOICE", 'Dropped [position] (replaced): "That\'s it. Hold still for a moment."')]);
+    expect(check(tl).map((x) => x.rule)).toEqual(["instructions_collide", "outline_line_mid_set", "instructions_collide"]);
+  });
   it("a clean opening has no faults", () => {
     const tl = fromLog([L(0, "SESSION", "Framing phase started — camera on"),
       L(10, "VOICE", 'Said [position]: "Step back a little."'), L(20, "VOICE", 'Ended [position] 10 ms: "Step back a little."'),

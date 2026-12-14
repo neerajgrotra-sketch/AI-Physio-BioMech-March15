@@ -83,6 +83,8 @@ export function check(tl: Timeline): Fault[] {
   let calibrating = false, calibratedOnce = false;
   let intros = 0, repsSinceIntro = 0;
   let lastInstruction: { t: number; text: string } | null = null;
+  let repsSeen = 0;
+  const instructing = (src: string, text: string) => src === "position" || (src === "system" && INSTRUCTS.test(text) && !/perfect|that's better|carry on/i.test(text));
   const prefix = (a: string, b: string) => a.startsWith(b.slice(0, 50)) || b.startsWith(a.slice(0, 50));
   for (const e of ev) {
     switch (e.kind) {
@@ -104,14 +106,29 @@ export function check(tl: Timeline): Fault[] {
           f.push({ t: e.t, rule: "coaching_before_replaced_after_resume", what: `[${e.source}] "${e.text}"` });
           placedSinceResume = true; // once per resume
         }
+        // docs/OPENING.md step 4 (run A-84145236 round 5): once the set is under way, "fit the outline" is the opening's
+        // language: said mid-set it was a part reacting on its own ("You've sat down… Let me fit the outline to you").
+        if (repsSeen > 0 && /fit the outline/i.test(e.text)) f.push({ t: e.t, rule: "outline_line_mid_set", what: `[${e.source}] "${e.text}"` });
         playing = { source: e.source, text: e.text, t: e.t };
         break;
       }
-      case "end": case "cut": if (playing && prefix(playing.text, e.text)) playing = null; break;
+      case "end": case "cut": {
+        // Two parts giving placement instructions over each other once the set is under way: an instruction cut by
+        // another instruction (or by a posture remark), not by "That's better" or a safety question.
+        if (e.kind === "cut" && repsSeen > 0 && instructing(e.source, e.text) && !/placed again|session ended|stage|paused/i.test(e.by)) {
+          f.push({ t: e.t, rule: "instructions_collide", what: `"${e.text.slice(0, 60)}" cut (${e.by})` });
+        }
+        if (playing && prefix(playing.text, e.text)) playing = null;
+        break;
+      }
+      case "drop":
+        if (repsSeen > 0 && e.why === "replaced" && instructing(e.source, e.text)) f.push({ t: e.t, rule: "instructions_collide", what: `"${e.text.slice(0, 60)}" replaced before it was said` });
+        break;
       case "placed": placed = true; if (resumedAt !== null) placedSinceResume = true; break;
       case "unplaced": placed = false; break;
       case "rep": {
         repsSinceIntro++;
+        repsSeen++;
         if (playing && (playing.source === "position" || (playing.source === "system" && INSTRUCTS.test(playing.text)))) {
           f.push({ t: e.t, rule: "rep_while_instructing", what: `rep ${e.n} counted while "${playing.text}" played` });
         }

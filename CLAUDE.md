@@ -2740,3 +2740,17 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   calibration running or due after a rep has counted freezes the reps (`calibrating` -> frozen "scan", recorded as
   frozen, so the replay agrees), and a re-check is not started mid-set at all (`midSet` in `applyChange`: once reps
   are counted, the resting position is taken again instead; a long break, `back_long`, still re-checks).
+
+## Placement lost after the reps opened, one owner (v0.107.0, docs/OPENING.md step 4, the owner after run A-84145236 round 5: "Leena is firing voice which does not match what the user is doing")
+
+- `ReentryGoal` (lib/conductor/goals/reentry.ts, pure, `reentry.test.ts`), stepped by SessionRunner (`reentryRef`) when
+  placement is lost while running, the opening done and no safety check open (Coach Lab `reentryOwner`, default on;
+  off = v0.106.2): reps held ("reposition"); one problem at a time (`ISSUE_STEADY_MS`, "hold still" never said,
+  `NOBODY_MS`); said when quiet (`QUIET_MS`), repeated after `RETRY_MS`; a posture change once inside the next line
+  (`STOOD_PREFIX` / `SAT_PREFIX`); placed: `RESUME_LINE` once (if it spoke; `why` "resume" after a pause), reps open once
+  heard (`RESUME_MAX_MS`). Meanwhile quiet: the Playbook's `not_placed` ladder, `noteHandsCut(false)`, the stand
+  follower's lines once running (`setReentryOwner`), ResumeGate. REENTRY log lines; `SessionState.reentry`.
+- The session check's new rules: `instructions_collide` (an instruction cut by, or replaced by, another once reps were
+  counted) and `outline_line_mid_set`. `openingSession.ts` replays re-entries through the goal.
+- `hipsGuessedAbove` (fallWatch.ts): frames with the hips guessed above the shoulders are tracking errors (round 5's
+  false fall check).

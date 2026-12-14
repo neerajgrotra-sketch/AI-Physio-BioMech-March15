@@ -67,6 +67,23 @@ export function readFrame(f: PoseFrame | null): { head: P; hips: P | null; torso
   return { head, hips, torso, sw, tilt };
 }
 
+/** v0.107.0 (run A-84145236 round 5, a false "Are you all right?"): close to the camera the model guessed the hips
+ *  ABOVE the shoulders, off the top of the picture (score 0.3-0.8), for half a second, and the head seemed to fall 0.7
+ *  of the picture. Guessed hips (any score, inside the picture or not) above the shoulders by `HIPS_ABOVE` picture
+ *  heights make the frame a tracking error, skipped like an upside-down body. */
+export const HIPS_ABOVE = 0.05;
+export function hipsGuessedAbove(f: PoseFrame | null): boolean {
+  const lm = f?.landmarks as Record<string, { x: number; y: number; score?: number } | undefined> | undefined;
+  if (!lm) return false;
+  const ys = (a: string, b: string, minScore: number) => {
+    const v = [lm[a], lm[b]].filter((p): p is { x: number; y: number; score?: number } => !!p && (p.score ?? 1) >= minScore).map((p) => p.y);
+    return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
+  };
+  const sh = ys("left_shoulder", "right_shoulder", MIN_SCORE);
+  const hip = ys("left_hip", "right_hip", 0);
+  return sh !== null && hip !== null && hip < sh - HIPS_ABOVE;
+}
+
 export class FallWatch {
   private hist: Sample[] = [];
   private size: number | null = null;        // the torso, learned while upright
@@ -86,6 +103,7 @@ export class FallWatch {
     if (this.fired) return null;
     const b = readFrame(frame);
     if (b && b.tilt !== null && b.tilt > UPSIDE_DOWN_DEG) return null; // garbage: neither seen nor gone
+    if (b && hipsGuessedAbove(frame)) return null;                    // the same, with the hips guessed off the top
     if (!b) {
       if (this.goneSince === null) this.goneSince = t;
       if (this.drop && t - this.drop.at <= SETTLE_MS + GONE_MS && t - this.goneSince >= GONE_MS && this.lastSeen
