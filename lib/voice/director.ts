@@ -199,6 +199,11 @@ export class SpeechDirector {
     return this.current !== null || this.queue.length > 0 || this.reserved !== null;
   }
   speaking(): boolean { return this.current !== null; }
+  /** This part's line (with this key, if given) is being said or waits to be said. */
+  has(source: VoiceSource, key?: string): boolean {
+    const m = (r: SayRequest) => r.source === source && (key === undefined || r.key === key);
+    return (this.current !== null && m(this.current.req)) || this.queue.some(m);
+  }
 
   say(req: SayRequest): boolean {
     const text = req.text.replace(/\s+/g, " ").trim();

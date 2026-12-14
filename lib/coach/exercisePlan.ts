@@ -70,7 +70,8 @@ set for this patient, and the patient's history. Write a plan per exercise by ca
 
 For each exercise:
 - aim: ONE short sentence Leena says to the patient after introducing the exercise: what today is about for THEM,
-  plain and warm, at most ${PLAN_LIMITS.aimWords} words, never degrees or numbers of degrees, never blame. Tie it to
+  plain and warm, at most ${PLAN_LIMITS.aimWords} words, never degrees or numbers of degrees, never blame, never a
+  greeting ("Welcome back", "Hi"): the patient has already been greeted and calibrated when it is said. Tie it to
   their goal or progress when that helps ("Let's keep that arm nice and straight today, like last time.").
 - focus: the 1-2 faults (ids from the spec) to work on first for this patient today, and the cue to start each with
   (from the spec, or a variation of it in the same spirit, at most ${LIMITS.cueWords} words). Prefer what the physio

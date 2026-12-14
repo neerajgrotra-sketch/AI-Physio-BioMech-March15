@@ -1,3 +1,4 @@
+import { dropGreeting } from "@/lib/coaching/introText";
 // ============================================================
 // lib/coach/planFacts.ts
 // ============================================================
@@ -40,5 +41,6 @@ export function planFacts(plan: ExercisePlan | null | undefined): string[] {
 
 /** What Leena says after the exercise's intro, in place of "I'll keep an eye on…". */
 export function aimLine(plan: ExercisePlan): string {
-  return plan.aim;
+  // v0.104.2: said after the intro, mid-session: never a greeting ("Welcome back!" in run A-84145236).
+  return dropGreeting(plan.aim) || plan.aim;
 }

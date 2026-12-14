@@ -18,7 +18,9 @@ function frame(wy: number, ws = 0.9, elbowY = 0.25): PoseFrame {
 describe("hands cut off during a raise (v0.45.1, run A-F5D18BAB)", () => {
   it("a raised arm whose wrist is unseen or at the top edge is cut; one in view is not", () => {
     expect(armCut(frame(0.1), "right")).toBe(false);
-    expect(armCut(frame(0.01), "right")).toBe(true);
+    expect(armCut(frame(-0.01), "right")).toBe(true);
+    // v0.104.2 (run A-84145236): seen just inside the top edge is in the picture.
+    expect(armCut(frame(0.01, 1.0), "right")).toBe(false);
     expect(armCut(frame(-0.05, 0.1), "right")).toBe(true);
     expect(armCut(frame(0.3, 0.1, 0.5), "right")).toBe(false); // elbow below the shoulder: not raised
     expect(armCut(frame(-0.05, 0.1), "left")).toBe(false);
