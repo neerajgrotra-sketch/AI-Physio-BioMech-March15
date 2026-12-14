@@ -2823,3 +2823,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   default OpenAI "cedar" (not yet heard: no credits). The Coach Lab samples follow the coach.
 - Patient text that named Leena now says "your coach" where the coach isn't known (the loading screen, the portal,
   the patient summary's tips). The admin's labels still say Leena.
+
+## The first line in the coach's voice (v0.109.1, run A-635414C9, the owner: "leena started with mans voice but she then went to woman voice but was not marin")
+
+- The browser loads its voices a moment after the page opens; the opener said before then got the default voice (a man's
+  on the owner's computer), then `pickVoice` found a woman's. The browser voice now waits for `voiceschanged` (at most
+  `VOICES_WAIT_MS` 1.2 s) before its first line; a cancel while waiting drops it.
+- Not Marin: OpenAI had no credits, so the first three fetches (before Begin) failed and the natural voice went off for
+  the page. Begin cleared those log lines; it now keeps VOICE "natural voice…" lines.

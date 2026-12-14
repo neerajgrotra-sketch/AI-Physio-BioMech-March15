@@ -2805,7 +2805,9 @@ The app does not record pain or symptoms: never state that pain was or was not r
     primeAudio(); // a click: lets Leena's mouth follow the real sound (lib/voice/lipSync.ts)
     if (combinedQueue.length === 0) return;
     sessionStartedAtMsRef.current = Date.now();
-    globalDebugLog = []; // clear buffer from any previous session
+    // Clear the buffer from any previous session, but keep why the natural voice was refused before Begin (v0.109.1,
+    // run A-635414C9: its three refusals were cleared here, and the log never said why the voice wasn't Marin).
+    globalDebugLog = globalDebugLog.filter((e) => e.category === "VOICE" && /^natural voice/.test(e.message));
     writeDebugLog("info", "SESSION", `Beginning — ${combinedQueue.length} exercise(s), patient: ${patientProfile.type}`, `app ${versionLabel()}`);
     if (planLines?.length) writeDebugLog("info", "PLAN", planLines[0], planLines.slice(1).join(" | "));
     if (!capture) { const ml = memoryLines(lastSetup); writeDebugLog("info", "MEMORY", ml[0], ml.slice(1).join(" | ")); }
