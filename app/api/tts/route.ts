@@ -29,7 +29,10 @@ const INSTRUCTIONS =
   "You are a warm, calm, encouraging physiotherapist guiding a patient through exercises at home. " +
   "Speak clearly at a relaxed pace, friendly and reassuring, never rushed or robotic.";
 const MAX_CHARS = 600;
-const RATE_LIMIT = 400;          // lines per hour per session or user
+// v0.104.4 (run A-84145236, round 3: "the robotic voice took over"): each run makes ~230 lines ahead (Begin's preload),
+// so the same assignment run three times in an hour passed 400 and every line was refused (429): the browser voice
+// took over. 2,000 still stops a runaway loop.
+const RATE_LIMIT = 2000;         // lines per hour per session or user
 
 export async function POST(req: Request) {
   const apiKey = process.env.OPENAI_API_KEY;

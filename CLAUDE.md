@@ -359,6 +359,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## The robotic voice on repeat runs (v0.104.4)
+
+- /api/tts allowed 400 lines an hour per session; each run makes ~230 ahead (Begin's preload), so a third run of the same
+  assignment within the hour got 429s and the browser voice took over ("natural voice failed: browser voice"). Now 2,000.
+
 ## Fixes from run A-84145236 again (v0.104.3, the owner: "will you sit or stand? What kind of question is that … before you stand, you have a chair with wheels … it just paused the session … no instruction … she has no clue that I have moved closer")
 
 - The spoken set-up (`makeSetupPlan` `say`), where either posture is offered: "The exercise you're about to do can be
