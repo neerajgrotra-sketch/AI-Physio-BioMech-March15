@@ -2731,3 +2731,12 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   it (every run since the set-up plan, v0.103.0). `NaturalEngine` now says a long line in parts (`splitLine`: whole
   sentences packed to at most `PART_CHARS` 400, then commas, then spaces), all fetched at once and played one after
   another; `preload` makes the parts; `cancel` stops the rest.
+
+## No calibration counted as reps (v0.106.2, run A-84145236 round 5, the owner: "as the user started to move around … it forced into a recalibration and calibration counted towards the set")
+
+- The rep hold (`setRepHold`) only holds before the first rep (`gateClosed` needs `repCount === 0`), so SetupWatch's
+  mid-set re-check ("further, turned", after the patient stood up and sat down) ran its quick check with the reps open:
+  reps 5 and 6 were counted on the check's lifts, and the struggle watch eased the target during its rest step. Now a
+  calibration running or due after a rep has counted freezes the reps (`calibrating` -> frozen "scan", recorded as
+  frozen, so the replay agrees), and a re-check is not started mid-set at all (`midSet` in `applyChange`: once reps
+  are counted, the resting position is taken again instead; a long break, `back_long`, still re-checks).
