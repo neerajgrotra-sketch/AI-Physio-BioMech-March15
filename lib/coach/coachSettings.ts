@@ -19,7 +19,9 @@ export type CoachSettings = {
   postureSwitchSeconds: number;
   showGuideTargetLine: boolean;
   /** v0.26.0: who the guide is drawn as (a person; "stick" is the old figure). More to come. */
-  guideCharacter: "woman" | "man" | "stick";
+  guideCharacter: "coach" | "woman" | "man" | "stick";
+  /** v0.109.0: who coaches: Leena (a woman) or Shawn (a man): the name, the figure on every panel, the voice. */
+  coach: "leena" | "shawn";
   /** v0.33.0: the panels under the coach and camera (live coaching, progress, next exercise, what the camera sees,
    *  session details and the logs). Off: the coach and the camera fill the screen. */
   showSessionDetails: boolean;
@@ -106,7 +108,8 @@ export const COACH_DEFAULTS: CoachSettings = {
   guideOrbitFarDeg: 62,
   postureSwitchSeconds: 4,
   showGuideTargetLine: true,
-  guideCharacter: "woman",
+  guideCharacter: "coach",
+  coach: "leena",
   bodyScanOn: true,
   showSessionDetails: false,
   reachCheckOn: true,
@@ -152,9 +155,12 @@ export const COACH_DEFAULTS: CoachSettings = {
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
+  { key: "coach", group: "Guide figure", kind: "choice", label: "The coach",
+    options: [{ value: "leena", label: "Leena (a woman)" }, { value: "shawn", label: "Shawn (a man)" }],
+    help: "Who coaches the patient: the name they hear and see, the figure in every panel, and a woman's or a man's voice. With the natural voice off, the computer's own voice is used, a woman's or a man's where the computer has one." },
   { key: "guideCharacter", group: "Guide figure", kind: "choice", label: "The guide",
-    options: [{ value: "woman", label: "Woman" }, { value: "man", label: "Man" }, { value: "stick", label: "Simple figure (the old one)" }],
-    help: "Who demonstrates the exercises in the guide panel." },
+    options: [{ value: "coach", label: "The coach" }, { value: "woman", label: "Woman" }, { value: "man", label: "Man" }, { value: "stick", label: "Simple figure (the old one)" }],
+    help: "Who demonstrates the exercises in the guide panel. \"The coach\" (the default) is Leena or Shawn, as chosen above." },
   { key: "guideOrbitOn", group: "Guide figure", kind: "boolean", label: "Walk round the patient",
     help: "The guide slowly turns between a three-quarter view and nearly facing the patient during the exercise." },
   { key: "guideOrbitSeconds", group: "Guide figure", kind: "number", min: 6, max: 40, step: 1, unit: "s", label: "Time for one turn",
@@ -291,4 +297,10 @@ export function orbitYaw(s: CoachSettings, tSeconds: number): number {
   const half = (s.guideOrbitFarDeg - s.guideOrbitNearDeg) / 2;
   if (!s.guideOrbitOn) return s.guideOrbitFarDeg;
   return mid + half * Math.sin(tSeconds * (2 * Math.PI / s.guideOrbitSeconds));
+}
+
+/** v0.109.0: the figure the guide panel draws: the coach's, unless the clinic chose another. */
+export function guideFigure(s: Pick<CoachSettings, "guideCharacter" | "coach">): "woman" | "man" | "stick" {
+  if (s.guideCharacter !== "coach") return s.guideCharacter;
+  return s.coach === "shawn" ? "man" : "woman";
 }

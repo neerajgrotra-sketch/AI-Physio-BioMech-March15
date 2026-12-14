@@ -24,6 +24,8 @@ import { callerOf, underLimit } from "@/lib/server/callerGate";
 import { logUsage } from "@/lib/server/usageLog";
 
 const VOICE = process.env.REHABLY_VOICE ?? "marin";
+// v0.109.0: Shawn, the man coach, speaks with OpenAI's "cedar" (REHABLY_VOICE_MALE overrides).
+const VOICE_MALE = process.env.REHABLY_VOICE_MALE ?? "cedar";
 const MODEL = process.env.REHABLY_TTS_MODEL ?? "gpt-4o-mini-tts";
 const INSTRUCTIONS =
   "You are a warm, calm, encouraging physiotherapist guiding a patient through exercises at home. " +
@@ -54,7 +56,7 @@ export async function POST(req: Request) {
   const r = await fetch("https://api.openai.com/v1/audio/speech", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: MODEL, voice: VOICE, input: text, instructions: INSTRUCTIONS, response_format: "mp3" }),
+    body: JSON.stringify({ model: MODEL, voice: body?.voice === "male" ? VOICE_MALE : VOICE, input: text, instructions: INSTRUCTIONS, response_format: "mp3" }),
   });
   await logged;
   if (!r.ok || !r.body) {

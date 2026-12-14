@@ -2808,3 +2808,18 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The stuck look's line for a refused calibration lift ("Could you lift your left arm…") is said only while the check
   still waits for a lift: the picture is seconds old and the patient had already lifted the right arm.
 - Distances in feet too: `distanceWords` (setupPlan.ts), "about 2 metres (about 7 feet) back".
+
+## Leena or Shawn (v0.109.0, the owner: "Leena is a girl and we are using man voice … use system voice for now … activate man coach. His name is Shawn")
+
+- Coach Lab `coach` (Guide figure group: Leena, a woman, the default; Shawn, a man). `lib/coach/leena.ts` `COACHES`,
+  `setCoach` (SessionRunner, before anything is drawn or said) and the live bindings `COACH` / `COACH_NAME`: the name
+  in the opener, the panels, the questionnaire, the look's consent line and every coaching prompt (greeting, intros,
+  remarks, finale, the patient summary; the brain gets `coach` in its request, `brainSystem`); the figure on every
+  panel (CoachAvatar `COACH.character`; the guide `guideFigure`: `guideCharacter` "coach", the new default, follows the
+  coach; woman / man / stick still override); the voice's gender (`setVoiceGender`).
+- The browser's voice: `lib/voice/pickVoice.ts` (pure, tested) reads a voice's gender from its name (macOS, Windows,
+  Edge, Chrome, Android voices) and prefers natural voices; it took the first English voice matching a short list,
+  which on the owner's computer was a man's. The natural voice: /api/tts takes `voice` "male" -> `REHABLY_VOICE_MALE`,
+  default OpenAI "cedar" (not yet heard: no credits). The Coach Lab samples follow the coach.
+- Patient text that named Leena now says "your coach" where the coach isn't known (the loading screen, the portal,
+  the patient summary's tips). The admin's labels still say Leena.

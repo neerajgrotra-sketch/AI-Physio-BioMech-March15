@@ -12,14 +12,18 @@ import { MouthEnvelope, levelFromRms, rms, wordPulse } from "@/lib/voice/lipSync
 import { SpeechDirector, type VoiceEngine } from "./director";
 import { NaturalEngine } from "./naturalEngine";
 import { LineVariety } from "./lineVariants";
+import { pickVoice, type Gender } from "./pickVoice";
 
 let rate = 0.95;
 let current: SpeechSynthesisUtterance | null = null; // kept so the browser doesn't drop its onend
 
-const preferredVoice = () => {
-  const voices = window.speechSynthesis.getVoices();
-  return voices.find((v) => v.lang.startsWith("en") && /Natural|Neural|Premium|Samantha|Karen|Daniel/.test(v.name)) ?? null;
-};
+// v0.109.0: a woman's voice for Leena, a man's for Shawn (lib/voice/pickVoice.ts); the first English voice matching
+// a short list used to be taken, which on the owner's computer was a man's.
+let gender: Gender = "female";
+const preferredVoice = () => pickVoice(window.speechSynthesis.getVoices(), gender);
+/** The coach's voice: a woman's or a man's (the browser's voice by its name, the natural voice by OpenAI's). */
+export function setVoiceGender(g: Gender) { gender = g; }
+export function voiceGender(): Gender { return gender; }
 
 import { forSpeech } from "./forSpeech";
 export { forSpeech };
@@ -152,7 +156,7 @@ const natural = new NaturalEngine({
   fetchAudio: async (text, signal) => {
     const r = await fetch("/api/tts", {
       method: "POST", headers: { "Content-Type": "application/json" }, signal,
-      body: JSON.stringify({ text: forSpeech(text), sessionId }),
+      body: JSON.stringify({ text: forSpeech(text), sessionId, voice: gender }),
     });
     if (!r.ok) {
       // v0.108.3: say why, once per reason (run A-66952209: OpenAI was out of credits and the log only said "failed").
