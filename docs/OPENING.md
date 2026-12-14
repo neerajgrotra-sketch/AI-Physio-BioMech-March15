@@ -86,3 +86,21 @@ Every PR that touches the opening or calibration puts the timeline of A-22AEC991
 3. SessionRunner wired to it; the old speakers removed from the opening (each becomes an input).
 4. The re-entry watcher (the table above), replacing SetupWatch's recheck, ResumeGate, the pause recheck and hands cut.
 5. Tried on a preview link before production.
+
+## Step 2, done (2026-12-14): the goal, not yet wired
+
+- `lib/conductor/goals/opening.ts` `OpeningGoal` (priority 72): steps find / place (the set-up goal inside it) ->
+  confirm (`PLACED_LINE`, or `RESUME_LINE` on a re-entry; only once the voice is quiet and only while still placed) ->
+  talk (`report()`ed remarks, once each; reported from the calibration on, not said) -> calibrate (each `nextCheck` in
+  turn through CalibrateGoal; out of place: back to place, then the check carries on with its clocks stopped,
+  `ReachCheck.pause`; its closing line is said before moving on) -> intro (once, not on a re-entry; at most
+  `INTRO_WAIT_MS` 8 s for the AI's text) -> open (once the voice is quiet). Placement lost (steady `LOST_STEADY_MS`)
+  at any step before open: back to place. Every line is valid only in its own step.
+- `opening.test.ts`: the rules on the simulator (the voice director on a pretend clock). It found the re-entry line
+  dropped by the voice's repeat rule (same key as "Perfect" within 20 s); each now has its own key.
+- `lib/testing/openingSession.ts` `replayOpeningSession`: a recording through placement, the goal and its quick check,
+  the voice director, then the rep machine held where the goal held it, as a session-check timeline.
+  `openingSession.test.ts` requires no fault on every saved recording (`SHOW_TIMELINE=<name>` prints one).
+- Limits of the replay: the patient did what they did live, to the old words, so timing is only indicative (many
+  lifted during the explanation and are read as "no lift"); every recording gets the full calibration, also later
+  exercises that live had already calibrated, so "open" is later than live there.

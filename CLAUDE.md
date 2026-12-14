@@ -371,6 +371,12 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `scripts/pull-logs.mjs <A-code>` saves each run's log into lib/testing/logs/ (gitignored: the lines name the patient);
   `SHOW_TIMELINE=1 npx vitest run lib/testing/sessionCheck.test.ts` prints every pulled run. On today's runs it finds
   the reported faults, and the 8 December run (v0.74.0) has none.
+- Step 2 (not wired, behaviour unchanged): `OpeningGoal` (lib/conductor/goals/opening.ts, `opening.test.ts`): find /
+  place (SetupGoal inside) -> confirm (`PLACED_LINE` / `RESUME_LINE`, only when quiet and still placed) -> talk
+  (`report()`, once, before the calibration only) -> calibrate (`nextCheck`, paused while out of place, closing line
+  kept) -> intro (once; `INTRO_WAIT_MS`) -> open when quiet; placement lost before open goes back to place.
+  `lib/testing/openingSession.ts` replays a recording through it and the rep machine as a session-check timeline;
+  `openingSession.test.ts` requires no fault on every recording. Next: step 3, SessionRunner wired to it.
 
 ## The robotic voice on repeat runs (v0.104.4)
 
