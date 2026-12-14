@@ -164,4 +164,8 @@ What the saved logs showed: during round 5's set the coaching lines mostly fitte
 placement lines (step 4). This step makes the set's voice one owner by construction, so new coaching can't talk over
 it. Not yet seen in a live session.
 
+Round 6 (v0.108.0 live): the session check found no faults; SET lines show stale praise, counts and "and down" held
+back. Two clashes left, fixed in v0.108.1: a correction about one attempt playing through the next attempt's hold (the
+count now stops it), and a form correction said inside a hold that then counted (form calls wait for the hold to pause).
+
 Next: whole-session flow tests (a recording replayed with every part's lines through the conductor).

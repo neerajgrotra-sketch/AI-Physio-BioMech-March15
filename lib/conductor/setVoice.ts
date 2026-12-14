@@ -108,6 +108,9 @@ export class SetVoice {
   private events: SetEvent[] = [];
   private latest: SetMoment | null = null;
   private readySince: number | null = null;
+  /** Attempts ended so far (counted or missed), and the last line handed to the voice with the attempt it was for. */
+  private attempt = 0;
+  private playing: { kind: SetKind; source: VoiceSource; attempt: number } | null = null;
   private exercise: number | undefined = undefined;
 
   /** A part asks to say something. The newest of a kind replaces the one waiting. */
@@ -125,7 +128,12 @@ export class SetVoice {
   /** A rep was counted (or missed): lines for that attempt are over. */
   attemptEnded(now: number, counted: boolean): void {
     if (counted) this.lastCount = now;
-    for (const k of ["hold", "cue"] as SetKind[]) { const w = this.waiting.get(k); if (w) { this.waiting.delete(k); this.drop(w, counted ? "rep counted" : "rep missed"); } }
+    this.attempt += 1;
+    // v0.108.1: a correction still waiting was about that attempt too (unless it is about a hold: a breather, sit back).
+    for (const k of ["hold", "cue", "correction"] as SetKind[]) {
+      const w = this.waiting.get(k);
+      if (w && !(k === "correction" && w.whileHeld)) { this.waiting.delete(k); this.drop(w, counted ? "rep counted" : "rep missed"); }
+    }
   }
 
   /** Everything waiting goes (a new exercise, the set over, the session ending). */
@@ -149,7 +157,7 @@ export class SetVoice {
   }
 
   /** One frame: drop what can no longer be said, and pick at most one line to say now. */
-  step(s: SetMoment): { line: SetLine; stillWanted: () => boolean } | null {
+  step(s: SetMoment): { line: SetLine; stillWanted: () => boolean; stop?: VoiceSource[] } | null {
     this.latest = s;
     this.readySince = s.phase === "ready" ? (this.readySince ?? s.now) : null;
     if (s.exercise !== this.exercise) {
@@ -176,9 +184,16 @@ export class SetVoice {
       }
       this.waiting.delete(w.kind);
       this.lastSaid[w.kind] = s.now;
+      // v0.108.1 (run A-84145236 round 6): a correction about the last attempt was still playing through the next one's
+      // hold ("That's out to the side…" over a good lift), and the count waited behind it and expired. The count is about
+      // now: it stops a correction from an earlier attempt.
+      const p = this.playing;
+      const stop = w.kind === "hold" && s.voiceBusy && p && p.kind === "correction" && p.attempt < this.attempt ? [p.source] : undefined;
+      if (stop) this.events.push({ what: "dropped", kind: "correction", text: "(the one still playing)", why: "about the last attempt; the next one's hold started" });
+      this.playing = { kind: w.kind, source: w.source ?? DEFAULT_SOURCE[w.kind], attempt: this.attempt };
       this.events.push({ what: "said", kind: w.kind, tag: w.tag, text: w.text });
       w.onDone?.(true);
-      return { line: w, stillWanted: () => this.latest === null || this.fits(w, this.latest) };
+      return { line: w, stillWanted: () => this.latest === null || this.fits(w, this.latest), stop };
     }
     return null;
   }
@@ -200,8 +215,13 @@ export class SetVoice {
 /** The rep coach's cue kinds (lib/coaching/repCoach.ts) as set lines: what they are and the moments they are for. */
 export function repCueOf(k: string | null): { kind: SetKind; phases?: readonly RepPhase[] } {
   switch (k) {
-    case "wrongArm": case "wrongWay": case "plane": return { kind: "correction" };
-    case "straight": case "both": case "better": return { kind: "cue", phases: ["lifting", "top", "holding"] };
+    case "wrongArm": case "wrongWay": return { kind: "correction" };
+    // v0.108.1 (round 6: "Bring your arm in front of you" cut the count of a rep that then counted): a form fault isn't
+    // said while the hold is still running inside its grace (phase holding; the rep may yet count). Once the hold
+    // pauses for it the phase is top, and it is said.
+    case "plane": return { kind: "correction", phases: ["ready", "lifting", "top"] };
+    case "straight": case "both": return { kind: "cue", phases: ["lifting", "top"] };
+    case "better": return { kind: "cue", phases: ["lifting", "top", "holding"] };
     case "higher": return { kind: "cue", phases: ["lifting", "top"] };
     case "down": return { kind: "cue", phases: ["top", "holding", "lowering"] };
     case "slower": case "again": return { kind: "again" };
