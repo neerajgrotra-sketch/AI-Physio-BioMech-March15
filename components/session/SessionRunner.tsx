@@ -663,6 +663,19 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const ghostSlugRef    = useRef<string>("");
   const ghostHoldMsRef      = useRef<number>(0);
   const ghostPhaseInfRef    = useRef<string>("ready");  // inferenceLoop.phase
+  // v0.109.1: the opening's "the patient has started": the measured joint past the start line for STARTED_MS 0.5 s.
+  const STARTED_MS = 500;
+  const introAskedRef = useRef(false);
+  const introSkipUntilRef = useRef(0);
+  const startedSinceRef = useRef<number | null>(null);
+  const startedNow = (now: number): boolean => {
+    const m = ghostActiveMetricRef.current, p = ghostPrescriptionRef.current;
+    const past = typeof m === "number" && !!p && guidePhase(ghostSlugRef.current, "lifting", m, p.startThreshold) !== "ready"
+      && m > p.startThreshold;
+    if (!past) { startedSinceRef.current = null; return false; }
+    startedSinceRef.current ??= now;
+    return now - startedSinceRef.current >= STARTED_MS;
+  };
   const ghostHoldRemRef     = useRef<number|null>(null); // inferenceLoop.holdRemainingMs
   // ROM score ring: kept current via render-time assignment (same pattern as ghostHoldMsRef)
   const ghostTargetThreshRef  = useRef<number | null>(null);
@@ -1849,7 +1862,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         // Back from a pause (v0.104.3's resume): placed again, "That's better", and the exercise isn't introduced again.
         const reentry = resumingRef.current;
         resumingRef.current = false;
-        openingRef.current = new OpeningGoal({ external: true, confirm, reentry });
+        openingRef.current = new OpeningGoal({ external: true, confirm, reentry, openWithIntro: coachRef.current.openWithIntro });
+        introAskedRef.current = false;
+        startedSinceRef.current = null;
         pendingIntroRef.current = false;
         inferenceLoop.setRepHold(true);
         writeDebugLog("info", "OPENING", `Exercise ${sessionQueue.getActiveQueueIndex() + 1}: the opening starts (${reentry ? "after a pause" : confirm ? "will confirm placement" : "already placed"})`);
@@ -4143,6 +4158,8 @@ At most two short natural spoken sentences. No lists.`
             opening: {
               placed: coachable && framingIntelligence.prerequisiteResultRef.current.allMet,
               calibrating: reachRef.current !== null || reachDue() || scanHeld() || stationScanDue(),
+              introSaying: voice.saying("intro"),
+              started: startedNow(snapNow),
             },
           };
           openingStateRef.current = st;
@@ -4150,9 +4167,19 @@ At most two short natural spoken sentences. No lists.`
           for (const e of move.events ?? []) {
             if (e.kind === "setup_log") writeDebugLog("info", "OPENING", e.text);
             else if (e.kind === "opening_intro") {
+              introAskedRef.current = true;
               ghostReadyStartRef.current = performance.now(); // the guide's demonstration starts with the intro
               narratorRef.current.reset();
               coachingCallbacksRef.current.onExerciseStarted(Date.now());
+            } else if (e.kind === "opening_started") {
+              // v0.109.1: they started before (or while) the intro: stop the words still going, and an intro not yet
+              // asked for is asked (the coaching starts afresh for this exercise) but never said.
+              voice.stopOwn(["wrapup", "intro", "celebrate", "guide"], "they have started the movement");
+              writeDebugLog("info", "OPENING", "The patient started the movement: reps open, the words still going stopped");
+              if (!introAskedRef.current) {
+                introSkipUntilRef.current = Date.now() + 15000;
+                coachingCallbacksRef.current.onExerciseStarted(Date.now());
+              }
             } else if (e.kind === "opening_open") {
               inferenceLoop.setRepHold(false);
               writeDebugLog("info", "CALIBRATION", "Reps open");
@@ -4164,6 +4191,19 @@ At most two short natural spoken sentences. No lists.`
             voice.say({ source: said.source, text: said.text, key: said.key,
               stillWanted: () => !said.validWhile || !openingStateRef.current || said.validWhile(openingStateRef.current) });
           }
+        }
+      }
+      {
+        // v0.109.1 (run A-AF4BADA2, the owner: "they try to start but have to wait"): the reps open with the intro, and
+        // the intro stops the moment the patient starts the movement (they know what to do; it would talk over the rep).
+        if (introSkipUntilRef.current > Date.now() && voice.has("intro")) {
+          voice.stopOwn(["intro"], "they had already started");
+          introSkipUntilRef.current = 0;
+          writeDebugLog("info", "OPENING", "Intro not said: the patient had already started");
+        } else if (coachRef.current.openWithIntro && voice.saying("intro") && !(openingRef.current && !openingRef.current.done())
+          && guidePhase(ghostSlugRef.current, ghostPhaseInfRef.current, ghostActiveMetricRef.current, ghostPrescriptionRef.current?.startThreshold) !== "ready") {
+          voice.stopOwn(["intro"], "they have started the movement");
+          writeDebugLog("info", "OPENING", "Intro stopped: the patient started the movement");
         }
       }
       {

@@ -2831,3 +2831,17 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `VOICES_WAIT_MS` 1.2 s) before its first line; a cancel while waiting drops it.
 - Not Marin: OpenAI had no credits, so the first three fetches (before Begin) failed and the natural voice went off for
   the page. Begin cleared those log lines; it now keeps VOICE "natural voice…" lines.
+
+## Start while the coach talks (v0.110.0, run A-AF4BADA2, the owner: "they have to wait for Leena to deliver the full voice script before they can start … can Leena react to the change of situation?")
+
+- Each exercise held the reps 17-30 s: the wrap-up of the last one, then a ~15 s intro (the AI's line, the physio's
+  note, "Your physio asked me to keep an eye on…"); a lift meanwhile counted for nothing, and one opened mid-lift failed.
+- Coach Lab `openWithIntro` (Before the exercise, default on): `OpeningGoal({ openWithIntro })` opens the reps the
+  moment the intro starts being said (`OpeningInput.introSaying`, from the director's new `saying(source)`), and,
+  in the talk or intro step (never during a calibration), as soon as the patient starts the movement
+  (`OpeningInput.started`: SessionRunner `startedNow`, the measured joint past the start line for `STARTED_MS` 0.5 s;
+  sit to stand by `guidePhase`): event `opening_started`, the screen stops the wrap-up, intro, praise and guide lines,
+  and an intro not yet asked for is asked (the coaching starts afresh) but never said (`introSkipUntilRef`).
+- Once the reps are open, an intro still being said stops when the rep starts (the guide phase leaves ready).
+- Knees: `RestFirst` doesn't ask a knee seen at rest within `RECENT_REST_MS` 1.2 s of the reps opening to rest first
+  (that lift is a real start); a knee held up longer (the scan, run A-C6F01AAD) still must rest first.

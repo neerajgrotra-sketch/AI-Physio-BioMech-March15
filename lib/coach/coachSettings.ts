@@ -33,6 +33,8 @@ export type CoachSettings = {
   openingOwner: boolean;
   /** docs/OPENING.md step 4: one owner when placement is lost after the reps opened (ReentryGoal). Off: as in v0.106.2. */
   reentryOwner: boolean;
+  /** v0.109.1: the reps open as the exercise intro starts; starting the movement stops the intro. */
+  openWithIntro: boolean;
   /** v0.108.0: during a set every coaching line is proposed and the conductor picks (lib/conductor/setVoice.ts). Off: as in v0.107.0. */
   setVoiceOwner: boolean;
   recordSessions: boolean;
@@ -115,6 +117,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   reachCheckOn: true,
   openingOwner: true,
   reentryOwner: true,
+  openWithIntro: true,
   setVoiceOwner: true,
   recordSessions: true,
   // v0.19.1: off by default (the owner's testers found the circles confused more than they helped);
@@ -179,6 +182,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "Before each arm's first forward raise, the patient lifts the arm as high as is comfortable and holds it, once. It records today's comfortable range for the physio and places the hand circle correctly from the first rep. Not a rep; skipped when continuing a paused session." },
   { key: "openingOwner", group: "Before the exercise", kind: "boolean", label: "One voice for the start of each exercise",
     help: "Leena says one thing at a time while getting the patient in place: \"Perfect\" only once she has finished an instruction, remarks about the room before the calibration (never after), the exercise introduced once, and the reps counted only once she has finished speaking. Turn off to go back to how the start worked before (v0.104.4)." },
+  { key: "openWithIntro", group: "Before the exercise", kind: "boolean", label: "The patient may start while the coach introduces the exercise",
+    help: "The repetitions count from the moment the coach starts introducing each exercise, and the coach stops talking as soon as the patient starts the movement. Off: the patient waits until the whole introduction has been said (each one took 15-30 seconds)." },
   { key: "reentryOwner", group: "Before the exercise", kind: "boolean", label: "One voice when the patient moves out of place",
     help: "Once the reps have started, if the patient moves so the camera can't measure them (stands up, comes too close, hands out of the picture), Leena gives one instruction at a time until they are back, mentions a change of sitting or standing once, then says \"That's better\" and the reps carry on. Turn off to go back to how it worked before (v0.106.2)." },
   { key: "setVoiceOwner", group: "Coaching cues", kind: "boolean", label: "One voice during the set",

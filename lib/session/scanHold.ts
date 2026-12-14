@@ -59,16 +59,30 @@ export function restFirstApplies(metric: string): boolean {
  * Rest first: armed while the reps are held (or the rule restarts with a new exercise), cleared by one reading below
  * the start line. `update` returns true while a rep may not start.
  */
+/** v0.109.1: a knee seen at rest this recently before the reps opened has just started a real lift (the reps open
+ *  when the patient starts the movement during the coach's words), so it isn't asked to rest first. */
+export const RECENT_REST_MS = 1200;
+
 export class RestFirst {
   private need = true;
   private since: number | null = null;
+  private restAt: number | null = null;
+  private wasHeld = false;
 
   /** A new exercise. */
-  reset() { this.need = true; this.since = null; }
+  reset() { this.need = true; this.since = null; this.restAt = null; this.wasHeld = false; }
 
   update(nowMs: number, held: boolean, metric: number | null, start: number, applies: boolean): boolean {
     if (!applies) { this.need = false; this.since = null; return false; }
-    if (held) { this.need = true; this.since = null; return true; }
+    const atRest = metric !== null && Number.isFinite(metric) && metric < start;
+    if (held) {
+      if (atRest) this.restAt = nowMs;
+      this.wasHeld = true; this.need = true; this.since = null; return true;
+    }
+    if (this.wasHeld) {
+      this.wasHeld = false;
+      if (this.restAt !== null && nowMs - this.restAt <= RECENT_REST_MS) this.need = false;
+    }
     if (!this.need) return false;
     if (metric !== null && Number.isFinite(metric) && metric < start) { this.need = false; this.since = null; return false; }
     this.since ??= nowMs;

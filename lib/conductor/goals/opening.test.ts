@@ -137,3 +137,40 @@ describe("the opening goal in the live session (external: the screen places, cal
     expect(goal.takeEvents().some((e) => e.kind === "opening_open")).toBe(true);
   });
 });
+
+describe("v0.109.1: the patient may start while the coach talks (run A-AF4BADA2)", () => {
+  const st = (t: number, busy: boolean, o: { introSaying?: boolean; started?: boolean; calibrating?: boolean } = {}) =>
+    ({ t, voice: { busy }, arm: { metric: null, sample: { off: null, straight: true, elev3d: null } }, held: false,
+      opening: { placed: true, calibrating: false, ...o } }) as never;
+  const toIntro = (g: OpeningGoal) => { let t = 0; for (; t < 3000 && g.stepNow !== "intro"; t += 50) g.step(st(t, false)); g.step(st(t, false)); return t + 50; };
+
+  it("the reps open the moment the intro starts being said", () => {
+    const g = new OpeningGoal({ external: true, confirm: false, openWithIntro: true });
+    let t = toIntro(g);
+    expect(g.done()).toBe(false);
+    const m = g.step(st(t += 50, true, { introSaying: true }));
+    expect(g.done()).toBe(true);
+    expect(m.holdReps).toBe(false);
+    expect(m.events?.some((e) => e.kind === "opening_open")).toBe(true);
+  });
+  it("without the setting, they wait for the intro to end", () => {
+    const g = new OpeningGoal({ external: true, confirm: false });
+    let t = toIntro(g);
+    g.step(st(t += 50, true, { introSaying: true }));
+    expect(g.done()).toBe(false);
+  });
+  it("starting the movement during the wrap-up opens the reps and asks the screen to stop talking", () => {
+    const g = new OpeningGoal({ external: true, confirm: false, openWithIntro: true });
+    g.step(st(0, true));
+    expect(g.stepNow).toBe("talk");
+    const m = g.step(st(100, true, { started: true }));
+    expect(g.done()).toBe(true);
+    expect(m.events?.map((e) => e.kind).filter((k) => k.startsWith("opening_"))).toEqual(["opening_started", "opening_open"]);
+  });
+  it("never during a calibration", () => {
+    const g = new OpeningGoal({ external: true, confirm: false, openWithIntro: true });
+    g.step(st(0, false, { calibrating: true }));
+    g.step(st(100, false, { calibrating: true, started: true }));
+    expect(g.done()).toBe(false);
+  });
+});
