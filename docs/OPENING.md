@@ -143,5 +143,25 @@ Also: the fall watch skips frames whose hips are guessed above the shoulders (`h
 put the hips off the top of the picture as the patient came close, the head seemed to fall, and she asked "Are you all
 right?" (the real-recordings test now passes on that recording).
 
-Next (item 2 of the plan): the coaching during the set (rep coach, struggle, praise, the brain) as proposals the
-conductor chooses from, and a test that nothing else calls the voice.
+## Step 5, done (v0.108.0): the set has one voice (Coach Lab `setVoiceOwner`, default on)
+
+Every part that coaches during a set (the rep coach, the hold count, praise and a personal best, the struggle watch,
+side bends, the precaution ceiling, "please sit back down", "rest your foot down", the AI's remarks and failed-rep
+words, the brain, the guide's narration) now PROPOSES its line (`sayInSet`, lib/voice/setChannel.ts) and the conductor's
+set voice (lib/conductor/setVoice.ts, `SetVoice`) says at most one a frame: by rank (correction, hold, praise, wrap-up,
+cue, between reps, remark, guide), only in the moments it is for (a cue while lifting, the count while holding, "and
+again" and remarks at rest), nothing while the reps are held by something else unless it is about that hold, the
+attempt's lines gone once the rep is counted or missed, praise gone once the next lift starts, a remark never within 6 s
+of a correction or cue, the guide only when nothing else is waiting. The voice asks it again right before the line
+starts (`stillWanted`), so a line chosen for one moment is never heard in another. SET log lines say what was said and
+what wasn't, and why.
+
+`voiceOwnership.test.ts` reads the source: no part calls the voice with a set source, every direct call to the voice is
+listed with its reason (the greeting, system lines, positioning before the reps, the session's end, carrying out the
+goals' moves), and only the voice uses the browser's speech (the unused useVoiceCoaching.ts is gone).
+
+What the saved logs showed: during round 5's set the coaching lines mostly fitted the rep phase; what clashed was the
+placement lines (step 4). This step makes the set's voice one owner by construction, so new coaching can't talk over
+it. Not yet seen in a live session.
+
+Next: whole-session flow tests (a recording replayed with every part's lines through the conductor).

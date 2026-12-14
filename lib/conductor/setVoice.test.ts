@@ -1,0 +1,187 @@
+import { describe, expect, it } from "vitest";
+import { SetVoice, REMARK_AFTER_MS, REMARK_PAUSE_MS, type SetMoment, type RepPhase } from "./setVoice";
+
+const m = (now: number, phase: RepPhase, o: Partial<SetMoment> = {}): SetMoment =>
+  ({ now, inSet: true, phase, held: false, voiceBusy: false, exercise: 0, ...o });
+
+describe("SetVoice: the conductor's say during a set", () => {
+  it("says a cue only in its moment, and drops it when the moment passed", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "cue", text: "A little higher.", phases: ["lifting"] }, 0);
+    expect(v.step(m(0, "lifting", { voiceBusy: true }))).toBeNull(); // waits for quiet
+    expect(v.step(m(400, "ready"))).toBeNull();                        // arm down: not now
+    expect(v.step(m(2000, "ready"))).toBeNull();                       // and gone
+    expect(v.has("cue")).toBe(false);
+    expect(v.takeEvents().at(-1)).toMatchObject({ what: "dropped", why: "its moment passed" });
+  });
+
+  it("asks again right before playing: a line handed over is dropped if the patient moved on", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "cue", text: "A little higher.", phases: ["lifting"] }, 0);
+    const out = v.step(m(0, "lifting"))!;
+    expect(out.line.text).toBe("A little higher.");
+    expect(out.stillWanted()).toBe(true);
+    v.step(m(300, "ready"));
+    expect(out.stillWanted()).toBe(false);
+  });
+
+  it("picks the highest rank: a correction before praise before a remark", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "remark", text: "Nice and steady." }, 0);
+    v.propose({ kind: "praise", text: "Good, that's 3." }, 0);
+    v.propose({ kind: "correction", text: "That's your left arm." }, 0);
+    expect(v.step(m(0, "ready"))!.line.kind).toBe("correction");
+    expect(v.step(m(100, "ready"))!.line.kind).toBe("praise");
+  });
+
+  it("corrections, the hold and praise may cut; a cue waits for quiet", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "cue", text: "Keep your arm straight." }, 0);
+    expect(v.step(m(0, "lifting", { voiceBusy: true }))).toBeNull();
+    v.propose({ kind: "correction", text: "That's out to the side." }, 10);
+    expect(v.step(m(10, "lifting", { voiceBusy: true }))!.line.kind).toBe("correction");
+  });
+
+  it("while the reps are held by something else, only a line about the hold is said", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "again", text: "And again." }, 0);
+    v.propose({ kind: "correction", text: "Please sit back down.", whileHeld: true }, 0);
+    expect(v.step(m(0, "ready", { held: true }))!.line.text).toBe("Please sit back down.");
+    expect(v.step(m(100, "ready", { held: true }))).toBeNull();
+    expect(v.step(m(200, "ready"))!.line.text).toBe("And again.");
+  });
+
+  it("a rep counted ends the attempt's hold count and cues", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "hold", text: "Hold… 3… 2… 1." }, 0);
+    v.propose({ kind: "cue", text: "A little higher." }, 0);
+    v.attemptEnded(10, true);
+    expect(v.has("hold") || v.has("cue")).toBe(false);
+    expect(v.countedAt()).toBe(10);
+  });
+
+  it("a remark waits for a pause, and not just after a correction (no saying the same fault twice)", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "correction", text: "That's out to the side." }, 0);
+    v.step(m(0, "lifting"));
+    v.propose({ kind: "remark", text: "Try keeping the arm in front.", maxWaitMs: 15000 }, 500);
+    expect(v.step(m(500, "lowering"))).toBeNull();
+    expect(v.step(m(1000, "ready"))).toBeNull();              // just at rest
+    expect(v.step(m(1000 + REMARK_PAUSE_MS, "ready"))).toBeNull(); // too soon after the correction
+    expect(v.step(m(REMARK_AFTER_MS + 10, "ready"))!.line.kind).toBe("remark");
+  });
+
+  it("praise from the last rep is late once the next lift starts (not said during the next hold)", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "praise", text: "Keep it up." }, 0);
+    expect(v.step(m(0, "lowering", { voiceBusy: true }))!.line.kind).toBe("praise"); // praise may cut
+    v.propose({ kind: "praise", text: "Halfway there." }, 100);
+    v.step(m(100, "lifting"));
+    expect(v.step(m(600, "holding"))).toBeNull();
+    expect(v.takeEvents().some(e => e.why === "the next lift started")).toBe(true);
+  });
+
+  it("praise joins: a personal best rides on the rep's praise", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "praise", text: "Good, that's 3.", tag: "rep" }, 0);
+    v.propose({ kind: "praise", text: "That's your best yet!", tag: "pb", join: true }, 0);
+    expect(v.step(m(0, "lowering"))!.line.text).toBe("Good, that's 3. That's your best yet!");
+  });
+
+  it("the guide narrates only when nothing else from the set is waiting or just said", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "again", text: "And again." }, 0);
+    v.step(m(0, "ready"));
+    v.propose({ kind: "guide", text: "Watch me first." }, 100);
+    expect(v.step(m(100, "ready"))).toBeNull();
+    v.propose({ kind: "guide", text: "Watch me first." }, 3100);
+    expect(v.step(m(3100, "ready"))!.line.kind).toBe("guide");
+  });
+
+  it("a new exercise drops the last one's lines but its wrap-up", () => {
+    const v = new SetVoice();
+    v.step(m(0, "ready"));
+    v.propose({ kind: "again", text: "And again." }, 0);
+    v.propose({ kind: "wrapup", text: "Let's move on." }, 0);
+    v.step(m(10, "ready", { exercise: 1, voiceBusy: true }));
+    expect(v.has("again")).toBe(false);
+    expect(v.has("wrapup")).toBe(true);
+  });
+
+  it("nothing outside a set", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "correction", text: "That's your left arm." }, 0);
+    expect(v.step(m(0, "ready", { inSet: false }))).toBeNull();
+    expect(v.has("correction")).toBe(false);
+  });
+});
+
+// With the real voice director: what is heard during a set.
+import { SpeechDirector, type VoiceEngine } from "@/lib/voice/director";
+import { DEFAULT_SOURCE } from "./setVoice";
+
+class Pretend implements VoiceEngine {
+  timers: { at: number; fn: () => void }[] = [];
+  constructor(private clock: () => number) {}
+  speak(text: string, onEnd: () => void, onStart?: () => void) {
+    const t = this.clock();
+    this.timers.push({ at: t + 150, fn: () => onStart?.() }, { at: t + 150 + (text.length / 15) * 1000, fn: onEnd });
+  }
+  cancel() { this.timers = []; }
+  run(t: number) {
+    const due = this.timers.filter((x) => x.at <= t);
+    this.timers = this.timers.filter((x) => x.at > t);
+    due.sort((a, b) => a.at - b.at).forEach((x) => x.fn());
+  }
+}
+
+/** A set: each frame the phase from `phaseAt`, proposals from `at`, and the rep counted at `countAt`. */
+function play(o: { phaseAt: (t: number) => RepPhase; at: Record<number, Parameters<SetVoice["propose"]>[0][]>; countAt?: number; system?: { t: number; text: string }; ms: number }) {
+  let now = 0;
+  const eng = new Pretend(() => now);
+  const voice = new SpeechDirector(eng, () => now);
+  voice.setStage("exercise");
+  const heard: string[] = [];
+  voice.setLogger((ev, _s, text) => { if (ev === "said") heard.push(text); });
+  const v = new SetVoice();
+  for (now = 0; now <= o.ms; now += 33) {
+    eng.run(now); voice.tick();
+    if (o.system && now >= o.system.t && now < o.system.t + 33) voice.say({ source: "system", text: o.system.text });
+    for (const [t, lines] of Object.entries(o.at)) if (now >= Number(t) && now < Number(t) + 33) lines.forEach(l => v.propose(l, now));
+    if (o.countAt !== undefined && now >= o.countAt && now < o.countAt + 33) { v.attemptEnded(now, true); voice.stopOwn(["hold", "count"], "rep counted", false); }
+    const out = v.step({ now, inSet: true, phase: o.phaseAt(now), held: false, voiceBusy: voice.busy(), exercise: 0 });
+    if (out) voice.say({ source: out.line.source ?? DEFAULT_SOURCE[out.line.kind], text: out.line.text, interrupt: ["correction", "hold", "praise"].includes(out.line.kind), stillWanted: out.stillWanted });
+  }
+  return heard;
+}
+
+describe("SetVoice with the voice: what the patient hears", () => {
+  it("round 5 at 149 s: a hold count queued behind a long line is never heard after the rep counted", () => {
+    const heard = play({
+      system: { t: 0, text: "You've sat down. That's fine, we'll carry on seated. Let me fit the outline to you." },
+      phaseAt: t => t < 1000 ? "holding" : t < 3000 ? "lowering" : "ready",
+      at: { 900: [{ kind: "hold", text: "Hold… 2… 1." }], 1000: [{ kind: "praise", text: "That is it." }] },
+      countAt: 1000, ms: 9000,
+    });
+    expect(heard).not.toContain("Hold… 2… 1.");
+  });
+
+  it("\"a little higher\" waiting behind a line is dropped once the arm is down", () => {
+    const heard = play({
+      system: { t: 0, text: "That's better. Carry on when you're ready." },
+      phaseAt: t => t < 1500 ? "lifting" : "ready",
+      at: { 300: [{ kind: "cue", text: "A little higher.", phases: ["lifting", "top"] }] },
+      ms: 6000,
+    });
+    expect(heard).not.toContain("A little higher.");
+  });
+
+  it("a correction is heard at once, over a cue", () => {
+    const heard = play({
+      phaseAt: () => "lifting",
+      at: { 0: [{ kind: "cue", text: "Keep your arm straight." }], 200: [{ kind: "correction", text: "That's out to the side." }] },
+      ms: 4000,
+    });
+    expect(heard).toEqual(["Keep your arm straight.", "That's out to the side."]);
+  });
+});
