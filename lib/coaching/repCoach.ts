@@ -22,6 +22,7 @@
 // Tested by repCoach.test.ts.
 // ============================================================
 
+import { armUpLine } from "@/lib/exercises/bendArm";
 import { VARIANTS, variant } from "@/lib/coach/leena";
 import { nextRest, nextResettle, restShareFor, REST_TAU_MS, type Resettle } from "@/lib/interpreter/restEstimate";
 
@@ -33,7 +34,7 @@ export type RepCoachInput = {
   repCount: number;
   repTarget: number;
   elbowBent: boolean | null;  // facing the camera only, else null
-  wrongPlane: boolean | null; // forward raise going out to the side, else null
+  wrongPlane: boolean | null; // forward raise going out to the side (v0.111.0: a side bend's reaching arm down), else null
   /** This lift went up out to the side (lib/interpreter/liftPath.ts): it won't count however it ends. */
   wrongPath?: boolean;
   /** One-arm exercises: which arm it is, and the OTHER arm's elevation now. */
@@ -321,7 +322,9 @@ export class RepCoach {
     this.planeSince = active && i.wrongPlane ? (this.planeSince ?? now) : null;
     if (this.planeSince !== null && now - this.planeSince >= FORM_PERSIST_MS && this.can("plane", now)) {
       this.planeCued = true;
-      return this.say("plane", now, i.movement === "side"
+      return this.say("plane", now, i.movement === "bend"
+        ? armUpLine(i.side === "left" ? "left" : "right")
+        : i.movement === "side"
         ? (i.side === "both" ? "Take your arms out to the sides, not in front." : "Take your arm out to the side, not in front.")
         : "Bring your arm in front of you.");
     }

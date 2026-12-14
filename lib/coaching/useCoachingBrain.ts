@@ -36,6 +36,7 @@
 //    which always fires.
 // ============================================================
 
+import { armUpLine, leanOf } from "@/lib/exercises/bendArm";
 import { COACH_NAME } from "@/lib/coach/leena";
 import { noteLine } from "@/lib/brief/brief";
 import { watchLine } from "@/lib/brief/watchFor";
@@ -1003,6 +1004,8 @@ function getFallbackText(
         return prescription.coaching.failedBalance;
       if (failureReason === "failed_straight_arm")
         return "Keep your arm straight, and lift it from the shoulder.";
+      if (failureReason === "failed_form" && leanOf(prescription.target.metric))
+        return armUpLine(leanOf(prescription.target.metric)!);
       if (failureReason === "failed_form")
         return prescription.target.metric.includes("ShoulderAbduction")
           ? (prescription.side === "both" ? "Take your arms out to the sides, not in front of you." : "Take your arm out to the side, not in front of you.")

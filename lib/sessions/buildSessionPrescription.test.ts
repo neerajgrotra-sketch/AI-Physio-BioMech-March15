@@ -606,6 +606,19 @@ describe("standing side bend (v0.28.0)", () => {
     expect(l.repCount).toBe(1);
   });
 
+  it("v0.111.0: with the arm check on, a lean without the reaching arm up fails as form; with it up it counts", () => {
+    const on = (slug: string) => { const p = sb(slug); p.form = makeForm({ bendArmUp: true }); return p; };
+    const down = (pts: Array<{ t: number; v: number }>) =>
+      pts.map(({ t, v }) => frameFromPixels(sideBendFront(v, 640, false), 1280, 720, { timestamp: t }));
+    const flat = replay(on("standing_side_bend_left"), down(oneRep(0, 22, 5000)));
+    expect(flat.repCount).toBe(0);
+    expect(flat.events.filter((e) => e.kind === "fail").map((e) => e.reason)).toEqual(["failed_form"]);
+    expect(replay(on("standing_side_bend_left"), bendFrames(oneRep(0, 22, 5000))).repCount).toBe(1);
+    expect(replay(on("standing_side_bend_right"), bendFrames(oneRep(0, -22, 5000))).repCount).toBe(1);
+    // Off (older recordings), only the lean is judged.
+    expect(replay(sb("standing_side_bend_left"), down(oneRep(0, 22, 5000))).repCount).toBe(1);
+  });
+
   it("bending the other way never counts", () => {
     const r = replay(sb("standing_side_bend_left"), bendFrames(oneRep(0, -22, 5000)));
     expect(r.repCount).toBe(0);

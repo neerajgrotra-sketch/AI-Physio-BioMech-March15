@@ -30,7 +30,7 @@ export function reasonClinical(reason: string, slug: string, holdMs?: number): s
     case "failed_form":
       return k === "flexion" ? "deviation from the sagittal plane (abduction compensation)"
         : k === "abduction" ? "elevation in the sagittal plane rather than the coronal plane"
-        : k === "bend" ? "trunk deviation from the frontal plane"
+        : k === "bend" ? "lateral flexion without the contralateral arm elevated overhead (reach component missing)"
         : "movement outside the prescribed plane";
     case "failed_height": return k === "knee" ? "incomplete knee extension (short of target)" : "insufficient range (peak below target)";
     case "failed_hold": return `end-range hold not sustained${holdMs ? ` (${Math.round(holdMs / 100) / 10} s prescribed)` : ""}`;
