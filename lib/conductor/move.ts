@@ -44,6 +44,8 @@ export type MoveEvent =
   /** docs/OPENING.md step 3: the opening asks the screen for the exercise intro, and says the reps open. */
   | { kind: "opening_intro" }
   | { kind: "opening_open" }
+  /** v0.109.1: the patient started the movement before the intro was said: the screen stops the words still going. */
+  | { kind: "opening_started" }
   /** docs/OPENING.md step 4 (v0.107.0), placement lost after the reps opened: placed again, and the reps open. */
   | { kind: "reentry_placed" }
   | { kind: "reentry_open" };

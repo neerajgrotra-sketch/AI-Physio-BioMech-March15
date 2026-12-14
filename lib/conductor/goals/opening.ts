@@ -53,6 +53,10 @@ export type OpeningInput = {
   placed?: boolean;
   /** `external` mode: a quick check or the station's scan is due or running (the screen runs them). */
   calibrating?: boolean;
+  /** `external` mode: the exercise intro is being said now (v0.109.1, with `openWithIntro`). */
+  introSaying?: boolean;
+  /** `external` mode: the patient has started the exercise's movement (the measured joint past the start line, steady). */
+  started?: boolean;
 };
 
 export type OpeningOptions = {
@@ -75,6 +79,13 @@ export type OpeningOptions = {
   external?: boolean;
   /** Say the confirmation when placed (default true; false for a later exercise kept in the same place). */
   confirm?: boolean;
+  /**
+   * v0.109.1 (run A-AF4BADA2, the owner: "as the new exercise starts, they have to wait for Leena to deliver the full
+   * voice script before they can start"): external mode, the reps open the moment the intro starts being said, not
+   * once it has ended (each exercise held them 17-30 s; a lift during the intro counted for nothing). The screen cuts
+   * the intro when the patient starts the movement.
+   */
+  openWithIntro?: boolean;
 };
 
 /** External intro: quiet this long (after at least INTRO_MIN_MS) = the intro has been said. */
@@ -177,6 +188,17 @@ export class OpeningGoal implements Goal {
       else if (this.step_ === "find") this.go("place", t);
     }
 
+    // v0.109.1: with `openWithIntro`, a patient who starts the movement once placed (after any calibration) needn't
+    // wait for the wrap-up or the intro: the reps open now, and the screen stops what is still being said.
+    if (ext && this.o.openWithIntro && s.opening?.started && !s.opening?.calibrating
+      && (this.step_ === "talk" || this.step_ === "intro")) {
+      this.log.push({ kind: "opening_started" });
+      this.finish(t, "reps open: the patient started the movement");
+      move.holdReps = false;
+      move.events = [...this.log];
+      return move;
+    }
+
     switch (ext && (this.step_ === "find" || this.step_ === "place") ? "_" : this.step_) {
       case "find": case "place": {
         const m = this.setup.step(s);
@@ -264,6 +286,11 @@ export class OpeningGoal implements Goal {
             break;
           }
           const waited = t - this.stepAt;
+          if (due && this.o.openWithIntro && s.opening?.introSaying) {
+            this.finish(t, "reps open with the intro (the patient may start while it is said)");
+            move.holdReps = false;
+            break;
+          }
           const settled = !due || (quietFor >= INTRO_SETTLE_MS && waited >= INTRO_MIN_MS);
           if ((settled && quiet) || waited >= INTRO_MAX_MS) this.finish(t, waited >= INTRO_MAX_MS ? "reps open (the intro took too long)" : "reps open");
           if (this.finished) move.holdReps = false;

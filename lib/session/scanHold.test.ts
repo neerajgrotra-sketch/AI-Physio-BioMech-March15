@@ -51,7 +51,15 @@ describe("RestFirst", () => {
     const r = new RestFirst();
     r.update(0, false, 90, 105, true);
     expect(r.update(10, true, 90, 105, true)).toBe(true);
-    expect(r.update(20, false, 170, 105, true)).toBe(true);
+    expect(r.update(1500, true, 170, 105, true)).toBe(true);
+    expect(r.update(1600, false, 170, 105, true)).toBe(true);
+  });
+  it("v0.109.1: a lift started from rest just before the reps opened needn't rest first", () => {
+    const r = new RestFirst();
+    r.update(0, true, 90, 105, true);
+    r.update(1000, true, 100, 105, true);
+    r.update(1400, true, 150, 105, true);
+    expect(r.update(1500, false, 160, 105, true)).toBe(false);
   });
 });
 

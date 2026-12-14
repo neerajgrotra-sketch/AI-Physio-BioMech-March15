@@ -199,6 +199,8 @@ export class SpeechDirector {
     return this.current !== null || this.queue.length > 0 || this.reserved !== null;
   }
   speaking(): boolean { return this.current !== null; }
+  /** v0.109.1: this part's line is the one being said now (not only waiting). */
+  saying(source: VoiceSource): boolean { return this.current !== null && this.current.req.source === source; }
   /** This part's line (with this key, if given) is being said or waits to be said. */
   has(source: VoiceSource, key?: string): boolean {
     const m = (r: SayRequest) => r.source === source && (key === undefined || r.key === key);
