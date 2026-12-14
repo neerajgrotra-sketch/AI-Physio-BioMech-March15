@@ -837,9 +837,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   /** v0.55.0: what Leena does about a change SetupWatch noticed: the resting position again (silent), or a re-check
    *  with a spoken reason (the arm checks again, briefly; elsewhere the station's scan). */
   const applyChange = (c: Change, p: ExercisePrescription) => {
-    writeDebugLog(c.kind === "recheck" ? "warning" : "info", "SETUP", `${c.kind}: ${c.detail}`);
+    // v0.106.2 (run A-84145236 round 5, the owner: "it forced into a recalibration and calibration counted towards the
+    // set"): once reps have been counted in this exercise, a re-check is not started mid-set. The patient has just
+    // been placed again (the tracker found the arm measurable), so the resting position is taken again instead, and a
+    // long break (back_long) still re-checks. Between exercises the next exercise's start checks again as usual.
+    const midSet = c.kind === "recheck" && c.why !== "back_long" && ghostRepCountRef.current > 0;
+    if (midSet) writeDebugLog("info", "SETUP", `recheck held until the set ends (${ghostRepCountRef.current} reps counted): resting position taken again instead`);
+    writeDebugLog(c.kind === "recheck" && !midSet ? "warning" : "info", "SETUP", `${c.kind}: ${c.detail}`);
     learn("change", learnedChangeLine(c));
-    if (c.kind === "recheck") {
+    if (c.kind === "recheck" && !midSet) {
       if (c.line) voice.say({ source: "system", text: c.line });
       const arm = (p.id ?? "").startsWith("shoulder_");
       if (arm && reachChecksRef.current.length && coachRef.current.reachCheckOn) {
@@ -3429,7 +3435,10 @@ At most two short natural spoken sentences. No lists.`
             writeDebugLog("info", "STRUGGLE", "Breather over: trying again");
           }
         }
-        const fz0 = fallGoalRef.current || stopGoalRef.current || stopEndAtRef.current !== null ? "safety" : flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHeld() || stationScanDue()) ? "scan" : breatherUntilRef.current !== null ? "breather" : null);
+        // v0.106.2 (run A-84145236 round 5: reps 5 and 6 were counted on the re-check's own lifts): a calibration running
+        // or due freezes the reps at any rep count. The rep hold (setRepHold) only holds before the first rep.
+        const calibrating = sessionPhaseRef.current === "running" && (reachRef.current !== null || reachDue()) && ghostRepCountRef.current > 0;
+        const fz0 = fallGoalRef.current || stopGoalRef.current || stopEndAtRef.current !== null ? "safety" : flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHeld() || stationScanDue() || calibrating) ? "scan" : breatherUntilRef.current !== null ? "breather" : null);
         // v0.104.2 (run A-84145236): placed again after a reposition, her placement lines stop, she says it's fine to carry
         // on, and the reps open once that has been said (lib/session/resumeGate.ts).
         const rStep = resumeGateRef.current.update(Date.now(), fz0, flowRef.current.phase === "running" && !flowRef.current.over,
