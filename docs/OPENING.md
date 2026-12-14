@@ -104,3 +104,19 @@ Every PR that touches the opening or calibration puts the timeline of A-22AEC991
 - Limits of the replay: the patient did what they did live, to the old words, so timing is only indicative (many
   lifted during the explanation and are read as "no lift"); every recording gets the full calibration, also later
   exercises that live had already calibrated, so "open" is later than live there.
+
+## Step 3, done (v0.105.0): wired into the session, behind Coach Lab `openingOwner` (default on)
+
+The goal runs in `external` mode: placement (the hook's set-up goal and placement voice), the quick check (ReachCheck)
+and the station's scan run as before and report to it (`opening.placed`, `opening.calibrating`); the intro's words are
+useCoachingBrain's, asked for with the event `opening_intro`. What changed for the patient:
+- "Perfect, I can see you clearly." is the goal's line: said once no instruction is still playing and only while still
+  placed (it was said the moment the framing confirmed, over "move back"). A later exercise kept in place hears nothing.
+- Her look's remarks during an exercise's start go to the goal (`report`): said before the calibration, never after it
+  (they were held and said after the calibration).
+- The intro is asked for once the calibration (or scan) has ended and its closing line has been said; the reps open once
+  the voice has been quiet `INTRO_SETTLE_MS` (it replaces `afterCalibRef`, `deferredIntroRef` and `heldVisionLineRef`).
+- Placement lost before the reps open: back to placing; "That's better. Carry on when you're ready." when placed again
+  (ResumeGate stays quiet meanwhile). Back from a pause: a re-entry opening (no intro).
+- The start budget's "after calibration" limit opens the reps through `openNow`.
+Off (`openingOwner` false): the start as in v0.104.4. Not yet: the re-entry watcher once the reps are open (step 4).

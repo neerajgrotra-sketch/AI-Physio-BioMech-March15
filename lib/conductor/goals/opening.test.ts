@@ -93,3 +93,47 @@ describe("the opening goal (docs/OPENING.md)", () => {
     expect(goal.done()).toBe(true);
   });
 });
+
+describe("the opening goal in the live session (external: the screen places, calibrates and writes the intro)", () => {
+  const run = (o: ConstructorParameters<typeof OpeningGoal>[0], opening: (t: number) => { placed: boolean; calibrating: boolean }, intro?: (t: number, v: { say: (r: { source: "intro"; text: string }) => void }) => void) => {
+    const goal = new OpeningGoal({ external: true, ...o });
+    let introAt: number | null = null;
+    const r = simulate([goal], COOPERATIVE, {
+      opening, maxMs: 60000,
+      onTick: (t, v) => {
+        v.setStage("exercise");
+        // The screen answers the opening's request for the intro (useCoachingBrain says it).
+        if (goal.stepNow === "intro" && introAt === null && goal.timeline.length) { introAt = t; intro?.(t, v as never); }
+      },
+    });
+    return { goal, r, asked: r.moves.filter((m) => m.ev.kind === "opening_intro").map((m) => m.t), opened: r.moves.find((m) => m.ev.kind === "opening_open")?.t ?? null };
+  };
+
+  it("waits for placement, says Perfect, waits out the calibration, asks for the intro once, then opens", () => {
+    const { r, asked, opened } = run({}, (t) => ({ placed: t >= 2000, calibrating: t >= 2000 && t < 15000 }));
+    expect(at(r, PLACED_LINE)!).toBeGreaterThanOrEqual(2000);
+    expect(asked.length).toBe(1);
+    expect(asked[0]).toBeGreaterThanOrEqual(15000);
+    expect(opened!).toBeGreaterThan(asked[0]);
+  });
+
+  it("a later exercise kept in place: no Perfect; a placement lost before the reps open: That's better", () => {
+    const { r, opened } = run({ confirm: false }, (t) => ({ placed: !(t >= 300 && t < 3000), calibrating: false }));
+    expect(at(r, PLACED_LINE)).toBeNull();
+    expect(at(r, RESUME_LINE)!).toBeGreaterThanOrEqual(3000);
+    expect(opened!).toBeGreaterThan(at(r, RESUME_LINE)!);
+  });
+
+  it("the intro's words keep the reps closed until they have been said", () => {
+    const { r, opened } = run({ confirm: false }, () => ({ placed: true, calibrating: false }),
+      (_t, v) => v.say({ source: "intro", text: INTRO }));
+    expect(opened!).toBeGreaterThanOrEqual(ended(r, INTRO)!);
+  });
+
+  it("openNow: the start's time limit opens the reps at once", () => {
+    const goal = new OpeningGoal({ external: true });
+    goal.openNow(1000, "time");
+    expect(goal.done()).toBe(true);
+    expect(goal.takeEvents().some((e) => e.kind === "opening_open")).toBe(true);
+  });
+});

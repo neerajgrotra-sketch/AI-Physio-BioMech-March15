@@ -27,6 +27,8 @@ export type CoachSettings = {
   bodyScanOn: boolean;
   // Before the exercise
   reachCheckOn: boolean;
+  /** docs/OPENING.md step 3: one owner of the opening (OpeningGoal). Off: the opening as in v0.104.4. */
+  openingOwner: boolean;
   recordSessions: boolean;
   // On the camera
   showHandTarget: boolean;
@@ -104,6 +106,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   bodyScanOn: true,
   showSessionDetails: false,
   reachCheckOn: true,
+  openingOwner: true,
   recordSessions: true,
   // v0.19.1: off by default (the owner's testers found the circles confused more than they helped);
   // the range check still learns the hand position, so turning it on works from rep 1.
@@ -162,6 +165,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "When the patient is placed for an exercise (the 3-second resting check for arm exercises), a glowing beam sweeps over their body on the camera and the joints light up, ending on \"Scan complete\" with a soft chime. A look only; it changes nothing measured." },
   { key: "reachCheckOn", group: "Before the exercise", kind: "boolean", label: "Range check before the first rep",
     help: "Before each arm's first forward raise, the patient lifts the arm as high as is comfortable and holds it, once. It records today's comfortable range for the physio and places the hand circle correctly from the first rep. Not a rep; skipped when continuing a paused session." },
+  { key: "openingOwner", group: "Before the exercise", kind: "boolean", label: "One voice for the start of each exercise",
+    help: "Leena says one thing at a time while getting the patient in place: \"Perfect\" only once she has finished an instruction, remarks about the room before the calibration (never after), the exercise introduced once, and the reps counted only once she has finished speaking. Turn off to go back to how the start worked before (v0.104.4)." },
   { key: "recordSessions", group: "Before the exercise", kind: "boolean", label: "Record sessions for testing",
     help: "Saves the body points the camera tracked (no pictures or video) for each exercise, so the team can replay a real session to check a fix before it reaches patients." },
   { key: "showHandTarget", group: "On the camera", kind: "boolean", label: "Show where the hand should reach",
