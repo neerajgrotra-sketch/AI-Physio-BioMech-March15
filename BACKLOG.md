@@ -26,6 +26,22 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## Text on screen on or off (a patient's feedback, the owner, 2026-12-14; not a priority)
+
+- Not everyone needs Leena's words written out. Add a switch so the patient's screen can be voice only, with Leena
+  shown bigger when the text is off.
+- Two switches:
+  - The intro text: the greeting's caption and her speech bubbles (CoachAvatar, the positioning panel's bubble).
+  - All other text on screen during the exercises: "Hold… 3… 2… 1", the instruction band, the guide's captions
+    ("Reach up…", "Slowly down"), and the rep coach's lines.
+- Where the switches live, still to decide:
+  - per clinic, in the Coach Lab, as the default;
+  - per patient (the profile's Communication section: hearing would want the text on, vision may want it bigger);
+  - possibly a toggle on the session screen itself.
+- Keep on regardless: the rep count, the score ring, the arm label, the pause card, and the safety cards (fall check,
+  stop signal). Those are not just her words read out.
+- With the text off, give her panel the room: her canvas grows into the space the bubble used.
+
 ## Direct to consumer: sign up, an AI survey, a protocol, then a physio (the owner, 2026-12-13; parked, leads first)
 
 The owner: besides clinics, people should be able to sign up themselves. An AI-guided survey learns their goals and
