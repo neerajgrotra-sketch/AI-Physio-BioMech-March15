@@ -359,6 +359,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## Fixes from run A-84145236 again (v0.104.3, the owner: "will you sit or stand? What kind of question is that … before you stand, you have a chair with wheels … it just paused the session … no instruction … she has no clue that I have moved closer")
+
+- The spoken set-up (`makeSetupPlan` `say`), where either posture is offered: "The exercise you're about to do can be
+  done sitting or standing, and your profile says either is fine for you, so choose whichever feels steadier today. If
+  you sit, use a steady chair without wheels. Face the screen, about 2 metres back." It was "Sit on a steady chair
+  without wheels or stand facing the screen…", heard as a question.
+- The calibration picture is never said (a second opinion on the arm only): it saw "a wheeled office chair" where the
+  set-up look a minute before saw a solid chair, and she told a seated patient "Before you stand for these, could you use
+  a chair that doesn't roll?". A chair issue an earlier look this session contradicts (it saw a fixed chair) isn't said.
+- Paused (the window went into the background, "Tab hidden", or the Pause button): a card over the guide says why, counts
+  "Paused for m:ss", says nothing is counted, and has Resume (`pauseInfo`). Resuming: she says why she paused and that
+  she'll check she can still see them, the placement is checked again from scratch (`flow.recheck`,
+  `useFramingIntelligence.recheckPlacement`), the exercise isn't introduced again (`resumingRef`; it was on every
+  resume), and the reps open after "That's better. Carry on when you're ready." (`ResumeGate`). Before, resume carried on
+  as if still placed after the patient had moved closer.
+- Not explained: why the window went into the background in that run (`visibilitychange` hidden, four times).
+
 ## Fixes from run A-84145236 (v0.104.2, the owner as the patient, thumbs down: "after calibration says welcome back … it said my hands were cut off … the system accepted the reps while Leena is still trying to reposition me")
 
 - The welcome screen: the words scroll in their own box and Begin / Continue sit in a footer always in view (v0.104.1's

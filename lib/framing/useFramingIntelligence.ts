@@ -628,6 +628,13 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     voice.say({ source: "system", text: HANDS_CUT_LINE, key: "tilt_up" });
   }, []);
 
+  /** v0.104.3: after a pause, the patient may have moved (run A-84145236: closer, then paused): place them again. */
+  const recheckPlacement = useCallback((why: string) => {
+    if (!flowRef.current.recheck(why)) return;
+    positionTrackerRef.current.reset();
+    debugLog("recheck", `placement checked again: ${why}`);
+  }, []);
+
   /** v0.96.0: sitting or standing as settled with the patient (the set-up's choice, else what it has seen; null: not
    *  known). Her look at the room is told this, so it never asks for the other posture. */
   // v0.96.1: the picture's lighting, sampled by the screen while the opening runs (the backlight line).
@@ -683,6 +690,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     setupCheckedFor,
     familyOf,
     noteHandsCut,
+    recheckPlacement,
     // New: prerequisite gate — read by useInferenceLoop via ref,
     // by SessionRunner via state
     prerequisiteResult,

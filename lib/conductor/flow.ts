@@ -131,6 +131,14 @@ export class SessionFlow {
     this.p.locked = false; this.p.family = null; this.p.checkedFor = null;
   }
 
+  /** v0.104.3 (run A-84145236, resumed after a pause): check the placement again from scratch, same set-up. */
+  recheck(why: string): boolean {
+    if (this._phase !== "running") return false;
+    this.p.locked = false;
+    this.log(`placement checked again (${why})`);
+    return true;
+  }
+
   /** The positioning tracker's verdict, every frame it runs. Placed again after the hands left the picture: cleared. */
   placed(locked: boolean) {
     if (locked && !this.p.locked) this.log("placed");

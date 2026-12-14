@@ -106,6 +106,10 @@ describe("v0.104.1 (run A-22AEC991)", () => {
     const st = stationsOf([rx("shoulder_flexion_left", "Left Arm Raise", "front", { cameraPosition: "front" })]);
     const offer = makeSetupPlan({ stations: st, mobility: {}, memory: null, standOffer: "soft" });
     expect(offer.say).toMatch(/or stand/);
+    // v0.104.3 (run A-84145236): explained as a choice, with why, not "Sit … or stand …" as an order.
+    expect(offer.say).toMatch(/^The exercise you're about to do can be done sitting or standing, and your profile says either is fine for you/);
+    expect(offer.say).toContain("If you sit, use a steady chair without wheels.");
+    expect(offer.say).toMatch(/Face the screen, about [\d.]+ metres back\./);
     expect(offer.offersStanding).toBe(true);
     expect(makeSetupPlan({ stations: st, mobility: {}, memory: null, standOffer: null }).offersStanding).toBe(false);
     expect(makeSetupPlan({ stations: st, mobility: { standing: "cannot" }, memory: null, standOffer: "soft" }).offersStanding).toBe(false);
