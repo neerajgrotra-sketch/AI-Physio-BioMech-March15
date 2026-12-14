@@ -63,6 +63,19 @@ export function captionAt(text: string, spokenMs: number, cps = CAPTION_CPS): st
   return list[list.length - 1];
 }
 
+/** v0.108.2 (the owner: "the text … is not in sync with the speech"): the sentence of `text` being said at
+ *  character `pos`, read from the audio's real progress (voice.ts `sayingNow`), not from a guessed pace. */
+export function sentenceAt(text: string, pos: number): string {
+  const list = sentences(text);
+  if (!list.length) return "";
+  let chars = Math.max(0, pos);
+  for (const s of list) {
+    if (chars < s.length + 1) return s;
+    chars -= s.length + 1;
+  }
+  return list[list.length - 1];
+}
+
 /** The opener said the moment Begin is pressed: she introduces herself the first time, says her name after. */
 export function openerFor(firstName: string, hour: number, firstSession: boolean): string {
   const tod = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";

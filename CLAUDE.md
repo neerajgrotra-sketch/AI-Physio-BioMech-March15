@@ -2783,3 +2783,12 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   a sideways drift while the hold's 1 s slip grace was still running. `repCueOf`: a plane correction is for ready /
   lifting / top (the hold paused for it), and straight / both cues for lifting / top, never during a running hold.
 - Not tested in that run: placement lost mid-set (step 4, `ReentryGoal`); the patient stayed in place.
+
+## Captions follow the sound (v0.108.2, the owner: "the text that shows up is actually not in sync with the speech")
+
+- The greeting's caption under Leena (`CoachAvatar`) guessed her pace (`CAPTION_CPS` 15 characters a second of sound),
+  so on the long greeting (joined to the camera line and the set-up plan's words) the words fell behind her voice. The
+  voice now says what it is playing and how far through (voice.ts `sayingNow`: the natural voice's part and
+  `currentTime / duration`; the browser voice's word boundaries), and the caption is the sentence the sound has reached
+  (`sentenceAt` in lib/coach/leena.ts); between lines the last sentence stays. The guessed pace is kept only when the
+  progress isn't known.
