@@ -359,6 +359,22 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## Fixes from run A-84145236 (v0.104.2, the owner as the patient, thumbs down: "after calibration says welcome back … it said my hands were cut off … the system accepted the reps while Leena is still trying to reposition me")
+
+- The welcome screen: the words scroll in their own box and Begin / Continue sit in a footer always in view (v0.104.1's
+  scrolling box pushed the button below the fold).
+- No greeting in the exercise intro: `lib/coaching/introText.ts` (`dropGreeting`, `introLine`) takes "Welcome back!" off
+  the start of the AI's intro, the physio's note and the plan's aim (`aimLine`), and leaves out a line the intro already
+  says; the intro and plan prompts say not to greet. The intro had said "Welcome back!" twice after the calibration.
+- Placed again after a reposition (`lib/session/resumeGate.ts` `ResumeGate`, SessionRunner `resumeGateRef`): her
+  placement lines stop, she says `RESUME_LINE` ("That's better. Carry on when you're ready.", source system, key
+  `RESUME_KEY`; only if a placement line was still going), and the reps stay frozen ("placed again, telling them") until
+  it has been said, at most `RESUME_MAX_MS` 8 s. The voice's `has(source, key)` says whether a part's line is going.
+  Rep 6 had been counted while "Your hands are going out of the top of the picture…" played on for 4 s.
+- Hands cut only when the wrist is past the top edge (`TOP_EDGE` 0, was 0.02): standing, the wrist at y 0.01 with score
+  1.0 stopped a rep the camera measured fine (the recording).
+- Seen, not changed: the wrong-arm call between reps 5 and 6 was real (the left wrist rose above the shoulder).
+
 ## Fixes from run A-22AEC991 (v0.104.1, the owner: "she has no clue that I am out of calibration … even worse than we ever had")
 
 - Placement kept watching only for "real" problems: once placed, too close and the head off the top are soft (so standing

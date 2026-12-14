@@ -6,7 +6,9 @@
 import type { PoseFrame } from "@/lib/types/pose";
 
 export const CUT_MS = 500;          // cut off this long, in one rep, counts
-export const TOP_EDGE = 0.02;       // a wrist this near the top of the picture is leaving it
+// v0.104.2 (run A-84145236): the wrist at y 0.01 with score 1.0 was "cut" at 0.02 and the rep stopped, though the camera
+// measured it fine (the counted angle reads the elbow facing the camera). Now only a wrist past the top edge.
+export const TOP_EDGE = 0;          // a wrist above the top of the picture is out of it
 export const MIN_SCORE = 0.35;      // MIN_LANDMARK_SCORE: below this a point is not seen
 export const GAP_MS = 150;          // a blip of the wrist reappearing doesn't restart the count
 

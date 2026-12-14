@@ -315,6 +315,7 @@ DECISION GUIDANCE:
 - For returning patients or practiced familiarity: one sentence covering movement + reps + hold.
 - For seniors and chronic pain patients: warm tone, reassure they can go at their own pace.
 - Maximum 20 words. Cover all three elements: movement, repetition count, hold duration.
+- No greeting ("Welcome back", "Hi", "Hello"): the patient was greeted at the start and has just been placed and calibrated.
 
 Example good responses:
 - "Next up: right arm raise. Lift to shoulder height, hold for 2 seconds, 6 times. Take it steady."

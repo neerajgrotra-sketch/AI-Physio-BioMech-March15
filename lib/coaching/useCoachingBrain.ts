@@ -39,6 +39,7 @@
 import { noteLine } from "@/lib/brief/brief";
 import { watchLine } from "@/lib/brief/watchFor";
 import { aimLine } from "@/lib/coach/planFacts";
+import { introLine } from "@/lib/coaching/introText";
 import { countdownLine } from "@/lib/voice/countdown";
 import { useRef, useState, useCallback } from "react";
 
@@ -114,8 +115,8 @@ let introNote: string | null = null;
 let introWatch: string | null = null;
 
 function speakMessage(text: string, source: VoiceSource = "ai") {
-  if (source === "intro" && introNote) { text = `${text.trim()} ${noteLine(introNote)}`; introNote = null; }
-  if (source === "intro" && introWatch) { text = `${text.trim()} ${introWatch}`; introWatch = null; }
+  // v0.104.2: no greeting in the intro (the session is under way), and nothing said twice.
+  if (source === "intro") { text = introLine(text, introNote ? noteLine(introNote) : null, introWatch); introNote = null; introWatch = null; }
   const ok = voice.say({ source, text });
   if (ok) {
     const estimatedDurationMs = Math.round((text.length / 15) * 1000);

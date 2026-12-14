@@ -4,6 +4,7 @@
 // components/session/SessionRunner.tsx
 // ============================================================
 
+import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
 import { easeLine, switchLine, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { BREATHER_MS, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
@@ -647,6 +648,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // guide figure is drawn here for forward raises facing the camera.
   const guideCanvasRef  = useRef<HTMLCanvasElement | null>(null);
   const handsCutRef = useRef(new HandsCutWatch()); // v0.45.1: hands out of the top of the picture during a rep
+  const resumeGateRef = useRef(new ResumeGate());
   const [guideInPanel, setGuideInPanel] = useState(false);
   // The words of the spoken greeting, shown in the coach panel while it plays.
   const [greetingCaption, setGreetingCaption] = useState<string | null>(null);
@@ -3370,8 +3372,21 @@ At most two short natural spoken sentences. No lists.`
             writeDebugLog("info", "STRUGGLE", "Breather over: trying again");
           }
         }
-        const fz = fallGoalRef.current || stopGoalRef.current || stopEndAtRef.current !== null ? "safety" : flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHeld() || stationScanDue()) ? "scan" : breatherUntilRef.current !== null ? "breather" : null);
-        const why = fz === "safety" ? (fallGoalRef.current ? "possible fall: asking if they're all right" : "arms crossed: asking if they want to stop") : fz === "away" ? "patient out of view" : fz === "reposition" ? "repositioning" : fz === "scan" ? "scanning" : fz === "breather" ? "a breather after a struggle" : null;
+        const fz0 = fallGoalRef.current || stopGoalRef.current || stopEndAtRef.current !== null ? "safety" : flowRef.current.freeze() ?? (sessionPhaseRef.current === "running" && (scanHeld() || stationScanDue()) ? "scan" : breatherUntilRef.current !== null ? "breather" : null);
+        // v0.104.2 (run A-84145236): placed again after a reposition, her placement lines stop, she says it's fine to carry
+        // on, and the reps open once that has been said (lib/session/resumeGate.ts).
+        const rStep = resumeGateRef.current.update(Date.now(), fz0, flowRef.current.phase === "running" && !flowRef.current.over,
+          voice.has("system", RESUME_KEY));
+        if (rStep.say) {
+          if (voice.has("position")) {
+            voice.stopOwn(["position"], "placed again");
+            voice.say({ source: "system", text: RESUME_LINE, key: RESUME_KEY, interrupt: true });
+          }
+          writeDebugLog("info", "POSITION", "Placed again: placement lines stopped, the reps open once she has said so");
+        }
+        if (rStep.opened) writeDebugLog("info", "POSITION", rStep.opened === "said" ? "Placed again: said, reps open" : "Placed again: reps open (time)");
+        const fz = fz0 ?? (rStep.hold ? "reposition" : null);
+        const why = fz === "safety" ? (fallGoalRef.current ? "possible fall: asking if they're all right" : "arms crossed: asking if they want to stop") : fz === "away" ? "patient out of view" : fz === "reposition" ? (fz0 ? "repositioning" : "placed again, telling them") : fz === "scan" ? "scanning" : fz === "breather" ? "a breather after a struggle" : null;
         inferenceLoop.setFrozen(fz);
         if (why !== frozenLoggedRef.current) {
           writeDebugLog("info", "SESSION", why ? `Reps paused: ${why}` : "Reps carry on");
@@ -5239,11 +5254,14 @@ At most two short natural spoken sentences. No lists.`
                 {positioningOnScreen && shownGuide && <PositionGuideOverlay guide={shownGuide} textInPanel onSitTap={framingIntelligence.tapSit} />}
                 {welcomeOnScreen && (
                   <div style={{
-                    position: "absolute", inset: 0, borderRadius: 18, background: "#141A2E", overflowY: "auto",
-                    // v0.104.1 (run A-22AEC991: "Welcome back…" cut off at the top): centred in a box that scrolls, content taller
-                    // than the box overflowed above its top, out of reach. "safe center" falls back to the start.
-                    display: "flex", flexDirection: "column", justifyContent: isMobile ? "flex-start" : "safe center", gap: isMobile ? 12 : 20,
-                    padding: isMobile ? 16 : "24px 40px",
+                    position: "absolute", inset: 0, borderRadius: 18, background: "#141A2E",
+                    // v0.104.2 (run A-84145236: the Begin button was below the fold): the words scroll in their own box and the
+                    // buttons sit in a footer that is always in view. v0.104.1 had the words cut off at the top instead.
+                    display: "flex", flexDirection: "column", padding: isMobile ? 16 : "20px 40px", gap: isMobile ? 10 : 14,
+                  }}>
+                  <div style={{
+                    flex: "1 1 0", minHeight: 0, overflowY: "auto", scrollbarWidth: "thin",
+                    display: "flex", flexDirection: "column", justifyContent: isMobile ? "flex-start" : "safe center", gap: isMobile ? 12 : 18,
                   }}>
                     {welcomeLine(patientHistory) && (
                       <div style={{ fontSize: isMobile ? 18 : "clamp(20px, 1.8vw, 28px)", fontWeight: 800, color: "#FFD27A" }}>{welcomeLine(patientHistory)}</div>
@@ -5276,8 +5294,10 @@ At most two short natural spoken sentences. No lists.`
                         🎥 As you agreed, a video of your exercises (not the rest of the session, no sound) is saved for your physio. You can turn this off in your portal or by telling your clinic.
                       </div>
                     )}
+                  </div>
+                  <div style={{ flexShrink: 0, display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid #232B47", paddingTop: isMobile ? 10 : 14 }}>
                     {resume.resumable ? (
-                      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
+                      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
                         <button onClick={continueSession} disabled={!canBegin} style={{
                           background: canBegin ? "#3FB950" : "rgba(63,185,80,0.2)", color: canBegin ? "#08240F" : "#7a88a8",
                           border: "none", borderRadius: 16, padding: isMobile ? "14px 28px" : "18px 40px",
@@ -5298,7 +5318,7 @@ At most two short natural spoken sentences. No lists.`
                       onClick={beginCombinedSession}
                       disabled={!canBegin}
                       style={{
-                        alignSelf: "flex-start", marginTop: 4,
+                        alignSelf: "flex-start",
                         background: canBegin ? "#3FB950" : "rgba(63,185,80,0.2)", color: canBegin ? "#08240F" : "#7a88a8",
                         border: "none", borderRadius: 16, padding: isMobile ? "14px 28px" : "18px 40px",
                         fontSize: isMobile ? 20 : 28, fontWeight: 800, cursor: canBegin ? "pointer" : "not-allowed",
@@ -5312,6 +5332,7 @@ At most two short natural spoken sentences. No lists.`
                         ? `Continue starts with ${(() => { const it = fullQueue[resume.remaining[0]]; return it ? ((it.prescription as any)?.clinicalName ?? it.displayName) : "the next exercise"; })()}. Your camera turns on when you begin.`
                         : "Your camera turns on when you begin."}
                     </div>
+                  </div>
                   </div>
                 )}
                 {/* Big rep count and one instruction line, readable from across the room. */}
