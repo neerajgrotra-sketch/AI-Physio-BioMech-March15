@@ -2824,6 +2824,14 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Patient text that named Leena now says "your coach" where the coach isn't known (the loading screen, the portal,
   the patient summary's tips). The admin's labels still say Leena.
 
+## The first line in the coach's voice (v0.109.1, run A-635414C9, the owner: "leena started with mans voice but she then went to woman voice but was not marin")
+
+- The browser loads its voices a moment after the page opens; the opener said before then got the default voice (a man's
+  on the owner's computer), then `pickVoice` found a woman's. The browser voice now waits for `voiceschanged` (at most
+  `VOICES_WAIT_MS` 1.2 s) before its first line; a cancel while waiting drops it.
+- Not Marin: OpenAI had no credits, so the first three fetches (before Begin) failed and the natural voice went off for
+  the page. Begin cleared those log lines; it now keeps VOICE "natural voice…" lines.
+
 ## Start while the coach talks (v0.110.0, run A-AF4BADA2, the owner: "they have to wait for Leena to deliver the full voice script before they can start … can Leena react to the change of situation?")
 
 - Each exercise held the reps 17-30 s: the wrap-up of the last one, then a ~15 s intro (the AI's line, the physio's
