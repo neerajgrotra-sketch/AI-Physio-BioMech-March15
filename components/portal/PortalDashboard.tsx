@@ -240,7 +240,7 @@ function Home({ view, goals, firstName, notes, goNotes, goProgress, showRun }: {
             </Card>
           ))}
         </div>
-        {view.waiting.length > 0 && <p style={{ color: P.ink3, fontSize: 13, margin: '10px 2px 0' }}>Use a laptop or tablet with a camera, with room to move. Leena, your coach, will guide you.</p>}
+        {view.waiting.length > 0 && <p style={{ color: P.ink3, fontSize: 13, margin: '10px 2px 0' }}>Use a laptop or tablet with a camera, with room to move. Your coach will guide you.</p>}
       </section>
 
       {/* v0.95.0: finished sessions the physio lets them do again (an extra round, marked for the physio). */}

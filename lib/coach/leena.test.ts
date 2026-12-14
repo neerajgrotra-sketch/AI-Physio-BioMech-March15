@@ -98,3 +98,25 @@ describe("sentenceAt (v0.108.2: the caption follows the audio)", () => {
     expect(sentenceAt("", 5)).toBe("");
   });
 });
+
+describe("the coach choice (v0.109.0)", () => {
+  it("Shawn is a man with his own name, figure and voice; anything else is Leena", async () => {
+    const m = await import("./leena");
+    expect(m.setCoach("shawn")).toMatchObject({ name: "Shawn", character: "man", gender: "male" });
+    expect(m.COACH_NAME).toBe("Shawn");
+    expect(m.openerFor("Sam", 9, true)).toContain("I'm Shawn");
+    expect(m.setCoach("nobody").name).toBe("Leena");
+    expect(m.COACH_NAME).toBe("Leena");
+  });
+  it("the guide follows the coach unless the clinic chose a figure", async () => {
+    const { guideFigure } = await import("./coachSettings");
+    expect(guideFigure({ guideCharacter: "coach", coach: "shawn" })).toBe("man");
+    expect(guideFigure({ guideCharacter: "coach", coach: "leena" })).toBe("woman");
+    expect(guideFigure({ guideCharacter: "stick", coach: "shawn" })).toBe("stick");
+  });
+  it("the brain's prompt names the coach", async () => {
+    const { brainSystem } = await import("@/lib/brain/tools");
+    expect(brainSystem("Shawn")).toMatch(/^You are Shawn,/);
+    expect(brainSystem("anyone")).toMatch(/^You are Leena,/);
+  });
+});

@@ -16,6 +16,8 @@
 // patientSummary.test.ts.
 // ============================================================
 
+import { COACH_NAME } from "@/lib/coach/leena";
+
 export type SummaryExercise = {
   name: string;
   slug: string | null;
@@ -55,8 +57,8 @@ export function tipFor(reason: string, slug: string | null): string | null {
     case "failed_form":
       return s.startsWith("shoulder_abduction") ? "Lift your arm out to the side, not in front of you."
         : s.startsWith("shoulder_flexion") ? "Lift your arm straight in front of you, not out to the side."
-        : s.includes("side_bend") ? "Lean the way Leena shows, then come back to the middle."
-        : "Watch Leena first, then copy the movement.";
+        : s.includes("side_bend") ? "Lean the way your coach shows, then come back to the middle."
+        : "Watch your coach first, then copy the movement.";
     default: return null;
   }
 }
@@ -114,7 +116,7 @@ function factsFor(i: SummaryInput): string {
 /** The prompt for the patient's two lines. The answer must be JSON: { "well": "...", "next": "..." }. */
 export function patientPrompt(i: SummaryInput): string {
   const fb = i.feedback === "hard" ? "They said it felt hard." : i.feedback === "great" ? "They said it felt good." : "";
-  return `You are Leena, a warm physiotherapy coach, writing two short lines for your patient${i.firstName ? ` ${i.firstName}` : ""} to read after today's exercise session. ${fb}
+  return `You are ${COACH_NAME}, a warm physiotherapy coach, writing two short lines for your patient${i.firstName ? ` ${i.firstName}` : ""} to read after today's exercise session. ${fb}
 
 TODAY:
 ${factsFor(i)}

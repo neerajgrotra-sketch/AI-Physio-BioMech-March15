@@ -10,6 +10,7 @@
 // ends it with what was given. It replaces v0.35.0's raised-hand "felt good / felt hard".
 // ============================================================
 
+import { COACH_NAME } from "@/lib/coach/leena";
 import { useEffect, useRef, useState } from "react";
 import { QUESTIONS, OVERALL_SPOKEN, MAX_COMMENT, type Answers, type Overall, type Questionnaire, type QuestionId } from "@/lib/session/questionnaire";
 
@@ -125,7 +126,7 @@ export default function QuestionnaireOverlay({ ready, onAsk, onDone }: {
             width: "100%", boxSizing: "border-box", borderRadius: 16, border: "2px solid rgba(157,184,255,0.55)", background: "rgba(30,41,72,0.9)",
             color: "#fff", padding: "14px 16px", fontSize: "clamp(18px, 1.8vw, 22px)", fontFamily: "inherit", resize: "vertical",
           }} />
-        <span style={{ fontSize: 14, color: "#8B96B8" }}>Your physio will read this. Leena uses it to learn how to coach you better.</span>
+        <span style={{ fontSize: 14, color: "#8B96B8" }}>Your physio will read this. {COACH_NAME} uses it to learn how to coach you better.</span>
       </label>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <button type="button" onClick={back} style={linkBtn}>← Back</button>
@@ -164,7 +165,7 @@ export default function QuestionnaireOverlay({ ready, onAsk, onDone }: {
   };
 
   return frame(<>
-    {header(q.about === "coach" ? "About Leena, your coach" : "Before you go")}
+    {header(q.about === "coach" ? `About ${COACH_NAME}, your coach` : "Before you go")}
     <h2 style={{ margin: 0, fontSize: "clamp(28px, 4vw, 52px)", lineHeight: 1.15, fontWeight: 800, textAlign: "center" }}>{q.text}</h2>
     <div style={{ display: "flex", gap: isPain ? "clamp(4px, 0.8vw, 10px)" : 14, flexWrap: "wrap", justifyContent: "center" }}>
       {q.choices.map((c) => btn(c.value, c.label, c.emoji, isPain ? PAIN_COLORS[c.value] : null))}

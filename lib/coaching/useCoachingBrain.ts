@@ -36,6 +36,7 @@
 //    which always fires.
 // ============================================================
 
+import { COACH_NAME } from "@/lib/coach/leena";
 import { noteLine } from "@/lib/brief/brief";
 import { watchLine } from "@/lib/brief/watchFor";
 import { aimLine } from "@/lib/coach/planFacts";
@@ -378,7 +379,7 @@ export function useCoachingBrain() {
           // Live cues need to land while they still fit the moment: the fast model.
           fast: trigger === "coach_note" || trigger === "rep_failed" || trigger === "hesitation_detected",
           system:
-            "You are Leena, a warm physiotherapy coach, talking to the patient like a real person. You make coaching decisions during live exercise sessions. Always respond with valid JSON only. Be concise — coaching cues must be short."
+            `You are ${COACH_NAME}, a warm physiotherapy coach, talking to the patient like a real person. You make coaching decisions during live exercise sessions. Always respond with valid JSON only. Be concise — coaching cues must be short.`
         })
       });
 

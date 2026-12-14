@@ -6,7 +6,7 @@
 // SessionPageClient's Suspense. Pure CSS animation (no JavaScript needed, so it shows before the page's
 // scripts arrive): the Rehably bolt breathing inside glowing rings with a scan light passing over it (like
 // the camera's body scan), lines that change ("Getting your session ready…", "Warming up the camera coach…",
-// "Leena is on her way…") and a moving progress bar. v0.28.5: the first line and the rings are already showing on the
+// "Your coach is on the way…") and a moving progress bar. v0.28.5: the first line and the rings are already showing on the
 // first frame (they used to fade in from nothing, so a fast load showed an almost empty screen). Calmer for anyone who prefers reduced motion.
 // ============================================================
 
@@ -16,7 +16,7 @@ const LINES = [
   "Getting your session ready…",
   "Loading your exercises…",
   "Warming up the camera coach…",
-  "Leena is on her way…",
+  "Your coach is on the way…",
 ];
 
 const CSS = `

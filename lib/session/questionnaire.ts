@@ -25,10 +25,10 @@ export const QUESTIONS: Question[] = [
     physio: "How hard the session was",
     choices: [{ value: 1, label: "Too easy", emoji: "😌" }, { value: 2, label: "Easy", emoji: "🙂" }, { value: 3, label: "About right", emoji: "👍" },
       { value: 4, label: "Hard", emoji: "😓" }, { value: 5, label: "Too hard", emoji: "🥵" }] },
-  { id: "clear", about: "coach", text: "Were Leena's instructions easy to follow?", spoken: "Were my instructions easy to follow?",
+  { id: "clear", about: "coach", text: "Were your coach's instructions easy to follow?", spoken: "Were my instructions easy to follow?",
     physio: "Leena's instructions were easy to follow",
     choices: [{ value: 1, label: "Not at all" }, { value: 2, label: "A little" }, { value: 3, label: "Mostly" }, { value: 4, label: "Yes" }, { value: 5, label: "Completely" }] },
-  { id: "helpful", about: "coach", text: "How helpful was Leena as your coach?", spoken: "And how helpful was I as your coach?",
+  { id: "helpful", about: "coach", text: "How helpful was your coach?", spoken: "And how helpful was I as your coach?",
     physio: "How helpful Leena was as a coach",
     choices: [{ value: 1, label: "Not helpful" }, { value: 2, label: "A little" }, { value: 3, label: "Helpful" }, { value: 4, label: "Very" }, { value: 5, label: "Extremely" }] },
 ];

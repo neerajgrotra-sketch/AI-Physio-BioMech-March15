@@ -20,7 +20,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { callerOf, underLimit } from "@/lib/server/callerGate";
 import { logUsage } from "@/lib/server/usageLog";
-import { BRAIN_SYSTEM, BRAIN_TOOLS, decisionFrom } from "@/lib/brain/tools";
+import { brainSystem, BRAIN_TOOLS, decisionFrom } from "@/lib/brain/tools";
 
 const MODEL = process.env.COACH_BRAIN_MODEL || process.env.COACH_FAST_MODEL || "claude-haiku-5-5";
 const TIME_LIMIT_MS = 2500;
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
         model: MODEL,
         max_tokens: 400,
         output_config: { effort: "low" },
-        system: BRAIN_SYSTEM,
+        system: brainSystem(body?.coach),
         tools: BRAIN_TOOLS as unknown as Anthropic.Beta.BetaTool[],
         // "auto", not "any": forced tool choice is refused by some current models (the system prompt asks for exactly
         // one tool); an answer without a tool call is no decision.

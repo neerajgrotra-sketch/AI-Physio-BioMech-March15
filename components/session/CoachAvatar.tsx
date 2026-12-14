@@ -11,7 +11,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { COACH_NAME, blinkAt, captionAt, sentenceAt, gestureAt, pointAt, talkEnvelope, waveAt } from "@/lib/coach/leena";
+import { COACH, COACH_NAME, blinkAt, captionAt, sentenceAt, gestureAt, pointAt, talkEnvelope, waveAt } from "@/lib/coach/leena";
 import { isAudible, mouthLevel, sayingNow } from "@/lib/voice/voice";
 
 /** How long the chair takes to slide in before she sits. */
@@ -78,7 +78,7 @@ export function LeenaCanvas({ waveKey, pointKey, seated = false, fullBody = fals
         const wave = raiseRef.current ? { lift: 1, swing: 0.25 * Math.sin(t / 380) } : waved;
         ctx.clearRect(0, 0, W, H);
         drawExampleCard({
-          ctx, W, H, full: true, character: "woman", title: "",
+          ctx, W, H, full: true, character: COACH.character, title: "",
           armDeg: 0, targetDeg: 180, seated: sittingNow, side: "right",
           chairIn: sitT !== null && !sittingNow ? sitT / CHAIR_MS : undefined,
           yawDeg: 6 * Math.sin(t / 2300), caption: "", rgb: { r: 96, g: 190, b: 250 },

@@ -39,7 +39,8 @@ import { BRAND, BrandLogo } from "@/components/brand/brand";
 import { versionLabel, APP_BUILT_AT } from "@/lib/app/version";
 import { assignmentCode } from "@/lib/app/assignment";
 import { sessionMinutes } from "@/lib/app/sessionDuration";
-import { COACH_DEFAULTS, COACH_SETTING_DEFS, resolveCoachSettings, changedFromDefaults, orbitYaw, type CoachSettings } from "@/lib/coach/coachSettings";
+import { COACH_DEFAULTS, COACH_SETTING_DEFS, resolveCoachSettings, changedFromDefaults, orbitYaw, guideFigure, type CoachSettings } from "@/lib/coach/coachSettings";
+import { pickVoice } from "@/lib/voice/pickVoice";
 import { PRESETS, TOLERANCE_DEFS, cleanTolerances, effectiveTolerances, presetOf, type PatientTolerances, type PresetName, type ToleranceKey } from "@/lib/coach/patientTolerances";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { demoCycle, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
@@ -2334,7 +2335,7 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
           : inCycle >= 3.2 && inCycle < 5.2 ? "Lower slowly"
           : liftCaption(tg);
         ctx.clearRect(0, 0, c.width, c.height);
-        drawExampleCard({ ctx, W: c.width, H: c.height, full: true, armDeg: lift * tg, targetDeg: tg, seated: st, side: sd, yawDeg: yaw, caption, rgb: { r: 96, g: 190, b: 250 }, showTargetLine: s.showGuideTargetLine, character: s.guideCharacter });
+        drawExampleCard({ ctx, W: c.width, H: c.height, full: true, armDeg: lift * tg, targetDeg: tg, seated: st, side: sd, yawDeg: yaw, caption, rgb: { r: 96, g: 190, b: 250 }, showTargetLine: s.showGuideTargetLine, character: guideFigure(s) });
       }
       raf = requestAnimationFrame(draw);
     };
@@ -2352,7 +2353,7 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.rate = settings.voiceRate;
-    const pref = window.speechSynthesis.getVoices().find(v => v.lang.startsWith("en") && /Natural|Neural|Premium|Samantha|Karen|Daniel/.test(v.name));
+    const pref = pickVoice(window.speechSynthesis.getVoices(), settings.coach === "shawn" ? "male" : "female");
     if (pref) u.voice = pref;
     window.speechSynthesis.speak(u);
   };
@@ -2361,7 +2362,7 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
     sampleAudio.current?.pause();
     if (!settings.naturalVoice) { speakBrowser(text); return; }
     try {
-      const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+      const r = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: settings.coach === "shawn" ? "male" : "female" }) });
       if (!r.ok) throw new Error(String(r.status));
       const a = new Audio(URL.createObjectURL(await r.blob()));
       a.playbackRate = Math.max(0.7, Math.min(1.3, settings.voiceRate / 0.95));

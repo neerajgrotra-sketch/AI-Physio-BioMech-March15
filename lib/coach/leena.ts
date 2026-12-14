@@ -7,7 +7,26 @@
 // draws her with drawExampleCard. Tested by leena.test.ts.
 // ============================================================
 
-export const COACH_NAME = "Leena";
+/**
+ * v0.109.0 (the owner: "Leena is a girl and we are using a man's voice … we need to activate the man coach. His name is
+ * Shawn"): the clinic chooses the coach in the Coach Lab (`coach`). Leena is the woman, Shawn the man: the name she or
+ * he gives, the figure on every panel and the gender of the voice. `COACH_NAME` is a live binding: `setCoach` changes
+ * it for every module that imported it.
+ */
+export type CoachId = "leena" | "shawn";
+export type CoachPerson = { id: CoachId; name: string; character: "woman" | "man"; gender: "female" | "male" };
+export const COACHES: Record<CoachId, CoachPerson> = {
+  leena: { id: "leena", name: "Leena", character: "woman", gender: "female" },
+  shawn: { id: "shawn", name: "Shawn", character: "man", gender: "male" },
+};
+export let COACH: CoachPerson = COACHES.leena;
+export let COACH_NAME = COACH.name;
+/** Sets the session's coach (unknown ids are Leena). */
+export function setCoach(id: string | null | undefined): CoachPerson {
+  COACH = COACHES[id as CoachId] ?? COACHES.leena;
+  COACH_NAME = COACH.name;
+  return COACH;
+}
 
 /** How long one wave lasts (ms): the hand comes up, waves three times and goes down. */
 export const WAVE_MS = 3000;

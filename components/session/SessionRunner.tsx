@@ -76,7 +76,7 @@ import { assignmentCode } from "@/lib/app/assignment";
 import { exerciseSeconds } from "@/lib/app/sessionDuration";
 import { liftCaption, targetPhrase, heightPhrase } from "@/lib/coaching/plainHeight";
 import { resumePlan, whenWords, awayState, type AwayState, type SessionProgress } from "@/lib/session/resume";
-import { resolveCoachSettings, orbitYaw } from "@/lib/coach/coachSettings";
+import { resolveCoachSettings, orbitYaw, guideFigure } from "@/lib/coach/coachSettings";
 import { specLine } from "@/lib/coach/coachingSpec";
 import { planLine, type SavedPlan } from "@/lib/coach/exercisePlan";
 import { PlanTracker, VERDICT_WORDS } from "@/lib/coach/planTrack";
@@ -131,8 +131,8 @@ import { repeatFact } from "@/lib/session/repeats";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
-import { COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor } from "@/lib/coach/leena";
-import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog, resetVariety } from "@/lib/voice/voice";
+import { COACH, COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor, setCoach } from "@/lib/coach/leena";
+import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog, resetVariety, setVoiceGender } from "@/lib/voice/voice";
 import { allVariantLines } from "@/lib/voice/lineVariants";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
@@ -696,6 +696,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // The clinic's coach settings (Coach Lab in /admin; lib/coach/coachSettings.ts).
   const coach = useMemo(() => resolveCoachSettings(savedCoach), [savedCoach]);
   const coachRef = useRef(coach);
+  // v0.109.0: Leena or Shawn, set before anything is drawn or said (the name, the figure, the voice).
+  setCoach(coach.coach);
+  setVoiceGender(COACH.gender);
   coachRef.current = coach;
   useEffect(() => {
     repCoachRef.current.configure({
@@ -2144,7 +2147,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              system: "You are Leena, a warm physiotherapy coach, speaking to a patient at the end of their session. Plain spoken words only: no JSON, no markdown, no lists. Talk like a real person, not a script.",
+              system: `You are ${COACH_NAME}, a warm physiotherapy coach, speaking to a patient at the end of their session. Plain spoken words only: no JSON, no markdown, no lists. Talk like a real person, not a script.`,
               prompt: `The patient${first ? `, ${first},` : ""} has just finished today's session. What the camera measured:\n${ledgerRef.current.sessionSummary()}\n\n` +
                 "Say the closing words: at most two short sentences, 30 words. Celebrate that it is done, name one specific thing that went well from the record, " +
                 "and say their physio will see the results. Never mention degrees or numbers of degrees. Do not list the exercises.",
@@ -2201,7 +2204,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     try {
       const r = await fetch("/api/coach/decide", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: prescriptionId ?? null, view: viewText(v) }),
+        body: JSON.stringify({ sessionId: prescriptionId ?? null, view: viewText(v), coach: COACH_NAME }),
         signal: AbortSignal.timeout(4000),
       });
       const j = await r.json().catch(() => ({}));
@@ -2500,7 +2503,7 @@ ${perRepStr}`;
     const patientAsk = fetch("/api/coach", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompt: patientPrompt(summaryIn), fast: true, maxTokens: 300,
-        system: "You are Leena, a warm physiotherapy coach. Answer with JSON only." }),
+        system: `You are ${COACH_NAME}, a warm physiotherapy coach. Answer with JSON only.` }),
     }).then((r) => (r.ok ? r.json() : null)).then((d) => (d?.text as string | undefined) ?? null).catch(() => null);
 
     // Generate clinical AI summary
@@ -4613,7 +4616,7 @@ At most two short natural spoken sentences. No lists.`
             : undefined,
           movement: bendGuide ? "bend" : standGuide ? "stand" : legGuide ? "knee" : abductionGuide ? "side" : "forward",
           showTargetLine: coachRef.current.showGuideTargetLine,
-          character: coachRef.current.guideCharacter,
+          character: guideFigure(coachRef.current),
           targetDeg: target,
           seated: seatedNow,
           side: (reaching && currentReachRef.current ? currentReachRef.current.plan.side : (ghostPrescriptionRef.current?.side ?? "right")) as "right" | "left" | "both",
@@ -5545,7 +5548,7 @@ At most two short natural spoken sentences. No lists.`
                     {coach.visionOn && !capture && prescriptionId && (
                       // v0.56.0: Leena's look. Patients are told before they begin (the consent decision, 2026-12-06).
                       <div style={{ fontSize: isMobile ? 13 : "clamp(14px, 1.1vw, 17px)", color: "#9AA6C8", lineHeight: 1.4 }}>
-                        📷 To check your set-up, Leena sends a few still pictures to an AI service (in the United States), with your face blurred. They aren&apos;t stored.
+                        📷 To check your set-up, {COACH_NAME} sends a few still pictures to an AI service (in the United States), with your face blurred. They aren&apos;t stored.
                       </div>
                     )}
                     {sessionVideo && !capture && (

@@ -24,8 +24,10 @@ describe("coach settings", () => {
   });
   it("a choice keeps only a listed value", () => {
     expect(resolveCoachSettings({ guideCharacter: "man" }).guideCharacter).toBe("man");
-    expect(resolveCoachSettings({ guideCharacter: "robot" }).guideCharacter).toBe("woman");
-    expect(resolveCoachSettings({ guideCharacter: 3 }).guideCharacter).toBe("woman");
+    expect(resolveCoachSettings({ guideCharacter: "robot" }).guideCharacter).toBe("coach");
+    expect(resolveCoachSettings({ guideCharacter: 3 }).guideCharacter).toBe("coach");
+    expect(resolveCoachSettings({ coach: "shawn" }).coach).toBe("shawn");
+    expect(resolveCoachSettings({ coach: "bob" }).coach).toBe("leena");
   });
   it("keeps pairs in order: near <= far, pause < countdown < end", () => {
     const s = resolveCoachSettings({ guideOrbitNearDeg: 50, guideOrbitFarDeg: 40, awayPauseSeconds: 50, awayCountdownSeconds: 20, awayEndSeconds: 30 });

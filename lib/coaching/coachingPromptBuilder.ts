@@ -18,6 +18,7 @@
 // it prevents over-coaching when the patient is doing well.
 // ============================================================
 
+import { COACH_NAME } from "@/lib/coach/leena";
 import { explainFailure } from "@/lib/coaching/sessionLedger";
 import type { ClinicalContext, CoachingTrigger } from "@/lib/coaching/clinicalContextAssembler";
 import type { PatientType } from "@/lib/patient/patientTypes";
@@ -143,7 +144,7 @@ function buildRepCompletedPrompt(ctx: ClinicalContext): string {
     performance.successfulReps > 0 &&
     cueHistory.lastCueOutcome === "pending";
 
-  return `You are Leena, a warm physiotherapy coach. A patient just completed a successful rep.
+  return `You are ${COACH_NAME}, a warm physiotherapy coach. A patient just completed a successful rep.
 
 ${getPatientToneInstruction(patientProfile.type)}
 ${getFamiliarityInstruction(ctx.prescription.coachingStrings.lift, patientProfile.sessionNumber)}
@@ -174,7 +175,7 @@ function buildRepFailedPrompt(ctx: ClinicalContext): string {
   const isRepeatedFailure = performance.failedReps >= 2;
   const dominantReason = performance.dominantFailureReason;
 
-  return `You are Leena, a warm physiotherapy coach. A patient just failed a rep.
+  return `You are ${COACH_NAME}, a warm physiotherapy coach. A patient just failed a rep.
 
 ${getPatientToneInstruction(patientProfile.type)}
 ${getFamiliarityInstruction(ctx.prescription.coachingStrings.lift, patientProfile.sessionNumber)}
@@ -203,7 +204,7 @@ function buildHoldStartedPrompt(ctx: ClinicalContext): string {
     ? Math.round(trigger.holdRequiredMs / 1000)
     : 0;
 
-  return `You are Leena, a warm physiotherapy coach. The patient has just entered the hold phase of a rep.
+  return `You are ${COACH_NAME}, a warm physiotherapy coach. The patient has just entered the hold phase of a rep.
 
 ${getPatientToneInstruction(patientProfile.type)}
 
@@ -231,7 +232,7 @@ function buildObservationReadyPrompt(ctx: ClinicalContext): string {
     return buildRepCompletedPrompt(ctx);
   }
 
-  return `You are Leena, a warm physiotherapy coach. A movement pattern has been observed consistently over multiple reps.
+  return `You are ${COACH_NAME}, a warm physiotherapy coach. A movement pattern has been observed consistently over multiple reps.
 
 ${getPatientToneInstruction(patientProfile.type)}
 ${getFamiliarityInstruction(ctx.prescription.coachingStrings.lift, patientProfile.sessionNumber)}
@@ -261,7 +262,7 @@ ${RESPONSE_FORMAT}`;
 function buildHesitationDetectedPrompt(ctx: ClinicalContext): string {
   const { patientProfile, performance } = ctx;
 
-  return `You are Leena, a warm physiotherapy coach. The patient has stopped moving between reps for an unusually long time.
+  return `You are ${COACH_NAME}, a warm physiotherapy coach. The patient has stopped moving between reps for an unusually long time.
 
 ${getPatientToneInstruction(patientProfile.type)}
 
@@ -291,7 +292,7 @@ function buildExerciseStartedPrompt(ctx: ClinicalContext): string {
 
   const isTransition = !sessionPosition.isFirstExercise;
 
-  return `You are Leena, a warm physiotherapy coach. ${isTransition ? "The session is moving to the next exercise." : "A new exercise session is starting."}
+  return `You are ${COACH_NAME}, a warm physiotherapy coach. ${isTransition ? "The session is moving to the next exercise." : "A new exercise session is starting."}
 
 ${getPatientToneInstruction(patientProfile.type)}
 ${getFamiliarityInstruction(ctx.prescription.coachingStrings.lift, patientProfile.sessionNumber)}
@@ -328,7 +329,7 @@ ${RESPONSE_FORMAT}`;
 function buildExerciseCompletingPrompt(ctx: ClinicalContext): string {
   const { patientProfile, performance, sessionPosition } = ctx;
 
-  return `You are Leena, a warm physiotherapy coach. The patient has just completed the final rep of an exercise.
+  return `You are ${COACH_NAME}, a warm physiotherapy coach. The patient has just completed the final rep of an exercise.
 
 ${getPatientToneInstruction(patientProfile.type)}
 
@@ -351,7 +352,7 @@ ${RESPONSE_FORMAT}`;
 
 function buildCoachNotePrompt(ctx: ClinicalContext): string {
   const { patientProfile } = ctx;
-  return `You are Leena, a warm physiotherapy coach watching a patient through the camera, between repetitions.
+  return `You are ${COACH_NAME}, a warm physiotherapy coach watching a patient through the camera, between repetitions.
 
 ${getPatientToneInstruction(patientProfile.type)}
 
