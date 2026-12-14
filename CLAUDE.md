@@ -359,6 +359,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   `physio_exercise_notes` { "<sequence_order>": { text, by, at } }). All with the physio's own client; never in the
   portal (named columns) or to Leena. Copy Full Report includes the reference, the flags and the comments.
 
+## The opening, one owner (docs/OPENING.md, 2026-12-14, the owner: "we need to move forward from here and actually fix the calibration")
+
+- Read docs/OPENING.md before touching placement, calibration, the opening's lines or anything that holds the reps. It
+  lists everything that speaks or holds the reps in the opening today (every report since v0.96 was two of them
+  disagreeing) and the plan: one `OpeningGoal` on the conductor owns the opening and the re-entries; the rest report to it.
+- Step 1, the session check (`lib/testing/sessionCheck.ts`, pure, `sessionCheck.test.ts`): `fromLog` turns a saved debug
+  log into the patient's timeline; `check` lists the faults (rep_while_instructing, reps_open_while_instructing,
+  placed_over_instruction, greeting_mid_session, look_line_after_calibration, intro_repeated, pause_unexplained,
+  coaching_before_replaced_after_resume, rep_before_replaced_after_resume, robotic_voice); `timelineText` prints it.
+  `scripts/pull-logs.mjs <A-code>` saves each run's log into lib/testing/logs/ (gitignored: the lines name the patient);
+  `SHOW_TIMELINE=1 npx vitest run lib/testing/sessionCheck.test.ts` prints every pulled run. On today's runs it finds
+  the reported faults, and the 8 December run (v0.74.0) has none.
+
 ## The robotic voice on repeat runs (v0.104.4)
 
 - /api/tts allowed 400 lines an hour per session; each run makes ~230 ahead (Begin's preload), so a third run of the same
