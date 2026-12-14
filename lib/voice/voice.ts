@@ -69,6 +69,16 @@ function analyse(a: HTMLAudioElement): boolean {
   } catch { return false; }
 }
 
+// v0.108.2: what is being said right now and how far through it the sound is, so the caption follows the audio.
+let saying: { text: string; pos: () => number | null } | null = null;
+/** The text (one part of a long line) whose sound is playing, and the character it has reached; null when silent
+ *  or not known. */
+export function sayingNow(): { text: string; at: number } | null {
+  if (!audible || !saying) return null;
+  const at = saying.pos();
+  return at === null ? null : { text: saying.text, at };
+}
+
 /** Sound is playing right now. */
 export function isAudible(): boolean { return audible; }
 
@@ -104,10 +114,19 @@ const browserEngine: VoiceEngine = {
     let done = false;
     const end = () => { if (!done) { done = true; audible = false; if (current === u) current = null; onEnd(); } };
     u.onend = end;
-    u.onstart = () => { audible = true; analysing = false; onStart?.(); };
+    let reached = 0;
+    const started = { at: 0 };
+    u.onstart = () => {
+      audible = true; analysing = false;
+      started.at = typeof performance !== "undefined" ? performance.now() : Date.now();
+      saying = { text, pos: () => (wordsSeen ? reached * (text.length / Math.max(1, u.text.length))
+        : (((typeof performance !== "undefined" ? performance.now() : Date.now()) - started.at) / 1000) * 15 * rate) };
+      onStart?.();
+    };
     u.onboundary = (e) => {
       if (e.name && e.name !== "word") return;
       wordsSeen = true;
+      reached = (e.charIndex ?? 0) + (e.charLength || 0);
       lastWord = { at: typeof performance !== "undefined" ? performance.now() : Date.now(), chars: e.charLength || 5 };
     };
     u.onerror = end;
@@ -137,14 +156,19 @@ const natural = new NaturalEngine({
     if (!r.ok) return null;
     return URL.createObjectURL(await r.blob());
   },
-  player: (url, r) => {
+  player: (url, r, text) => {
     const a = new Audio(url);
     a.playbackRate = Math.max(0.7, Math.min(1.3, r / 0.95)); // the Coach Lab's speed: 0.95 is the voice's own pace
     let done = false;
     return {
       play(onStart, onEnd) {
         const end = () => { if (!done) { done = true; audible = false; analysing = false; onEnd(); } };
-        a.onplaying = () => { audible = true; onStart(); };
+        a.onplaying = () => {
+          audible = true;
+          // The sound's own progress: the share played of its length, as a character of the text.
+          if (text) saying = { text, pos: () => (Number.isFinite(a.duration) && a.duration > 0 ? (a.currentTime / a.duration) * text.length : null) };
+          onStart();
+        };
         a.onpause = () => { audible = false; };
         a.onended = end;
         a.onerror = end;

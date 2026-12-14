@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { POINT_MS, pointAt, WAVE_MS, blinkAt, captionAt, mouthAt, openerFor, sentences, waveAt } from "@/lib/coach/leena";
+import { POINT_MS, pointAt, WAVE_MS, blinkAt, captionAt, sentenceAt, mouthAt, openerFor, sentences, waveAt } from "@/lib/coach/leena";
 
 describe("Leena", () => {
   it("waves: hand up, rocks, and back down", () => {
@@ -84,5 +84,17 @@ describe("talking hands (v0.32.0)", () => {
     expect(e).toBe(1);
     e = talkEnvelope(e, false, 400);
     expect(e).toBeCloseTo(0.5);
+  });
+});
+
+describe("sentenceAt (v0.108.2: the caption follows the audio)", () => {
+  const t = "Good evening, Neeraj! It's Leena. Your camera will turn on now.";
+  it("gives the sentence at a character of the line", () => {
+    expect(sentenceAt(t, 0)).toBe("Good evening, Neeraj!");
+    expect(sentenceAt(t, 21)).toBe("Good evening, Neeraj!");
+    expect(sentenceAt(t, 23)).toBe("It's Leena.");
+    expect(sentenceAt(t, t.length)).toBe("Your camera will turn on now.");
+    expect(sentenceAt(t, 9999)).toBe("Your camera will turn on now.");
+    expect(sentenceAt("", 5)).toBe("");
   });
 });

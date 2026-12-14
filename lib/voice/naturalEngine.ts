@@ -77,7 +77,7 @@ export type NaturalDeps = {
   /** The audio for one line (a playable URL), or null if it can't be had. */
   fetchAudio: (text: string, signal: AbortSignal) => Promise<string | null>;
   /** A player for that URL at the given speed. */
-  player: (url: string, rate: number) => Player;
+  player: (url: string, rate: number, text?: string) => Player;
   fallback: VoiceEngine;
   rate: () => number;
   enabled: () => boolean;
@@ -166,7 +166,7 @@ export class NaturalEngine implements VoiceEngine {
         this.d.fallback.speak(text, onEnd, onStart);
         return;
       }
-      const pl = this.d.player(url, this.d.rate());
+      const pl = this.d.player(url, this.d.rate(), text);
       this.playing = pl;
       pl.play(() => onStart?.(), () => { if (this.playing === pl) this.playing = null; onEnd(); });
     });

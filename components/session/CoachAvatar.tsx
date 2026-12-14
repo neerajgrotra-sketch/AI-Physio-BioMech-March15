@@ -11,8 +11,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { COACH_NAME, blinkAt, captionAt, gestureAt, pointAt, talkEnvelope, waveAt } from "@/lib/coach/leena";
-import { isAudible, mouthLevel } from "@/lib/voice/voice";
+import { COACH_NAME, blinkAt, captionAt, sentenceAt, gestureAt, pointAt, talkEnvelope, waveAt } from "@/lib/coach/leena";
+import { isAudible, mouthLevel, sayingNow } from "@/lib/voice/voice";
 
 /** How long the chair takes to slide in before she sits. */
 const CHAIR_MS = 1100;
@@ -117,7 +117,10 @@ export default function CoachAvatar({ text, waveKey, seated = false, isMobile = 
       if (!textRef.current.startsWith(sp.text)) sp.ms = 0;
       sp.text = textRef.current;
       if (isAudible()) sp.ms += dt;
-      const c = captionAt(sp.text, sp.ms);
+      // v0.108.2 (the owner: the words were behind her voice): the sentence the sound has reached, from the audio's
+      // own progress; between lines the last one stays. The guessed pace only when the progress isn't known.
+      const heard = sayingNow();
+      const c = heard ? sentenceAt(heard.text, heard.at) : isAudible() || !shown ? captionAt(sp.text, sp.ms) : shown;
       if (c !== shown) { shown = c; setCaption(c); }
       raf = requestAnimationFrame(tick);
     };
