@@ -1096,6 +1096,16 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const stacked = isMobile || isPortrait; // guide above the camera
   // Soft pause state — inference stops, camera stays on, timer freezes
   const [isPaused, setIsPaused] = useState(false);
+  // v0.104.3 (run A-84145236: "it just paused the session … no instruction from Leena … the paused counter does not
+  // work"): why and since when, shown over the camera with a running count; said aloud when she can be heard.
+  const [pauseInfo, setPauseInfo] = useState<{ why: "tab" | "button"; at: number } | null>(null);
+  const [pauseTick, setPauseTick] = useState(0);
+  useEffect(() => {
+    if (!pauseInfo) return;
+    const id = window.setInterval(() => setPauseTick((n) => n + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [pauseInfo]);
+  const resumingRef = useRef(false);
   // End session asks: save and finish later, or finish now.
   const [endDialog, setEndDialog] = useState(false);
   // Walking away (lib/session/resume.ts awayState): when the patient was last
@@ -1639,6 +1649,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       coachingBrain.onHoldStarted({ prescription, patientProfile, exerciseContext: exerciseCtx, holdRequiredMs, nowMs });
     },
     onExerciseStarted: (nowMs: number) => {
+      // v0.104.3 (run A-84145236): resuming restarts the rep loop, which fired the intro again on every resume.
+      if (resumingRef.current) { resumingRef.current = false; writeDebugLog("info", "COACHING", "Resumed: the exercise isn't introduced again"); return; }
       const prescription = sessionQueue.getActivePrescription();
       const exerciseCtx = patientContext.getCurrentExerciseContext();
       writeDebugLog("info", "COACHING", "Exercise started: " + (prescription?.name ?? "unknown"), "ctx=" + (exerciseCtx ? "ok" : "null") + " prescription=" + (prescription?.id ?? "null"));
@@ -2253,7 +2265,17 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       if (fallback && !flowRef.current.over) voice.say({ source: "system", text: fallback });
       return;
     }
-    const line = flowRef.current.over ? null : sayFor(v, visionSaidRef.current, freePosture ? "either" : framingIntelligence.chosenPosture());
+    // v0.104.3 (run A-84145236): the calibration picture is a second opinion on the arm, never something said: it saw "a
+    // chair with wheels" where the set-up look a minute earlier saw a solid chair, and she told a seated patient "Before
+    // you stand for these, could you use a chair that doesn't roll?". A chair issue that an earlier look this session
+    // contradicts (it saw a fixed chair) isn't said either.
+    const sawFixed = looksRef.current.some((l: any) => l.space?.seating === "fixed_chair" || l.space?.seating === "chair_with_arms");
+    const vSay = sawFixed && v.issues?.some((i: any) => i.kind === "unsafe_chair")
+      ? { ...v, issues: v.issues.filter((i: any) => i.kind !== "unsafe_chair"), say: v.say && /wheel|roll|swivel/i.test(v.say) ? null : v.say }
+      : v;
+    const line = flowRef.current.over || trig.why === "calibration" ? null
+      : sayFor({ ...vSay, ok: vSay.ok || !vSay.issues?.length }, visionSaidRef.current, freePosture ? "either" : framingIntelligence.chosenPosture());
+    if (trig.why === "calibration" && v.say) writeDebugLog("info", "VISION", `Calibration picture: not said ("${v.say}")`);
     writeDebugLog(v.ok ? "success" : "warning", "VISION", `${v.ok ? "Fine" : `${v.issues.length} issue(s)`}: ${v.scene} (${model}, ${Date.now() - t0} ms)`,
       [v.issues.map((i: any) => `${i.kind}: ${i.detail}`).join("; "), line ? `says: "${line}"` : v.say ? `not said again: "${v.say}"` : ""].filter(Boolean).join(" | "));
     learn("look", noteLine(trig.why, v));
@@ -2635,12 +2657,12 @@ The app does not record pain or symptoms: never state that pain was or was not r
   }, [sessionQueue.sessionStarted]);
 
   // Switching to another tab pauses the session (Resume carries on).
-  const pauseRef = useRef<() => void>(() => {});
+  const pauseRef = useRef<(why?: "tab" | "button") => void>(() => {});
   useEffect(() => {
     const onVis = () => {
       if (document.visibilityState === "hidden" && sessionQueue.sessionStarted && sessionPhaseRef.current === "running") {
         writeDebugLog("info", "SESSION", "Tab hidden: pausing");
-        pauseRef.current();
+        pauseRef.current("tab");
       }
     };
     document.addEventListener("visibilitychange", onVis);
@@ -3381,6 +3403,9 @@ At most two short natural spoken sentences. No lists.`
           if (voice.has("position")) {
             voice.stopOwn(["position"], "placed again");
             voice.say({ source: "system", text: RESUME_LINE, key: RESUME_KEY, interrupt: true });
+          } else if (voice.has("system", "resumed")) {
+            // v0.104.3: back from a pause and still in place: "…let me check…", then this, then the reps.
+            voice.say({ source: "system", text: RESUME_LINE, key: RESUME_KEY, maxWaitMs: 15000 });
           }
           writeDebugLog("info", "POSITION", "Placed again: placement lines stopped, the reps open once she has said so");
         }
@@ -4548,15 +4573,16 @@ At most two short natural spoken sentences. No lists.`
     framingIntelligence.reset("Camera is off.");
     coachingBrain.reset();
     setGhostScore(0); setGhostHoldMs(0);
-    setIsPaused(false);
+    setIsPaused(false); setPauseInfo(null);
     videoElementRef.current = null;
     // Flush debug log on every camera stop — catches navigate-away and manual end
     flushDebugLogToSupabase("session_end");
   }
 
-  function pauseSession() {
+  function pauseSession(why: "tab" | "button" = "button") {
     if (!sessionQueue.sessionStarted || isPaused) return;
     setIsPaused(true);
+    setPauseInfo({ why, at: Date.now() });
     flowRef.current.setPhase("paused");
     inferenceLoop.stopLoop();
     cancelAnimationFrame(ghostAnimRef.current);
@@ -4564,7 +4590,7 @@ At most two short natural spoken sentences. No lists.`
     coachingBrain.setVoiceEnabled(false);
     framingIntelligence.cancelPendingEval();
     flushDebugLogToSupabase("pause");
-    writeDebugLog("info", "SESSION", "Paused");
+    writeDebugLog("info", "SESSION", `Paused (${why === "tab" ? "the window went into the background" : "the Pause button"})`);
   }
 
   function resumeSession() {
@@ -4572,7 +4598,17 @@ At most two short natural spoken sentences. No lists.`
     const video = videoElementRef.current;
     if (!video) { writeDebugLog("error", "SESSION", "Resume failed — no video element"); return; }
     setIsPaused(false);
+    const was = pauseInfo;
+    setPauseInfo(null);
     flowRef.current.setPhase("running");
+    resumingRef.current = true;
+    // v0.104.3: they may have moved while paused (run A-84145236: closer, then paused, then coached as if placed).
+    framingIntelligence.recheckPlacement("resumed after a pause");
+    voice.setStage("positioning");
+    voice.say({ source: "system", key: "resumed", interrupt: true,
+      text: was?.why === "tab"
+        ? "I paused while the window was in the background. Welcome back. Let me check I can still see you properly before we carry on."
+        : "Welcome back. Let me check I can still see you properly before we carry on." });
     lastSeenMsRef.current = Date.now();
     presenceRef.current.reset(Date.now());
     coachingBrain.setVoiceEnabled(voiceOn);
@@ -4590,6 +4626,7 @@ At most two short natural spoken sentences. No lists.`
     endModeRef.current = mode;
     setEndDialog(false);
     setEndingUi(true);
+    setPauseInfo(null);
     setAway({ kind: "present" });
     if (capture) {
       // A capture keeps no session results (it isn't therapy): its recording, then the operator's check.
@@ -4825,7 +4862,7 @@ At most two short natural spoken sentences. No lists.`
                   background: "#3FB950", color: "#08240F", fontSize: 13, fontWeight: 800,
                 }}>Resume</button>
               ) : (
-                <button onClick={pauseSession} style={{
+                <button onClick={() => pauseSession("button")} style={{
                   height: 36, padding: "0 16px", borderRadius: 18, cursor: "pointer",
                   background: "rgba(240,180,41,0.12)", color: "#ffcc80", border: "1px solid rgba(240,180,41,0.3)", fontSize: 13, fontWeight: 700,
                 }}>Pause</button>
@@ -4874,6 +4911,34 @@ At most two short natural spoken sentences. No lists.`
           {fallRaise !== null && <FallCheckCard raise={fallRaise} isMobile={isMobile} onOkay={() => { fallClickRef.current = true; }} />}
           {/* v0.83.0: arms crossed: the coach asks if they want to stop (under the fall check if both are open). */}
           {stopConfirm !== null && fallRaise === null && <StopCheckCard confirm={stopConfirm} isMobile={isMobile} onAnswer={(c) => { stopClickRef.current = c; }} />}
+          {/* v0.104.3: paused (the button, or the window in the background): why, for how long, and Resume. */}
+          {isPaused && pauseInfo && (() => {
+            void pauseTick;
+            const sec = Math.max(0, Math.floor((Date.now() - pauseInfo.at) / 1000));
+            return (
+              <div role="alert" style={{
+                position: "absolute", inset: 0, zIndex: 6, borderRadius: 16, background: "#141A2E",
+                display: "flex", flexDirection: "column", justifyContent: "center", gap: isMobile ? 12 : 20, padding: isMobile ? 16 : 28,
+              }}>
+                <div style={{ fontSize: isMobile ? 13 : 16, fontWeight: 700, letterSpacing: "0.08em", color: "#9DB8FF" }}>SESSION PAUSED</div>
+                <div style={{ background: "#F0B429", color: "#1A1200", borderRadius: 20, padding: isMobile ? "14px 16px" : "22px 24px" }}>
+                  <div style={{ fontSize: isMobile ? 22 : "clamp(26px, 2.4vw, 38px)", fontWeight: 800, lineHeight: 1.15 }}>
+                    {pauseInfo.why === "tab" ? "I paused because this window went into the background." : "You paused the session."}
+                  </div>
+                  <div style={{ marginTop: 8, fontSize: isMobile ? 18 : 24, fontWeight: 700, fontFamily: "monospace" }}>
+                    Paused for {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, "0")}
+                  </div>
+                </div>
+                <div style={{ fontSize: isMobile ? 17 : 22, color: "#C9D2EE", lineHeight: 1.35 }}>
+                  Nothing is counted while paused. When you resume, I&apos;ll check I can still see you properly first.
+                </div>
+                <button onClick={resumeSession} style={{
+                  alignSelf: "flex-start", background: "#3FB950", color: "#08240F", border: "none", borderRadius: 16,
+                  padding: isMobile ? "14px 28px" : "18px 40px", fontSize: isMobile ? 20 : 28, fontWeight: 800, cursor: "pointer",
+                }}>Resume</button>
+              </div>
+            );
+          })()}
           {/* Walked away: the coach says so, counts down, and offers "I'm back". */}
           {(away.kind === "paused" || away.kind === "countdown") && (
             <div role="alert" style={{

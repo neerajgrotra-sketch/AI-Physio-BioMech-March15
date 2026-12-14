@@ -159,14 +159,24 @@ export function makeSetupPlan(o: {
   steps.push(...room, ...support);
   if (remembered) steps.push("Setting up the way you did last time will make it quicker.");
 
+  // v0.104.3 (run A-84145236, the owner: "makes no sense: will you sit or stand? What kind of question is that? She
+  // should say the exercise can be done sitting or standing, and your profile shows you can do them either way"): with
+  // either posture offered, she explains the choice and why, then where to be; never "Sit … or stand …" as an order.
+  const offered = !!first && !!o.standOffer && able && first.posture === "either";
+  const where = first
+    ? `Face the screen${first.view === "side" ? ` side on, with your ${first.side ?? "right"} side toward it` : ""}, about ${first.metres} metres back.`
+    : "";
+  const choice = offered
+    ? `${first!.exercises.length > 1 ? "The exercises you're about to do" : "The exercise you're about to do"} can be done sitting or standing, and your profile says either is fine for you, so choose whichever feels steadier today.${seatRaw ? ` If you sit, ${seatRaw.replace(/^(on|in) /, "use ")}.` : ""} ${where}`
+    : "";
   const say = first
-    ? `${first.line.replace(/, so I can see [^.]*\./, ".")}${room.length ? " " + room[0].replace(/^Last time /, "Last time, ") : ""}`
+    ? `${offered ? choice : first.line.replace(/, so I can see [^.]*\./, ".")}${room.length ? " " + room[0].replace(/^Last time /, "Last time, ") : ""}`
     : "";
   return {
     stations, seat, room, support, remembered,
     card: { title: "Before you start: set up", steps },
     say,
-    offersStanding: !!say && !!o.standOffer && able && first?.posture === "either",
+    offersStanding: !!say && offered,
   };
 }
 
