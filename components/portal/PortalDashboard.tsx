@@ -2,14 +2,16 @@
 // ============================================================
 // components/portal/PortalDashboard.tsx — the patient portal (v0.60.0)
 // ============================================================
-// Tabs: Home (sessions waiting, this week, the latest), Progress (check-ins,
-// streak, reach of the physio's target per exercise over time), History (every
-// finished session with Leena's words for the patient) and Notes (from the
-// physio). A bell lists notifications (a new protocol, a new note). Everything
-// comes from app/portal/page.tsx, already filtered to this patient. No degrees.
+// A side menu (v0.106.0; a drawer under ☰ on narrow screens, the section in the URL hash): Home (sessions waiting,
+// this week, the latest), Progress (check-ins, streak, reach of the physio's target per exercise over time), History
+// (every finished session with Leena's words for the patient), Notes (from the physio), then Account and Billing
+// (components/portal/AccountPages.tsx), Sign out and the app's version. A bell lists notifications (a new protocol,
+// a new note). Everything comes from app/portal/page.tsx, already filtered to this patient. No degrees.
 // ============================================================
 
-import VideoConsent from '@/components/portal/VideoConsent'
+import { AccountPage, BillingPage } from '@/components/portal/AccountPages'
+import { versionLabel } from '@/lib/app/version'
+import type { PortalAccount } from '@/lib/portal/account'
 import { useEffect, useState } from 'react'
 import { BrandLogo } from '@/components/brand/brand'
 import { getSupabaseClient } from '@/lib/supabase/client'
@@ -22,7 +24,8 @@ export type PortalGoals = { active: PortalGoal[]; trophies: Trophy[] }
 export type PortalNote = { id: string; body: string; author_name: string | null; created_at: string }
 export type PortalNotification = { id: string; kind: string; title: string; body: string | null; session_id: string | null; created_at: string; read_at: string | null }
 
-type Tab = 'home' | 'progress' | 'history' | 'notes'
+type Tab = 'home' | 'progress' | 'history' | 'notes' | 'account' | 'billing'
+const TABS: Tab[] = ['home', 'progress', 'history', 'notes', 'account', 'billing']
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
 const dayShort = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
@@ -37,10 +40,16 @@ const ago = (iso: string) => {
 const startUrl = (id: string) => `/session?prescription=${encodeURIComponent(id)}`
 const feelWord = (f: string | null) => (f === 'great' ? '🙌 Felt good' : f === 'hard' ? '😮‍💨 Felt hard' : f === 'okay' ? '😐 Okay' : null)
 
-export default function PortalDashboard({ view, goals, firstName, clinicName, notes, notifications }: {
+export default function PortalDashboard({ view, goals, firstName, clinicName, notes, notifications, account }: {
   view: PortalView; goals: PortalGoals; firstName: string; clinicName: string | null; notes: PortalNote[]; notifications: PortalNotification[]
+  account: PortalAccount
 }) {
   const [tab, setTab] = useState<Tab>('home')
+  const [menu, setMenu] = useState(false)
+  useEffect(() => {
+    const h = window.location.hash.slice(1) as Tab
+    if (TABS.includes(h)) setTab(h)
+  }, [])
   // v0.64.0: the History card that is open; `?session=<result id>` opens one (from a link or, later, a notification).
   const [openRun, setOpenRun] = useState<string | null>(view.done[0]?.id ?? null)
   useEffect(() => {
@@ -66,7 +75,9 @@ export default function PortalDashboard({ view, goals, firstName, clinicName, no
     go(n.kind === 'note' ? 'notes' : n.kind === 'goal_set' || n.kind === 'goal_achieved' ? 'progress' : 'home')
   }
   const go = (t: Tab) => {
-    setTab(t)
+    setTab(t); setMenu(false)
+    if (window.location.hash.slice(1) !== t) history.replaceState(null, '', t === 'home' ? window.location.pathname + window.location.search : `#${t}`)
+    window.scrollTo(0, 0)
     if (t !== 'notes') return
     const ids = notifs.filter((n) => n.kind === 'note' && !n.read_at).map((n) => n.id)
     if (!ids.length) return
@@ -75,17 +86,48 @@ export default function PortalDashboard({ view, goals, firstName, clinicName, no
   }
   const signOut = async () => { await getSupabaseClient().auth.signOut(); window.location.href = '/portal/login' }
 
-  const tabs: { id: Tab; label: string; badge?: number }[] = [
-    { id: 'home', label: 'Home', badge: view.waiting.length || undefined },
-    { id: 'progress', label: 'Progress' },
-    { id: 'history', label: 'History' },
-    { id: 'notes', label: 'Notes', badge: unreadNotes || undefined },
+  const tabs: { id: Tab; label: string; icon: string; badge?: number }[] = [
+    { id: 'home', label: 'Home', icon: '🏠', badge: view.waiting.length || undefined },
+    { id: 'progress', label: 'Progress', icon: '📈' },
+    { id: 'history', label: 'History', icon: '🗓️' },
+    { id: 'notes', label: 'Notes', icon: '📝', badge: unreadNotes || undefined },
   ]
+  const mine: { id: Tab; label: string; icon: string }[] = [
+    { id: 'account', label: 'Account', icon: '👤' },
+    { id: 'billing', label: 'Billing', icon: '💳' },
+  ]
+  const item = (t: { id: Tab; label: string; icon: string; badge?: number }) => (
+    <button key={t.id} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined} className="pt-item" style={{
+      display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '12px 14px', borderRadius: 12, border: 'none',
+      background: tab === t.id ? P.violetDim : 'transparent', color: tab === t.id ? P.violet : P.ink2, cursor: 'pointer',
+      fontSize: 16, fontWeight: tab === t.id ? 700 : 500, fontFamily: 'inherit',
+    }}>
+      <span style={{ fontSize: 19, width: 24, textAlign: 'center' }}>{t.icon}</span>
+      <span style={{ flex: 1 }}>{t.label}</span>
+      {t.badge ? <span style={{ background: tab === t.id ? P.violet : P.ink4, color: P.white, borderRadius: 10, padding: '1px 8px', fontSize: 12, fontWeight: 700 }}>{t.badge}</span> : null}
+    </button>
+  )
 
   return (
     <div style={{ minHeight: '100dvh', background: P.off, fontFamily: P.fontBody, color: P.ink }}>
+      <style>{`
+        .pt-aside { position: fixed; top: 67px; bottom: 0; left: 0; width: 240px; background: ${P.white}; border-right: 1px solid ${P.border};
+          padding: 14px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; z-index: 15; }
+        .pt-main { margin-left: 240px; }
+        .pt-burger, .pt-shade { display: none; }
+        .pt-item:hover { background: ${P.violetDim} !important; }
+        @media (max-width: 900px) {
+          .pt-burger { display: block; }
+          .pt-main { margin-left: 0; }
+          .pt-aside { transform: translateX(-105%); transition: transform .2s ease; width: min(280px, 85vw); box-shadow: 0 12px 40px rgba(15,17,23,.18); z-index: 30; }
+          .pt-aside.open { transform: none; }
+          .pt-shade.open { display: block; position: fixed; inset: 67px 0 0 0; background: rgba(15,17,23,.25); z-index: 25; }
+        }
+      `}</style>
       <header style={{ background: P.white, borderBottom: `1px solid ${P.border}`, position: 'sticky', top: 0, zIndex: 20 }}>
-        <div style={{ maxWidth: 960, margin: '0 auto', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <button className="pt-burger" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}
+            style={{ width: 42, height: 42, borderRadius: 12, border: `1px solid ${P.border}`, background: P.white, cursor: 'pointer', fontSize: 20, padding: 0, flexShrink: 0, color: P.ink }}>☰</button>
           <BrandLogo size={30} href="/portal" />
           {clinicName && <span style={{ color: P.ink3, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>· {clinicName}</span>}
           <div style={{ flex: 1 }} />
@@ -117,27 +159,29 @@ export default function PortalDashboard({ view, goals, firstName, clinicName, no
               </div>
             )}
           </div>
-          <button onClick={signOut} style={{ height: 42, padding: '0 12px', borderRadius: 12, border: `1px solid ${P.border}`, background: P.white, color: P.ink2, cursor: 'pointer', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>Sign out</button>
         </div>
-        <nav style={{ maxWidth: 960, margin: '0 auto', padding: '0 8px', display: 'flex', gap: 2, overflowX: 'auto' }}>
-          {tabs.map((t) => (
-            <button key={t.id} onClick={() => go(t.id)} style={{
-              padding: '10px 14px 12px', border: 'none', background: 'none', cursor: 'pointer', fontSize: 15, whiteSpace: 'nowrap',
-              fontWeight: tab === t.id ? 700 : 500, color: tab === t.id ? P.violet : P.ink3,
-              borderBottom: `3px solid ${tab === t.id ? P.violet : 'transparent'}`,
-            }}>
-              {t.label}{t.badge ? <span style={{ marginLeft: 6, background: tab === t.id ? P.violet : P.ink4, color: P.white, borderRadius: 10, padding: '1px 7px', fontSize: 12 }}>{t.badge}</span> : null}
-            </button>
-          ))}
-        </nav>
       </header>
 
-      <div style={{ maxWidth: 960, margin: '0 auto', padding: '20px 16px 48px' }}>
+      <div className={`pt-shade${menu ? ' open' : ''}`} onClick={() => setMenu(false)} />
+      <aside className={`pt-aside${menu ? ' open' : ''}`} aria-label="Menu">
+        {tabs.map(item)}
+        <div style={{ height: 1, background: P.border, margin: '10px 6px' }} />
+        {mine.map(item)}
+        <div style={{ flex: 1, minHeight: 16 }} />
+        <button onClick={signOut} className="pt-item" style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '12px 14px', borderRadius: 12, border: 'none', background: 'transparent', color: P.ink2, cursor: 'pointer', fontSize: 16, fontFamily: 'inherit' }}>
+          <span style={{ fontSize: 19, width: 24, textAlign: 'center' }}>↩︎</span><span>Sign out</span>
+        </button>
+        <div style={{ fontSize: 12, color: P.ink4, padding: '8px 14px 2px' }}>{versionLabel()}</div>
+      </aside>
+
+      <div className="pt-main"><div style={{ maxWidth: 960, margin: '0 auto', padding: '20px 16px 48px' }}>
         {tab === 'home' && <Home view={view} goals={goals} firstName={firstName} notes={notes} goNotes={() => go('notes')} goProgress={() => go('progress')} showRun={showRun} />}
         {tab === 'progress' && <Progress view={view} goals={goals} />}
         {tab === 'history' && <History view={view} open={openRun} setOpen={setOpenRun} />}
         {tab === 'notes' && <Notes notes={notes} />}
-      </div>
+        {tab === 'account' && <AccountPage account={account} onSignOut={signOut} />}
+        {tab === 'billing' && <BillingPage account={account} />}
+      </div></div>
     </div>
   )
 }
@@ -243,7 +287,6 @@ function Home({ view, goals, firstName, notes, goNotes, goProgress, showRun }: {
           ) : <Card><span style={{ color: P.ink3 }}>No notes yet.</span></Card>}
         </section>
       </div>
-      <VideoConsent />
     </div>
   )
 }

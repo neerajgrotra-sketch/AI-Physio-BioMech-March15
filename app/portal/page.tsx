@@ -14,6 +14,7 @@ import PortalDashboard, { type PortalNote, type PortalNotification } from '@/com
 import NotPatient from '@/components/portal/NotPatient'
 import { portalGoals } from '@/lib/goals/goals'
 import { GOAL_SELECT, toGoal } from '@/lib/goals/load'
+import type { PortalAccount, PortalClinic } from '@/lib/portal/account'
 
 export const dynamic = 'force-dynamic'
 export const fetchCache = 'force-no-store'
@@ -27,7 +28,7 @@ export default async function PortalPage() {
   const db = getServiceClient()
   const pid = me.patient.id
 
-  const [sessionsQ, resultsQ, notesQ, notesNotifQ, clinicQ, goalsQ] = await Promise.all([
+  const [sessionsQ, resultsQ, notesQ, notesNotifQ, clinicQ, goalsQ, meQ, careQ] = await Promise.all([
     db.from('sessions')
       .select('id, title, objective, status, created_at, scheduled_date, estimated_duration_mins, progress, pause_reason, repeats_allowed, repeat_limit, session_blocks(sequence_order, session_block_exercises(sequence_order, exercise_templates(display_name)))')
       .eq('patient_id', pid).is('capture_subject_id', null)
@@ -37,8 +38,11 @@ export default async function PortalPage() {
       .eq('patient_id', pid).order('started_at', { ascending: false }).limit(200),
     db.from('patient_notes').select('id, body, author_name, created_at').eq('patient_id', pid).order('created_at', { ascending: false }).limit(100),
     db.from('patient_notifications').select('id, kind, title, body, session_id, created_at, read_at').eq('patient_id', pid).order('created_at', { ascending: false }).limit(40),
-    db.from('clinics').select('name, timezone').eq('id', me.patient.clinic_id).maybeSingle(),
+    db.from('clinics').select('name, timezone, phone, email, website, address, city, region, postal_code').eq('id', me.patient.clinic_id).maybeSingle(),
     db.from('patient_goals').select(GOAL_SELECT).eq('patient_id', pid).neq('status', 'archived').order('created_at'),
+    // v0.106.0: Account (their own contact details) and who their physio is.
+    db.from('patients').select('phone, email, portal_activated_at').eq('id', pid).maybeSingle(),
+    db.from('patient_physios').select('physio_id, is_primary').eq('patient_id', pid).order('is_primary', { ascending: false }).limit(1),
   ])
 
   const sessions: SessionRow[] = ((sessionsQ.data ?? []) as any[]).map((s) => {
@@ -74,6 +78,20 @@ export default async function PortalPage() {
     })),
   }))
 
+  const physioId = (careQ.data as any[] | null)?.[0]?.physio_id as string | undefined
+  const physio = physioId ? (await db.from('profiles').select('full_name').eq('id', physioId).maybeSingle()).data?.full_name ?? null : null
+  const c = clinicQ.data as any
+  const clinic: PortalClinic | null = c ? {
+    name: c.name ?? null, phone: c.phone ?? null, email: c.email ?? null, website: c.website ?? null,
+    address: c.address ?? null, city: c.city ?? null, region: c.region ?? null, postal_code: c.postal_code ?? null,
+  } : null
+  const account: PortalAccount = {
+    fullName: me.patient.full_name ?? me.patient.first_name ?? '',
+    email: (meQ.data as any)?.email ?? me.patient.email ?? null,
+    phone: (meQ.data as any)?.phone ?? null,
+    physio, joinedAt: (meQ.data as any)?.portal_activated_at ?? null, clinic,
+  }
+
   const view = buildPortal(sessions, results, new Date(), (clinicQ.data as any)?.timezone ?? null)
   // v0.66.0: the physio's goals (progress in % and words, never degrees) and the trophies.
   const goals = portalGoals(((goalsQ.data ?? []) as any[]).map(toGoal), results.map((r) => ({
@@ -88,6 +106,7 @@ export default async function PortalPage() {
       clinicName={clinicQ.data?.name ?? null}
       notes={(notesQ.data ?? []) as PortalNote[]}
       notifications={(notesNotifQ.data ?? []) as PortalNotification[]}
+      account={account}
     />
   )
 }

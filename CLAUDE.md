@@ -2714,3 +2714,12 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Vercel deploys production from the branch set in the Vercel project; it was `feature/-module20-ghost-split-by-exercise`
   until this branch. Keep `main` as the live code: merge work into `main` and deploy from it.
 - Commits are authored as the owner (`neerajgrotra-sketch`).
+
+## The portal's side menu, Account and Billing (v0.106.0, the owner's request)
+
+- `PortalDashboard` has a side menu (240 px; a ☰ drawer at 900 px or less; the section in the URL hash, `#account`):
+  Home, Progress, History, Notes, then Account and Billing (`components/portal/AccountPages.tsx`), Sign out and the
+  app's version (`versionLabel`). Account: name and sign-in email (shown; changed by the physio), phone (the patient's
+  own, `app/api/portal/account`, `checkPortalPhone`), a new password (`auth.updateUser`, `checkPassword`), session video
+  (VideoConsent, moved from Home), their physio (the primary on the care team) and clinic contact, the version.
+  Billing: no payments in the portal (`billingLines`), the clinic's contact. `lib/portal/account.ts` (pure, tested).
