@@ -178,7 +178,13 @@ export function planSetup(own: PositionSetup, plan: PositionSetup[]): PositionSe
   const room = Array.from(new Set(plan.map((q) => q.reach).filter((r) => r === "stand_up" || r === "arm_up_forward" || r === "arm_up_side")))
     .filter((r) => r !== own.reach);
   const spec = mergePositioning([own.spec, ...plan.map((q) => q.spec)]);
-  return { ...own, coverage, room, forLater: coverage !== own.coverage, ...(spec ? { spec } : {}) };
+  // v0.115.0 (run A-880C2AA6): a station is one position. Where its other exercises need the patient facing the
+  // camera (and none side on), an "either" exercise there is done facing it too: the patient turned side on during
+  // Left Arm Raise's calibration, "either" took it as a good view, and the check measured a side-on body against a
+  // facing calibration for a minute, then failed. Now turning side on there loses the placement ("Turn to face the
+  // screen."), and the calibration waits.
+  const view = own.view === "either" && plan.some((q) => q.view === "front") && !plan.some((q) => q.view === "side") ? "front" : own.view;
+  return { ...own, view, coverage, room, forLater: coverage !== own.coverage, ...(spec ? { spec } : {}) };
 }
 
 export function silhouetteFor(setup: PositionSetup): Silhouette {
