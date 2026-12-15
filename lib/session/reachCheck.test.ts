@@ -351,6 +351,19 @@ describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
     expect(c2.handUpNags).toBe(0);
   });
 
+  it("v0.117.0 (run A-22AEC991): a hand brought up to the chin (a small lift, elbow bent) is refused as bent, not taken as the range", () => {
+    const chinLift = (x: Partial<Frame>): Frame[] => [...ramp(33, 56, 700, x), ...hold(56, 1200, x), ...ramp(56, 25, 600, x), ...hold(25, 1500)];
+    const c = new ReachCheck({ side: "left", start: 48, target: 110, nowMs: 0, kind: "forward" });
+    const said = play(c, [...toLift(25), ...hold(25, 4000), ...chinLift({ straight: false, elbow: 95 })]);
+    expect(said.find((l) => l.correction)?.text).toBe("Keep your arm straight, all the way up, like me. Lower it, and lift again with a straight arm.");
+    expect(c.result().attempts[0].outcome).toBe("bent");
+    expect(c.result().small).toBe(false);
+    // The same small lift with a straight arm is still a small lift (asked once more).
+    const c2 = new ReachCheck({ side: "left", start: 48, target: 110, nowMs: 0, kind: "forward" });
+    const said2 = play(c2, [...toLift(25), ...hold(25, 4000), ...chinLift({ elbow: 160 })]);
+    expect(said2[said2.length - 1].text).toMatch(/^That was only a small lift/);
+  });
+
   it("the wrong arm is a correction, said at once, and the lift is asked again", () => {
     const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
     const wrong = [...hold(20, 300, { other: 20 }), ...ramp(20, 20, 900, { other: 100 })];

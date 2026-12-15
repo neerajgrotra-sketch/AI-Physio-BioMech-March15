@@ -142,7 +142,12 @@ export function armLost(frame: PoseFrame | null, setup: PositionSetup): ArmLost 
     if (fromDown > DOWN_WITHIN_DEG) return null;
     // Facing the camera a forward raise points the arm at the lens: the elbow stays under the shoulder in the picture
     // but close to it (the upper arm looks short). Down means the elbow well below the shoulder.
-    if (shW !== null && dy < DOWN_DROP_SW * shW) return null;
+    // v0.117.0 (run A-22AEC991): leaning right up to the camera, the shoulders doubled in width and the hanging upper
+    // arm read "short", so it was taken for a forward raise and the lost hand never placed them again (45 s). A hand
+    // below the bottom of the picture is an arm hanging down, not one pointing at the lens.
+    const wr = lm[`${s}_wrist`];
+    const handBelow = !!wr && wr.y > 1;
+    if (shW !== null && dy < DOWN_DROP_SW * shW && !handBelow) return null;
   }
   // Once placed, a joint counts as seen at the score the measurement itself reads it at (extractMovementFeatures
   // MIN_LANDMARK_SCORE): a dip in the tracking that the reps don't mind doesn't place them again.
