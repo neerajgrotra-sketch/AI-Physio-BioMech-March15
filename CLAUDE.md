@@ -2859,3 +2859,20 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Over that run's recordings with it on: Side Bend Right 6 -> 4, Left 6 -> 1, Left and Right 6 -> 0 (both wrists by
   the sides, about 0.3 picture heights below the shoulders, in every lean that no longer counts); run A-80B599BE's side
   bends, done with the arm up, are unchanged.
+
+## Knees side on, from the leg the camera sees (v0.112.0, run A-AF4BADA2, the owner: "calibrating for knee extensions was painful … both knee extensions was very hard for Leena to detect and count reps")
+
+- The side-on scan: the lower scan needed both legs, and side on the far leg is behind the near one, only guessed by
+  the model: every knee scan read "poor, seen 0-3%, least seen: the far knee and ankle", asked them to move back and
+  scanned again. `ScanQuality` now needs, each frame, one side whole (`scanPoints`: the shoulder, hip, knee and ankle of
+  `nearSide`, the side whose knee and ankle are seen best); `missing` names the joint ("ankle").
+- Both Legs: the far leg was guessed (scores 0.3-0.6) bent or unseen while the near leg (0.9+) was straight, so the
+  lower knee failed rep after rep or stopped the hold. New features `legSeenLeft/Right` (the lower of the knee's and
+  ankle's scores, smoothed); `hiddenLeg` (legReach.ts): a leg under `SEEN_CLEAR` 0.65 while the other is at least that
+  clear is left out of `bothKnees` (null, `hidden`) and the participation check, and `bilateralKneeDeg` counts the seen
+  leg alone. A far leg seen clearly still counts (one leg left down still fails). That run's six attempts from 80 s all
+  count (four had failed, the set ran to 149 s; now done at 115 s); A-80B599BE's one-leg reps still don't (EXPECT).
+- A false fall check in Both Arms Raise: the patient walked off the right side close to the camera, head low, and
+  vanished ("dropped out of view"). `FallWatch`'s "gone" now needs the body last seen away from the sides (`atSide`:
+  the nose within `SIDE` 0.1 of a side edge, or a seen shoulder guessed past one, is leaving by the side). It never
+  fires on the saved recordings again.

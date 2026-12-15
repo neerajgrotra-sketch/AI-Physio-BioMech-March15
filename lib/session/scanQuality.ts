@@ -23,6 +23,21 @@ export const SCAN_POINTS: Record<ScanGroup, string[]> = {
 };
 export const SEEN_SCORE = 0.5;
 
+/** v0.112.0 (run A-AF4BADA2, the owner: "calibrating for knee extensions was painful"): side on, the far leg is behind
+ *  the near one and the model only guesses it, so the lower-body scan read "poor, seen 0%" and asked them to move back
+ *  and scanned again. The knee exercises measure the leg the camera sees, so a lower scan needs, on each frame, one
+ *  side whole: the shoulder, hip, knee and ankle of the side whose knee and ankle are seen best (`nearSide`). */
+export function nearSide(f: NonNullable<Frame>): "left" | "right" {
+  const sc = (k: string) => f.landmarks[k]?.score ?? 0;
+  return sc("left_knee") + sc("left_ankle") >= sc("right_knee") + sc("right_ankle") ? "left" : "right";
+}
+export function scanPoints(group: ScanGroup, f: NonNullable<Frame>): string[] {
+  if (group !== "lower") return SCAN_POINTS[group];
+  const s = nearSide(f);
+  return [`${s}_shoulder`, `${s}_hip`, `${s}_knee`, `${s}_ankle`];
+}
+const generic = (k: string) => k.replace(/^(left|right)_/, "");
+
 /** Mean brightness (0-255) and contrast (standard deviation) of an RGBA pixel buffer. */
 export function lightingOf(rgba: ArrayLike<number>): { brightness: number; contrast: number; glare: number } | null {
   const n = Math.floor(rgba.length / 4);
@@ -70,12 +85,14 @@ export class ScanQuality {
   addFrame(f: Frame) {
     if (!f) return;
     this.frames++;
-    const pts = SCAN_POINTS[this.group];
+    const pts = scanPoints(this.group, f);
     let all = true;
     for (const k of pts) {
       const s = f.landmarks[k]?.score ?? 0;
       this.scoreSum += s; this.scoreN++;
-      if (s >= SEEN_SCORE) this.seenCount[k] = (this.seenCount[k] ?? 0) + 1; else all = false;
+      // The lower scan counts each joint on whichever side was the near one.
+      const key = this.group === "lower" ? generic(k) : k;
+      if (s >= SEEN_SCORE) this.seenCount[key] = (this.seenCount[key] ?? 0) + 1; else all = false;
     }
     if (all) this.allSeen++;
     const l = f.landmarks.left_shoulder, r = f.landmarks.right_shoulder;
@@ -102,7 +119,7 @@ export class ScanQuality {
     const jittery = j !== null && j > 0.08;
     const rating: Rating = visibility === "poor" || lighting === "dark" ? "poor"
       : visibility === "fair" || lighting !== "good" && lighting !== "unknown" || jittery ? "fair" : "good";
-    const missing = SCAN_POINTS[this.group]
+    const missing = (this.group === "lower" ? ["shoulder", "hip", "knee", "ankle"] : SCAN_POINTS[this.group])
       .map((k) => ({ k, n: this.seenCount[k] ?? 0 }))
       .filter((m) => this.frames > 0 && m.n / this.frames < 0.85)
       .sort((a, b) => a.n - b.n).slice(0, 3).map((m) => m.k);

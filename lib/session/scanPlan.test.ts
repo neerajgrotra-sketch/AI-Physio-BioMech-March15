@@ -98,6 +98,6 @@ describe("scan quality (v0.31.0)", () => {
     const s = q.summary();
     expect(s.visibility).toBe("poor");
     expect(s.advice).toMatch(/legs and feet/);
-    expect(s.missing).toContain("left_ankle");
+    expect(s.missing).toContain("ankle"); // v0.112.0: the lower scan names the joint (either side)
   });
 });

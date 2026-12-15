@@ -2,7 +2,7 @@ import { nextPath, pathVerdict, nextAbdPath, abdVerdict, emptyAbdPath } from "@/
 import { bendArmUp, leanOf } from "@/lib/exercises/bendArm";
 import { nextRest, nextResettle, restShareFor } from "@/lib/interpreter/restEstimate";
 import { DEFAULT_FORM, formOf, planeLimit, inFrontOf, type FormSettings } from "@/lib/interpreter/formSettings";
-import { bothKnees } from "@/lib/biomechanics/legReach";
+import { bothKnees, bilateralKneeDeg } from "@/lib/biomechanics/legReach";
 import { updateRepState } from "@/lib/interpreter/repStateMachine";
 import type { MovementFeatures } from "@/lib/types/movement";
 import type { CoachingCode } from "@/lib/types/coaching";
@@ -108,9 +108,8 @@ export function getMetricValue(
     case "bilateralKneeExtensionDeg": {
       // Both legs must straighten: the lower of the two counts.
       // v0.55.1: a knee that reads straight with the leg pointing down isn't believed (legReach.ts).
-      const { left: l, right: r } = bothKnees(features);
-      if (l === null || r === null) return null;
-      return Math.min(l, r);
+      // v0.112.0: a hidden far leg (guessed points) is left out: the seen leg alone (legReach.ts `hiddenLeg`).
+      return bilateralKneeDeg(features);
     }
 
     case "rightWristAboveShoulder":
@@ -254,7 +253,7 @@ function getBilateralParticipationOk(
     metric === "bilateralShoulderAbductionDeg"
       ? [features.leftShoulderAbductionDeg, features.rightShoulderAbductionDeg]
       : metric === "bilateralKneeExtensionDeg" || metric === "kneeToHipExtensionScore"
-      ? (() => { const k = bothKnees(features); return [k.left, k.right]; })()
+      ? (() => { const k = bothKnees(features); return k.hidden ? [k.left ?? Infinity, k.right ?? Infinity] : [k.left, k.right]; })()
       : [features.leftArmElevationDeg, features.rightArmElevationDeg];
 
   if (left === null || right === null) return false;

@@ -38,8 +38,47 @@ export function seatedKneeDeg(angle: number | null, drop: number | null, otherDr
   if (angle >= CHECK_ABOVE_DEG && drop !== null && drop >= STEEP_DEG && otherDrop !== null && otherDrop < STEEP_DEG) return DOWN_DEG;
   return angle;
 }
-/** Both knees for a both-legs extension, each checked against the other. */
-export function bothKnees(f: { kneeAngleLeft: number | null; kneeAngleRight: number | null; legDropLeft?: number | null; legDropRight?: number | null }): { left: number | null; right: number | null } {
+/** How clearly a leg is seen: the lower of its knee's and ankle's scores (null when either is missing). */
+export function legSeen(knee?: { score?: number } | null, ankle?: { score?: number } | null): number | null {
+  if (!knee || !ankle) return null;
+  return Math.round(Math.min(knee.score ?? 1, ankle.score ?? 1) * 1000) / 1000;
+}
+
+/** v0.112.0 (run A-AF4BADA2, the owner: both-legs extensions "very hard for Leena to detect and count"). Side on, the
+ *  far leg is behind the near one: the model guessed its knee and ankle (scores 0.3-0.6) and read it bent, 50-110°,
+ *  while the near leg (0.9+) was straight, so the lower of the two failed rep after rep ("only one side"), or read
+ *  nothing and stopped the hold. A leg seen under `SEEN_CLEAR` while the other is seen at least that clearly is the
+ *  hidden leg: it is left out (null here), and the reps are counted from the leg the camera can see. A far leg seen
+ *  clearly still counts, so one clearly left down still fails the rep. */
+export const SEEN_CLEAR = 0.65;
+export function hiddenLeg(f: { legSeenLeft?: number | null; legSeenRight?: number | null }): "left" | "right" | null {
+  const l = f.legSeenLeft ?? null, r = f.legSeenRight ?? null;
+  if (l === null && r === null) return null; // older features: no scores, both legs as before
+  const clear = (v: number | null) => v !== null && v >= SEEN_CLEAR;
+  if (clear(l) && !clear(r)) return "right";
+  if (clear(r) && !clear(l)) return "left";
+  return null;
+}
+
+type KneeFeatures = { kneeAngleLeft: number | null; kneeAngleRight: number | null; legDropLeft?: number | null; legDropRight?: number | null;
+  legSeenLeft?: number | null; legSeenRight?: number | null };
+
+/** Both knees for a both-legs extension, each checked against the other; the hidden leg (`hiddenLeg`) is null. */
+export function bothKnees(f: KneeFeatures): { left: number | null; right: number | null; hidden: "left" | "right" | null } {
   const dl = f.legDropLeft ?? null, dr = f.legDropRight ?? null;
-  return { left: seatedKneeDeg(f.kneeAngleLeft, dl, dr), right: seatedKneeDeg(f.kneeAngleRight, dr, dl) };
+  const hidden = hiddenLeg(f);
+  return {
+    left: hidden === "left" ? null : seatedKneeDeg(f.kneeAngleLeft, dl, dr),
+    right: hidden === "right" ? null : seatedKneeDeg(f.kneeAngleRight, dr, dl),
+    hidden,
+  };
+}
+
+/** The both-legs reading: the lower knee, or the seen knee alone while the other is hidden. */
+export function bilateralKneeDeg(f: KneeFeatures): number | null {
+  const { left, right, hidden } = bothKnees(f);
+  if (hidden === "left") return right;
+  if (hidden === "right") return left;
+  if (left === null || right === null) return null;
+  return Math.min(left, right);
 }
