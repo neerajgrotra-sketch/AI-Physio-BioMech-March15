@@ -25,6 +25,8 @@ export type CoachSettings = {
   /** v0.33.0: the panels under the coach and camera (live coaching, progress, next exercise, what the camera sees,
    *  session details and the logs). Off: the coach and the camera fill the screen. */
   showSessionDetails: boolean;
+  /** v0.116.0 (the owner's request): Leena's own report of placing and calibrating, at the bottom of the summary. */
+  showSetupReport: boolean;
   /** v0.24.0: a sci-fi body scan over the camera when the patient is first placed for an exercise. */
   bodyScanOn: boolean;
   // Before the exercise
@@ -116,6 +118,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   coach: "leena",
   bodyScanOn: true,
   showSessionDetails: false,
+  showSetupReport: true,
   reachCheckOn: true,
   openingOwner: true,
   reentryOwner: true,
@@ -235,6 +238,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "How long the arm must stop short of the target before the coach asks for a little more." },
   { key: "showSessionDetails", group: "Session screen", kind: "boolean", label: "Show the details under the coach and camera",
     help: "The panels under the session screen: live coaching, exercise progress, the next exercise, what the camera sees, the session details table and the logs. Off (the default), Leena and the camera fill the screen. The logs are still saved either way." },
+  { key: "showSetupReport", group: "Session screen", kind: "boolean", label: "Show Leena's set-up report on the summary",
+    help: "At the bottom of the summary: how placing and each calibration went, what Leena saw, said and tried, and where she got stuck. For testing; switch it off for patients." },
   { key: "awayPauseSeconds", group: "Walking away", kind: "number", min: 3, max: 60, step: 1, unit: "s", label: "Pause when not seen for",
     help: "Nobody in view this long: the coach pauses and says \"I can't see you\"." },
   { key: "awayCountdownSeconds", group: "Walking away", kind: "number", min: 10, max: 300, step: 5, unit: "s", label: "Start the countdown at",

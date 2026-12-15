@@ -2910,3 +2910,17 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Scorecards: opening, only A-880C2AA6 changes (placed 1.5 -> 38.6 s and 65.2 s; `TURNED` in openingScorecard.test.ts
   expects placement held past live there); the hands-down line is said only in its recordings. Calibration unchanged
   (rules alone learned 30, standard 5). Left for later: the false isolation failures and wrong-arm flicker in that run.
+
+## The coach's set-up report on the summary (v0.116.0, the owner: "I need a user positioning and calibration report from leena at the bottom … I want to see what Leena is actually trying to do or observe")
+
+- `buildSetupReport` (lib/session/setupReport.ts, pure) reads the session's own log (`entriesFromLog`: the in-memory log,
+  newest first, times from the page's latest "Beginning") into sections, in order: each placing (what was in the way, in
+  plain words (`issueWords`), and for how long; what she said; her looks; when she noticed she was stuck), each calibration
+  (refused lifts, waits out of place, looks and lines held back, learned or gave up (`gaveUpWhy`)), and each exercise
+  (set-up changes noticed, corrections, placing again, reps). Each has a verdict (smooth, struggled, gave up, not
+  finished); "Where she struggled" lists placing over `SLOW_PLACING_S` (20 s), give-ups, looks that found nothing to act
+  on, and lines held back. Quick quiet placings (under 3 s, nothing said) are left out. Shawn: he, his (not in quoted lines).
+- `SetupReportCard` (components/session/SetupReportCard.tsx) shows it at the bottom of the summary, sections open when
+  not smooth. The coach setting `showSetupReport` (on by default, for testing) hides it.
+- It reads log messages, so a changed message can drop an item: setupReport.test.ts builds a report from every saved log
+  in lib/testing/logs as well as from made-up ones.

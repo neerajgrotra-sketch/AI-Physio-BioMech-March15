@@ -150,6 +150,8 @@ import { setCoachContext } from "@/lib/coaching/useCoachingBrain";
 import { uploadRecording } from "@/lib/session/recordingUpload";
 import { encodePatientSummary, headline, patientPrompt, patientSummary, type SummaryInput } from "@/lib/session/patientSummary";
 import { keepLog } from "@/lib/debug/logKeep";
+import { buildSetupReport, entriesFromLog, type SetupReport } from "@/lib/session/setupReport";
+import { SetupReportCard } from "@/components/session/SetupReportCard";
 import {
   recordSnapshot,
   recordRepCompleted,
@@ -189,6 +191,12 @@ function writeDebugLog(level: LogLevel, category: string, message: string, detai
   // The noisy kinds keep their newest 2,000, the rest their newest 3,000 (keepLog, v0.87.2: a flat 1,500 lost the start).
   globalDebugLog = keepLog([entry, ...globalDebugLog]);
   if (globalSetDebugLog) globalSetDebugLog([...globalDebugLog]);
+}
+
+/** v0.116.0: the coach's set-up report from this session's log (null if it can't be built). */
+function safeSetupReport(): SetupReport | null {
+  try { return buildSetupReport(entriesFromLog(globalDebugLog), COACH.name, COACH.gender === "male"); }
+  catch { return null; }
 }
 
 let fetchPatched = false;
@@ -466,6 +474,8 @@ type EndSummary = {
   paused?: boolean;
   /** v0.66.0: the physio's goals this session reached (from the results route). */
   trophies?: string[];
+  /** v0.116.0: the coach's set-up report (placing and calibration), from the session's log. */
+  setupReport?: SetupReport | null;
 };
 
 function SessionSummaryOverlay({ summary, sessionTitle, onDone, onViewLogs, doneLabel, showLogs }: {
@@ -556,6 +566,8 @@ function SessionSummaryOverlay({ summary, sessionTitle, onDone, onViewLogs, done
             </button>
           )}
         </div>
+
+        {summary.setupReport && <SetupReportCard report={summary.setupReport} coach={COACH.name} male={COACH.gender === "male"} />}
       </div>
     </div>
   );
@@ -2594,6 +2606,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
         prescribed: ex.repTarget,
         failed: ex.failedReps,
       })),
+      // v0.116.0 (the owner's request): what placing and calibrating looked like to the coach, at the bottom.
+      setupReport: coach.showSetupReport ? safeSetupReport() : null,
     });
 
     // Saved through the server (v0.23.0, app/api/session/results): patients are not signed in, and
