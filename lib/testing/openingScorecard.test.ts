@@ -15,7 +15,7 @@ export const LATER_THAN_LIVE_MS = 2000;
 /** v0.114.0: recordings of a patient sitting turned to the camera (placement is held for it: `turned_away`), so the
  *  "measurable" moment (which doesn't look at the turn) comes long before placement, and the live session placed them
  *  at once. Checked the other way round: held past the live placement. */
-export const TURNED = ["A-880C2AA6-"];
+export const TURNED = ["A-880C2AA6-0-", "A-880C2AA6-0b-"];
 
 describe("the opening scorecard over real recordings", () => {
   it.skipIf(!files.length)("places as soon as the camera can measure, and never later than the live session did", () => {

@@ -63,3 +63,21 @@ describe("FitCoach: getting them into the outline by voice", () => {
     expect(gaugeOf({ landmarks: { left_shoulder: { x: 0.6, y: 0.4, score: 0.9 } } })).toBeNull();
   });
 });
+
+describe("v0.115.0 (run A-880C2AA6): too close and not getting further back", () => {
+  it("a wobble in the shoulders' width while sitting still is not 'keep going back'", () => {
+    // Every 2 s one frame reads 10% narrower (the patient sat still, too close, for 50 s).
+    const said = play(30000, (t) => ({ issue: CLOSE, size: t % 2000 === 0 ? 0.27 : 0.3 }));
+    expect(said.filter((s) => s.kind === "keep_going")).toEqual([]);
+  });
+  it("still too close after two repeats: moving the camera is offered, once", () => {
+    const said = play(60000, () => ({ issue: CLOSE }));
+    expect(said.map((s) => s.kind)).toEqual(["issue", "retry", "retry", "retry", "retry", "retry", "retry", "retry"]);
+    expect(said.filter((s) => s.text === FIT_LINES.backStuck).length).toBe(1);
+    expect(said[2].text).toBe(FIT_LINES.backStuck);
+  });
+  it("a sideways instruction never offers the camera", () => {
+    const said = play(40000, () => ({ issue: LEFT }));
+    expect(said.some((s) => s.text === FIT_LINES.backStuck)).toBe(false);
+  });
+});

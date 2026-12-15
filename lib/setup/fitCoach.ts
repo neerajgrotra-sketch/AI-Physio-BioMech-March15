@@ -29,6 +29,10 @@ export const HOLD_AGAIN_MS = 20000;
 /** The body must change this much (share of its size, or of the picture's width to the side) to count as progress. */
 export const SIZE_STEP = 0.06;
 export const SIDE_STEP = 0.03;
+/** v0.115.0 (run A-880C2AA6): the body's size and place are the median of this long (a single frame's wobble isn't a step). */
+export const GAUGE_MS = 1000;
+/** v0.115.0: after this many repeats of "further back" with no progress, the camera can move instead (once). */
+export const STUCK_RETRIES = 2;
 
 export const FIT_LINES = {
   nobody: "I can't see you yet. Come in front of the camera, so I can see you.",
@@ -36,6 +40,7 @@ export const FIT_LINES = {
   keepGoing: "That's it, keep going.",
   keepGoingBack: "That's it, keep going back.",
   hold: "That's it. Hold still for a moment.",
+  backStuck: "If you can't move back any further, move the camera further away from you instead, or tilt it down a little.",
 };
 
 /** Instructions that mean "further from the camera" (the body should get smaller). */
@@ -66,18 +71,26 @@ export class FitCoach {
   private unseenSince: number | null = null;
   private nobodyAt = -Infinity;
   private closeAt = -Infinity;          // the last moment a "further back" instruction was in force
+  private gauges: Array<{ t: number; g: NonNullable<BodyGauge> }> = [];
+  private stuckN = 0;                   // repeats of the instruction with no progress (v0.115.0)
+  private stuckSaid = false;
 
   /** Start over (a new placement). */
   reset() {
     this.issueId = null; this.saidAt = -Infinity; this.ref = null; this.keepN = 0; this.holdAt = -Infinity;
     this.unseenSince = null; this.nobodyAt = -Infinity;
+    this.gauges = []; this.stuckN = 0; this.stuckSaid = false;
   }
 
   /**
    * One frame. `issue`: the instruction in force (the tracker's, or the set-up's own "too close"); `state`: the
    * tracker's; `seen`: someone in view; `quiet`: the voice can take a line now. Returns a line to say, or null.
    */
-  update(t: number, issue: PositionIssue | null, state: PositionState, seen: boolean, gauge: BodyGauge, quiet: boolean): FitLine | null {
+  update(t: number, issue: PositionIssue | null, state: PositionState, seen: boolean, raw: BodyGauge, quiet: boolean): FitLine | null {
+    // v0.115.0 (run A-880C2AA6): the gauge is the median of the last GAUGE_MS. Sitting still too close, the shoulders'
+    // width wobbled 6% now and then, and each wobble was "That's it, keep going back" (five times in 50 s, no step taken).
+    if (raw) this.gauges = [...this.gauges, { t, g: raw }].filter((x) => t - x.t <= GAUGE_MS); else this.gauges = [];
+    const gauge = this.smooth();
     if (!seen || issue?.id === "no_person") {
       this.unseenSince ??= t;
       if (!quiet || t - this.unseenSince < NOBODY_MS) return null;
@@ -106,20 +119,32 @@ export class FitCoach {
     if (issue.id !== this.issueId) {
       // A new instruction: said in full once the voice is free (the tracker has already steadied it).
       if (!quiet) return null;
-      this.issueId = issue.id; this.saidAt = t; this.ref = gauge; this.keepN = 0;
+      this.issueId = issue.id; this.saidAt = t; this.ref = gauge; this.keepN = 0; this.stuckN = 0; this.stuckSaid = false;
       return { text: issue.say, key: issue.id, kind: "issue" };
     }
     if (!quiet) return null;
     const better = this.progress(issue.id, gauge);
     if (better && this.keepN < KEEP_GOING_MAX && t - this.saidAt >= KEEP_GOING_MS) {
-      this.keepN += 1; this.saidAt = t; this.ref = gauge;
+      this.keepN += 1; this.saidAt = t; this.ref = gauge; this.stuckN = 0;
       return { text: BACK.has(issue.id) ? FIT_LINES.keepGoingBack : FIT_LINES.keepGoing, key: `${issue.id}_progress`, kind: "keep_going" };
     }
     if (!better && t - this.saidAt >= RETRY_MS) {
-      this.saidAt = t; this.ref = gauge;
+      this.saidAt = t; this.ref = gauge; this.stuckN += 1;
+      // v0.115.0 (run A-880C2AA6): "a little further back" five times while the patient couldn't (a desk, a wall); the
+      // camera moved, and they were placed at once. Once stuck, the camera is offered.
+      if (BACK.has(issue.id) && !this.stuckSaid && this.stuckN >= STUCK_RETRIES) {
+        this.stuckSaid = true;
+        return { text: FIT_LINES.backStuck, key: "setup_back_stuck", kind: "retry" };
+      }
       return { text: issue.retry || issue.say, key: issue.id, kind: "retry" };
     }
     return null;
+  }
+
+  private smooth(): BodyGauge {
+    if (!this.gauges.length) return null;
+    const med = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+    return { size: med(this.gauges.map((x) => x.g.size)), cx: med(this.gauges.map((x) => x.g.cx)) };
   }
 
   /** Moving the right way since the instruction was last said. */
