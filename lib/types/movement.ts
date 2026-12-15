@@ -93,6 +93,10 @@ export type MovementFeatures = {
    *  a leg straightened from a chair 0-40°, one hanging down 80-90°. */
   legDropLeft: number | null;
   legDropRight: number | null;
+  /** v0.112.0: how clearly each leg's knee and ankle are seen (the lower of their scores), for both-legs extensions
+   *  side on, where the far leg is mostly guessed (lib/biomechanics/legReach.ts). Optional: older callers lack it. */
+  legSeenLeft?: number | null;
+  legSeenRight?: number | null;
 
   isStanding: boolean;
   isSeated: boolean;

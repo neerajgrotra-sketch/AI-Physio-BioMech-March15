@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { decodeFrames, type Recording } from "@/lib/testing/recording";
 import type { PoseFrame } from "@/lib/types/pose";
-import { FallWatch, GONE_MS, STILL_MS, hipsGuessedAbove } from "@/lib/safety/fallWatch";
+import { FallWatch, GONE_MS, STILL_MS, atSide, hipsGuessedAbove } from "@/lib/safety/fallWatch";
 
 // A person seen in a 1280 x 720 picture, in metres: the floor at y 0.95, 0.47 of the picture's height a metre.
 const W = 1280, H = 720, AR = W / H, FLOOR = 0.95, M = 0.47;
@@ -139,5 +139,15 @@ describe("hips guessed above the shoulders (v0.107.0, run A-84145236 round 5)", 
     expect(hipsGuessedAbove(fr(0.13, -0.08, 0.8))).toBe(true);
     expect(hipsGuessedAbove(fr(0.07, 0.4, 1))).toBe(false);
     expect(hipsGuessedAbove(fr(0.5, 0.48, 1))).toBe(false);
+  });
+});
+
+describe("leaving by the side (v0.112.0, run A-AF4BADA2: a false fall check in Both Arms Raise)", () => {
+  const fr = (nose: number, ls: number) => ({ timestamp: 0, personDetected: true, landmarks: {
+    nose: { x: nose, y: 0.9, score: 0.98 }, left_shoulder: { x: ls, y: 1.0, score: 0.7 }, right_shoulder: { x: 0.96, y: 1.0, score: 0.8 } } }) as unknown as PoseFrame;
+  it("the nose at a side edge, or a seen shoulder past one, is leaving by the side", () => {
+    expect(atSide(fr(0.95, 0.99))).toBe(true);
+    expect(atSide(fr(0.8, 1.07))).toBe(true);
+    expect(atSide(fr(0.5, 0.55))).toBe(false);
   });
 });

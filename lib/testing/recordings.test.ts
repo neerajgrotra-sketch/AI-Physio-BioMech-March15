@@ -84,7 +84,13 @@ const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }
   // v0.55.1 (the owner: "accepting the wrong knee"): reps 7 and 8 were held with the left leg down under the chair
   // (its knee put on the hip-ankle line read 140-165°), and rep 2 had it drop half way through the hold
   // (lib/biomechanics/legReach.ts). Those three no longer count.
-  "A-80B599BE-10-knee_extension_bilateral.json.gz": { repCount: 3, fails: ["failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_hold", "failed_hold", "failed_bilateral_participation"], why: "one leg down is not both legs straight" },
+  // v0.112.0: one attempt fewer is split in two (the hidden leg left out, legReach.ts `hiddenLeg`); still 3.
+  "A-80B599BE-10-knee_extension_bilateral.json.gz": { repCount: 3, fails: ["failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_hold", "failed_hold", "failed_bilateral_participation"], why: "one leg down is not both legs straight" },
+  // v0.112.0 (the owner: both legs "very hard to detect and count"): from 80 s both legs straightened every time, but
+  // the far leg, hidden behind the near one, was guessed (scores 0.3-0.6) bent or unseen, so four holds failed and the
+  // set ran to 149 s. Counted from the seen leg, the six attempts from 80 s all count (done at 115 s). The attempts at
+  // 34-70 s still fail: the far leg is seen clearly (0.7-0.9) hanging bent under the knee.
+  "A-AF4BADA2-11-knee_extension_bilateral.json.gz": { repCount: 6, fails: ["failed_hold", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation", "failed_bilateral_participation"], why: "the hidden far leg left out" },
   // v0.44.2: after rep 1 the arm was still up when tracking lost the elbow for 0.2 s (reading 78° between 130s);
   // that re-armed the counter, a phantom second hold began and "failed" as out to the side. The arm must now
   // stay down REARM_LOW_MS before the next rep can start.

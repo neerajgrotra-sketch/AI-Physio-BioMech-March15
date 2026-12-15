@@ -35,11 +35,23 @@ export const MAX_STEP = 0.4;       // no one frame may carry more than this shar
 export const MIN_DROP_FRAMES = 3;
 export const MAX_GAP_MS = 250;    // the drop must be seen throughout: lost tracking mid-way isn't a drop we saw
 const SW_TO_TORSO = 1.4;
+/** v0.112.0 (run A-AF4BADA2, a false "Are you all right?" in Both Arms Raise): the patient walked off the right side
+ *  close to the camera, the head low as they bent past the lens, and vanished. "Gone" counts only a body last seen away
+ *  from the picture's sides: the nose within `SIDE` of a side edge, or a seen shoulder guessed beyond one, is leaving
+ *  by the side. */
+export const SIDE = 0.1;
+export function atSide(f: PoseFrame | null): boolean {
+  const lm = f?.landmarks as Record<string, { x: number; y: number; score?: number } | undefined> | undefined;
+  if (!lm) return false;
+  const n = lm.nose;
+  if (n && (n.score ?? 1) >= MIN_SCORE && (n.x <= SIDE || n.x >= 1 - SIDE)) return true;
+  return ["left_shoulder", "right_shoulder"].some((k) => { const p = lm[k]; return !!p && (p.score ?? 1) >= MIN_SCORE && (p.x < 0 || p.x > 1); });
+}
 
 export type FallKind = "down" | "gone";
 export type FallEvent = { kind: FallKind; at: number; dropAt: number; drop: number };
 
-type Sample = { t: number; headY: number; hipY: number | null; tilt: number | null; x: number };
+type Sample = { t: number; headY: number; hipY: number | null; tilt: number | null; x: number; side: boolean };
 type P = { x: number; y: number };
 
 const seen = (f: PoseFrame | null, n: string): P | null => {
@@ -107,7 +119,7 @@ export class FallWatch {
     if (!b) {
       if (this.goneSince === null) this.goneSince = t;
       if (this.drop && t - this.drop.at <= SETTLE_MS + GONE_MS && t - this.goneSince >= GONE_MS && this.lastSeen
-          && this.lastSeen.headY >= LOW_Y && this.lastSeen.headY >= this.drop.lowest - ROSE * this.drop.size) {
+          && !this.lastSeen.side && this.lastSeen.headY >= LOW_Y && this.lastSeen.headY >= this.drop.lowest - ROSE * this.drop.size) {
         return this.fire("gone", t);
       }
       if (this.drop && t - this.drop.at > SETTLE_MS + GONE_MS) this.drop = null;
@@ -127,7 +139,7 @@ export class FallWatch {
     const swM = this.sws.length ? [...this.sws].sort((a, c) => a - c)[Math.floor(this.sws.length / 2)] : null;
     const fromSw = swM ? swM * SW_TO_TORSO : null;
     const size = this.size !== null ? Math.max(this.size, (fromSw ?? 0) * 0.8) : fromSw;
-    const smp: Sample = { t, headY: b.head.y, hipY: b.hips?.y ?? null, tilt: b.tilt, x: b.head.x };
+    const smp: Sample = { t, headY: b.head.y, hipY: b.hips?.y ?? null, tilt: b.tilt, x: b.head.x, side: atSide(frame) };
     this.lastSeen = smp;
     this.hist.push(smp);
     while (this.hist.length && t - this.hist[0].t > DROP_MS + STILL_MS + SETTLE_MS) this.hist.shift();
