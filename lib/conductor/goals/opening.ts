@@ -44,6 +44,8 @@ export { RESUME_LINE };
 export const INTRO_WAIT_MS = 8000;
 /** A placement lost for less than this (one bad frame from the tracker) doesn't send the opening back. */
 export const LOST_STEADY_MS = 300;
+/** v0.117.0: "That's better…" this long after being placed again is too late to say. */
+export const RESUME_LATE_MS = 3000;
 
 /** What the screen gives the opening each frame, beside SessionState.setup (placement). */
 export type OpeningInput = {
@@ -215,6 +217,12 @@ export class OpeningGoal implements Goal {
       }
       case "confirm": {
         // Only once nothing is being said (no instruction still playing), and only while still placed.
+        // v0.117.0 (run A-22AEC991): placed again mid-calibration, "That's better. Carry on when you're ready." waited
+        // behind the check's lines and came 8 s late, after "Keep your arms still", twice. Late, it is left unsaid.
+        if (!this.confirmSaid && this.reentered && t - this.stepAt > RESUME_LATE_MS) {
+          this.confirmSaid = true;
+          this.note(`not said (late, ${((t - this.stepAt) / 1000).toFixed(1)} s after placed): "${RESUME_LINE}"`);
+        }
         if (!this.confirmSaid && quiet) {
           this.confirmSaid = true;
           move.say = this.line(this.reentered ? RESUME_LINE : PLACED_LINE, "confirm",

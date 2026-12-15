@@ -3898,7 +3898,9 @@ At most two short natural spoken sentences. No lists.`
             reachAwayRef.current = snapNow;
             const why = framingIntelligence.prerequisiteResultRef.current.failures?.[0];
             writeDebugLog("warning", "CALIBRATION", `Waiting: out of place (${why?.id ?? sessionPhaseRef.current})`, why?.clinicalNote);
-            if (sessionPhaseRef.current === "running" && why?.patientMessage) voice.say({ source: "position", text: why.patientMessage, key: why.id });
+            // v0.117.0 (run A-22AEC991): said at once, over the check's own line (it no longer applies): "Turn to face the
+            // screen" waited behind "First, rest both arms…" and was dropped twice, the patient told nothing for 8 s.
+            if (sessionPhaseRef.current === "running" && why?.patientMessage) voice.say({ source: "position", text: why.patientMessage, key: why.id, interrupt: true });
           }
         } else if (reachAwayRef.current !== null) {
           const ms = snapNow - reachAwayRef.current;

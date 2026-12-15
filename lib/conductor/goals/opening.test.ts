@@ -4,7 +4,7 @@ import type { TrackedPosition } from "@/lib/positioning/positionCoach";
 import { ReachCheck } from "@/lib/session/reachCheck";
 import { COOPERATIVE, simulate, type SimResult } from "../simulator";
 import type { SetupInput } from "./setup";
-import { INTRO_WAIT_MS, OpeningGoal, PLACED_LINE, RESUME_LINE } from "./opening";
+import { INTRO_WAIT_MS, OpeningGoal, PLACED_LINE, RESUME_LATE_MS, RESUME_LINE } from "./opening";
 
 // docs/OPENING.md step 2: the opening has one owner. Played with the real voice director on the simulator's clock.
 
@@ -84,6 +84,20 @@ describe("the opening goal (docs/OPENING.md)", () => {
     expect(at(r, RESUME_LINE)).not.toBeNull();
     expect(at(r, INTRO)).toBeNull();
     expect(openedAt(r)).toBeGreaterThanOrEqual(ended(r, RESUME_LINE)!);
+  });
+
+  it("v0.117.0 (run A-22AEC991): a re-entry's 'That's better' is left unsaid when the voice stays busy for over 3 s after placement", () => {
+    const goal = new OpeningGoal({ reentry: true });
+    const LONG = "Keep your arms still for a moment while I watch how you are sitting, then we will carry on together with the next part.";
+    let said = false;
+    const r = simulate([goal], COOPERATIVE, {
+      setup: camera(2000), opening: () => ({ intro: INTRO }), maxMs: 40000,
+      onTick: (t, v) => { v.setStage("exercise"); if (!said && t >= 1500) { said = true; v.say({ source: "system", text: LONG }); } },
+    });
+    expect(ended(r, LONG)!).toBeGreaterThan(2000 + RESUME_LATE_MS);
+    expect(at(r, RESUME_LINE)).toBeNull();
+    expect(r.moves.some((m) => /not said \(late/.test(String((m.ev as { text?: string }).text)))).toBe(true);
+    expect(goal.done()).toBe(true);
   });
 
   it("an intro that isn't written in time: the reps open without it", () => {

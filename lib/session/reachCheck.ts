@@ -226,6 +226,10 @@ export const WRONG_MS = 500;
 /** Bent at the top: at least `BENT_MIN_FRAMES` frames near the peak, `BENT_SHARE` of them with the elbow bent. */
 export const BENT_MIN_FRAMES = 20;
 export const BENT_SHARE = 0.6;
+/** v0.117.0 (run A-22AEC991): a small lift's top this many frames, `BENT_SHARE` of them bent (or the elbow under
+ *  `SMALL_BENT_ELBOW` in 3D), is a hand brought up to the chin, not a small lift. */
+export const SMALL_BENT_MIN_FRAMES = 10;
+export const SMALL_BENT_ELBOW = 120;
 /** Lowered: back within `LOWER_WITHIN` of where it rested. */
 export const LOWER_WITHIN = 15;
 /** Broken rules before she uses the usual settings. */
@@ -321,6 +325,8 @@ export class ReachCheck {
   private fwd: AbdSample[] = [];
   private topFrames = 0;
   private bentFrames = 0;
+  private smallTop = 0;
+  private smallBent = 0;
   private fails = 0;
   private attempts: ReachAttempt[] = [];
   private lowerAsked = false;
@@ -580,6 +586,11 @@ export class ReachCheck {
         if (forwardVerdict(this.fwd, this.o.pathLimit ?? DEFAULT_PATH_LIMIT) === "side") return this.fail("sideways", nowMs, w);
       }
       const p0 = this.peak!;
+      // v0.117.0: the top of any lift, small ones included (the bent rule below starts 15° above the start).
+      if (metric >= p0 - STEADY_BAND && p0 > this.start) {
+        this.smallTop += 1;
+        if (!s.straight || (s.elbow3d != null && s.elbow3d < SMALL_BENT_ELBOW)) this.smallBent += 1;
+      }
       if (p0 >= this.start + 15 && metric >= p0 - STEADY_BAND) {
         this.topFrames += 1;
         if (!s.straight) this.bentFrames += 1;
@@ -608,6 +619,11 @@ export class ReachCheck {
         // Back down without a real lift. A blip is a false start; a small lift (v0.55.0) is asked for once more, and
         // the second time it is taken as today's range (said, never a silent skip).
         const lasted = nowMs - this.stageAt >= SMALL_LIFT_MS;
+        // v0.117.0 (run A-22AEC991): the hand brought up to the chin, elbow bent 90-100°, read as a small lift (54-56°)
+        // and was taken as today's range. A bent small lift is a bent lift.
+        if (lasted && this.introStep === "invite" && this.smallTop >= SMALL_BENT_MIN_FRAMES && this.smallBent / this.smallTop >= BENT_SHARE) {
+          return this.fail("bent", nowMs, w);
+        }
         if (lasted && this.introStep === "invite") {
           this.smallTries += 1;
           if (this.smallTries >= 2) {
@@ -623,7 +639,7 @@ export class ReachCheck {
           this.retried = keep;
           return this.said("retry", w.small);
         }
-        this.go("intro", nowMs); this.steadySince = null; this.peak = null; this.peak3d = null; this.steadyBest = 0;
+        this.go("intro", nowMs); this.steadySince = null; this.peak = null; this.peak3d = null; this.steadyBest = 0; this.smallTop = 0; this.smallBent = 0;
       }
       // Up and steady (the scan starts now): ask them to hold.
       if (this.atTop && !this.holdSaid) { this.holdSaid = true; this.urgent = true; return this.said("hold", REACH_HOLD_LINE); }
@@ -672,7 +688,7 @@ export class ReachCheck {
     this.steadySince = null; this.holdSince = null; this.downSince = null;
     this.planes = []; this.elbows = []; this.armPlanes = { right: [], left: [] }; this.armElbows = { right: [], left: [] };
     this.abd = { right: [], left: [] }; this.reminded = true; this.steadyBest = 0; this.needDown = true;
-    this.fwd = []; this.topFrames = 0; this.bentFrames = 0; this.wrongSince = null; this.lowerAsked = false;
+    this.fwd = []; this.topFrames = 0; this.bentFrames = 0; this.smallTop = 0; this.smallBent = 0; this.wrongSince = null; this.lowerAsked = false;
   }
 
   /** v0.71.0: the other arm up `WRONG_RISE` above where it rested, for `WRONG_MS` (one-arm checks only). `when`: the rule applies now. */

@@ -2941,3 +2941,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   not smooth. The coach setting `showSetupReport` (on by default, for testing) hides it.
 - It reads log messages, so a changed message can drop an item: setupReport.test.ts builds a report from every saved log
   in lib/testing/logs as well as from made-up ones.
+
+## Too close, chin lifts and late lines (v0.117.0, run A-22AEC991, the owner: "user moved closer to camera and leena had no sense of user position, calibration was a mess, user was placing the arm under its chin and leena accepted it")
+
+- For the last 45 s the patient leaned in until the shoulders were twice as wide and the hips and hands were out of the
+  picture. The placement stayed locked: leaning in reads as `tilt_down`, a soft issue, and `armLost` dropped its finding
+  on alternate frames because a hand under the bottom edge looked like a forward raise. `armLost` now skips the
+  forward-raise exemption when the wrist is below the picture (y > 1), so the arm counts as lost and the placement unlocks.
+  Placement replayed over every shoulder recording: only A-22AEC991-0c changes (lost for 44.5 s), plus A-84145236-0b by
+  0.1 s.
+- The calibration lifts were a hand brought to the chin: elbow 92-100°, peak 56°. The bent-arm refusal only looked at real
+  lifts (peak at least 15° over the start), so these were taken as "only small lifts" and 56° became the range.
+  `ReachCheck` now counts the frames at the top of a small lift and how many were bent (not straight, or an elbow under
+  `SMALL_BENT_ELBOW`, 120°). If at least `SMALL_BENT_MIN_FRAMES` (10) frames were at the top and `BENT_SHARE` of them were
+  bent, the lift is refused as bent ("Keep your arm straight…"). A straight small lift still gets "That was only a
+  small lift".
+- Turned side on mid-calibration, "Turn to face the screen" waited behind the check's lines and was dropped twice. It now
+  interrupts them (SessionRunner, the calibration's "Waiting: out of place" path). Placed again, "That's better. Carry on
+  when you're ready." came 8 s late, after the next instruction. A re-entry's resume line now goes unsaid if the voice is
+  still busy `RESUME_LATE_MS` (3 s) after placement, and the log notes it.
+- Not changed: a hand resting under the chin during the exercise's rest step was learned as a 15° rest.
