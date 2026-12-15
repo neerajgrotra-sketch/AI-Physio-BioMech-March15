@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanStuck, kindOfKey, MOVES_FOR, PLACING_ANY_MS, PLACING_SAME_MS, STUCK_LOOKS, StuckWatch, stuckLine, stuckMove, movesText } from "@/lib/setup/stuck";
+import { cleanStuck, kindOfKey, MOVES_FOR, PLACING_ANY_MS, PLACING_SAME_MS, STUCK_LOOKS, StuckWatch, stuckLine, stuckMove, movesText, stuckCheckOpen } from "@/lib/setup/stuck";
 import { cleanVerdict, lookText, VisionWatch } from "@/lib/vision/look";
 
 describe("StuckWatch (v0.94.0)", () => {
@@ -78,5 +78,18 @@ describe("the guardrails", () => {
     expect(vw.stuck(1000, "placing:front", "d")).toMatchObject({ why: "stuck", key: "placing:front" });
     vw.done();
     expect(vw.stuck(2000, "placing:front", "d")).toBeNull();
+  });
+});
+
+describe("stuckCheckOpen (v0.113.0, run A-AF4BADA2)", () => {
+  it("a calibration look's answer is for the check it was asked about, while that check still runs", () => {
+    const left = { stage: "intro" }, right = { stage: "intro" };
+    expect(stuckCheckOpen(left, left)).toBe(true);
+    // That run: the left arm's check gave up, the right arm's began, and the look about the left arm came back.
+    expect(stuckCheckOpen(left, right)).toBe(false);
+    expect(stuckCheckOpen({ stage: "done" }, null)).toBe(false);
+    const done = { stage: "done" };
+    expect(stuckCheckOpen(done, done)).toBe(false);
+    expect(stuckCheckOpen(null, right)).toBe(false); // not asked about a check (or forgotten): nothing done
   });
 });

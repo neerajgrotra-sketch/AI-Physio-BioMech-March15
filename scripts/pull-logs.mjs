@@ -28,7 +28,10 @@ const prefix = arg.replace(/^A-/i, "").replace(/-/g, "").toLowerCase();
 const sessions = await get("sessions?select=id&limit=5000");
 const s = sessions.find((x) => x.id.replace(/-/g, "").startsWith(prefix));
 if (!s) { console.error(`No session ${arg}`); process.exit(1); }
-const rows = await get(`session_debug_logs?select=captured_at,log_entries&session_id=eq.${s.id}&order=captured_at`);
+// One copy at a time: a long run saves ~50 growing copies, and asking for them all at once hits the statement timeout.
+const ids = await get(`session_debug_logs?select=id&session_id=eq.${s.id}&order=captured_at`);
+const rows = [];
+for (const { id } of ids) rows.push(...(await get(`session_debug_logs?select=captured_at,log_entries&id=eq.${id}`)));
 // A run's log is saved again and again as it grows: keep the fullest copy of each run (keyed by its first entry).
 const runs = new Map();
 for (const r of rows) {

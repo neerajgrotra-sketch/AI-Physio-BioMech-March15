@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { AngleBias, forwardVerdict, MAX_FAILS, REST_MS, GIVE_UP_MS, REACH_DONE_LINE, guideReachLift, REACH_DOWN_LINE, REACH_HOLD_LINE, ReachCheck } from "@/lib/session/reachCheck";
+import { AngleBias, forwardVerdict, HEARD_MAX_MS, MAX_FAILS, REST_MS, GIVE_UP_MS, REACH_DONE_LINE, guideReachLift, REACH_DOWN_LINE, REACH_HOLD_LINE, ReachCheck } from "@/lib/session/reachCheck";
 
 const S = { off: { dx: 0.1, dy: -1.2 }, straight: true, elev3d: null as number | null };
-/** Runs a metric path (per 33 ms frame); returns the lines said. */
+/** Runs a metric path (per 33 ms frame); returns the lines said (each said at once: a refusal is over as it is made). */
 function run(c: ReachCheck, path: number[], s = S, t0 = 0) {
   const said: string[] = [];
   path.forEach((m, k) => {
     const line = c.update(t0 + k * 33, m, { ...s, elev3d: s.elev3d === null ? null : m + 22 });
     if (line) said.push(line);
+    if (c.refusal) c.refusalSaid(c.refusalN);
   });
   return said;
 }
@@ -279,17 +280,21 @@ describe("v0.55.0: each arm on its own (station set-up)", () => {
 
 describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
   type Frame = { m: number; other?: number; out?: number | null; plane?: number | null; straight?: boolean; ready?: boolean };
-  /** Feeds frames like the screen; each line takes `sayMs`. Returns the lines with their kind. */
-  function play(c: ReachCheck, frames: Frame[], sayMs = 1500, t0 = 0) {
-    const said: Array<{ text: string; kind: string | null; correction: boolean }> = [];
+  /** Feeds frames like the screen; each line takes `sayMs` (a refusal's is over then: `refusalSaid`, as the voice's
+   *  onDone). Returns the lines with their kind. */
+  function play(c: ReachCheck, frames: Frame[], sayMs: number | ((kind: string | null) => number) = 1500, t0 = 0) {
+    const said: Array<{ text: string; kind: string | null; correction: boolean; t: number }> = [];
     let busy = t0;
+    let heard: { n: number; at: number } | null = null;
     frames.forEach((f, k) => {
       const t = t0 + k * 33;
+      if (heard && t >= heard.at) { c.refusalSaid(heard.n); heard = null; }
       const line = c.update(t, f.m, {
         off: null, straight: f.straight ?? true, elev3d: null, plane3d: f.plane ?? null, other: f.other ?? 20,
         abd: { right: { elev: f.m, out: f.out ?? null }, left: { elev: f.other ?? 20, out: null } }, baselineReady: f.ready,
       }, t >= busy);
-      if (line) { said.push({ text: line, kind: c.lastLine, correction: c.correction }); busy = t + sayMs; }
+      if (line) { said.push({ text: line, kind: c.lastLine, correction: c.correction, t }); busy = t + (typeof sayMs === "number" ? sayMs : sayMs(c.lastLine)); }
+      if (c.refusal) heard = { n: c.refusalN, at: busy };
     });
     return said;
   }
@@ -341,6 +346,60 @@ describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
     expect(last.correction).toBe(true);
     expect(c.result().attempts[0].outcome).toBe("wrong_arm");
     expect(c.stage).toBe("intro");
+  });
+
+  describe("v0.113.0 (run A-AF4BADA2): no second refusal before the first has been said and the arms are down", () => {
+    const up = (ms: number): Frame[] => hold(20, ms, { other: 110 });
+    /** Every line 1.5 s, the refusal's `ms` (said late, behind another line, or long). */
+    const slow = (ms: number) => (kind: string | null) => (kind === "correction" ? ms : 1500);
+    const down = (ms: number): Frame[] => hold(20, ms, { other: 20 });
+    it("the wrong arm down and up again while the correction is still being said is not refused again", () => {
+      const c = new ReachCheck({ side: "left", start: 47, target: 100, nowMs: 0, kind: "side", brief: true });
+      // That run: refused, the right arm down for ~2 s and up again 4.4 s later, the correction 1.5 s into being said.
+      const said = play(c, [...toLift(), ...up(900), ...up(1500), ...down(2000), ...up(1500)], slow(6000));
+      expect(said.filter((l) => l.correction)).toHaveLength(1);
+      expect(c.failCount).toBe(1);
+      expect(c.stage).toBe("intro");
+      expect(c.refusing).toBe(true);
+    });
+    it("once it has been said, the wrong arm still up from before is not refused again; down and up again is", () => {
+      const c = new ReachCheck({ side: "left", start: 47, target: 100, nowMs: 0, kind: "side", brief: true });
+      const frames = [...toLift(), ...up(900), ...up(4000)];
+      play(c, frames, 1500);
+      expect(c.failCount).toBe(1);             // said 2.5 s ago, the arm never came down
+      expect(c.refusing).toBe(true);
+      const t1 = frames.length * 33;
+      const said = play(c, [...down(1000), ...up(1500)], 1500, t1);
+      expect(c.failCount).toBe(2);
+      expect(c.stage).toBe("done");
+      expect(said[said.length - 1].text).toMatch(/standard settings/);
+      expect(c.result().attempts.map((a) => a.outcome)).toEqual(["wrong_arm", "wrong_arm"]);
+    });
+    it("the right lift while the correction is being said is still taken", () => {
+      const c = new ReachCheck({ side: "left", start: 47, target: 100, nowMs: 0, kind: "side", brief: true });
+      play(c, [...toLift(), ...up(900), ...down(800), ...goodLift(), ...hold(20, 500)], slow(8000));
+      expect(c.stage).toBe("done");
+      expect(c.result().skipped).toBeNull();
+      expect(c.result().attempts.map((a) => a.outcome)).toEqual(["wrong_arm", "ok"]);
+    });
+    it("a lift breaking a rule while the correction is being said counts for nothing, silently, and is never learned", () => {
+      const c = new ReachCheck({ side: "right", start: 50, target: 110, nowMs: 0 });
+      const side = goodLift({ out: 0.9, plane: 92 });
+      const said = play(c, [...toLift(), ...side, ...side], slow(20000));
+      expect(said.filter((l) => l.correction)).toHaveLength(1);
+      expect(c.failCount).toBe(1);
+      expect(c.stage).toBe("intro");
+      expect(c.result().peak).toBeNull();
+    });
+    it("without word from the voice, the refusal's line counts as over after HEARD_MAX_MS", () => {
+      const c = new ReachCheck({ side: "left", start: 47, target: 100, nowMs: 0, kind: "side", brief: true });
+      const frames = [...toLift(), ...up(900)];
+      frames.forEach((f, k) => c.update(k * 33, f.m, { off: null, straight: true, elev3d: null, other: f.other ?? 20 }, true));
+      expect(c.failCount).toBe(1);
+      const t1 = frames.length * 33 + HEARD_MAX_MS;
+      [...down(500), ...up(900)].forEach((f, k) => c.update(t1 + k * 33, f.m, { off: null, straight: true, elev3d: null, other: f.other ?? 20 }, true));
+      expect(c.failCount).toBe(2);
+    });
   });
 
   it("a forward check lifted out to the side is refused at once (both the share and the plane say side)", () => {

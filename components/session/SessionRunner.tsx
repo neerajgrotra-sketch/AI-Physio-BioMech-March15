@@ -37,7 +37,7 @@ import { ScanPlan, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type 
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
 import { MemoryRecorder, briefFromMemory, fallbackRefs, memoryLines, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
 import { makeSetupPlan, setupPlanLines, stationsOf } from "@/lib/setup/setupPlan";
-import { StuckWatch, stuckMove, kindOfKey, stuckLine, CAUSE_WORDS } from "@/lib/setup/stuck";
+import { StuckWatch, stuckMove, kindOfKey, stuckLine, stuckCheckOpen, CAUSE_WORDS } from "@/lib/setup/stuck";
 import { VisionWatch, sayFor, contradicts, noteLine, lookText, poseAgrees, poseLine, type IssueKind, type LookRecord, type LookTrigger } from "@/lib/vision/look";
 import { grabFrame } from "@/lib/vision/frameGrab";
 import { STANDING_EXERCISES } from "@/lib/patient/mobility";
@@ -762,6 +762,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const visionRef = useRef(new VisionWatch());
   /** v0.94.0: notices when the set-up is stuck (lib/setup/stuck.ts), for a look and one move. */
   const stuckRef = useRef(new StuckWatch());
+  /** v0.113.0 (run A-AF4BADA2): the calibration check each stuck look was asked about, by the look's key. */
+  const stuckChecksRef = useRef(new Map<string, ReachCheck>());
   /** v0.67.0: every look's answer (the space as Claude saw it), saved with the results as `looks`. */
   const looksRef = useRef<LookRecord[]>([]);
   const visionSaidRef = useRef(new Set<IssueKind>());
@@ -2373,11 +2375,17 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       const kind = kindOfKey(trig.key);
       const a = kind ? stuckMove(kind, v.stuck ?? null) : null;
       // v0.96.0 (run A-F7435B4F: the check had already given up when the look came back, and its line was said anyway).
-      const passed = (kind === "rest_still" || kind === "lift_refused") && (!reachRef.current || reachRef.current.stage === "done");
+      // v0.113.0 (run A-AF4BADA2: the left arm's check had ended and the right arm's begun, so "a check still runs" held,
+      // and "Could you lift your other arm…" was said during the right arm's check): the check the look was asked about,
+      // kept when it was asked, must be the one running and not done.
+      const asked = stuckChecksRef.current.get(trig.key) ?? null;
+      stuckChecksRef.current.delete(trig.key);
+      const calibKind = kind === "rest_still" || kind === "lift_refused";
+      const passed = calibKind && !stuckCheckOpen(asked, reachRef.current);
       if (passed) writeDebugLog("info", "STUCK", "The look came back after the check ended: its move is not done");
       else if (!kind || !a) writeDebugLog("warning", "STUCK", "The look gave no cause or move: carrying on as before");
       else {
-        const rc = reachRef.current;
+        const rc = calibKind ? asked : reachRef.current;
         const done = a.move === "say" || a.move === "none" ? true
           : !flowRef.current.over && !!rc && rc.act(a.move === "standard_settings" ? "standard" : a.move);
         const extraRaw = done && !flowRef.current.over && (a.move === "say" || a.move === "accept_rest") ? a.say : null;
@@ -2394,8 +2402,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           // v0.108.3 (run A-66952209): the picture is seconds old; a refused lift's line ("Could you lift your left arm…")
           // was said after the patient had already lifted the right one. It is said only while the check still waits
           // for a lift (no lift under way or taken since).
-          const rcNow = reachRef.current;
-          const waitsForLift = kind === "lift_refused" ? () => !!rcNow && reachRef.current === rcNow && rcNow.stage === "intro" : undefined;
+          const waitsForLift = kind === "lift_refused" ? () => stuckCheckOpen(asked, reachRef.current) && asked!.stage === "intro" : undefined;
           if (waitsForLift && !waitsForLift()) { writeDebugLog("info", "STUCK", `Not said (they have lifted since): "${extra}"`); return; }
           voice.say({ source: "system", text: safety ? `${line} ${extra}` : extra, key: "stuck", stillWanted: waitsForLift });
           return;
@@ -3056,7 +3063,7 @@ At most two short natural spoken sentences. No lists.`
     scanPlanRef.current.reset(); // a fresh start scans and checks the range again
     setupWatchRef.current = new SetupWatch();
     learnedRef.current = [];
-    visionRef.current = new VisionWatch(); stuckRef.current = new StuckWatch(); visionSaidRef.current = new Set(); visionPlacedRef.current = null; looksRef.current = []; calibChecksRef.current = []; calibLooksRef.current = new Map(); calibByKeyRef.current = new Map(); calibMetaRef.current = new Map(); calibKeyRef.current = null; therapyFinishRef.current("restarted"); therapyDoneRef.current = new Set(); voiceTrackRef.current.reset(); guideTrackRef.current.reset();
+    visionRef.current = new VisionWatch(); stuckRef.current = new StuckWatch(); stuckChecksRef.current = new Map(); visionSaidRef.current = new Set(); visionPlacedRef.current = null; looksRef.current = []; calibChecksRef.current = []; calibLooksRef.current = new Map(); calibByKeyRef.current = new Map(); calibMetaRef.current = new Map(); calibKeyRef.current = null; therapyFinishRef.current("restarted"); therapyDoneRef.current = new Set(); voiceTrackRef.current.reset(); guideTrackRef.current.reset();
     currentReachRef.current = null;
     rebaseWhyRef.current = null;
     scanResultsRef.current = [];
@@ -3931,8 +3938,11 @@ At most two short natural spoken sentences. No lists.`
           if (said) {
             // v0.96.0: the check's closing line ("done" / "giveup") is always said: the patient must hear how it ended.
             const closing = said.kind === "done" || said.kind === "giveup";
+            // v0.113.0 (run A-AF4BADA2): a refusal's line, once over (said, cut or dropped), lets the check refuse again.
+            const refusalN = rc.refusal ? rc.refusalN : null;
             voice.say({ source: said.source, text: said.text, maxWaitMs: closing ? 20000 : said.maxWaitMs, interrupt: said.urgent,
-              cutOwn: said.urgent, stillWanted: closing ? undefined : conductorRef.current.stillValid(said) });
+              cutOwn: said.urgent, stillWanted: closing ? undefined : conductorRef.current.stillValid(said),
+              onDone: refusalN !== null ? () => rc.refusalSaid(refusalN) : undefined });
             if (said.kind === "correction") {
               noStartRef.current = performance.now(); // "no, no": she wags the other arm and shakes her head
               const last = rc.result().attempts.slice(-1)[0];
@@ -3966,6 +3976,7 @@ At most two short natural spoken sentences. No lists.`
             });
             if (st) {
               writeDebugLog("warning", "STUCK", `Noticed: ${st.detail}: Leena looks`);
+              stuckChecksRef.current.set(st.key, rc); // v0.113.0: its answer is for this check only
               const trig = visionRef.current.stuck(Date.now(), st.key, st.detail);
               if (trig) void lookForRef.current(trig, (frame as any)?.landmarks);
             }
