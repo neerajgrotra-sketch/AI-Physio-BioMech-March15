@@ -114,6 +114,8 @@ function words(kind: ReachKind, side: Arm | "both") {
       : `First, rest both arms the way you'll rest them between lifts, on your lap or by your sides, and keep them still for a moment.`,
     restBrief: "Arms resting first, and keep them still.",
     still: "Keep your arms still for a moment, please.",
+    // v0.114.0 (run A-880C2AA6: resting with the hand at the chin, never still, and her look thought something was held).
+    handsDown: "Rest your hands down, on your lap or by your sides, not up by your face.",
     wrongArm: side === "both" ? "" : `That's your ${side === "right" ? "left" : "right"} arm. Rest it down, and lift your ${side} arm, like me.`,
     bothArms: side === "both" ? "" : `Just your ${side} arm, please. Rest your ${side === "right" ? "left" : "right"} arm down, and lift only your ${side} arm.`,
     sideways: `That went out to the side. Lower your arm, and lift it straight in front of you, like me.`,
@@ -128,7 +130,7 @@ function words(kind: ReachKind, side: Arm | "both") {
 export function reachLines(kind: ReachKind, side: Arm | "both"): string[] {
   const w = words(kind, side);
   return [w.explain, w.watch, w.invite, w.remind, w.brief, w.small, w.noLift, w.steady, w.unsteady,
-    w.rest, w.restBrief, w.still, w.wrongArm, w.bothArms, w.sideways, w.bent, w.lower, w.standard, w.again].filter(Boolean);
+    w.rest, w.restBrief, w.still, w.handsDown, w.wrongArm, w.bothArms, w.sideways, w.bent, w.lower, w.standard, w.again].filter(Boolean);
 }
 
 const side2 = (side: Arm | "both") => side === "both"
@@ -212,6 +214,11 @@ export const REST_TRIM_SHARE = 0.1;
 /** ...but no more than this many frames (0.2 s), so a real move after a long still spell is never trimmed away. */
 export const REST_TRIM_MAX = 6;
 export const REST_NAG_MS = 8000;
+/** v0.114.0 (run A-880C2AA6, the arm "resting" at 45-80° with the elbow at 46-62°, the hand at the chin): an elbow
+ *  bent closer than this (3D) in at least `HAND_UP_SHARE` of the rest step's last `REST_MS` is a hand up by the face or
+ *  shoulder, and the nag asks for the hands down instead of "keep still". A hand on the lap keeps the elbow far more open. */
+export const HAND_UP_ELBOW = 75;
+export const HAND_UP_SHARE = 0.6;
 export const REST_GIVE_MS = 20000;
 /** The other arm `WRONG_RISE` above where it rested for `WRONG_MS` is the wrong arm (before the lift) or both arms. */
 export const WRONG_RISE = 25;
@@ -302,8 +309,10 @@ export class ReachCheck {
   restRestarts = 0;
   private restSince: number | null = null;
   private restWin: { m: number[]; o: number[] } = { m: [], o: [] };
-  private restTail: { t: number; m: number; o: number }[] = [];
+  private restTail: { t: number; m: number; o: number; up?: boolean }[] = [];
   private restNags = 0;
+  /** v0.114.0: rest-step nags that asked for the hands down (a hand up by the face). */
+  handUpNags = 0;
   private restNagAt = 0;
   private restStep: RestStep | null = null;
   private otherSamples: number[] = [];
@@ -723,7 +732,7 @@ export class ReachCheck {
       const cut = f.length >= 10 ? Math.min(REST_TRIM_MAX, Math.max(REST_TRIM, Math.floor(f.length * REST_TRIM_SHARE))) : 0;
       return f[f.length - 1 - cut] - f[cut];
     };
-    if (metric !== null) this.restTail.push({ t: nowMs, m: metric, o: s.other ?? NaN });
+    if (metric !== null) this.restTail.push({ t: nowMs, m: metric, o: s.other ?? NaN, up: s.elbow3d != null && s.elbow3d < HAND_UP_ELBOW });
     while (this.restTail.length && nowMs - this.restTail[0].t > REST_MS) this.restTail.shift();
     if (metric === null || this.restSince === null || spread(vals.m) > REST_BAND || spread(vals.o) > REST_BAND) {
       this.restSince = metric === null ? null : nowMs;
@@ -757,6 +766,8 @@ export class ReachCheck {
     if (inStep >= REST_GIVE_MS && canSpeak) return finish(false);
     if (stillMs < REST_MS && nowMs - this.restNagAt >= REST_NAG_MS && this.restNags < 2 && canSpeak) {
       this.restNags += 1; this.restNagAt = nowMs;
+      const up = this.restTail.filter((r) => r.up).length;
+      if (this.restTail.length >= 10 && up >= this.restTail.length * HAND_UP_SHARE) { this.handUpNags += 1; return this.said("still", w.handsDown); }
       return this.said("still", w.still);
     }
     return null;

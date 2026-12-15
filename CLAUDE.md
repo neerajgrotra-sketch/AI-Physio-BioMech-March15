@@ -2894,3 +2894,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - `scripts/pull-logs.mjs` fetches a run's saved log copies one at a time (all at once hit the statement timeout).
 - Scorecard (52 arm recordings, rules alone): learned 26 -> 29, standard 8 -> 5; A-AF4BADA2 Left Arm Out learned (111°)
   where it gave up. Full talking unchanged (that recording's second wrong arm there comes after the line and the arm down).
+
+## Facing the camera square on (v0.114.0, run A-880C2AA6, the owner: "user sitting angled and leena had a hard time positioning the user")
+
+- The patient sat turned 30-45° to the camera for Left Arm Up and was placed in 1.5 s as "front": shoulder width over torso
+  (0.56-1.27) passes the side-on test. The turn shows in the nose: how far it sits from the middle of the shoulders, over
+  the shoulder span (`turnOf`, lib/positioning/positionCoach.ts) was 0.29-0.39 there and at most 0.08 (p90 0.15) on every
+  other arm recording facing the camera. Placing now asks "You're turned to one side. Turn your chair so you face the camera
+  straight on." (`turned_away`, a facing issue, soft so it is tolerated once placed) when it is over `TURNED_OVER` 0.25 for
+  a front view (not side-on views).
+- Once placed, `SetupWatch` notices the turn (`isAway`, why `away`, after `CHANGE_MS` like any change) and SessionRunner says
+  the line and places them again (`recheckPlacement`), where before it only re-took rest. It counts no recheck.
+- Rest: the patient rested with a hand up by the chin (elbow 46-62°), so the rest never steadied. When most of the rest
+  tail has the elbow under `HAND_UP_ELBOW` 75°, the "still" nag says `handsDown` ("Rest your hands down…") instead.
+- Scorecards: opening, only A-880C2AA6 changes (placed 1.5 -> 38.6 s and 65.2 s; `TURNED` in openingScorecard.test.ts
+  expects placement held past live there); the hands-down line is said only in its recordings. Calibration unchanged
+  (rules alone learned 30, standard 5). Left for later: the false isolation failures and wrong-arm flicker in that run.

@@ -19,8 +19,14 @@
 //   - never away, but changed for `CHANGE_MS`: turned, recheck; moved closer or further, or sat / stood, rebase.
 //   - at most `MAX_RECHECKS` rechecks a session; after that a rebase, so a restless patient isn't re-checked forever.
 // A short dropout (under `AWAY_MS`) changes nothing: the placement coach already guides them back.
+// v0.114.0 (run A-880C2AA6): on an exercise done facing the camera (`front`), turning away from it (`turn` over
+// positionCoach's `TURNED_OVER`, steady for `CHANGE_MS` at rest) is "away": said (`TURNED_LINE`) and placed again, with
+// no limit, and the body remembered is kept (turning back is no change). Re-checks had only said "you've turned a
+// little" and checked the arms again with the patient still turned, then, past the limit, said nothing.
 // Pure. Tested by setupWatch.test.ts.
 // ============================================================
+
+import { SIDE_ON_BELOW, TURNED_LINE, TURNED_OVER, turnOf } from "@/lib/positioning/positionCoach";
 
 export const AWAY_MS = 8000;
 export const LONG_AWAY_MS = 120000;
@@ -47,6 +53,9 @@ export type BodyReading = {
   posture: "seated" | "standing" | null;
   /** Upper arm per torso length (the longer seen), only with the arms down. */
   armShare: number | null;
+  /** v0.114.0: how far turned from the camera: the nose off the shoulders' middle, in shoulder widths (positionCoach
+   *  `turnOf`; null without the nose). Optional so older readings still compare. */
+  turn?: number | null;
 };
 
 const ok = (p: Lm) => !!p && (p.score ?? 1) >= MIN_SCORE;
@@ -72,18 +81,19 @@ export function readBody(frame: Frame | null | undefined, posture: string | null
   return {
     torso, shoulderW, facing: torso ? shoulderW / torso : null,
     posture: posture === "seated" || posture === "standing" ? posture : null, armShare,
+    turn: turnOf(L, ax, MIN_SCORE),
   };
 }
 
-export type ChangeWhy = "back" | "back_long" | "back_changed" | "moved" | "turned" | "posture";
-export type Diff = "closer" | "further" | "turned" | "posture" | "body";
+export type ChangeWhy = "back" | "back_long" | "back_changed" | "moved" | "turned" | "posture" | "away";
+export type Diff = "closer" | "further" | "turned" | "posture" | "body" | "away";
 export type Change = {
   kind: "rebase" | "recheck";
   why: ChangeWhy;
   diffs: Diff[];
   /** What was seen, for the log and the physio. */
   detail: string;
-  /** What Leena says (rechecks only). */
+  /** What Leena says (rechecks, and "away"). */
   line: string | null;
   awayMs?: number;
 };
@@ -103,7 +113,7 @@ function steadyOf(rs: Array<{ t: number; b: BodyReading }>): BodyReading {
   const posture = post.length >= rs.length / 2 ? (seated >= post.length * 0.8 ? "seated" : seated <= post.length * 0.2 ? "standing" : null) : null;
   return {
     torso: num((b) => b.torso), shoulderW: num((b) => b.shoulderW) ?? 0, facing: num((b) => b.facing),
-    posture, armShare: num((b) => b.armShare),
+    posture, armShare: num((b) => b.armShare), turn: num((b) => b.turn ?? null),
   };
 }
 
@@ -120,12 +130,18 @@ export function differences(ref: BodyReading, cur: BodyReading, withBody = false
   return out;
 }
 
+/** v0.114.0: turned away from the camera (front-facing exercises only; null: the nose not seen). */
+export const isAway = (b: BodyReading) => b.turn != null && b.turn > TURNED_OVER
+  // Side on (an "either" exercise done side on) the nose is always off the middle: not turned away.
+  && (b.facing === null || b.facing >= SIDE_ON_BELOW);
+
 /** The change in a patient's words ("you're closer to the camera", "you're standing now"). */
 export function changeWords(diffs: Diff[], posture: BodyReading["posture"]): string {
   const parts: string[] = [];
   if (diffs.includes("closer")) parts.push("you're closer to the camera");
   if (diffs.includes("further")) parts.push("you're further from the camera");
   if (diffs.includes("turned")) parts.push("you've turned a little");
+  if (diffs.includes("away")) parts.push("you've turned to one side");
   if (diffs.includes("posture")) parts.push(posture === "standing" ? "you're standing now" : "you're sitting now");
   if (!parts.length) return "things look a little different";
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
@@ -140,7 +156,7 @@ const recheckLine = (diffs: Diff[], posture: BodyReading["posture"]) =>
 /** Every line a recheck can open with, to make them ahead. */
 export function recheckLines(): string[] {
   const combos: Diff[][] = [["closer"], ["further"], ["turned"], ["posture"], ["body"], ["closer", "turned"], ["further", "turned"]];
-  const out = new Set<string>([RECHECK_LONG_LINE]);
+  const out = new Set<string>([RECHECK_LONG_LINE, TURNED_LINE]);
   for (const c of combos) for (const p of ["seated", "standing"] as const) out.add(recheckLine(c, p));
   return [...out];
 }
@@ -170,7 +186,9 @@ export class SetupWatch {
   /** The last steady body seen while placed and calm (for the set-up memory), or null. */
   latest(): BodyReading | null { return this.lastSteady; }
 
-  update(o: { t: number; present: boolean; placed: boolean; atRest: boolean; body: BodyReading | null; calm?: boolean }): Change | null {
+  update(o: { t: number; present: boolean; placed: boolean; atRest: boolean; body: BodyReading | null; calm?: boolean;
+    /** v0.114.0: the exercise is done facing the camera, so turning away from it is "away". */
+    front?: boolean }): Change | null {
     if (o.present && o.placed && o.body && (o.calm ?? o.atRest)) {
       this.calmBuf = [...this.calmBuf, { t: o.t, b: o.body }].filter((r) => o.t - r.t <= WINDOW_MS);
       if (o.t - this.calmBuf[0].t >= STEADY_MS) this.lastSteady = steadyOf(this.calmBuf);
@@ -193,6 +211,20 @@ export class SetupWatch {
     const cur = steadyOf(this.buf);
     if (this.wantRef) { this.ref = cur; this.wantRef = false; this.diffSince = null; return null; }
     if (!this.ref) return null;
+
+    // v0.114.0: turned away from the camera (and the body remembered wasn't): said, and placed again. Back after a
+    // dropout, at once; in view, once it has lasted `CHANGE_MS`.
+    if (o.front && isAway(cur) && !isAway(this.ref)) {
+      const back = this.returned;
+      if (!back) {
+        if (this.diffKey !== "away" || this.diffSince === null) { this.diffKey = "away"; this.diffSince = o.t; return null; }
+        if (o.t - this.diffSince < CHANGE_MS) return null;
+      }
+      this.returned = null;
+      this.diffSince = null; this.diffKey = "";
+      return { kind: "rebase", why: "away", diffs: ["away"], line: TURNED_LINE,
+        detail: `${back ? `back after ${Math.round(back.awayMs / 1000)} s away; ` : "changed while in view: "}turned away from the camera (nose ${cur.turn!.toFixed(2)} shoulder widths off the middle)` };
+    }
 
     if (this.returned) {
       const { awayMs } = this.returned;

@@ -142,6 +142,24 @@ function setupOf(p: ExercisePrescription): PositionSetup {
 
 // v0.22.1: 0.5 (was 0.45; run A-D72C855F read 0.46-0.48 again and again, side on in a swivel chair).
 export const SIDE_ON_BELOW = 0.5;
+/**
+ * v0.114.0 (run A-880C2AA6: seated 30-45° to the camera, placed in 2.2 s as "facing" and measured as if square on):
+ * facing the camera, the nose sits over the shoulders' middle; turned, it moves off it. Turned past this many shoulder
+ * widths is `turned_away`. On the saved recordings facing the camera, arm exercises read 0.02-0.08 (median) and at most
+ * 0.15 (90th percentile); that run 0.29-0.39. Shoulder width per torso length can't see it (0.56-1.27 in that run).
+ */
+export const TURNED_OVER = 0.25;
+export const TURNED_LINE = "You're turned to one side. Turn your chair so you face the camera straight on.";
+export const TURNED_RETRY = "Face the camera straight on, with your chest and face toward it.";
+/** How far the body is turned from the camera: the nose's distance from the shoulders' middle, in shoulder widths
+ *  (null when the nose or a shoulder isn't seen). Picture-proportion x (`aspect` = width / height). */
+export function turnOf(lm: Record<string, { x: number; y: number; score?: number } | undefined>, aspect = 16 / 9, minScore = POSITION_MIN_SCORE): number | null {
+  const ok = (k: string) => (lm[k]?.score ?? 0) >= minScore;
+  if (!ok("nose") || !ok("left_shoulder") || !ok("right_shoulder")) return null;
+  const span = Math.abs(lm.left_shoulder!.x - lm.right_shoulder!.x) * aspect;
+  if (span < 1e-3) return null;
+  return Math.abs(lm.nose!.x - (lm.left_shoulder!.x + lm.right_shoulder!.x) / 2) * aspect / span;
+}
 /** v0.62.1: a "torso and hips" set-up needs this many torso lengths below the hips in the picture (the top of the lap). */
 export const LAP_BELOW_HIPS = 0.25;
 
@@ -269,6 +287,17 @@ export function assessPosition(
         const say = `Turn around, so your ${which} side faces the screen.`;
         return { ok: false, body: null, issue: { ...issue("wrong_side", say, say, "turn"), soft: eitherSoft } };
       }
+    }
+  }
+
+  // v0.114.0 (run A-880C2AA6): facing the camera means square on, not turned 30-45° (that still reads as "facing" by
+  // the shoulders' width). Soft: tolerated once placed (an arm lift turns the head and body a little), so it holds
+  // the placement and is said only while placing (and when a re-check sees it, setupWatch.ts `away`).
+  if (setup.view === "front" || (setup.view === "either" && facingFront && !sideOn)) {
+    const turn = turnOf(lm, A);
+    if (turn !== null && turn > TURNED_OVER) {
+      return { ok: false, body: null, issue: { ...issue("turned_away", TURNED_LINE, TURNED_RETRY, "turn"),
+        detail: `nose ${turn.toFixed(2)} shoulder widths off the shoulders' middle, over ${TURNED_OVER}`, soft: true } };
     }
   }
 
@@ -598,4 +627,4 @@ export function setupFamily(s: PositionSetup): string {
   if (s.station) return [`station:${s.station}`, s.posture, s.coverage].join("|");
   return [s.view, s.view === "side" ? s.side : "", s.posture, s.coverage, s.reach].join("|");
 }
-export const FACING_ISSUES = new Set(["face_front", "turn_side", "wrong_side"]);
+export const FACING_ISSUES = new Set(["face_front", "turn_side", "wrong_side", "turned_away"]);

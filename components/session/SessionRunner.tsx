@@ -865,11 +865,21 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   };
   const WHY_AGAIN: Record<Change["why"], string> = {
     back: "came back", back_long: "came back after a long break", back_changed: "came back, changed",
-    moved: "moved", turned: "turned", posture: "sat down or stood up",
+    moved: "moved", turned: "turned", posture: "sat down or stood up", away: "turned to face the camera again",
   };
   /** v0.55.0: what Leena does about a change SetupWatch noticed: the resting position again (silent), or a re-check
    *  with a spoken reason (the arm checks again, briefly; elsewhere the station's scan). */
   const applyChange = (c: Change, p: ExercisePrescription) => {
+    // v0.114.0 (run A-880C2AA6): turned away from the camera: said, and placed again (the reps wait meanwhile, as after a
+    // pause); the placement holds until they face it (`turned_away`), then the resting position is taken again.
+    if (c.why === "away") {
+      writeDebugLog("warning", "SETUP", `away: ${c.detail}`);
+      learn("change", learnedChangeLine(c));
+      if (c.line) voice.say({ source: "system", text: c.line, key: "turned_away" });
+      framingIntelligence.recheckPlacement("turned away from the camera");
+      if (inferenceLoop.recalibrate()) rebaseWhyRef.current = WHY_AGAIN.away;
+      return;
+    }
     // v0.106.2 (run A-84145236 round 5, the owner: "it forced into a recalibration and calibration counted towards the
     // set"): once reps have been counted in this exercise, a re-check is not started mid-set. The patient has just
     // been placed again (the tracker found the arm measurable), so the resting position is taken again instead, and a
@@ -3393,6 +3403,7 @@ At most two short natural spoken sentences. No lists.`
           const change = setupWatchRef.current.update({
             t: Date.now(), present, placed: framingIntelligence.prerequisiteResultRef.current.allMet, atRest, calm,
             body: readBody(frame as any, inferenceLoop.getFeatures()?.posture ?? null, calm),
+            front: !!pW && positionSetupFor(pW).view !== "side", // v0.114.0: "either" side on is guarded by `isAway`
           });
           if (change && pW) applyChange(change, pW);
         }

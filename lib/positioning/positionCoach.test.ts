@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assessPosition, positionSetupFor, PositionTracker, silhouetteFor,
-  LOCK_STILL_MS, ISSUE_SETTLE_MS, UNLOCK_AFTER_MS, type PositionAssessment,
+  LOCK_STILL_MS, ISSUE_SETTLE_MS, UNLOCK_AFTER_MS, FACING_ISSUES, turnOf, type PositionAssessment,
 } from "@/lib/positioning/positionCoach";
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
 import { frameFromPixels, place, seatedFront, seatedSide, standingFront, standingSide, type PixelBody } from "@/lib/testing/poses";
@@ -51,6 +51,31 @@ describe("what each exercise asks for", () => {
 describe("assessPosition", () => {
   it("nobody there", () => {
     expect(assessPosition(null, ABD_R).issue?.id).toBe("no_person");
+  });
+
+  it("v0.114.0 (run A-880C2AA6): facing the camera but turned 30-45° is not placed; tolerated once placed", () => {
+    const body = goodFront();
+    const span = Math.abs(body.left_shoulder!.x - body.right_shoulder!.x);
+    const midX = (body.left_shoulder!.x + body.right_shoulder!.x) / 2;
+    // The nose a third of a shoulder width off the middle (that run: 0.29-0.39); facing runs stay under 0.15.
+    const turned = { ...body, nose: { ...body.nose!, x: midX + span * 0.35 } };
+    const a = assessPosition(at(turned), ABD_R);
+    expect(a.issue?.id).toBe("turned_away");
+    expect(a.issue?.say).toMatch(/face the camera straight on/);
+    expect(a.issue?.soft).toBe(true);
+    expect(FACING_ISSUES.has("turned_away")).toBe(true);
+    const slight = { ...body, nose: { ...body.nose!, x: midX + span * 0.12 } };
+    expect(assessPosition(at(slight), ABD_R).issue).toBeNull();
+    expect(turnOf(at(turned).landmarks as any, W / H)).toBeCloseTo(0.35, 2);
+    // Side on, the nose is always off the shoulders' middle: never "turned".
+    expect(assessPosition(at(goodSide()), FLEX_R).issue?.id).not.toBe("turned_away");
+    // Once placed the tracker tolerates it (an arm lift turns the head a little).
+    const tr = new PositionTracker();
+    let t = 0;
+    for (; t < LOCK_STILL_MS + ISSUE_SETTLE_MS + 500; t += 33) tr.update(assessPosition(at(body), ABD_R), t);
+    expect(tr.isLocked()).toBe(true);
+    for (const end = t + UNLOCK_AFTER_MS + 1000; t < end; t += 33) tr.update(assessPosition(at(turned), ABD_R), t);
+    expect(tr.isLocked()).toBe(true);
   });
 
   it("well placed for an arm-out raise", () => {
