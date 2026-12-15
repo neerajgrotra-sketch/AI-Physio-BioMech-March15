@@ -21,7 +21,9 @@
 // asked forward (`sideways`, the elbow's sideways share and the 3D plane both out to the side) or out to the side when
 // asked out (`in_front`), with the elbow straight (`bent`), held still at the top (`unsteady`) and lowered back to
 // rest. Each broken rule is said at once (a correction, never dropped) and the lift is asked again; after
-// `MAX_FAILS` the usual settings are used and nothing is learned. A forward reference that already reads out to the
+// `MAX_FAILS` the usual settings are used and nothing is learned. v0.113.0: no rule is refused again until the last
+// refusal's line is over (`refusalSaid`) and the arms are back down; a lift that breaks one meanwhile counts for
+// nothing and is asked again silently. A forward reference that already reads out to the
 // side is never kept (`refsRejected`). Every attempt is kept (`attempts`) for the physio.
 // Pure: the screen feeds it frames and speaks what it returns. Tested by
 // reachCheck.test.ts.
@@ -221,6 +223,10 @@ export const BENT_SHARE = 0.6;
 export const LOWER_WITHIN = 15;
 /** Broken rules before she uses the usual settings. */
 export const MAX_FAILS = 2;
+/** v0.113.0 (run A-AF4BADA2): after a refusal, no other until its line is over (`refusalSaid`) and the arms are back
+ *  down. With no word from the voice (a replay, a test), the line counts as over this long after the refusal: a
+ *  correction waits up to 10 s to be said (calibrate.ts) and takes ~5 s. */
+export const HEARD_MAX_MS = 15000;
 /** The default path limit (the sideways allowance 75 less the path margin 15, liftPath.ts). */
 export const DEFAULT_PATH_LIMIT = 60;
 
@@ -311,6 +317,13 @@ export class ReachCheck {
   private lowerAsked = false;
   private lowered: ReachResult["lowered"] = null;
   private liftAt = 0;
+  /** v0.113.0: the last line returned is a refusal (a broken rule, asked again); `refusalN` names it for `refusalSaid`. */
+  refusal = false;
+  refusalN = 0;
+  /** v0.113.0: a refusal's line not yet over, or the arms not yet back down since: no refusal now. */
+  private refuseHold = false;
+  private refusalHeard = false;
+  private refusedAt = 0;
   /** v0.94.0: a move chosen after Leena's look at a stuck set-up, carried out on the next frame she may speak. */
   private pending: StuckReachMove | null = null;
 
@@ -370,7 +383,7 @@ export class ReachCheck {
   pause(ms: number): void {
     if (ms <= 0 || this.stage === "done") return;
     this.stepAt += ms; this.stageAt += ms; this.began += ms; this.created += ms; this.lastNow += ms;
-    this.restNagAt += ms; this.liftAt += ms;
+    this.restNagAt += ms; this.liftAt += ms; this.refusedAt += ms;
     // Mid-lift: the hold and the way down start again from now (they read the clock unchecked in those stages).
     this.steadySince = null; this.wrongSince = null;
     this.holdSince = this.stage === "hold" ? this.lastNow : null;
@@ -385,6 +398,17 @@ export class ReachCheck {
     this.pending = move;
     return true;
   }
+
+  /**
+   * v0.113.0 (run A-AF4BADA2: "That's your right arm…" was refused a second time 1.5 s into being said, before the
+   * patient could act on it): refusal `n`'s line is over (said, or cut or dropped: the voice's `onDone`). From then, once
+   * the arms are back down, a broken rule is refused again.
+   */
+  refusalSaid(n: number): void {
+    if (n === this.refusalN) this.refusalHeard = true;
+  }
+  /** v0.113.0: a refusal is being waited out (its line, then the arms down). */
+  get refusing(): boolean { return this.refuseHold; }
 
   /** Leena's arm now (0 rest .. 1 at the target), on the same clock as `update`. */
   guideLift(nowMs: number): number {
@@ -415,6 +439,10 @@ export class ReachCheck {
     this.lastNow = nowMs;
     this.urgent = false;
     this.correction = false;
+    this.refusal = false;
+    // v0.113.0: the last refusal's line is over and the arms are back down: a broken rule may be refused again.
+    if (this.refuseHold && (this.refusalHeard || nowMs - this.refusedAt >= HEARD_MAX_MS)
+      && metric !== null && metric < this.start && this.otherDown(s)) this.refuseHold = false;
     const w = words(this.o.kind ?? "forward", this.o.side);
     if (this.stage === "done") return null;
     if (this.pending && canSpeak && this.pending !== "accept_rest") {
@@ -651,7 +679,16 @@ export class ReachCheck {
   }
 
   /** v0.71.0: a broken rule. Said at once and the lift asked again; after `MAX_FAILS`, the usual settings. */
-  private fail(kind: BrokenRule, nowMs: number, w: ReturnType<typeof words>): string {
+  private fail(kind: BrokenRule, nowMs: number, w: ReturnType<typeof words>): string | null {
+    // v0.113.0 (run A-AF4BADA2): the last refusal's line is still being said, or the arms haven't come down since: this
+    // lift counts for nothing and is asked again without a word (the line being said already asks for it), never a
+    // second refusal (which, at `MAX_FAILS`, gave up on the check before the patient had heard the first).
+    if (this.refuseHold) {
+      const keep = this.retried;
+      this.restart(nowMs);
+      this.retried = keep;
+      return null;
+    }
     this.attempts.push({ n: this.attempts.length + 1, outcome: kind, peak: this.peak, ms: nowMs - this.created });
     this.fails += 1;
     if (this.fails >= MAX_FAILS) {
@@ -666,6 +703,8 @@ export class ReachCheck {
     const keep = this.retried;
     this.restart(nowMs);
     this.retried = keep;
+    this.refuseHold = true; this.refusalHeard = false; this.refusedAt = nowMs;
+    this.refusal = true; this.refusalN += 1;
     if (kind === "unsteady") return this.said("retry", w.steady);
     if (kind === "in_front") { this.retried = true; return this.said("retry", side2(this.o.side)); }
     this.urgent = true;

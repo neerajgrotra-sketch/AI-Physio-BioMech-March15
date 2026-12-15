@@ -136,6 +136,15 @@ export function stuckMove(kind: StuckKind, a: StuckAnswer | null): StuckAnswer |
   return a;
 }
 
+/**
+ * v0.113.0 (run A-AF4BADA2): a calibration stuck look's answer acts only on the check it was asked about (`asked`, kept
+ * when the look was asked), and only while that check is the one running (`current`) and not done. A look about the
+ * left arm's check that comes back once the right arm's check has begun does nothing.
+ */
+export function stuckCheckOpen<C extends { stage: string }>(asked: C | null | undefined, current: C | null | undefined): boolean {
+  return !!asked && asked === current && asked.stage !== "done";
+}
+
 /** The kind, from a stuck look's key ("rest_still:forward:right"). */
 export function kindOfKey(key: string): StuckKind | null {
   const k = key.split(":")[0];

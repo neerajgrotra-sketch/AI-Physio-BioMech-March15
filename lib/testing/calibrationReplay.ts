@@ -66,6 +66,7 @@ export function replayCalibration(rec: Recording, o: {
   let from: number | null = null, to: number | null = null;
   let liveFrom: number | null = null, liveTo: number | null = null;
   let busyUntil = 0;
+  let refusalEnds: { n: number; at: number } | null = null; // v0.113.0: when the pretend voice ends a refusal's line
   const lines: CalibLine[] = [];
 
   replayRecording(rec, {
@@ -86,10 +87,12 @@ export function replayCalibration(rec: Recording, o: {
         exerciseSide: ps, target: ctx.p.targetThreshold, exerciseMetric: ctx.metric, baselineReady: ctx.calibrated,
       });
       const quiet = t >= busyUntil;
+      if (refusalEnds && t >= refusalEnds.at) { (check as ReachCheck).refusalSaid(refusalEnds.n); refusalEnds = null; }
       const line = (check as ReachCheck).update(t, metric, sample, quiet);
       if (line) {
         lines.push({ t, text: line, kind: (check as ReachCheck).lastLine ?? null });
         busyUntil = Math.max(busyUntil, t) + SPEECH_GAP_MS + (line.length * 1000) / cps;
+        if ((check as ReachCheck).refusal) refusalEnds = { n: (check as ReachCheck).refusalN, at: busyUntil };
       }
       if ((check as ReachCheck).stage === "done") to = t;
     },

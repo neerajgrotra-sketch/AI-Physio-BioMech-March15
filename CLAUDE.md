@@ -2876,3 +2876,21 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   vanished ("dropped out of view"). `FallWatch`'s "gone" now needs the body last seen away from the sides (`atSide`:
   the nose within `SIDE` 0.1 of a side edge, or a seen shoulder guessed past one, is leaving by the side). It never
   fires on the saved recordings again.
+
+## The calibration's refusals, one at a time (v0.113.0, run A-AF4BADA2, Left Arm Out's check)
+
+- A second wrong-arm refusal came 4.4 s after the first, 1.5 s into "That's your right arm…" (held behind "Perfect, I can
+  see you clearly"): the right arm had dipped to ~26° (rest 21°) and gone up again, which cleared `needDown`, and the
+  second refusal is `MAX_FAILS`, so the check gave up before the patient had heard the first. Now (`ReachCheck`) after a
+  refusal (`refusal`, `refusalN`) nothing is refused again (`refuseHold`, `refusing`) until its line is over
+  (`refusalSaid(n)`: SessionRunner passes it as the voice's `onDone`, said, cut or dropped; `HEARD_MAX_MS` 15 s with no
+  word, for replays and tests) and then the arms are seen back down. A lift that breaks a rule meanwhile counts for
+  nothing and is asked again silently (never learned from, not an attempt); a good lift meanwhile is taken. The
+  calibration replay's pretend voice says when a refusal's line ends.
+- The stuck look for that refusal came back once the right arm's check had begun, and "Could you lift your other arm…"
+  was said during it: "has its check ended?" was asked of whichever check was running then. Now the check is kept when
+  the look is asked (`stuckChecksRef`, by the look's key) and its answer (line and move) acts only while that same check
+  runs and isn't done (`stuckCheckOpen`, lib/setup/stuck.ts). The move went to the running check too; now only its own.
+- `scripts/pull-logs.mjs` fetches a run's saved log copies one at a time (all at once hit the statement timeout).
+- Scorecard (52 arm recordings, rules alone): learned 26 -> 29, standard 8 -> 5; A-AF4BADA2 Left Arm Out learned (111°)
+  where it gave up. Full talking unchanged (that recording's second wrong arm there comes after the line and the arm down).
