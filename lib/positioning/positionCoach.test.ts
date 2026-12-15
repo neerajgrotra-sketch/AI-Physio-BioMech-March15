@@ -265,6 +265,19 @@ describe("v0.22.1: one placement for the protocol, fewer interruptions", () => {
   });
 });
 
+describe("v0.115.0 (run A-880C2AA6): a station done facing the camera", () => {
+  it("an 'either' exercise at a station whose other exercises face the camera is done facing it", async () => {
+    const { planSetup } = await import("./positionCoach");
+    const flex = { view: "either", side: "left", posture: "seated", coverage: "upper_body", reach: "arm_up_forward" } as const;
+    const abd = { view: "front", side: "left", posture: "seated", coverage: "upper_body", reach: "arm_up_side" } as const;
+    const knee = { view: "side", side: "left", posture: "seated", coverage: "torso_and_hips", reach: "leg_forward" } as const;
+    expect(planSetup({ ...flex }, [{ ...flex }, { ...abd }]).view).toBe("front");
+    expect(planSetup({ ...flex }, [{ ...flex }]).view).toBe("either");
+    expect(planSetup({ ...flex }, [{ ...flex }, { ...abd }, { ...knee }]).view).toBe("either");
+    expect(planSetup({ ...knee }, [{ ...flex }, { ...abd }, { ...knee }]).view).toBe("side");
+  });
+});
+
 describe("v0.22.1: a straightened knee is not standing", () => {
   it("Both Legs Straight: legs out straight while seated doesn't ask to sit down", () => {
     const a = assessPosition(at(place(seatedSide(175, 175), 0.7, 560, 430)), { ...KNEE_R, side: "both" });

@@ -2911,6 +2911,23 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   expects placement held past live there); the hands-down line is said only in its recordings. Calibration unchanged
   (rules alone learned 30, standard 5). Left for later: the false isolation failures and wrong-arm flicker in that run.
 
+## Too close and stuck, and side on mid-calibration (v0.115.0, run A-880C2AA6 again, the owner: "again leena failed to position the user properly")
+
+- Placing took 55 s. The patient sat too close (hips out of the picture) and couldn't move back. Leena said "A little
+  further back" and "That's it, keep going back" by turns. The "keep going" came from single frames where the
+  shoulders' width wobbled 6%. A camera move placed them at once. `FitCoach` now judges progress on the median of the last
+  `GAUGE_MS` (1 s), and after `STUCK_RETRIES` (2) repeats of a "further back" instruction with no progress it offers the
+  camera once (`FIT_LINES.backStuck`).
+- Placed facing the camera, the patient turned side on 20 s into Left Arm Raise's calibration and stayed side on through the
+  rest step and both lifts (nose 0.6-0.7 shoulder widths off the middle). A forward raise is "either" view, so side on
+  still counted as placed; SetupWatch only reads at rest, after the calibration. The check measured a side-on body
+  ("lifted out to the side", twice) and gave up. Now `planSetup` makes an "either" exercise "front" when its station's
+  other exercises face the camera (and none is side on): one station, one position. Turning side on there loses the
+  placement ("Turn to face the screen."), and the calibration waits (`ReachCheck.pause`).
+- Checked on every saved forward-raise recording (placement replayed with "front"): only A-880C2AA6-0c changes (placement
+  lost for its side-on minute) and A-84145236-0g by a few seconds. Opening scorecard: fewer "keep going back" lines in four
+  recordings; A-880C2AA6-0c gets the camera line at 39 s. Calibration scorecard unchanged.
+
 ## The coach's set-up report on the summary (v0.116.0, the owner: "I need a user positioning and calibration report from leena at the bottom … I want to see what Leena is actually trying to do or observe")
 
 - `buildSetupReport` (lib/session/setupReport.ts, pure) reads the session's own log (`entriesFromLog`: the in-memory log,
