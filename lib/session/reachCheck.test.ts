@@ -279,7 +279,7 @@ describe("v0.55.0: each arm on its own (station set-up)", () => {
 });
 
 describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
-  type Frame = { m: number; other?: number; out?: number | null; plane?: number | null; straight?: boolean; ready?: boolean };
+  type Frame = { m: number; other?: number; out?: number | null; plane?: number | null; straight?: boolean; ready?: boolean; elbow?: number };
   /** Feeds frames like the screen; each line takes `sayMs` (a refusal's is over then: `refusalSaid`, as the voice's
    *  onDone). Returns the lines with their kind. */
   function play(c: ReachCheck, frames: Frame[], sayMs: number | ((kind: string | null) => number) = 1500, t0 = 0) {
@@ -290,7 +290,7 @@ describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
       const t = t0 + k * 33;
       if (heard && t >= heard.at) { c.refusalSaid(heard.n); heard = null; }
       const line = c.update(t, f.m, {
-        off: null, straight: f.straight ?? true, elev3d: null, plane3d: f.plane ?? null, other: f.other ?? 20,
+        off: null, straight: f.straight ?? true, elev3d: null, plane3d: f.plane ?? null, elbow3d: f.elbow ?? null, other: f.other ?? 20,
         abd: { right: { elev: f.m, out: f.out ?? null }, left: { elev: f.other ?? 20, out: null } }, baselineReady: f.ready,
       }, t >= busy);
       if (line) { said.push({ text: line, kind: c.lastLine, correction: c.correction, t }); busy = t + (typeof sayMs === "number" ? sayMs : sayMs(c.lastLine)); }
@@ -335,6 +335,20 @@ describe("v0.71.0: calibration with rules (run A-8A613FCB)", () => {
     const before = c.restRestarts;
     play(c, Array.from({ length: 30 }, (_, k): Frame => ({ m: 20 + (k % 2) * 15, ready: false })), 1500, 6000);
     expect(c.restRestarts).toBeGreaterThan(before);
+  });
+
+  it("v0.114.0 (run A-880C2AA6): resting with a hand up by the face, the nag asks for the hands down", () => {
+    const c = new ReachCheck({ side: "left", start: 47, target: 110, nowMs: 0, kind: "forward" });
+    // The arm at 55-75° (never still), the elbow at 50° (the hand at the chin).
+    const chin = Array.from({ length: 400 }, (_, k): Frame => ({ m: 55 + (k % 20), other: 10, elbow: 50, straight: false }));
+    const said = play(c, [...hold(20, 2000, { elbow: 140 }), ...chin]);
+    expect(said.find((l) => l.kind === "still")?.text).toBe("Rest your hands down, on your lap or by your sides, not up by your face.");
+    expect(c.handUpNags).toBe(1);
+    // A hand on the lap (an open elbow) that won't keep still gets the usual "keep still".
+    const c2 = new ReachCheck({ side: "left", start: 47, target: 110, nowMs: 0, kind: "forward" });
+    const lap = Array.from({ length: 400 }, (_, k): Frame => ({ m: 30 + (k % 20), other: 10, elbow: 120 }));
+    expect(play(c2, [...hold(20, 2000), ...lap]).find((l) => l.kind === "still")?.text).toBe("Keep your arms still for a moment, please.");
+    expect(c2.handUpNags).toBe(0);
   });
 
   it("the wrong arm is a correction, said at once, and the lift is asked again", () => {

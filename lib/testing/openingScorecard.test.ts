@@ -12,6 +12,10 @@ const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith(".json
 export const MAX_LAG_MS = 4000;
 /** Placement may come at most this much later than the live session placed them (older rules, real time). */
 export const LATER_THAN_LIVE_MS = 2000;
+/** v0.114.0: recordings of a patient sitting turned to the camera (placement is held for it: `turned_away`), so the
+ *  "measurable" moment (which doesn't look at the turn) comes long before placement, and the live session placed them
+ *  at once. Checked the other way round: held past the live placement. */
+export const TURNED = ["A-880C2AA6-"];
 
 describe("the opening scorecard over real recordings", () => {
   it.skipIf(!files.length)("places as soon as the camera can measure, and never later than the live session did", () => {
@@ -21,6 +25,10 @@ describe("the opening scorecard over real recordings", () => {
       const s = scoreOpening(loadRecording(`${DIR}/${f}`));
       const sec = (v: number | null) => (v === null ? "  -  " : (v / 1000).toFixed(1).padStart(5));
       rows.push(`${f.slice(0, 44).padEnd(44)} measurable ${sec(s.measurableAt)}  placed ${sec(s.placedAt)}  live ${sec(s.liveAt)}  lines ${s.linesBefore}`);
+      if (TURNED.some((p) => f.startsWith(p))) {
+        if (s.placedAt !== null && s.liveAt !== null && s.placedAt <= s.liveAt + LATER_THAN_LIVE_MS) bad.push(`${f}: turned, but placed at once (${sec(s.placedAt)})`);
+        continue;
+      }
       if (s.measurableAt !== null && (s.placedAt === null || s.lagMs! > MAX_LAG_MS)) bad.push(`${f}: measurable at ${sec(s.measurableAt)}, placed ${sec(s.placedAt)}`);
       // v0.104.1: a recording that starts already placed (the part after a pause, A-22AEC991-0b) has no opening to
       // compare; placementRecordings.test.ts covers what happens after placement.

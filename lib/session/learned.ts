@@ -57,7 +57,8 @@ export function restLine(name: string, baseline: number, again: string | null = 
 
 /** A change Leena noticed, and what she did. */
 export function changeLine(c: Change): string {
-  const did = c.kind === "recheck" ? "re-checked" : "took the resting position again";
+  const did = c.why === "away" ? "asked them to face the camera and placed them again"
+    : c.kind === "recheck" ? "re-checked" : "took the resting position again";
   return `Noticed ${c.detail}: ${did}.`;
 }
 

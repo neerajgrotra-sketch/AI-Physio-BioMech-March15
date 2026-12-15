@@ -17,7 +17,7 @@ export type PositioningStep = { key: string; label: string; short: string; statu
 // exercise that needs only the upper body): "you fit in the picture"; and a short label for the compact row.
 const STEPS: Array<{ key: string; label: string; short: string; ids: string[] }> = [
   { key: "view", label: "I can see you", short: "I see you", ids: ["no_person", "looking", "look_close"] },
-  { key: "facing", label: "Facing the right way", short: "Facing", ids: ["face_front", "turn_side", "wrong_side"] },
+  { key: "facing", label: "Facing the right way", short: "Facing", ids: ["face_front", "turn_side", "wrong_side", "turned_away"] },
   { key: "fit", label: "You fit in the picture, with room to move", short: "In the picture", ids: ["too_close", "tilt_up", "tilt_down", "too_far", "too_close_wide", "setup_close"] },
   { key: "posture", label: "Sitting or standing, as the exercise needs", short: "Sit or stand", ids: ["sit_down", "stand_up", "posture_unseen", "stand_choice", "stand_wait", "setup_offer", "setup_sit", "setup_stand"] },
   { key: "still", label: "Hold still for a moment", short: "Hold still", ids: ["hold_still"] },

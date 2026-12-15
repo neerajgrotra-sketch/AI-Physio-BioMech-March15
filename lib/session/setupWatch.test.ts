@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  AWAY_MS, LONG_AWAY_MS, MAX_RECHECKS, SetupWatch, differences, readBody, recheckLines, type BodyReading,
+  AWAY_MS, LONG_AWAY_MS, MAX_RECHECKS, SetupWatch, differences, isAway, readBody, recheckLines, type BodyReading,
 } from "@/lib/session/setupWatch";
+import { TURNED_LINE } from "@/lib/positioning/positionCoach";
 
 /** A frame facing the camera: shoulders `w` apart (x units), torso `h` tall, upper arms `arm` long, centred. */
-function frame(o: { w?: number; h?: number; arm?: number; cx?: number } = {}) {
+function frame(o: { w?: number; h?: number; arm?: number; cx?: number; nose?: number } = {}) {
   const w = o.w ?? 0.12, h = o.h ?? 0.3, arm = o.arm ?? 0.18, cx = o.cx ?? 0.5;
   const sy = 0.35;
   return {
@@ -13,16 +14,18 @@ function frame(o: { w?: number; h?: number; arm?: number; cx?: number } = {}) {
       left_shoulder: { x: cx + w / 2, y: sy, score: 0.9 }, right_shoulder: { x: cx - w / 2, y: sy, score: 0.9 },
       left_hip: { x: cx + w / 3, y: sy + h, score: 0.9 }, right_hip: { x: cx - w / 3, y: sy + h, score: 0.9 },
       left_elbow: { x: cx + w / 2, y: sy + arm, score: 0.9 }, right_elbow: { x: cx - w / 2, y: sy + arm, score: 0.9 },
+      // v0.114.0: the nose `nose` shoulder widths off the middle (0: facing the camera square on).
+      nose: { x: cx + (o.nose ?? 0) * w, y: sy - 0.12, score: 0.9 },
     },
   };
 }
 const body = (o: Parameters<typeof frame>[0] = {}, posture = "seated") => readBody(frame(o), posture, true)!;
 
 /** Feeds the watch for `ms` at 30 fps; returns the changes. */
-function feed(w: SetupWatch, t0: number, ms: number, b: BodyReading | null, o: { present?: boolean; placed?: boolean; atRest?: boolean } = {}) {
+function feed(w: SetupWatch, t0: number, ms: number, b: BodyReading | null, o: { present?: boolean; placed?: boolean; atRest?: boolean; front?: boolean } = {}) {
   const out = [];
   for (let t = t0; t < t0 + ms; t += 33) {
-    const c = w.update({ t, present: o.present ?? true, placed: o.placed ?? true, atRest: o.atRest ?? true, body: b });
+    const c = w.update({ t, present: o.present ?? true, placed: o.placed ?? true, atRest: o.atRest ?? true, body: b, front: o.front });
     if (c) out.push(c);
   }
   return out;
@@ -155,5 +158,35 @@ describe("v0.62.1: the body is remembered at rest (run A-C6F01AAD)", () => {
     expect(differences(ref, body({ w: 0.07 }))).toContain("turned");
     const w = calibrated();
     expect(feed(w, 2000, 6000, body({ w: 0.07 }))[0]).toMatchObject({ kind: "recheck", why: "turned" });
+  });
+});
+
+describe("v0.114.0 (run A-880C2AA6): turned away from the camera", () => {
+  it("reads how far the nose is off the shoulders' middle", () => {
+    expect(body().turn).toBeCloseTo(0, 2);
+    expect(body({ nose: 0.35 }).turn).toBeCloseTo(0.35, 2);
+  });
+  it("on a front exercise, turning away for CHANGE_MS at rest is said and placed again, past the re-check limit too", () => {
+    const w = calibrated();
+    for (let i = 0; i < MAX_RECHECKS; i++) w.rechecks += 1; // the limit already reached
+    expect(feed(w, 2000, 2000, body({ nose: 0.4 }), { front: true })).toEqual([]); // not yet CHANGE_MS
+    const c = feed(w, 4000, 2000, body({ nose: 0.4 }), { front: true });
+    expect(c[0]).toMatchObject({ kind: "rebase", why: "away", line: TURNED_LINE });
+    // The body remembered is kept: facing the camera again is no change.
+    expect(w.remembered()!.turn).toBeCloseTo(0, 2);
+    expect(feed(w, 6000, 6000, body(), { front: true })).toEqual([]);
+  });
+  it("back after a dropout, turned away: at once", () => {
+    const w = calibrated();
+    feed(w, 2000, AWAY_MS + 1000, null, { present: false });
+    const c = feed(w, 2000 + AWAY_MS + 1000, 2000, body({ nose: 0.4 }), { front: true });
+    expect(c[0]).toMatchObject({ why: "away" });
+    expect(c[0].detail).toMatch(/^back after/);
+  });
+  it("not on a side-on exercise, nor a little turn of the head, nor side on (an 'either' exercise)", () => {
+    expect(feed(calibrated(), 2000, 6000, body({ nose: 0.4 }))).toEqual([]);
+    expect(feed(calibrated(), 2000, 6000, body({ nose: 0.15 }), { front: true })).toEqual([]);
+    const side = body({ w: 0.03, nose: 2 });
+    expect(isAway(side)).toBe(false);
   });
 });
