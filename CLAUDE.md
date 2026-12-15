@@ -2845,3 +2845,17 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Once the reps are open, an intro still being said stops when the rep starts (the guide phase leaves ready).
 - Knees: `RestFirst` doesn't ask a knee seen at rest within `RECENT_REST_MS` 1.2 s of the reps opening to rest first
   (that lift is a real start); a knee held up longer (the scan, run A-C6F01AAD) still must rest first.
+
+## Side bends: the arm reaches up and over (v0.111.0, run A-AF4BADA2, the owner: "users discovered that Leena did not care if arm was up or not")
+
+- A side bend is a reach: leaning to the right, the left arm goes up and over (the templates' words), and the other way
+  round. `lib/exercises/bendArm.ts` (pure, `bendArm.test.ts`): `reachingArm`, `leanOf`, `bendArmUp` (the reaching
+  wrist above its shoulder, `ARM_UP_DY` 0 picture heights, from `*WristToShoulderDy`; null when unseen, never a fault),
+  `armUpLine`. `getFormIssue` gives the new form issue "arm", so the hold runs only with the arm up (the usual slip
+  grace) and a lean without it fails as `failed_form` (for side bends: "arm not up and over", clinically "lateral flexion
+  without the contralateral arm elevated overhead"). The rep coach's form cue says `armUpLine`; the failed-rep line too.
+- Coach Lab `bendArmUp` ("Side bends: the arm must reach up and over", Coaching cues, default on), carried as
+  `FormSettings.bendArmUp` (off in older recordings' settings, so they replay as they ran).
+- Over that run's recordings with it on: Side Bend Right 6 -> 4, Left 6 -> 1, Left and Right 6 -> 0 (both wrists by
+  the sides, about 0.3 picture heights below the shoulders, in every lean that no longer counts); run A-80B599BE's side
+  bends, done with the arm up, are unchanged.

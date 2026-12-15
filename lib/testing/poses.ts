@@ -197,8 +197,9 @@ export function flexionFront(
  * their right). The patient's left is image right (camera not mirrored), so the upper body turns toward +x
  * about the hips; the arm on the other side reaches up as in the exercise.
  */
-export function sideBendFront(deg: number, cx = 640): PixelBody {
-  const b = standingFront({ cx, rightArmDeg: deg > 0 ? 5 + Math.min(1, deg / 10) * 165 : 5, leftArmDeg: deg < 0 ? 5 + Math.min(1, -deg / 10) * 165 : 5 });
+export function sideBendFront(deg: number, cx = 640, armUp = true): PixelBody {
+  const up = (d: number) => (armUp ? 5 + Math.min(1, d / 10) * 165 : 5);
+  const b = standingFront({ cx, rightArmDeg: deg > 0 ? up(deg) : 5, leftArmDeg: deg < 0 ? up(-deg) : 5 });
   const hip = { x: cx, y: 430 };
   const a = rad(deg);
   const turn = (p: Px): Px => {

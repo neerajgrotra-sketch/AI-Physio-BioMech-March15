@@ -103,7 +103,7 @@ export function updateRepState(
   balanceOk: boolean,
   isolationOk: boolean,
   bilateralParticipationOk: boolean,
-  formIssue: "plane" | "elbow" | null = null
+  formIssue: "plane" | "elbow" | "arm" | null = null
 ): RuntimeRepState {
   const formOk = formIssue === null;
   // No reading this frame (the joint was not seen, or tracking dropped out):

@@ -4,6 +4,7 @@
 // components/session/SessionRunner.tsx
 // ============================================================
 
+import { bendArmUp, armUpLine } from "@/lib/exercises/bendArm";
 import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
 import { easeLine, switchLine, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { BREATHER_MS, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
@@ -1355,7 +1356,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     for (const q of combinedQueueRef.current) {
       const t = effectiveTolerances(q.prescription.tolerances, c);
       q.prescription.form = makeForm({ maxPlaneDeg: t.sidewaysAllowanceDeg, holdSlipMs: t.holdSlipSeconds * 1000,
-        restSettleMs: c.restSettleSeconds * 1000, easeFloorPct: c.easeFloorPct, struggleOn: c.struggleOn, forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
+        restSettleMs: c.restSettleSeconds * 1000, easeFloorPct: c.easeFloorPct, struggleOn: c.struggleOn, bendArmUp: c.bendArmUp, forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
     }
   };
   const clearFormRefs = () => {
@@ -2848,7 +2849,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
       [SCAN_START_LINE, SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_STILL_LINE, SCAN_STILL_AGAIN_LINE, REST_FIRST_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
-      [...wrongArmLines("right"), ...wrongArmLines("left"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left")].forEach((t) => lines.add(t));
+      [...wrongArmLines("right"), ...wrongArmLines("left"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left"), armUpLine("left"), armUpLine("right")].forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => (q.prescription.id ?? "").startsWith("standing_side_bend"))) SIDE_BEND_LINES.forEach((t) => lines.add(t));
       if (coachRef.current.struggleOn) STRUGGLE_LINES.forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => q.prescription.brief?.ceiling != null)) HIGH_ENOUGH_LINES.forEach((t) => lines.add(t));
@@ -4237,7 +4238,10 @@ At most two short natural spoken sentences. No lists.`
           elbowBent: flexion || abduction ? (feats?.[sd === "left" ? "leftElbowBent" : "rightElbowBent"] ?? null) : null,
           // Abduction: judged on the way up (liftPath.ts), not frame by frame:
           // near overhead both movements look alike.
-          wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd, formOf(sessionQueue.getActivePrescription())) : null,
+          wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd, formOf(sessionQueue.getActivePrescription()))
+            // v0.111.0: a side bend leaning without the reaching arm up and over.
+            : (ghostSlugRef.current ?? "").startsWith("standing_side_bend") && feats && formOf(sessionQueue.getActivePrescription()).bendArmUp
+              ? bendArmUp(feats, sd) === false : null,
           wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
           side: p?.side === "both" ? "both" : sd,
           movement: abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : (ghostSlugRef.current ?? "").startsWith("standing_side_bend") ? "bend" : "forward",

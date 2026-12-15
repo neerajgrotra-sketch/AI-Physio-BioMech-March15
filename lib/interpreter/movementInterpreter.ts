@@ -1,4 +1,5 @@
 import { nextPath, pathVerdict, nextAbdPath, abdVerdict, emptyAbdPath } from "@/lib/interpreter/liftPath";
+import { bendArmUp, leanOf } from "@/lib/exercises/bendArm";
 import { nextRest, nextResettle, restShareFor } from "@/lib/interpreter/restEstimate";
 import { DEFAULT_FORM, formOf, planeLimit, inFrontOf, type FormSettings } from "@/lib/interpreter/formSettings";
 import { bothKnees } from "@/lib/biomechanics/legReach";
@@ -200,7 +201,8 @@ const planeLimitForRx = (p: ExercisePrescription) => {
  * with the forearm hanging down was accepted). The hold only runs while
  * there is no issue (repStateMachine).
  */
-export type FormIssue = "plane" | "elbow" | null;
+// v0.111.0: "arm": a side bend leaning without the reaching arm up and over (lib/exercises/bendArm.ts).
+export type FormIssue = "plane" | "elbow" | "arm" | null;
 function liftPlane(features: MovementFeatures, prescription: ExercisePrescription): number | null {
   const m = prescription.target.metric;
   if (m !== "rightArmElevationDeg" && m !== "leftArmElevationDeg" && m !== "bilateralArmElevationDeg") return null;
@@ -225,6 +227,9 @@ function getFormIssue(features: MovementFeatures, prescription: ExercisePrescrip
   const flexion = m === "rightArmElevationDeg" || m === "leftArmElevationDeg" || m === "bilateralArmElevationDeg";
   // Abduction lifted in front: a forward raise, whatever the arm does at the top.
   if (isAbduction(prescription)) return inFront ? "plane" : null;
+  // A side bend: the arm opposite the lean reaches up and over (v0.111.0).
+  const lean = leanOf(m);
+  if (lean) return formOf(prescription).bendArmUp && bendArmUp(features, lean) === false ? "arm" : null;
   if (!flexion) return null;
   // Went up out to the side: a side raise, whatever the arm does at the top.
   if (sidewaysPath) return "plane";

@@ -57,7 +57,7 @@ export function tipFor(reason: string, slug: string | null): string | null {
     case "failed_form":
       return s.startsWith("shoulder_abduction") ? "Lift your arm out to the side, not in front of you."
         : s.startsWith("shoulder_flexion") ? "Lift your arm straight in front of you, not out to the side."
-        : s.includes("side_bend") ? "Lean the way your coach shows, then come back to the middle."
+        : s.includes("side_bend") ? "Reach your arm up and over your head as you lean."
         : "Watch your coach first, then copy the movement.";
     default: return null;
   }

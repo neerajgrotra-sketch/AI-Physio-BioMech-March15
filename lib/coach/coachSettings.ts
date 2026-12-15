@@ -58,6 +58,8 @@ export type CoachSettings = {
   stopSignalOn: boolean;
   /** v0.88.0: a lift that stalls short: Leena reassures, may count it at their limit, offers a breather (lib/coaching/struggle.ts). */
   struggleOn: boolean;
+  /** v0.111.0: side bends count only with the reaching arm up and over. */
+  bendArmUp: boolean;
   // Watching the other arm
   wrongArmRiseDeg: number;
   wrongArmSeconds: number;
@@ -133,6 +135,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   multiPerson: true,
   stopSignalOn: false,
   struggleOn: true,
+  bendArmUp: true,
   wrongArmRiseDeg: 30,
   wrongArmSeconds: 0.4,
   otherArmAllowanceDeg: 35,
@@ -210,6 +213,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "Between repetitions, when something starts (tiring, two misses in a row, the same fault again, stopping short, not trying for a while), Leena's AI chooses one move: a specific tip, a rest, showing it again, easing the exercise a little within safe limits (never above your target, at most a fifth of the way back to the start, at most 2 fewer reps, once per exercise), or moving on. Everything she changes is listed on the session result. Off: the earlier remarks between reps." },
   { key: "struggleOn", group: "Coaching cues", kind: "boolean", label: "When a patient struggles, be forgiving",
     help: "When a lift stalls short of the target (no higher for a moment and a half, at least half way there), Leena stops asking for higher. If they are at or above the lowest target below, she lowers the target to where they are and the rep counts at their limit (at most twice an exercise, the lower target kept for the rest of it), then praises it. Further down, she reassures them, asks them to bring it down and rests the reps about 12 seconds, then invites another try; that attempt isn't counted as a miss. After three struggles in an exercise she asks for up to 2 fewer reps; after four, once half the reps were tried, she moves on. Every change is listed on the session result for the physio. Off: she keeps encouraging and stalled lifts are recorded as missed." },
+  { key: "bendArmUp", group: "Coaching cues", kind: "boolean", label: "Side bends: the arm must reach up and over",
+    help: "A side bend is a reach: leaning to the right, the left arm goes up and over the head, and the other way round. On, the hold only runs while that arm's hand is above its shoulder; a lean without the arm up isn't counted, and Leena says \"Reach your left arm up and over your head as you lean.\" Off: only the lean is judged." },
   { key: "easeFloorPct", group: "Coaching cues", kind: "number", min: 75, max: 100, step: 5, unit: "%", label: "Leena may lower a target to no less than",
     help: "When a patient keeps stopping just short, Leena may lower the target a little for the rest of that exercise: her AI (at most a fifth of the way back to the start, once per exercise) side bends that stop close, and a rep counted at a struggling patient's limit (for knees, measured from a knee bent at 90°). This is the lowest she may go, as a share of the target. 100% = she never lowers a target; near misses are simply recorded as missed. Every change she makes is listed on the session result. Fewer reps or a shorter hold are separate (her AI only)." },
   { key: "demoNarrationOn", group: "Voice", kind: "boolean", label: "Talk through the demonstration",

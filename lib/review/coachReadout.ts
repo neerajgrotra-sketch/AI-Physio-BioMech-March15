@@ -159,7 +159,7 @@ export class VerdictWatch {
 export function reasonWordsFor(slug: string): Record<string, string> {
   if (slug.startsWith("shoulder_flexion")) return { failed_form: "out to the side" };
   if (slug.startsWith("shoulder_abduction")) return { failed_form: "in front, not out to the side" };
-  if (slug.startsWith("standing_side_bend")) return { failed_height: "not far enough" };
+  if (slug.startsWith("standing_side_bend")) return { failed_height: "not far enough", failed_form: "arm not up and over" };
   if (slug.startsWith("knee_extension")) return { failed_height: "not straight enough", failed_balance: "leaned back" };
   return {};
 }
