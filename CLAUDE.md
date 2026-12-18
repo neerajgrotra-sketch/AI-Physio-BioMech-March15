@@ -2991,3 +2991,18 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   own voice says it (`sayInBrowser`): a woman's voice, or a man's when the lines name Shawn. It can only start at the
   beginning of a line, so a line the clock is more than `BROWSER_LATE_MS` (1.5 s) into (after a seek) is left to the
   caption. The note under the player says the browser's voice is being used.
+
+## Praise heard, wrong arm without flicker, no repeating herself (v0.120.0, run A-635414C9 17 Dec, the owner: "identify opportunities for making leena further intelligent", then "Yes" to the first three)
+
+- Praise: the browser's voice takes about 4.2 s for "Hold… 2… 1." (the hold is 2 s). The count went on past the counted
+  rep, and the praise waited behind it and expired: six praise lines lost, "That's your best yet! Brilliant." among
+  them. `SetVoice.stale` now cuts a hold count still being said once its attempt has ended (`attemptEnded`), so the
+  praise is said.
+- The wrong arm: `WRONG_ARM_PERSIST_MS` 400 → 700 ms. 0.0-0.5 s flickers (one while turned side on) were called and
+  cut "no longer true" at once; the real wrong lifts lasted 1.4 s and more. The left arm went up four times in a
+  right-arm set, so from the second call in a set she says which arm as seen in the mirror (`wrongArmMirrorLine`: "Your
+  right arm is the one on the right of the screen, like a mirror. Lift that one.").
+- Out to the side: "That's out to the side. Lower your arm, and lift it forward, in front of you." (6.7 s) was said on
+  three lifts running. Now the second side lift in a row hears it another way (`pathAgainLine`: "Still out to the side.
+  Reach straight towards the screen, as if pointing at me."), and after that it isn't repeated until a lift is held the
+  right way (`pathRun`); the brain is asked about the repeated fault as before.

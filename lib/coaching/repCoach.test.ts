@@ -83,6 +83,27 @@ describe("RepCoach", () => {
     expect(next.some((s) => s[1].includes("side"))).toBe(false);
   });
 
+  it("v0.120.0 (run A-635414C9): side lifts in a row: said once, then another way, then not repeated until a lift goes forward", () => {
+    const c = new RepCoach();
+    const side = [
+      ...repeat({ phase: "ready", metric: 20 }, 20),
+      ...repeat({ phase: "lifting", metric: 90, wrongPath: true, wrongPlane: true }, 10),
+      ...repeat({ phase: "top", metric: 120, wrongPath: true, wrongPlane: false }, 30),
+    ];
+    const forward = [
+      ...repeat({ phase: "ready", metric: 20 }, 20),
+      ...repeat({ phase: "lifting", metric: 90, wrongPath: false }, 10),
+      ...repeat({ phase: "holding", metric: 120, wrongPath: false }, 20),
+    ];
+    const said = run(c, [...side, ...side, ...side, ...forward, ...side]).map((s) => s[1]).filter((t) => /side|screen/.test(t));
+    expect(said).toEqual([
+      "That's out to the side. Lower your arm, and lift it forward, in front of you.",
+      "Still out to the side. Reach straight towards the screen, as if pointing at me.",
+      // (the third side lift: nothing)
+      "That's out to the side. Lower your arm, and lift it forward, in front of you.", // after a forward lift, it starts over
+    ]);
+  });
+
   it("a moment of 'sideways' early in a lift that settles on forward: nothing said", () => {
     const c = new RepCoach();
     const said = run(c, [
@@ -163,6 +184,30 @@ describe("RepCoach: the wrong arm", () => {
     expect(c.wrongArmNow).toBe(true);
   });
 
+  it("v0.120.0 (run A-635414C9): a half-second flicker of the other arm isn't called", () => {
+    const c = new RepCoach();
+    const said = run(c, [
+      ...repeat({ phase: "ready", metric: 20, oppositeMetric: 20, ...right }, 20),
+      ...repeat({ phase: "ready", metric: 20, oppositeMetric: 100, ...right }, 5), // 0.5 s
+      ...repeat({ phase: "ready", metric: 20, oppositeMetric: 20, ...right }, 20),
+    ]);
+    expect(said).toEqual([]);
+  });
+
+  it("v0.120.0 (run A-635414C9): the wrong arm again in the same set: which arm, as seen in the mirror", () => {
+    const c = new RepCoach();
+    const said = run(c, [
+      ...repeat({ phase: "ready", metric: 20, oppositeMetric: 20, ...right }, 20),
+      ...repeat({ phase: "ready", metric: 20, oppositeMetric: 100, ...right }, 12),
+      ...repeat({ phase: "ready", metric: 20, oppositeMetric: 20, ...right }, 40),
+      ...repeat({ phase: "ready", metric: 20, oppositeMetric: 100, ...right }, 12),
+    ]);
+    expect(said.map((s) => s[1])).toEqual([
+      "That's your left arm. Rest it down and lift your right arm.",
+      "Your right arm is the one on the right of the screen, like a mirror. Lift that one.",
+    ]);
+  });
+
   it("the other arm resting on the lap (already 50°) is not 'wrong'", () => {
     const c = new RepCoach();
     expect(run(c, repeat({ phase: "ready", metric: 45, oppositeMetric: 52, ...right }, 40))).toEqual([]);
@@ -180,6 +225,8 @@ describe("RepCoach: the wrong arm", () => {
 
 describe("RepCoach: the wrong arm, tried again and again", () => {
   const right = { side: "right" as const, startThreshold: 50 };
+  // v0.120.0: from the second call the line says which arm as seen in the mirror.
+  const wrongCall = (t: string) => t.includes("left arm") || t.includes("like a mirror");
   it("each new wrong lift is called out (not just the first)", () => {
     const c = new RepCoach();
     const lift = [
@@ -187,13 +234,13 @@ describe("RepCoach: the wrong arm, tried again and again", () => {
       ...repeat({ phase: "ready", metric: 20, oppositeMetric: 20, ...right }, 17),  // down 1.7 s
     ];
     const said = run(c, [...repeat({ phase: "ready", metric: 20, oppositeMetric: 20, ...right }, 20), ...lift, ...lift, ...lift]);
-    expect(said.filter((s) => s[1].includes("left arm")).length).toBe(3);
+    expect(said.filter((s) => wrongCall(s[1])).length).toBe(3);
   });
 
   it("held up, the call repeats", () => {
     const c = new RepCoach();
     const said = run(c, [...repeat({ phase: "ready", metric: 20, oppositeMetric: 20, ...right }, 20), ...repeat({ phase: "ready", metric: 20, oppositeMetric: 100, ...right }, 100)]);
-    expect(said.filter((s) => s[1].includes("left arm")).length).toBeGreaterThanOrEqual(3);
+    expect(said.filter((s) => wrongCall(s[1])).length).toBeGreaterThanOrEqual(3);
   });
 
   it("backs off after three calls with no lift of the right arm, then calls again after 20 s (owner's run: every 2-4 s for minutes)", () => {
@@ -204,9 +251,9 @@ describe("RepCoach: the wrong arm, tried again and again", () => {
     ];
     const lifts = Array.from({ length: 8 }, () => lift).flat(); // 8 wrong lifts in 20 s
     const said = run(c, [...repeat({ phase: "ready", metric: 20, oppositeMetric: 20, ...right }, 20), ...lifts]);
-    expect(said.filter((s) => s[1].includes("left arm")).length).toBe(3);
+    expect(said.filter((s) => wrongCall(s[1])).length).toBe(3);
     const later = run(c, [...repeat({ phase: "ready", metric: 20, oppositeMetric: 20, ...right }, 20), ...lift], 2000 + 20 * 100 + lifts.length * 100 + 20000);
-    expect(later.filter((s) => s[1].includes("left arm")).length).toBe(1);
+    expect(later.filter((s) => wrongCall(s[1])).length).toBe(1);
   });
 
   it("marks its line as a correction", () => {
