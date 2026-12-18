@@ -44,7 +44,13 @@ const SIDES = (side: string | undefined): ("right" | "left")[] =>
   side === "right" ? ["right"] : side === "left" ? ["left"] : ["right", "left"];
 
 /** `scoreFloor` (v0.104.1): the score a joint needs, in place of the placing one (armLost: what the measurement reads). */
-export function measurable(frame: PoseFrame | null, setup: PositionSetup, scoreFloor?: number): Measurable | null {
+/**
+ * v0.118.0 (run A-22AEC991, the fourth): where the measured hand rests, below the shoulder by this many upper arms.
+ * Seated with the hands in the lap the wrist is about 1.5-1.8 upper arms below the shoulder; this is the near end.
+ */
+export const REST_REACH = 1.5;
+
+export function measurable(frame: PoseFrame | null, setup: PositionSetup, scoreFloor?: number, o: { rest?: boolean } = {}): Measurable | null {
   if (!judges(setup)) return null;
   if (!frame?.personDetected) return { ok: false, missing: ["nobody in view"], body: null };
   const W = frame.sourceWidth ?? 0, H = frame.sourceHeight ?? 0;
@@ -101,6 +107,14 @@ export function measurable(frame: PoseFrame | null, setup: PositionSetup, scoreF
       }
       if (handY < E || handX < E * A || handX > A * (1 - E)) missing.push(`room for the ${s} hand`);
       ys.push(handY); xs.push(handX);
+      // v0.118.0 (run A-22AEC991, the fourth): placing, the hand must have room where it rests too, not only where it
+      // happens to be. The camera looked down on the patient from above (shoulders 60% of the way down, hips and resting
+      // hands below the picture); a hand raised to the face for a second was "measurable", so they were placed, and
+      // with the hand back at rest on the bottom edge the placement was lost and found again for the next four minutes.
+      if (o.rest) {
+        const restY = sh.y + upper * REST_REACH;
+        if (restY > 1 - E) missing.push(`room below for the ${s} hand at rest`);
+      }
     }
   }
   if (missing.length) return { ok: false, missing, body: null };
@@ -169,9 +183,12 @@ export function armLostLine(sides: ("right" | "left")[], why: ArmLost["why"] = "
     say: "You're a little far from the camera now. Please come a little closer.",
     retry: "A little closer, please.",
   };
-  const whole = sides.length > 1 ? "both arms, down to your hands" : `your whole ${sides[0]} arm, down to your hand`;
+  // v0.118.0 (run A-22AEC991, the fourth): it was "I can't see your left arm properly any more. Please move back a
+  // little, so I can see your whole left arm, down to your hand." (9.5 s): said four times, the patient had often sat
+  // back before it ended. Seen by the camera, this is nearly always leaning in towards the screen.
+  const hands = sides.length > 1 ? "both hands" : `your ${sides[0]} hand`;
   return {
-    say: `I can't see ${arm} properly any more. Please move back a little, so I can see ${whole}.`,
-    retry: `A little further back, please, so I can see ${whole}.`,
+    say: `Sit back a little, so I can see ${hands}.`,
+    retry: `A little further back, so I can see ${hands}.`,
   };
 }

@@ -25,7 +25,7 @@ const preferredVoice = () => pickVoice(window.speechSynthesis.getVoices(), gende
 export function setVoiceGender(g: Gender) { gender = g; }
 export function voiceGender(): Gender { return gender; }
 
-import { forSpeech } from "./forSpeech";
+import { forSpeech, speechChunks } from "./forSpeech";
 export { forSpeech };
 
 // ── Leena's mouth (v0.29.0, lib/voice/lipSync.ts) ─────────────────────────────
@@ -143,35 +143,53 @@ const browserEngine: VoiceEngine = {
       window.setTimeout(go, VOICES_WAIT_MS);
       return;
     }
-    const u = new SpeechSynthesisUtterance(forSpeech(text));
-    u.rate = rate;
-    u.pitch = 1;
-    u.volume = 1;
+    // v0.118.0 (run A-22AEC991, the fourth): a long line a sentence or so at a time (speechChunks): Chrome's voice goes
+    // quiet on one longer than about 15 s and never says it ended.
+    const full = forSpeech(text);
+    const chunks = speechChunks(full);
     const v = preferredVoice();
-    if (v) u.voice = v;
+    const snap = speakToken;
     let done = false;
-    const end = () => { if (!done) { done = true; audible = false; if (current === u) current = null; onEnd(); } };
-    u.onend = end;
+    let mine: SpeechSynthesisUtterance | null = null; // this line's chunk being said
+    const end = () => { if (!done) { done = true; audible = false; if (current === mine) current = null; onEnd(); } };
     let reached = 0;
     const started = { at: 0 };
-    u.onstart = () => {
-      audible = true; analysing = false;
-      started.at = typeof performance !== "undefined" ? performance.now() : Date.now();
-      saying = { text, pos: () => (wordsSeen ? reached * (text.length / Math.max(1, u.text.length))
-        : (((typeof performance !== "undefined" ? performance.now() : Date.now()) - started.at) / 1000) * 15 * rate) };
-      onStart?.();
+    let offset = 0; // characters of `full` before this chunk
+    const sayChunk = (k: number) => {
+      if (done) return;
+      if (snap !== speakToken) { end(); return; } // cancelled
+      const u = new SpeechSynthesisUtterance(chunks[k]);
+      u.rate = rate;
+      u.pitch = 1;
+      u.volume = 1;
+      if (v) u.voice = v;
+      const base = offset;
+      u.onend = () => {
+        if (done) return;
+        offset = base + chunks[k].length + 1;
+        // Cut (cancel() moves the token on): the line has ended, as before; otherwise the next chunk.
+        if (snap === speakToken && k + 1 < chunks.length) sayChunk(k + 1); else end();
+      };
+      if (k === 0) u.onstart = () => {
+        audible = true; analysing = false;
+        started.at = typeof performance !== "undefined" ? performance.now() : Date.now();
+        saying = { text, pos: () => (wordsSeen ? reached * (text.length / Math.max(1, full.length))
+          : (((typeof performance !== "undefined" ? performance.now() : Date.now()) - started.at) / 1000) * 15 * rate) };
+        onStart?.();
+      };
+      u.onboundary = (e) => {
+        if (e.name && e.name !== "word") return;
+        wordsSeen = true;
+        reached = base + (e.charIndex ?? 0) + (e.charLength || 0);
+        lastWord = { at: typeof performance !== "undefined" ? performance.now() : Date.now(), chars: e.charLength || 5 };
+      };
+      u.onerror = end;
+      current = u; mine = u;
+      // Some browsers stay "speaking" a moment after cancel(); queueing straight
+      // after is fine, the director only starts one line at a time.
+      window.speechSynthesis.speak(u);
     };
-    u.onboundary = (e) => {
-      if (e.name && e.name !== "word") return;
-      wordsSeen = true;
-      reached = (e.charIndex ?? 0) + (e.charLength || 0);
-      lastWord = { at: typeof performance !== "undefined" ? performance.now() : Date.now(), chars: e.charLength || 5 };
-    };
-    u.onerror = end;
-    current = u;
-    // Some browsers stay "speaking" a moment after cancel(); queueing straight
-    // after is fine, the director only starts one line at a time.
-    window.speechSynthesis.speak(u);
+    sayChunk(0);
   },
   cancel() {
     speakToken++;

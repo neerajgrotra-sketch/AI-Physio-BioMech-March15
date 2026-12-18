@@ -186,6 +186,8 @@ export const HOLD_MS = 1500;     // ...then held this long, then "and slowly dow
 export const STEADY_BAND = 5;    // within this of the peak counts as steady
 export const REMIND_MS = 12000;  // no lift yet: say it once more
 export const GIVE_UP_MS = 25000; // still no lift: carry on without it
+/** v0.118.0 (run A-22AEC991, the fourth): back in place while waiting for the lift, at least this long before giving up. */
+export const RESUME_GRACE_MS = 10000;
 export const DOWN_MS = 7000;     // lowering takes at most this long
 export const NEAR_TARGET = 5;    // hand positions are noted within this of the target
 export const MIN_REF_SAMPLES = 8; // frames near the top needed for the form references
@@ -404,6 +406,9 @@ export class ReachCheck {
     this.holdSince = this.stage === "hold" ? this.lastNow : null;
     this.downSince = this.stage === "down" ? this.lastNow : null;
     this.restSince = null; this.restWin = { m: [], o: [] }; this.restTail = [];
+    // v0.118.0 (run A-22AEC991, the fourth): placed again 23 s into the wait for a lift, "That's better. Carry on when
+    // you're ready." was followed at once by "I didn't see your left arm lift": the patient had no time to lift.
+    if (this.stage === "intro" && this.introStep === "invite") this.began = Math.max(this.began, this.lastNow - GIVE_UP_MS + RESUME_GRACE_MS);
   }
 
   act(move: StuckReachMove): boolean {

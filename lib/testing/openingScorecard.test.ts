@@ -17,6 +17,11 @@ export const LATER_THAN_LIVE_MS = 2000;
  *  at once. Checked the other way round: held past the live placement. */
 export const TURNED = ["A-880C2AA6-0-", "A-880C2AA6-0b-"];
 
+/** v0.118.0 (run A-22AEC991, the fourth): placing needs room where the hand rests. Here the live session placed a
+ *  patient whose resting hands were below the picture (the camera looking down from above) on a hand raised to the
+ *  face, and lost them five times; they are now placed once the camera shows the hips (118 s). */
+export const REST_ROOM = ["A-22AEC991-0d-"];
+
 describe("the opening scorecard over real recordings", () => {
   it.skipIf(!files.length)("places as soon as the camera can measure, and never later than the live session did", () => {
     const rows: string[] = [];
@@ -33,6 +38,7 @@ describe("the opening scorecard over real recordings", () => {
       // v0.104.1: a recording that starts already placed (the part after a pause, A-22AEC991-0b) has no opening to
       // compare; placementRecordings.test.ts covers what happens after placement.
       if (s.liveAt !== null && s.liveAt < 100) continue;
+      if (REST_ROOM.some((p) => f.startsWith(p))) continue;
       if (s.liveAt !== null && (s.placedAt === null || s.placedAt > s.liveAt + LATER_THAN_LIVE_MS)) bad.push(`${f}: live placed at ${sec(s.liveAt)}, now ${sec(s.placedAt)}`);
     }
     console.log(`Opening scorecard (seconds from the recording's start)\n${rows.join("\n")}`);

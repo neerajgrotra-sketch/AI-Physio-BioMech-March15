@@ -75,6 +75,22 @@ describe("placement: framing is advice once the exercise can be measured (v0.98.
     expect(last!.tracked.state).toBe("locked");
   });
 
+  it("v0.118.0 (run A-22AEC991, the fourth): not with the hand raised for a moment while its resting place is below the picture", () => {
+    // The camera looks down from above: the shoulders well down the picture, the elbow near the bottom edge, and the
+    // hand raised to the face (it rests below the picture).
+    const b = place(seatedFront(), 1.6, 640, 720);
+    delete b.left_hip; delete b.right_hip; delete b.left_knee; delete b.right_knee; delete b.left_ankle; delete b.right_ankle;
+    b.right_wrist = { ...b.right_shoulder!, y: b.right_shoulder!.y - 40 };
+    const m = measurable(at(b), FLEX_R)!;
+    expect(m.ok).toBe(true);                                         // as the frame is now
+    expect(measurable(at(b), FLEX_R, undefined, { rest: true })!.missing.some((x) => x.startsWith("room below for the right hand"))).toBe(true);
+    const flow = new SessionFlow(), tracker = new PositionTracker();
+    let last: ReturnType<typeof placeFrame> | null = null;
+    for (let t = 0; t <= 2000; t += 33) last = placeFrame(flow, tracker, at(b), FLEX_R, "x", t);
+    expect(last!.tracked.state).not.toBe("locked");
+    expect(last!.tracked.issue?.id).toBe("tilt_down");
+  });
+
   it("but not when the arm can't be measured", () => {
     const b = closeLow();
     delete b.right_elbow;
@@ -118,7 +134,7 @@ describe("once placed, the exercise must stay measurable (v0.104.1, run A-22AEC9
     delete b.right_wrist;
     expect(armLost(at(b), FLEX_R)).toMatchObject({ sides: ["right"], why: "unseen" });
     expect(armLost(at(place(seatedFront(), 1.6, 640, 300)), FLEX_R)).toMatchObject({ why: "room" });
-    expect(armLostLine(["left"], "unseen").say).toContain("your whole left arm");
+    expect(armLostLine(["left"], "unseen").say).toBe("Sit back a little, so I can see your left hand.");
     expect(armLostLine(["left"], "room").say).not.toMatch(/\d/);
   });
 

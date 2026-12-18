@@ -24,12 +24,13 @@ describe.skipIf(!existsSync(A) || !existsSync(B))("placement keeps watching (run
     expect(lost!.t).toBeLessThan(76000);
   });
 
-  it("back up close after the pause: placed again at once, and only placed once the arm is measurable", () => {
+  it("back up close after the pause: placement lost at once, and not placed again with the elbows on the bottom edge", () => {
     const tl = placementTimeline(loadRecording(B), { placed: true });
     const lost = tl.find((e) => e.issue === "arm_lost");
     expect(lost!.t).toBeLessThan(5000);
+    // v0.118.0: placed again at 16.8 s before, on a hand raised to the face; its resting place is below the picture
+    // (room for the resting hand, measurable.ts REST_REACH), so it stays unplaced.
     const again = tl.find((e) => e.t > lost!.t && e.state === "locked");
-    expect(again).toBeTruthy();
-    expect(again!.t).toBeGreaterThan(10000);
+    expect(again).toBeUndefined();
   });
 });
