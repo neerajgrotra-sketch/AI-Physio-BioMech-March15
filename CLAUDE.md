@@ -2983,3 +2983,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   it ended: the 320-character greeting held the camera back for 57 s, until the director's watchdog. The browser voice
   now says a long line a sentence or so at a time (`speechChunks`, lib/voice/forSpeech.ts, chunks of at most 160
   characters).
+
+## Leena's voice in the physio's player without the natural voice (v0.119.0, the owner: "since we moved to system voice, we dont hear leena in physio recording. Can see leena's mouth moving but no voice")
+
+- The session player (components/admin/SessionReplay.tsx) plays each line again through /api/tts (Marin). With no
+  OpenAI credits every request failed, so her mouth moved in silence. When /api/tts can't give a line, the browser's
+  own voice says it (`sayInBrowser`): a woman's voice, or a man's when the lines name Shawn. It can only start at the
+  beginning of a line, so a line the clock is more than `BROWSER_LATE_MS` (1.5 s) into (after a seek) is left to the
+  caption. The note under the player says the browser's voice is being used.
