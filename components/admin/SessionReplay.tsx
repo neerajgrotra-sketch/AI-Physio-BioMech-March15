@@ -9,7 +9,8 @@
 //   - Leena redrawn by the session's own drawExampleCard from what drew her then (the recording's `tracks.guide`),
 //     with her "no, no" and celebration;
 //   - her voice: each line heard is played again in Marin at the moment its sound began (the text through /api/tts as
-//     the signed-in physio; cached per line), with the line as a caption;
+//     the signed-in physio; cached per line), with the line as a caption; v0.119.0: when the natural voice can't be
+//     had (no OpenAI credits), the browser's own voice says it, as the session did;
 //   - a timeline with each rep counted or missed and each correction, to jump to.
 // Every layer can be switched off. Recordings from before v0.72.0 have no tracks: the video and body points still play.
 // ============================================================
@@ -25,11 +26,14 @@ import { replayRecording } from "@/lib/testing/replay";
 import { REASON_WORDS } from "@/lib/library/review";
 import type { VideoMeta } from "@/lib/library/captureVideo";
 import { forSpeech } from "@/lib/voice/forSpeech";
+import { pickVoice } from "@/lib/voice/pickVoice";
 import { clock, dueLines, gestureAt, guideAt, lineAt, markers, prepareGuide, span, startOffset, type Marker } from "@/lib/replay/player";
 import type { VoiceEntry } from "@/lib/replay/sessionTrack";
 
 const GAP_TEXT: [string, string] = ["Not filmed here", "The patient was out of view, or resting"];
 const SPEEDS = [0.5, 1, 1.5, 2];
+/** v0.119.0: the browser voice says a line only if the clock is at most this far into it (it can only start at the beginning). */
+const BROWSER_LATE_MS = 1500;
 const SOURCE_WORDS: Record<string, string> = {
   correction: "Correction", position: "Placing", reach: "Calibration", intro: "Introduction", rep: "Praise", hold: "Hold",
   count: "Count", coach: "Coaching", ai: "Leena (AI)", guide: "Demonstration", system: "System", celebrate: "Celebration",
@@ -65,35 +69,52 @@ export default function SessionReplay({ rec, video }: { rec: Recording; video: {
 
   // ── Leena's voice: each line's audio, fetched once (as the signed-in physio) and played at its moment ──
   const cache = useRef(new Map<string, Promise<string | null>>());
-  const audioRef = useRef<{ a: HTMLAudioElement; line: VoiceEntry } | null>(null);
+  const audioRef = useRef<{ a?: HTMLAudioElement; u?: SpeechSynthesisUtterance; line: VoiceEntry } | null>(null);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const audioFor = useCallback((text: string) => {
     let p = cache.current.get(text);
     if (!p) {
       p = fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: forSpeech(text) }) })
-        .then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : (setVoiceNote(`Leena's voice couldn't be played (${r.status}); her words are shown instead.`), null)))
+        .then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : (setVoiceNote(`The natural voice couldn't be had (${r.status}): the browser's own voice says her lines.`), null)))
         .catch(() => null);
       cache.current.set(text, p);
     }
     return p;
   }, []);
-  useEffect(() => () => { audioRef.current?.a.pause(); for (const p of cache.current.values()) void p.then((u) => u && URL.revokeObjectURL(u)); }, []);
-  const stopAudio = useCallback(() => { audioRef.current?.a.pause(); audioRef.current = null; }, []);
+  useEffect(() => () => { audioRef.current?.a?.pause(); if (typeof window !== "undefined") window.speechSynthesis?.cancel(); for (const p of cache.current.values()) void p.then((u) => u && URL.revokeObjectURL(u)); }, []);
+  const stopAudio = useCallback(() => {
+    audioRef.current?.a?.pause(); audioRef.current = null;
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+  }, []);
+  // v0.119.0 (the owner: "since we moved to system voice, we dont hear leena in physio recording"): /api/tts refused
+  // (no OpenAI credits), so every line was silent while her mouth moved. The browser's voice says it instead, from the
+  // start of the line (it can't start part way in), if the clock is still near its start.
+  const male = useMemo(() => voice.some((l) => /\bShawn\b/.test(l.text)), [voice]);
+  const sayInBrowser = useCallback((line: VoiceEntry, off: number, rate: number) => {
+    const ss = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+    if (!ss || off > BROWSER_LATE_MS) return;
+    const u = new SpeechSynthesisUtterance(forSpeech(line.text));
+    u.rate = Math.max(0.5, Math.min(2, rate)) * 0.95;
+    const v = pickVoice(ss.getVoices(), male ? "male" : "female");
+    if (v) u.voice = v;
+    audioRef.current = { line, u };
+    ss.speak(u);
+  }, [male]);
   // The line's audio from where the clock is in it (its times are real time, so at speed x the audio plays at x too).
   const startLine = useCallback((line: VoiceEntry, rate: number) => {
     stopAudio();
     void audioFor(line.text).then((url) => {
-      if (!url) return;
       // v0.73.2: a moment early still starts it (from 0); only a moment that passed while it was fetched skips it.
       const off = startOffset(line, atRef.current);
       if (off === null || (audioRef.current && audioRef.current.line !== line)) return;
+      if (!url) { sayInBrowser(line, off, rate); return; }
       const a = new Audio(url);
       a.playbackRate = Math.max(0.5, Math.min(2, rate));
       a.currentTime = Math.max(0, off / 1000);
       audioRef.current = { a, line };
       void a.play().catch(() => {});
     });
-  }, [audioFor, stopAudio]);
+  }, [audioFor, stopAudio, sayInBrowser]);
 
   // ── The clock ──
   useEffect(() => {
