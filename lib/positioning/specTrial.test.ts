@@ -34,5 +34,5 @@ describe("trying a positioning spec on the recordings (v0.101.0)", () => {
       expect(r.before).toBe(scoreOpening(rec).placedAt);
       if (r.before !== null && r.after !== null) expect(r.after).toBeGreaterThanOrEqual(r.before - 30000);
     }
-  });
+  }, 30000); // every recording, replayed three times: about 5 s on its own, more in the full run
 });

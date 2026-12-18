@@ -607,6 +607,18 @@ describe("v0.104.1 (run A-22AEC991): out of place during the check", () => {
     expect(paused.stage).toBe("done");
     expect(paused.result().peak).toBeGreaterThan(115);
   });
+  it("v0.118.0 (run A-22AEC991, the fourth): back in place late in the wait for a lift, there is still time to lift", () => {
+    const c = brief();
+    run(c, seg(30, 30, 22000));                      // waiting for the lift, 22 s in
+    expect(c.stage).not.toBe("done");
+    c.pause(8000);                                    // out of place for 8 s
+    run(c, seg(30, 30, 2500), S, 30000);              // back: 24.5 s of seen waiting, the old give-up was at 25 s
+    run(c, seg(30, 30, 3000), S, 32500);
+    expect(c.stage).not.toBe("done");
+    run(c, seg(30, 30, 6000), S, 35500);              // ten seconds after coming back with no lift: carries on without it
+    expect(c.stage).toBe("done");
+    expect(c.result().skipped).toBe("no_lift");
+  });
   it("lost mid-hold: the hold starts again when they're back", () => {
     const c = brief();
     run(c, [...seg(30, 30, 500), ...seg(30, 120, 1000), ...seg(120, 120, 1500)]);

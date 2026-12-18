@@ -38,7 +38,8 @@ export function scoreOpening(rec: Recording): OpeningScore {
     let since: number | null = null;
     for (const d of frames) {
       const t = d.frame.timestamp - t0;
-      if (measurable(d.frame.personDetected ? d.frame : null, setup)?.ok) since ??= t; else since = null;
+      // v0.118.0: the placing rule, room where the hand rests included.
+      if (measurable(d.frame.personDetected ? d.frame : null, setup, undefined, { rest: true })?.ok) since ??= t; else since = null;
       if (since !== null && t - since >= STEADY_MS) { measurableAt = since; break; }
     }
   }

@@ -2961,3 +2961,25 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   when you're ready." came 8 s late, after the next instruction. A re-entry's resume line now goes unsaid if the voice is
   still busy `RESUME_LATE_MS` (3 s) after placement, and the log notes it.
 - Not changed: a hand resting under the chin during the exercise's rest step was learned as a 15° rest.
+
+## Room for the resting hand, a lift after coming back, the browser voice (v0.118.0, run A-22AEC991 the fourth, the owner: "review the logs and positioning")
+
+- The camera looked down on the patient from above (shoulders 60% of the way down the picture, hips and resting hands below
+  it). Placing said "tilt the camera down" for 30 s, then placed them when a hand was raised to the face for a moment:
+  `measurable` saw the whole arm, so the framing complaint became advice. With the hand back in the lap on the bottom
+  edge, the placement was lost and found five times in four minutes, the calibration's rest step never got still, and
+  the calibration ran out of time. Placing now also needs room where the hand rests (`measurable(…, { rest: true })`:
+  `REST_REACH` (1.5) upper arms below the shoulder, inside the picture), however the hand is held. Once placed, `armLost`
+  still reads only what is seen.
+  - Replayed over every arm recording: A-22AEC991-0d placed at 118 s instead of 30 s, lost 3 times instead of 5 (each
+    time leaning in after a rep). Three others place later, once the patient had moved back and the hips came into view
+    (A-635414C9-0 9 → 38 s, A-25DE63B1-0 28 → 37 s, A-C6F01AAD-0b 11 → 16 s); A-22AEC991-0b (elbows on the bottom edge
+    throughout) is no longer placed. The rest move by under 3 s.
+- Placed again 23 s into the wait for a lift, "That's better" was followed at once by "I didn't see your left arm lift".
+  `ReachCheck.pause` now leaves at least `RESUME_GRACE_MS` (10 s) to lift.
+- The arm-lost line was 9.5 s ("I can't see your left arm properly any more…"); it is now "Sit back a little, so I can
+  see your left hand." (seen by the camera it is nearly always leaning in).
+- The natural voice was off (no OpenAI credits). Chrome's own voice goes quiet on a line over about 15 s and never says
+  it ended: the 320-character greeting held the camera back for 57 s, until the director's watchdog. The browser voice
+  now says a long line a sentence or so at a time (`speechChunks`, lib/voice/forSpeech.ts, chunks of at most 160
+  characters).

@@ -27,7 +27,7 @@ export function placeFrame(flow: SessionFlow, tracker: PositionTracker, frame: P
   // v0.100.0: unless the clinic's positioning spec says framing must be right too.
   if (!assessment.ok && assessment.issue && ADVISORY.has(assessment.issue.id) && !flow.placement.handsCut &&
       (setup.spec?.framingAdvice ?? true)) {
-    const m = measurable(frame, setup);
+    const m = measurable(frame, setup, undefined, { rest: true });
     if (m?.ok) assessment = { ok: true, issue: null, body: m.body, advice: assessment.issue };
   }
   // v0.100.0: the points the clinic's positioning spec asks for beyond the floor (the head, the feet…) must be in view.
