@@ -26,7 +26,7 @@ import PositionGuideOverlay, { POSITION_ICON, POSITION_COLOR } from "@/component
 import { positioningSteps } from "@/lib/positioning/positioningSteps";
 import { drawArmLabel, drawReachGuide, reachLineY, handTargetPoint, drawHandTarget, handOffset, medianOffset, targetFromOffset } from "@/lib/pose/reachGuide";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { RepCoach, wrongArmLines, wrongLegLines, wrongWayLines } from "@/lib/coaching/repCoach";
+import { RepCoach, pathAgainLine, wrongArmLines, wrongArmMirrorLine, wrongLegLines, wrongWayLines } from "@/lib/coaching/repCoach";
 import { bothKnees } from "@/lib/biomechanics/legReach";
 import { guidePhase } from "@/lib/session/guidePhase";
 import { HandsCutWatch } from "@/lib/positioning/handsCut";
@@ -2880,7 +2880,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
       [SCAN_START_LINE, SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_STILL_LINE, SCAN_STILL_AGAIN_LINE, REST_FIRST_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
-      [...wrongArmLines("right"), ...wrongArmLines("left"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left"), armUpLine("left"), armUpLine("right")].forEach((t) => lines.add(t));
+      [...wrongArmLines("right"), ...wrongArmLines("left"), wrongArmMirrorLine("right"), wrongArmMirrorLine("left"), pathAgainLine("forward", "right"), pathAgainLine("side", "right"), pathAgainLine("side", "both"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left"), armUpLine("left"), armUpLine("right")].forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => (q.prescription.id ?? "").startsWith("standing_side_bend"))) SIDE_BEND_LINES.forEach((t) => lines.add(t));
       if (coachRef.current.struggleOn) STRUGGLE_LINES.forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => q.prescription.brief?.ceiling != null)) HIGH_ENOUGH_LINES.forEach((t) => lines.add(t));

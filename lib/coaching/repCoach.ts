@@ -60,7 +60,9 @@ export const DOWN_AFTER_MS = 1200;     // still up this long after the rep count
 export const FAST_DROP_MS = 700;       // from counted to down quicker than this...
 export const FAST_DROPS = 2;           // ...this many reps running -> "lower it a little more slowly"
 export const WRONG_ARM_RISE_DEG = 30;  // the other arm this far above its rest = it's being lifted
-export const WRONG_ARM_PERSIST_MS = 400; // quicker than other form cues: it's an obvious mistake
+// v0.120.0 (run A-635414C9): 400 ms called flickers (0.0 s and 0.5 s lifts, one while turned side on) and the line was
+// cut "no longer true" at once; the real wrong lifts lasted 1.4 s and more.
+export const WRONG_ARM_PERSIST_MS = 700; // quicker than other form cues: it's an obvious mistake
 export const WRONG_ARM_MIN_GAP_MS = 2000;
 // v0.45.1 (run A-F5D18BAB: no word when the other knee was straightened, "Leena goes into chaos"). Leg extensions
 // are judged on the other knee's interior angle; side on the far knee is noisier, so the margin and the wait are larger.
@@ -87,6 +89,16 @@ export function wrongArmLines(side: "right" | "left"): string[] {
     `Oops, other arm! Rest your ${other} arm and lift your ${side} one.`,
     `Not that one, that's your ${other} arm. Your ${side} arm, please.`,
   ];
+}
+/** v0.120.0 (run A-635414C9: the left arm went up four times in a right-arm set): from the second call in a set, which
+ *  arm, as they see it on the screen (the picture is a mirror). Exported for preloading. */
+export function wrongArmMirrorLine(side: "right" | "left"): string {
+  return `Your ${side} arm is the one on the ${side} of the screen, like a mirror. Lift that one.`;
+}
+/** v0.120.0: the second lift in a row that went the wrong way, said another way. Exported for preloading. */
+export function pathAgainLine(movement: string | undefined, side: string | undefined): string {
+  if (movement === "side") return side === "both" ? "Out to your sides, like wings, not in front." : "Out to your side, like a wing, not in front.";
+  return "Still out to the side. Reach straight towards the screen, as if pointing at me.";
 }
 /** The wrong-leg call in leg extensions (v0.45.1). Exported for preloading. */
 export function wrongLegLines(side: "right" | "left"): string[] {
@@ -139,7 +151,9 @@ export class RepCoach {
   private againForRep = -1;
   private planeCued = false; // "in front of you" was said during this lift
   private pathCued = false;  // "that went out to the side" was said for this lift
+  private pathRun = 0;       // v0.120.0: lifts in a row that went out to the side (called out)
   private wrongArmCalls = 0; // wrong-arm calls since the right arm last lifted
+  private wrongArmSet = 0; // v0.120.0: wrong-arm calls in this set
   private oppRest: number | null = null;  // where the other arm rests
   private oppResettle: Resettle = null;   // a steady higher reading becoming the new rest (v0.19.1)
   private wrongArmSince: number | null = null;
@@ -174,8 +188,10 @@ export class RepCoach {
     this.lastSaid = {};
     this.againForRep = -1;
     this.wrongArmCalls = 0;
+    this.wrongArmSet = 0;
     this.planeCued = false;
     this.pathCued = false;
+    this.pathRun = 0;
     this.oppRest = null;
     this.oppResettle = null;
     this.wrongArmSince = null;
@@ -277,9 +293,11 @@ export class RepCoach {
     if (this.wrongArmNow && !backedOff && (newEpisode || this.can("wrongArm", now))) {
       this.wrongArmEpisode = true;
       this.wrongArmCalls++;
+      this.wrongArmSet++;
       const other = i.side === "right" ? "left" : "right";
       return this.say("wrongArm", now, leg
         ? `That's your ${other} leg. Rest it down and straighten your ${i.side} leg.`
+        : this.wrongArmSet > 1 ? wrongArmMirrorLine(i.side as "right" | "left")
         : `That's your ${other} arm. Rest it down and lift your ${i.side} arm.`);
     }
 
@@ -313,12 +331,20 @@ export class RepCoach {
       if (!this.pathCued && now - (this.pathSince ?? now) >= FORM_PERSIST_MS) {
         this.pathCued = true;
         this.planeCued = false;
+        // v0.120.0 (run A-635414C9: "That's out to the side. Lower your arm, and lift it forward, in front of you." three
+        // lifts running, 6.7 s each): the second lift in a row hears it put another way; after that she stops repeating
+        // it until a lift goes the right way (the brain is asked about a repeated fault).
+        this.pathRun += 1;
+        if (this.pathRun > 2) return null;
+        if (this.pathRun === 2) return this.say("plane", now, pathAgainLine(i.movement, i.side));
         return this.say("plane", now, i.movement === "side"
           ? (i.side === "both" ? "That's in front of you. Lower your arms, and lift them out to the sides." : "That's in front of you. Lower your arm, and lift it out to the side.")
           : "That's out to the side. Lower your arm, and lift it forward, in front of you.");
       }
       return null;
     }
+    // A lift held the right way ends the run of side lifts.
+    if (i.phase === "holding" && i.wrongPath === false) this.pathRun = 0;
     this.planeSince = active && i.wrongPlane ? (this.planeSince ?? now) : null;
     if (this.planeSince !== null && now - this.planeSince >= FORM_PERSIST_MS && this.can("plane", now)) {
       this.planeCued = true;

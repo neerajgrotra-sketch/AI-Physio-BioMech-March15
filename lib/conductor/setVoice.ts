@@ -14,7 +14,8 @@
 //    again" at rest; it waits for its phase up to `maxWaitMs`, and is dropped if the phase has gone when it would start;
 //  - one waiting line per kind (the newest); the highest rank that fits goes first; corrections, the hold count and
 //    praise may cut a lower line, the rest wait for quiet;
-//  - a rep counted or missed ends the attempt's own lines (the hold count, cues for the lift);
+//  - a rep counted or missed ends the attempt's own lines (the hold count, cues for the lift), a count still being said
+//    included (v0.120.0);
 //  - a remark (the AI, the brain) isn't said within `REMARK_AFTER_MS` of a correction or cue (it said the same fault
 //    again in other words), and the guide's narration only when nothing else from the set is waiting or just said.
 // ============================================================
@@ -220,6 +221,10 @@ export class SetVoice {
       else p.overSince = null;
     }
     if (!why && p.kind === "correction" && !p.whileHeld && s.phase === "holding") why = "they are doing it right: the hold started";
+    // v0.120.0 (run A-635414C9: the browser's voice takes 4.2 s for "Hold… 2… 1.", the hold 2 s): the count went on past
+    // the counted rep, and the praise waited behind it and expired, six times ("That's your best yet!" among them). The
+    // attempt it counted for is over: it stops, and the praise is said.
+    if (!why && p.kind === "hold" && p.attempt < this.attempt) why = "the hold is over: the rep ended";
     if (!why) return null;
     this.playing = null;
     this.events.push({ what: "dropped", kind: p.kind, text: p.text, why: `cut while being said: ${why}` });

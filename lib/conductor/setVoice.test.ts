@@ -293,3 +293,38 @@ describe("round 7 (v0.108.3): a correction stops once it's no longer true", () =
     expect(v.stale(m(600, "holding", { voiceBusy: true }))?.source).toBe("correction");
   });
 });
+
+describe("v0.120.0 (run A-635414C9): the praise isn't lost behind a slow hold count", () => {
+  // The browser's voice took 4.2 s for "Hold… 2… 1." (a 2 s hold); the praise waited behind it and expired, six times.
+  const SLOW = "Hold it there… two… and one… that's it, nice and steady, keep it there.";  // ~4.8 s in Pretend
+  it("the rep counts mid-count: the count stops and the praise is heard", () => {
+    let now = 0;
+    const eng = new Pretend(() => now);
+    const voice = new SpeechDirector(eng, () => now);
+    voice.setStage("exercise");
+    const heard: string[] = []; const cut: string[] = [];
+    voice.setLogger((ev, _s, text) => { if (ev === "said") heard.push(text); if (ev === "cut") cut.push(text); });
+    const v = new SetVoice();
+    for (now = 0; now <= 8000; now += 33) {
+      eng.run(now); voice.tick();
+      if (now === 0) v.propose({ kind: "hold", text: SLOW }, now);
+      if (now >= 2000 && now < 2033) { v.attemptEnded(now, true); v.propose({ kind: "praise", text: "That's your best yet! Brilliant." }, now); }
+      const moment: SetMoment = { now, inSet: true, phase: now < 2000 ? "holding" : now < 3500 ? "lowering" : "ready", held: false, voiceBusy: voice.busy(), exercise: 0 };
+      const c = v.stale(moment);
+      if (c) voice.stopOwn([c.source], c.why);
+      const out = v.step(moment);
+      if (out) voice.say({ source: out.line.source ?? DEFAULT_SOURCE[out.line.kind], text: out.line.text, interrupt: ["correction", "hold", "praise"].includes(out.line.kind), stillWanted: out.stillWanted });
+    }
+    expect(heard).toEqual([SLOW, "That's your best yet! Brilliant."]);
+    expect(cut).toContain(SLOW);
+  });
+  it("a count still being said for the current attempt is not cut", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "hold", text: "Hold… 2… 1." }, 0);
+    expect(v.step(m(0, "holding"))).not.toBeNull();
+    expect(v.stale(m(500, "holding", { voiceBusy: true }))).toBeNull();
+    v.attemptEnded(1000, true);
+    expect(v.stale(m(1033, "lowering", { voiceBusy: true }))?.source).toBe("hold");
+  });
+});
+
