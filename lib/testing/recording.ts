@@ -31,7 +31,8 @@ export const REC_LANDMARKS: LandmarkName[] = [
   "right_elbow", "left_wrist", "right_wrist", "left_hip", "right_hip", "left_knee", "right_knee", "left_ankle", "right_ankle",
 ];
 
-export const FLAG = { person: 1, positioned: 2, repHold: 4, frozen: 8 } as const;
+// v0.125.0: `people` (not sure who the patient is) apart from `frozen`; before, `frozen` held both.
+export const FLAG = { person: 1, positioned: 2, repHold: 4, frozen: 8, people: 16 } as const;
 
 export type RecEvent = { t: number; kind: "rep" | "fail"; reason?: string | null };
 
@@ -93,9 +94,9 @@ export class Recorder {
   get eventCount() { return this.rec.live.events.length; }
 
   frame(nowMs: number, f: PoseFrame, w: { right: Arm3D | null; left: Arm3D | null },
-    gates: { positioned: boolean; repHold: boolean; frozen: boolean }) {
+    gates: { positioned: boolean; repHold: boolean; frozen: boolean; people?: boolean }) {
     const flags = (f.personDetected ? FLAG.person : 0) | (gates.positioned ? FLAG.positioned : 0) |
-      (gates.repHold ? FLAG.repHold : 0) | (gates.frozen ? FLAG.frozen : 0);
+      (gates.repHold ? FLAG.repHold : 0) | (gates.frozen ? FLAG.frozen : 0) | (gates.people ? FLAG.people : 0);
     const row: number[] = [Math.round(nowMs - this.t0), flags, f.sourceWidth ?? 0, f.sourceHeight ?? 0];
     for (const name of REC_LANDMARKS) {
       const p = f.landmarks[name];
@@ -123,6 +124,8 @@ export type DecodedFrame = {
   positioned: boolean;
   repHold: boolean;
   frozen: boolean;
+  /** v0.125.0: not sure who the patient is (false in older recordings, where `frozen` held it). */
+  people: boolean;
 };
 
 export function decodeFrames(rec: Recording): DecodedFrame[] {
@@ -143,6 +146,7 @@ export function decodeFrames(rec: Recording): DecodedFrame[] {
       positioned: (flags & FLAG.positioned) !== 0,
       repHold: (flags & FLAG.repHold) !== 0,
       frozen: (flags & FLAG.frozen) !== 0,
+      people: (flags & FLAG.people) !== 0,
     };
   });
 }

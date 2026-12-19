@@ -20,6 +20,7 @@ import { applyWorld3DForm, type Arm3D } from "@/lib/biomechanics/world3d";
 import { decodeFrames, type Recording, type RecEvent } from "@/lib/testing/recording";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
 import { RestFirst, restFirstApplies } from "@/lib/session/scanHold";
+import { StallWatch, type HoldReason, type StallEvent } from "@/lib/session/stallWatch";
 import { RestSettle, applySettled } from "@/lib/engine/restSettle";
 import { applyThresholds, calibrateThresholds, calibrationKindFor, FeatureSpikeFilter } from "@/lib/engine/calibration";
 import type { ExercisePrescription } from "@/lib/types/exercise";
@@ -45,6 +46,8 @@ export function replay(
     world3d?: (i: number) => { right: Arm3D | null; left: Arm3D | null };
     repHold?: (i: number) => boolean;
     frozen?: (i: number) => boolean;
+    /** v0.125.0: not sure who the patient is (the stall watchdog may let it go), and people besides the patient. */
+    people?: (i: number) => boolean;
     /** v0.104.0 (docs/LEENA.md M3): each frame's features once the loop's steps have run, for the calibration replay.
      *  Reading only: it changes nothing here. */
     onFrame?: (i: number, f: ReturnType<typeof smoothMovementFeatures>, ctx: {
@@ -53,7 +56,12 @@ export function replay(
 ) {
   const positioned = opts.positioned ?? (() => true);
   const repHold = opts.repHold ?? (() => false);
-  const frozen = opts.frozen ?? (() => false);
+  const frozenOnly = opts.frozen ?? (() => false);
+  const people = opts.people ?? (() => false);
+  // v0.125.0, as in the loop: the stall watchdog (lib/session/stallWatch.ts).
+  const stall = new StallWatch();
+  const stalls: Array<StallEvent & { t: number }> = [];
+  const frozen = (i: number) => frozenOnly(i) || (people(i) && !stall.released("people"));
   const p: ExercisePrescription = structuredClone(prescription);
   let rep = createInitialRepState();
   const history = new FeatureHistory(5);
@@ -136,8 +144,20 @@ export function replay(
     // v0.53.2: a knee exercise done standing doesn't count (lib/interpreter/seatedGuard.ts), as in the loop.
     const standing = seatedGuard.update(now, f.thighDrop ?? null);
     // v0.63.3, as in the loop: a knee exercise starts only from rest (lib/session/scanHold.ts).
-    const restBlock = restFirst.update(now, !positioned(i) || repHold(i) || !calibrated || frozen(i) || standing,
+    const restRule = restFirst.update(now, !positioned(i) || repHold(i) || !calibrated || frozen(i) || standing,
       out.activeMetricValue, p.startThreshold, restFirstApplies(p.target.metric)) && rep.phase === "ready";
+    const firstRep = rep.phase === "ready" && rep.repCount === 0;
+    const holds: HoldReason[] = [];
+    if (firstRep && !positioned(i)) holds.push("placement");
+    if (firstRep && repHold(i)) holds.push("repHold");
+    if (firstRep && !calibrated) holds.push("calibration");
+    if (frozenOnly(i)) holds.push("away");
+    if (standing) holds.push("standing");
+    if (people(i)) holds.push("people");
+    if (restRule) holds.push("restFirst");
+    const trying = out.repState.phase !== "ready" && out.repState.phase !== "complete";
+    for (const e of stall.update(now, holds, trying, 0)) stalls.push({ ...e, t: now });
+    const restBlock = restRule && !stall.released("restFirst");
     rep = (frozen(i) || standing) && rep.phase !== "complete" ? dropRepInProgress(rep)
       : gateClosed || restBlock ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false, abdPath: out.repState.abdPath } : out.repState;
     // v0.71.0, as in the loop: the resting place follows the patient after each rep (lib/engine/restSettle.ts).
@@ -164,7 +184,7 @@ export function replay(
     if (rep.phase === "complete" && completeAt === null) completeAt = now;
   }
 
-  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, bends, struggles, settles, metric, sides, readings, elbow3d, coach, verdicts, lineNotes: lineWatch.all(), prescription: p, view: view.currentView() };
+  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, stalls, stallTotals: stall.totals(), bends, struggles, settles, metric, sides, readings, elbow3d, coach, verdicts, lineNotes: lineWatch.all(), prescription: p, view: view.currentView() };
 }
 
 /** A timeline of [durationMs, value-or-function-of-progress] segments, sampled at `fps`. */
@@ -206,6 +226,7 @@ export function replayRecording(rec: Recording, opts: {
     positioned: (i) => d[i].positioned,
     repHold: (i) => d[i].repHold,
     frozen: (i) => d[i].frozen,
+    people: (i) => d[i].people,
     world3d: (i) => d[i].world3d,
     onFrame: opts.onFrame,
   });
