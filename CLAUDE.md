@@ -3094,3 +3094,12 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Still reading names: about 70 checks in 22 other files. The live session's (sessionLedger, sessionPlan, brief,
   precautions, positioningSpec, seatedGuard, guidePhase, useInferenceLoop, sideBendFlow) are proposed as R4b; the
   rest are reports and the portal.
+
+## v0.123.1 — the hold's count keeps time (run A-C6F01AAD, the owner: "Hold countdowns are broken now, all it says 3, or 2")
+
+- v0.121.0 said the count as beats, but each number waited for the browser to report the last one ended. Chrome reports
+  that about half a second late, so "2" came at about 2 s, "1" at about 3 s, and the rep's end (3 s) cut it, every rep.
+- Now (`sayBeats` in lib/voice/voice.ts) each number is asked for on its own second from when the line was handed over
+  (`beatAt`), whatever the browser says; a number still playing just queues the next. The line ends with the last
+  number. The numbers are said alone ("3", "2", "1"; 5 to 1 for 5 s holds), without "Hold," in front.
+- countdown.test.ts plays it against a voice that reports ends late (the old way fails it).
