@@ -59,6 +59,7 @@ export type Recording = {
     easeFloorPct?: number; // v0.78.0
     struggleOn?: boolean; // v0.88.0 (absent before: off)
     bendArmUp?: boolean; // v0.111.0 (absent before: off)
+    bendArmOver?: boolean; // v0.124.0 (absent before: off)
   };
   frames: number[][];
   live: { events: RecEvent[]; repCount: number };

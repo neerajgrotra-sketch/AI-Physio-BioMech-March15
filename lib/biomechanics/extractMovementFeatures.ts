@@ -253,6 +253,8 @@ export function emptyMovementFeatures(): MovementFeatures {
     leftWristAboveShoulder: false,
     rightWristToShoulderDy: null,
     leftWristToShoulderDy: null,
+    rightWristOverHead: null,
+    leftWristOverHead: null,
     hipCenterY: null,
     hipHeightNormalized: null,
     kneeAngleLeft: null,
@@ -334,6 +336,11 @@ export function extractMovementFeatures(frame: PoseFrame): MovementFeatures {
   const leftWristAboveShoulder = !!(lWr && lSh && lWr.y < lSh.y);
   const rightWristToShoulderDy = rWr && rSh ? round3(rSh.y - rWr.y) : null;
   const leftWristToShoulderDy = lWr && lSh ? round3(lSh.y - lWr.y) : null;
+  // v0.124.0: the wrist above the head, for a side bend's reach "up and over" (lib/exercises/bendArm.ts).
+  const torsoH = lSh && rSh && lHip && rHip ? Math.abs((lHip.y + rHip.y) / 2 - (lSh.y + rSh.y) / 2) : 0;
+  const overHead = (w: P | null) => (w && nose && torsoH > 0.02 ? round3((nose.y - w.y) / torsoH) : null);
+  const rightWristOverHead = overHead(rWr);
+  const leftWristOverHead = overHead(lWr);
 
   // ── Trunk ─────────────────────────────────────────────────
   // Shoulder tilt: how far the shoulder line is from level, 0..90°.
@@ -425,6 +432,8 @@ export function extractMovementFeatures(frame: PoseFrame): MovementFeatures {
     leftWristAboveShoulder,
     rightWristToShoulderDy,
     leftWristToShoulderDy,
+    rightWristOverHead,
+    leftWristOverHead,
     hipCenterY,
     hipHeightNormalized,
     kneeAngleLeft,

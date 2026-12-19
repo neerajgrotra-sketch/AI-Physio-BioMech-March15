@@ -71,6 +71,10 @@ export type MovementFeatures = {
 
   rightWristToShoulderDy: number | null;
   leftWristToShoulderDy: number | null;
+  /** v0.124.0: how far the wrist is above the nose, in torso lengths (shoulders' middle to hips' middle, picture
+   *  height); null without the wrist, nose, shoulders or hips. Over the head is about 0.5 and more. */
+  rightWristOverHead?: number | null;
+  leftWristOverHead?: number | null;
 
   // LOWER BODY
 

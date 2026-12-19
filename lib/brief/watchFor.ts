@@ -52,6 +52,10 @@ export const WATCH: WatchItem[] = [
     for: ["knee_extension"], detect: ["failed_height"] },
   { id: "hands_push", label: "Pushing up with the hands", patient: "standing up without pushing on your hands, if it's safe", ai: "pushing on the thighs or chair to stand; cue, only if safe for them: arms crossed, lean forward, push through the legs",
     for: ["sit_to_stand"], detect: [] },
+  // v0.124.0 (the owner: "it should be a setting in the exercise"): ticked, the hold runs only with the hand over the
+  // head (lib/exercises/bendArm.ts bendArmOver); unticked, the clinic's Coach Lab setting decides (above the shoulder).
+  { id: "arm_over", label: "Arm not up and over the head", patient: "reaching your arm up and over your head", ai: "the reaching arm (the one opposite the lean) not going up over the head, the hand by the ear or lower; cue: reach that arm up and over your head as you lean",
+    for: ["standing_side_bend"], detect: ["failed_form"] },
   { id: "twisting", label: "Twisting instead of bending sideways", patient: "bending straight to the side", ai: "the trunk twisting or bending forward instead of straight to the side; cue: slide the hand down the side of the leg",
     for: ["standing_side_bend"], detect: [] },
 ];
@@ -71,7 +75,7 @@ const DEFAULTS: Array<[string, string[]]> = [
   ["shoulder_abduction", ["in_front", "bent_elbow", "shoulder_hiking"]],
   ["knee_extension", ["knee_not_straight", "trunk_lean"]],
   ["sit_to_stand", ["hands_push", "rushing"]],
-  ["standing_side_bend", ["twisting"]],
+  ["standing_side_bend", ["arm_over", "twisting"]],
 ];
 const defaultsFor = (slug: string) => DEFAULTS.find(([p]) => slug.startsWith(p))?.[1] ?? [];
 

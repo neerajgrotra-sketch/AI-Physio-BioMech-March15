@@ -3113,3 +3113,18 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   forgets the build and learns it again once the patient is placed in the new position (not while they turn or sit);
   meanwhile a return is taken as without 3D. Without a change of position a differently built person in the chair is
   still a stranger (the v0.79.0 tests stand, and a new one checks it).
+
+## v0.124.0 — side bends: "arm up and over the head" per exercise (run A-C6F01AAD, the owner: "leena did not care if the arm was proper over the head.. it should be a setting in the exercise")
+
+- The v0.111.0 check only needed the reaching hand above its shoulder: the run's side bends counted with the hand by the
+  ear. New Watch for item `arm_over` ("Arm not up and over the head", lib/brief/watchFor.ts), ticked by default for
+  side bends on Assign Protocol; the rulebook's `arm_up` fault points at it.
+- Ticked, the form's `bendArmOver` is on for that exercise (SessionRunner `applyForms`, from `brief.watch`) and the hold
+  runs only while the hand is over the head: `bendArmOver` (lib/exercises/bendArm.ts), the new `WristOverHead` features
+  (the wrist above the nose, in torso lengths) at least `OVER_HEAD` (0.55). Full reaches in the recordings held 0.6-0.9
+  and all still count; the run's 0.07-0.5 none. A miss is `failed_form` with "Reach your left arm up and over your head
+  as you lean.", counted on the result as the Watch for item. `bendArmOk` picks the check: over the head (the tick),
+  above the shoulder (the Coach Lab's `bendArmUp`), or none.
+- Protocols assigned before this keep their saved Watch for list (no arm_over), so they keep the Coach Lab's
+  above-the-shoulder check until the physio ticks it.
+- bendArmOver.test.ts: the run's side bends count 0 with the tick (6 without), full reaches the same either way.

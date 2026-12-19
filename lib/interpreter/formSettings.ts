@@ -34,6 +34,10 @@ export type FormSettings = {
   /** v0.111.0: a side bend's hold runs only while the arm opposite the lean is up and over (lib/exercises/bendArm.ts).
    *  Off by default, so recordings made before it replay as they ran; the session sets it from the Coach Lab. */
   bendArmUp: boolean;
+  /** v0.124.0 (run A-C6F01AAD, the owner: "leena did not care if the arm was proper over the head.. it should be a
+   *  setting in the exercise"): this exercise's Watch for list has "arm_over": the reaching hand must be over the head
+   *  (bendArmOver), not just above the shoulder. Set per exercise by the session from the physio's ticks. */
+  bendArmOver?: boolean;
 };
 
 // 0 = straight in front, 90 = straight out to the side. 75 accepts the slightly outward lift many patients have (was
@@ -90,6 +94,7 @@ export function makeForm(p: Partial<FormSettings> = {}): FormSettings {
     easeFloorPct: Math.max(50, Math.min(100, num(p.easeFloorPct) ?? EASE_FLOOR_PCT)),
     struggleOn: p.struggleOn === true,
     bendArmUp: p.bendArmUp === true,
+    bendArmOver: p.bendArmOver === true,
   };
 }
 
@@ -207,4 +212,5 @@ export const settingsOf = (f: FormSettings) => ({
   forwardRef: { ...f.forwardRef }, straightRef: { ...f.straightRef }, sideRef: { ...f.sideRef }, restSettleMs: f.restSettleMs, easeFloorPct: f.easeFloorPct,
   struggleOn: f.struggleOn,
   bendArmUp: f.bendArmUp,
+  bendArmOver: f.bendArmOver === true,
 });
