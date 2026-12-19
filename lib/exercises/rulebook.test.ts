@@ -20,10 +20,8 @@ const build = (slug: string, strings: Record<string, unknown> = {}) =>
 const sidesOf = (r: Rule) => SIDES.filter((s) => r.slugs[s]);
 
 /** The gaps the rulebook shows in today's behaviour, each to be closed in R2 (then removed from here). */
-const KNOWN_GAPS = [
-  // R2 (v0.122.0) gave the other arm and uneven arms and legs their own words. Left for R3 (the counting):
-  "shoulder_abduction bent_elbow: the watch list says failed_straight_arm, the counter doesn't check it",
-];
+// R2 (v0.122.0) gave the other arm and uneven arms and legs their own words; v0.123.0 checks Arm Out's elbow.
+const KNOWN_GAPS: string[] = [];
 
 function gaps(): string[] {
   const out: string[] = [];

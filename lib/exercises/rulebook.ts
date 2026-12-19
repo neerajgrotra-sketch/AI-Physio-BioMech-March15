@@ -154,8 +154,8 @@ export const RULEBOOK: Record<Movement, Rule> = {
       { id: "uneven_arms", watch: "uneven_arms", miss: "failed_bilateral_participation", sides: BOTH, detect: "one arm lagging the other (getBilateralParticipationOk)" },
       { id: "trunk_lean", watch: "trunk_lean", miss: "failed_balance", sides: ALL, detect: "torso lean past its rest + allowance (maxTorsoLeanDeg 15)" },
       { id: "short_hold", watch: "short_hold", miss: "failed_hold", sides: ALL, detect: "lowered before the hold was done" },
-      // The watch list says Arm Out detects a bent elbow (failed_straight_arm); the counter has no elbow check for it.
-      { id: "bent_elbow", watch: "bent_elbow", miss: null, sides: ALL, detect: "not checked by the counter in Arm Out (getFormIssue judges only the direction)" },
+      // v0.123.0 (the owner: "elbow check on"): checked by the counter, as in Arm Raise.
+      { id: "bent_elbow", watch: "bent_elbow", miss: "failed_straight_arm", sides: ALL, detect: "the elbow reads bent (rightElbowBent / leftElbowBent), after the direction" },
       { id: "shoulder_hiking", watch: "shoulder_hiking", miss: null, sides: ALL, detect: "watched by the AI in words only" },
       { id: "rushing", watch: "rushing", miss: null, sides: ALL, detect: "coached on the way down (repCoach slower), never a miss" },
     ],
@@ -168,6 +168,7 @@ export const RULEBOOK: Record<Movement, Rule> = {
     misses: {
       failed_height: height, failed_hold: holdW, failed_balance: balance, failed_isolation: isolation,
       failed_form: { from: "code", text: { right: "Take your arm out to the side, not in front of you.", left: "Take your arm out to the side, not in front of you.", both: "Take your arms out to the sides, not in front of you." } },
+      failed_straight_arm: straightArm,
       failed_bilateral_participation: unevenArms,
     },
   },

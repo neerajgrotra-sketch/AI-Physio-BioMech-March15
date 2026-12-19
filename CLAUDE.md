@@ -3073,3 +3073,11 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Every recording (80) replays identically: reps, misses to the millisecond, rest settles, stalled lifts.
 - Arm Out's bent elbow (the one gap left): turning the elbow check on for Arm Out, tried on the 24 Arm Out recordings,
   adds one miss and changes no rep count. Left off until the owner decides.
+
+## Arm Out checks the elbow (v0.123.0; the owner, 19 Dec: "Merge with elbow check on")
+
+- `getFormIssue` (lib/interpreter/movementInterpreter.ts): in Arm Out, after the direction ("in front"), a bent elbow
+  is a form issue as in Arm Raise: the hold waits, and a lift lowered with it is `failed_straight_arm` ("Keep your arm
+  straight, and lift it from the shoulder."). The rep coach already said "Keep your arm straight." in Arm Out.
+- The rulebook's Arm Out `bent_elbow` gives `failed_straight_arm`; its list of known gaps is empty.
+- Replays: of 24 Arm Out recordings, one miss changes (A-66952209-0: failed_hold → failed_straight_arm), no rep count.

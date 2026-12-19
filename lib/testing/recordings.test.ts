@@ -57,6 +57,9 @@ describe("recordings replay as they were counted", () => {
 // meant to change with a fix gets its new expectation here, keyed by file name.
 type Refs = { right: number | null; left: number | null };
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }> = {
+  // v0.123.0 (the owner: "elbow check on"): Arm Out checks the elbow; the 160 s miss (live: the hold) was held with the
+  // elbow bent. Still 6 reps.
+  "A-66952209-0-shoulder_abduction_left.json.gz": { repCount: 6, fails: ["failed_straight_arm"], why: "Arm Out checks the elbow" },
   // v0.121.0 (run A-22AEC991, the fifth): quick forward raises in Arm Out are judged (three samples through mid-range,
   // then past it), a lift begun on the way down starts a new path, and the way up is followed while the reps wait.
   // Live counted two forward raises (Right Arm Out) and one (Both Arms Out, made before the reps opened); now misses
