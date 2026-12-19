@@ -3190,3 +3190,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - The setup report (lib/session/setupReport.ts) shows it under the exercise, and STALL lines as "Let go: ...". 10 s or
   more of trying while held (`HEALTH_TRIED_S`) marks the exercise as a struggle and lists it at the top, so where a
   session stalled shows at a glance.
+
+## v0.127.0 — Leena explains when she can't get an exercise going (the owner, 19 Dec: "if Leena is not able to get the exercise started, having trouble, I need it to be able to explain and make a record and say it")
+
+- lib/session/stuckExplain.ts `StuckExplainer`, fed every frame by the live loop (and mirrored in replay.ts, `explains`):
+  - a hold has kept a trying patient from being counted for 10 s (`STUCK_TRIED_MS`, from the stall watchdog's
+    `triedTotals`): she says why and what she needs (`HOLD_LINES`: placement, calibration, her own talking, out of view,
+    checking the position, not sure who the patient is, rest first...). Standing in a seated exercise and safety have no
+    line (their own flows already speak).
+  - the reps are open and nothing has been counted or missed for 45 s (`NOT_STARTED_MS`), before the first rep: "I haven't
+    been able to count one yet. Let's try one together..."; the record says whether the movement ever reached the start line.
+  - One explanation at a time, at most every 30 s (`EXPLAIN_EVERY_MS`), the most basic hold first (`HOLD_ORDER`, the
+    others named in the record); each line is said at most twice an exercise (`SAY_MAX`), after that only recorded.
+- SessionRunner says it in the set (a correction that waits up to 8 s for her current line, not cutting it off) and logs
+  it as NOT COUNTING ("Couldn't get going: ..."; STUCK stays the set-up's own look, lib/setup/stuck.ts). The setup
+  report shows it under the exercise, marks the exercise as a struggle and lists it at the top.
+- Over the 89 local recordings it would have spoken 54 times, mostly holds while she talked and freezes.

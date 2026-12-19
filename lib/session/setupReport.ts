@@ -12,6 +12,7 @@
 //     while the patient was out of place, looks she took and lines she held back, and how it ended (learned or not).
 //   - Each exercise: what changed in the set-up mid-way (moved, turned, out of view, placed again) and the reps;
 //     v0.126.0: what held the reps and for how long while the patient tried (HEALTH), holds let go (STALL).
+//     v0.127.0: where she couldn't get an exercise going, what she said about it (NOT COUNTING).
 // Struggles are listed first: anything that took long, gave up, or where her look found nothing to do.
 // Pure: no React, no clock. Tested by setupReport.test.ts.
 // ============================================================
@@ -267,6 +268,13 @@ export function buildSetupReport(entries: ReportEntry[], coach = "Leena", male =
       continue;
     }
     if (c === "STALL") { add(exercise ?? now(), t, "problem", `Let go: ${m}`); continue; }
+    // v0.127.0 (lib/session/stuckExplain.ts): she couldn't get the exercise going, said why, and it was recorded.
+    if (c === "NOT COUNTING" && /^Couldn't get going: /.test(m)) {
+      const s = exercise ?? now();
+      add(s, t, "problem", m);
+      if (s && s.verdict === "smooth") s.verdict = "struggled";
+      continue;
+    }
     if (c === "COACHING" && /^Rep failed: /.test(m)) { const w = FAIL_WORDS[m.replace(/^Rep failed: /, "")] ?? m.replace(/^Rep failed: failed_/, ""); reps.missed.set(w, (reps.missed.get(w) ?? 0) + 1); continue; }
     if (c === "COACHING" && /^Rep completed event fired/.test(m)) { reps.counted += 1; continue; }
     if (c === "SESSION" && /^(Exercise complete|All exercises complete|Ended)/.test(m)) {
@@ -288,6 +296,7 @@ export function buildSetupReport(entries: ReportEntry[], coach = "Leena", male =
     if (s.kind === "placing" && (s.verdict === "struggled" || s.verdict === "unfinished")) struggles.push(`${s.title}: ${s.summary}`);
     if (s.kind === "calibration" && s.verdict === "gave_up") struggles.push(`${s.title}: gave up (${gaveUpWhy(s.summary)}); she used the standard settings.`);
     if (s.kind === "calibration" && s.verdict === "unfinished") struggles.push(`${s.title}: not finished.`);
+    for (const h of s.items.filter((i) => i.tone === "problem" && /^Couldn't get going: /.test(i.text))) struggles.push(`${s.title}: couldn't get going, ${h.text.replace(/^Couldn't get going: /, "")}.`);
     for (const h of s.items.filter((i) => i.tone === "problem" && /^Reps held: /.test(i.text))) struggles.push(`${s.title}: ${h.text.replace(/^Reps held: /, "the patient was trying while the reps were held: ")}.`);
     const blind = s.items.filter((i) => /found nothing she could act on/.test(i.text)).length;
     if (blind) struggles.push(`${s.title}: her look at the picture found nothing to act on ${blind === 1 ? "once" : `${blind} times`}.`);
