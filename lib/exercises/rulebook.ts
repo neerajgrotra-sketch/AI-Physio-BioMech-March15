@@ -203,7 +203,7 @@ export const RULEBOOK: Record<Movement, Rule> = {
     calibration: { kind: "none" },
     direction: null,
     faults: [
-      { id: "arm_up", watch: null, miss: "failed_form", sides: ONE, detect: "the arm opposite the lean not up and over (bendArmUp, when form.bendArmUp is on)" },
+      { id: "arm_up", watch: "arm_over", miss: "failed_form", sides: ONE, detect: "the arm opposite the lean not over the head (bendArmOver, when the exercise's Watch for list has arm_over), else not above its shoulder (bendArmUp, when the Coach Lab's bendArmUp is on)" },
       { id: "short_hold", watch: "short_hold", miss: "failed_hold", sides: ONE, detect: "came back up before the hold was done" },
       { id: "twisting", watch: "twisting", miss: null, sides: ONE, detect: "watched by the AI in words only" },
       { id: "rushing", watch: "rushing", miss: null, sides: ONE, detect: "coached on the way back up (repCoach slower), never a miss" },

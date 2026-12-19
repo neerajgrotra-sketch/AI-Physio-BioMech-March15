@@ -31,6 +31,26 @@ export function bendArmUp(f: Pick<MovementFeatures, "leftWristToShoulderDy" | "r
   return dy >= ARM_UP_DY;
 }
 
+/** v0.124.0 (run A-C6F01AAD): over the head, the wrist this many torso lengths above the nose. Full reaches in our
+ *  recordings held 0.6-0.9 (every one still counts); the run's hand-by-the-ear side bends 0.07-0.5 (none count). */
+export const OVER_HEAD = 0.55;
+
+/** Whether the reaching hand is over the head: true / false, or null when it can't be read (never a fault). */
+export function bendArmOver(f: Pick<MovementFeatures, "leftWristOverHead" | "rightWristOverHead">, lean: "left" | "right"): boolean | null {
+  const v = reachingArm(lean) === "left" ? f.leftWristOverHead : f.rightWristOverHead;
+  if (v === null || v === undefined) return null;
+  return v >= OVER_HEAD;
+}
+
+/** The arm check an exercise's settings ask for: over the head (its Watch for tick), above the shoulder (the clinic's
+ *  Coach Lab setting), or none. Null when it can't be read. */
+export function bendArmOk(f: Pick<MovementFeatures, "leftWristOverHead" | "rightWristOverHead" | "leftWristToShoulderDy" | "rightWristToShoulderDy">,
+  lean: "left" | "right", form: { bendArmUp: boolean; bendArmOver?: boolean }): boolean | null {
+  if (form.bendArmOver) return bendArmOver(f, lean);
+  if (form.bendArmUp) return bendArmUp(f, lean);
+  return true;
+}
+
 /** What the coach says when the reaching arm is down. */
 export function armUpLine(lean: "left" | "right"): string {
   return `Reach your ${reachingArm(lean)} arm up and over your head as you lean.`;

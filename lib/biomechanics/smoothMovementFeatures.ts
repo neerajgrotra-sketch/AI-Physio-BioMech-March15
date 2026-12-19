@@ -111,6 +111,8 @@ export function smoothMovementFeatures(history: MovementFeatures[]): MovementFea
     leftWristToShoulderDy: average(
       history.map((item) => item.leftWristToShoulderDy)
     ),
+    rightWristOverHead: average(history.map((item) => item.rightWristOverHead ?? null)),
+    leftWristOverHead: average(history.map((item) => item.leftWristOverHead ?? null)),
 
     hipCenterY: average(history.map((item) => item.hipCenterY)),
     hipHeightNormalized: average(history.map((item) => item.hipHeightNormalized)),

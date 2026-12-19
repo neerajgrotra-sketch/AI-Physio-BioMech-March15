@@ -47,7 +47,7 @@ describe("defaults, priority and what is counted anyway (v0.53.0)", () => {
     expect(defaultWatch("shoulder_flexion_bilateral")).toEqual(["uneven_arms", "bent_elbow"]);
     expect(defaultWatch("knee_extension_bilateral")).toEqual(["knee_not_straight", "trunk_lean"]);
     expect(defaultWatch("sit_to_stand")).toEqual(["hands_push", "rushing"]);
-    expect(defaultWatch("standing_side_bend_left")).toEqual(["twisting"]);
+    expect(defaultWatch("standing_side_bend_left")).toEqual(["arm_over", "twisting"]);
     for (const slug of ["shoulder_flexion_left", "shoulder_abduction_bilateral", "knee_extension_right"])
       expect(cleanWatch(defaultWatch(slug), slug)).toEqual(defaultWatch(slug));
   });

@@ -4,7 +4,7 @@
 // components/session/SessionRunner.tsx
 // ============================================================
 
-import { bendArmUp, armUpLine } from "@/lib/exercises/bendArm";
+import { bendArmOk, armUpLine } from "@/lib/exercises/bendArm";
 import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
 import { easeLine, switchLine, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { BREATHER_MS, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
@@ -1381,7 +1381,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     for (const q of combinedQueueRef.current) {
       const t = effectiveTolerances(q.prescription.tolerances, c);
       q.prescription.form = makeForm({ maxPlaneDeg: t.sidewaysAllowanceDeg, holdSlipMs: t.holdSlipSeconds * 1000,
-        restSettleMs: c.restSettleSeconds * 1000, easeFloorPct: c.easeFloorPct, struggleOn: c.struggleOn, bendArmUp: c.bendArmUp, forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
+        restSettleMs: c.restSettleSeconds * 1000, easeFloorPct: c.easeFloorPct, struggleOn: c.struggleOn, bendArmUp: c.bendArmUp,
+        // v0.124.0: the physio's "arm up and over the head" tick for this exercise (lib/brief/watchFor.ts).
+        bendArmOver: !!q.prescription.brief?.watch?.includes("arm_over"), forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
     }
   };
   const clearFormRefs = () => {
@@ -4284,8 +4286,9 @@ At most two short natural spoken sentences. No lists.`
           // near overhead both movements look alike.
           wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd, formOf(sessionQueue.getActivePrescription()))
             // v0.111.0: a side bend leaning without the reaching arm up and over.
-            : movementOf(ghostSlugRef.current) === "standing_side_bend" && feats && formOf(sessionQueue.getActivePrescription()).bendArmUp
-              ? bendArmUp(feats, sd) === false : null,
+            // v0.124.0: over the head when the exercise's Watch for list asks for it (bendArmOk).
+            : movementOf(ghostSlugRef.current) === "standing_side_bend" && feats
+              ? bendArmOk(feats, sd, formOf(sessionQueue.getActivePrescription())) === false : null,
           wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
           side: p?.side === "both" ? "both" : sd,
           // v0.122.0 (rulebook R2): the exercise's rule says the coach's movement.

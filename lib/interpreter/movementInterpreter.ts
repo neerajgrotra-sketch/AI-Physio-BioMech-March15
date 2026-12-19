@@ -1,6 +1,6 @@
 import { ruleForMetric } from "@/lib/exercises/rulebook";
 import { nextPath, pathVerdict, nextAbdPath, abdVerdict, emptyAbdPath } from "@/lib/interpreter/liftPath";
-import { bendArmUp, leanOf } from "@/lib/exercises/bendArm";
+import { bendArmOk, leanOf } from "@/lib/exercises/bendArm";
 import { nextRest, nextResettle, restShareFor } from "@/lib/interpreter/restEstimate";
 import { DEFAULT_FORM, formOf, planeLimit, inFrontOf, type FormSettings } from "@/lib/interpreter/formSettings";
 import { bothKnees, bilateralKneeDeg } from "@/lib/biomechanics/legReach";
@@ -234,7 +234,8 @@ function getFormIssue(features: MovementFeatures, prescription: ExercisePrescrip
   }
   // A side bend: the arm opposite the lean reaches up and over (v0.111.0).
   const lean = leanOf(m);
-  if (lean) return formOf(prescription).bendArmUp && bendArmUp(features, lean) === false ? "arm" : null;
+  // v0.124.0: over the head when the exercise's Watch for list asks for it (bendArmOk).
+  if (lean) return bendArmOk(features, lean, formOf(prescription)) === false ? "arm" : null;
   if (!flexion) return null;
   // Went up out to the side: a side raise, whatever the arm does at the top.
   if (sidewaysPath) return "plane";
