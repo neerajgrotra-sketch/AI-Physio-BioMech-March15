@@ -52,8 +52,9 @@ describe("a check is for the movement of the exercise it runs in", () => {
 
 describe("the browser voice says the count a beat a second", () => {
   it("splits a countdown into its beats, and nothing else", () => {
-    expect(countdownBeats(countdownLine(3, true))).toEqual(["Hold, 3", "2", "1"]);
-    expect(countdownBeats(countdownLine(2, true))).toEqual(["Hold, 2", "1"]);
+    expect(countdownBeats(countdownLine(3, true))).toEqual(["3", "2", "1"]);
+    expect(countdownBeats(countdownLine(2, true))).toEqual(["2", "1"]);
+    expect(countdownBeats(countdownLine(5, true))).toEqual(["5", "4", "3", "2", "1"]);
     expect(countdownBeats(countdownLine(3, false))).toEqual(["3", "2", "1"]);
     expect(countdownBeats("Hold it at the top for three full seconds.")).toBeNull();
   });
