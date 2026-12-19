@@ -3128,3 +3128,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Protocols assigned before this keep their saved Watch for list (no arm_over), so they keep the Coach Lab's
   above-the-shoulder check until the physio ticks it.
 - bendArmOver.test.ts: the run's side bends count 0 with the tick (6 without), full reaches the same either way.
+
+## v0.125.0 — the stall watchdog (the owner, 19 Dec: "we can't seem to have a single session ... that actually runs properly from start to the end")
+
+- The live loop holds the reps for many reasons, each added for one bad run and each holding when unsure; nothing
+  noticed one staying stuck (run A-C6F01AAD: the person check froze Right Leg Straighten 80 s, silently).
+- `StallWatch` (lib/session/stallWatch.ts), per exercise in useInferenceLoop and mirrored in the replay: each frame, the
+  holds that are on (`HoldReason`) and whether the patient is trying (the rep counter, left alone, would have moved).
+  When guesses (`RELEASABLE`: the person check with nobody else in view, starting from rest, the set-up check) are all
+  that hold a patient who is trying, for 15 s within 45 s, they are let go for the rest of the exercise and logged
+  (STALL). Needed holds (placement, calibration, pauses, safety, standing in a seated exercise) are never let go, and
+  while one is on nothing is judged. The person check comes back the moment someone else is in view. `totals()` keeps
+  each hold's time per exercise, for the report (next step).
+- Recordings now keep the person check (`FLAG.people`) apart from the other pauses (`frozen` held both before), so the
+  replay can let it go as the loop does. Replays of all recordings are unchanged.
+- Replaying the knee recording with its freeze read as the person check: let go at 108 s, then the holds show the next
+  problem (the patient lowers at 2.7-2.9 s of a 3 s hold: failed_hold), the next step.

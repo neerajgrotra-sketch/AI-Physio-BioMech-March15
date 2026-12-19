@@ -5,6 +5,7 @@
 // ============================================================
 
 import { bendArmOk, armUpLine } from "@/lib/exercises/bendArm";
+import { stallLine, type StallEvent } from "@/lib/session/stallWatch";
 import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
 import { easeLine, switchLine, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { BREATHER_MS, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
@@ -1873,6 +1874,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     onSideBend: (ev: SideBendEvent, nowMs: number) => sideBendRef.current(ev, nowMs),
     // v0.88.0 (lib/coaching/struggle.ts): a lift that stalled short of the target.
     onStruggle: (ev: StruggleEvent, nowMs: number) => struggleEvRef.current(ev, nowMs),
+    // v0.125.0: the stall watchdog (lib/session/stallWatch.ts): a hold let go, or a needed one holding a patient who tries.
+    onStall: (ev: StallEvent) => writeDebugLog("warning", "STALL", stallLine(ev)),
     onRestSettled: (ev: Settled) => restSettledRef.current(ev),
     onHoldStarted: (ms: number, nowMs: number) => coachingCallbacksRef.current.onHoldStarted(ms, nowMs),
     onExerciseStarted: (nowMs: number) => {

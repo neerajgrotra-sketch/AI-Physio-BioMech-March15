@@ -33,6 +33,7 @@ import { voice } from "@/lib/voice/voice";
 import { createPoseSource } from "@/lib/pose/createPoseDetector";
 import type { PoseSource } from "@/lib/pose/multiPoseDetector";
 import { PersonLock, lockLine, type LockState, type AskWhy } from "@/lib/people/personLock";
+import { StallWatch, type HoldReason, type StallEvent } from "@/lib/session/stallWatch";
 import { normalizePoseFrame } from "@/lib/pose/normalizePoseFrame";
 import { FeatureHistory } from "@/lib/pose/poseFrameHistory";
 import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
@@ -229,6 +230,8 @@ export type CoachingEventCallbacks = {
   onStruggle?: (event: StruggleEvent, nowMs: number) => void;
   /** v0.71.0: the arm settled at a new resting place after a rep; the finish and start lines moved up to it (lib/engine/restSettle.ts). */
   onRestSettled?: (event: Settled, nowMs: number) => void;
+  /** v0.125.0: the stall watchdog let a hold go, or a needed hold keeps holding a patient who is trying (lib/session/stallWatch.ts). */
+  onStall?: (event: StallEvent, nowMs: number) => void;
   feedFrame: (params: {
     phase: string;
     repCount: number;
@@ -268,6 +271,8 @@ export function useInferenceLoop() {
   // (two people where the patient is, or a sudden jump to someone else) reps freeze like `frozenRef`.
   const multiPersonRef = useRef(true);
   const personLockRef = useRef(new PersonLock());
+  // v0.125.0: the stall watchdog, per exercise (lib/session/stallWatch.ts).
+  const stallRef = useRef({ slug: "", watch: new StallWatch() });
   const peopleRef = useRef<{ state: LockState; others: number; since: number; asking: AskWhy | null; chosenAt: number }>({ state: "none", others: 0, since: 0, asking: null, chosenAt: 0 });
   const peopleLogRef = useRef<string[]>([]);
   const othersRef = useRef<PoseLandmarksMap[]>([]); // the other people in the last frame (their faces are pixelated in a look)
@@ -507,6 +512,8 @@ export function useInferenceLoop() {
               framingCallbacks.getPrerequisiteResult().allMet,
               poses.map((p) => (p as { keypoints3D?: V3[] }).keypoints3D));
             const pr = peopleRef.current;
+            // v0.125.0: the stall watchdog let the person check go (a lone patient trying, held 15 s): the patient.
+            if (lock.state === "unsure" && lock.others === 0 && stallRef.current.watch.released("people")) { lock.state = "patient"; lock.asking = null; }
             if (lock.state !== pr.state) { pr.state = lock.state; pr.since = nowMs; }
             pr.others = lock.others; pr.asking = lock.asking;
             if (lock.events.includes("chosen")) pr.chosenAt = nowMs;
@@ -628,7 +635,8 @@ export function useInferenceLoop() {
               (!framingCallbacks.getPrerequisiteResult().allMet || repHoldRef.current ||
                 // v0.45.1 (run A-F5D18BAB): nor until this exercise's set-up has been checked on a frame (facing
                 // the camera for a side-on knee exercise), not just carried over from the last exercise.
-                (!!framingCallbacks.setupCheckedFor && framingCallbacks.setupCheckedFor() !== (activePrescription.id ?? null)) ||
+                // (v0.125.0: unless the stall watchdog let it go.)
+                (!!framingCallbacks.setupCheckedFor && framingCallbacks.setupCheckedFor() !== (activePrescription.id ?? null) && !stallRef.current.watch.released("setup")) ||
                 // v0.44.2 (run A-12D1914B): nor before this exercise's resting baseline is taken. Going
                 // straight on to the left arm, the default lines (start 38°) ran for 3 s against a left
                 // arm resting at 42-51°: "lifting" at once, and "That's out to the side" before the intro.
@@ -644,8 +652,25 @@ export function useInferenceLoop() {
             const heldNow = !framingCallbacks.getPrerequisiteResult().allMet || repHoldRef.current ||
               (!!framingCallbacks.setupCheckedFor && framingCallbacks.setupCheckedFor() !== (activePrescription.id ?? null)) ||
               !calibrationCompleteRef.current || !!frozenRef.current || standingNow || peopleUnsure;
-            const restBlock = restFirstRef.current.rule.update(nowMs, heldNow, output.activeMetricValue,
+            const restRule = restFirstRef.current.rule.update(nowMs, heldNow, output.activeMetricValue,
               activePrescription.startThreshold, restFirstApplies(activeMetric)) && repStateRef.current.phase === "ready";
+            // v0.125.0, the stall watchdog (lib/session/stallWatch.ts): which holds are on while the patient tries.
+            if (stallRef.current.slug !== slugNow) { stallRef.current.slug = slugNow; stallRef.current.watch.reset(); }
+            const sw = stallRef.current.watch;
+            const firstRep = repStateRef.current.phase === "ready" && repStateRef.current.repCount === 0;
+            const setupOff = !!framingCallbacks.setupCheckedFor && framingCallbacks.setupCheckedFor() !== (activePrescription.id ?? null);
+            const holdsNow: HoldReason[] = [];
+            if (firstRep && !framingCallbacks.getPrerequisiteResult().allMet) holdsNow.push("placement");
+            if (firstRep && repHoldRef.current) holdsNow.push("repHold");
+            if (firstRep && setupOff) holdsNow.push("setup");
+            if (firstRep && !calibrationCompleteRef.current) holdsNow.push("calibration");
+            if (frozenRef.current) holdsNow.push(frozenRef.current);
+            if (standingNow) holdsNow.push("standing");
+            if (peopleUnsure) holdsNow.push("people");
+            if (restRule) holdsNow.push("restFirst");
+            const trying = output.repState.phase !== "ready" && output.repState.phase !== "complete";
+            for (const ev of sw.update(nowMs, holdsNow, trying, othersRef.current.length)) coachingCallbacks.onStall?.(ev, nowMs);
+            const restBlock = restRule && !sw.released("restFirst");
             if ((frozenRef.current || standingNow || peopleUnsure) && repStateRef.current.phase !== "complete") {
               output.repState = dropRepInProgress(repStateRef.current);
             } else if (gateClosed || restBlock) {
@@ -704,7 +729,7 @@ export function useInferenceLoop() {
               if (rec.frameCount < MAX_REC_FRAMES) {
                 rec.settings(settingsOf(formOf(activePrescription)));
                 rec.frame(nowMs, normalized, world3dRef.current, {
-                  positioned, repHold: repHoldRef.current, frozen: frozenRef.current !== null || peopleUnsure,
+                  positioned, repHold: repHoldRef.current, frozen: frozenRef.current !== null, people: peopleUnsure,
                 });
                 if (output.repState.justCompletedRep) rec.event(nowMs, "rep", null, output.repState.repCount);
                 if (output.repState.justFailedRep) rec.event(nowMs, "fail", output.repState.lastRepEvaluation.reason ?? "unknown", output.repState.repCount);
