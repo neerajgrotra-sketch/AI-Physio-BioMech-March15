@@ -3081,3 +3081,16 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   straight, and lift it from the shoulder."). The rep coach already said "Keep your arm straight." in Arm Out.
 - The rulebook's Arm Out `bent_elbow` gives `failed_straight_arm`; its list of known gaps is empty.
 - Replays: of 24 Arm Out recordings, one miss changes (A-66952209-0: failed_hold → failed_straight_arm), no rep count.
+
+## The rulebook, step R4: SessionRunner reads it (no version: nothing testers see; the owner, 19 Dec: "then start step 4")
+
+- Every check in components/session/SessionRunner.tsx that worked out the exercise from its name now asks the
+  rulebook: `reachOf` (new: the range check's lift, or null for no arm calibration) for the range-check key, the
+  re-check, "calibration next" and the hand trace; the rule's `direction.must` for the rep coach's flexion /
+  abduction inputs; `coach` for the narrator's movement; `movementOf` for the guide figures, the side-bend lines,
+  sit to stand's missing target and the knee readings.
+- rulebook.test.ts (R4) keeps the old checks word for word and compares them with the rulebook's answers for every
+  exercise name and a few that aren't; replays are identical (the replay doesn't run SessionRunner, hence the test).
+- Still reading names: about 70 checks in 22 other files. The live session's (sessionLedger, sessionPlan, brief,
+  precautions, positioningSpec, seatedGuard, guidePhase, useInferenceLoop, sideBendFlow) are proposed as R4b; the
+  rest are reports and the portal.

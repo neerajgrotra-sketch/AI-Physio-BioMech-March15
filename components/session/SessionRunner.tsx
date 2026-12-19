@@ -33,7 +33,7 @@ import { HandsCutWatch } from "@/lib/positioning/handsCut";
 import { SessionFlow } from "@/lib/conductor/flow";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
-import { ruleFor } from "@/lib/exercises/rulebook";
+import { movementOf, ruleFor, reachOf } from "@/lib/exercises/rulebook";
 import { ScanPlan, planFor, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
 import { MemoryRecorder, briefFromMemory, fallbackRefs, memoryLines, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
@@ -645,7 +645,7 @@ function sampleLighting(v: HTMLVideoElement | null): { brightness: number; contr
 
 /** The range check that belongs to an exercise (one per arm and movement per session), or null. */
 function reachKey(slug: string, side: string | null | undefined): string | null {
-  const kind = slug.startsWith("shoulder_flexion") ? "forward" : slug.startsWith("shoulder_abduction") ? "side" : null;
+  const kind = reachOf(slug);
   if (!kind) return null;
   return `${kind}:${side === "left" || side === "right" ? side : "both"}`;
 }
@@ -903,7 +903,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     learn("change", learnedChangeLine(c));
     if (c.kind === "recheck" && !midSet) {
       if (c.line) voice.say({ source: "system", text: c.line });
-      const arm = (p.id ?? "").startsWith("shoulder_");
+      const arm = reachOf(p.id) !== null;
       if (arm && reachChecksRef.current.length && coachRef.current.reachCheckOn) {
         scanPlanRef.current.recheckArms();
         inferenceLoop.setRepHold(true);
@@ -1438,7 +1438,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   /** v0.34.0: calibration (the quick check, or a group's scan) comes before this exercise. */
   const calibrationNext = (item: { prescription: { id?: string | null } }) => {
     const p = item.prescription as { id?: string | null; station?: string };
-    const arm = (p.id ?? "").startsWith("shoulder_");
+    const arm = reachOf(p.id) !== null;
     return (arm && scanPlanRef.current.needsReach(reachChecksRef.current.length)) || scanPlanRef.current.needsScan(scanKeyOf(p.id ?? "", p.station));
   };
   // v0.25.1 (the owner's walkthrough: a long silence after Begin felt broken): an opener said the moment Begin is
@@ -2218,7 +2218,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const p = sessionQueue.getActivePrescription();
     const ex = ledgerRef.current.current;
     if (!p || !ex) return null;
-    const noTarget = p.id === "sit_to_stand";
+    const noTarget = movementOf(p.id) === "sit_to_stand";
     return {
       target: noTarget ? null : p.targetThreshold ?? null, start: noTarget ? null : p.startThreshold ?? null,
       repTarget: p.repTarget, holdMs: p.hold?.required ? p.hold.durationMs : 0,
@@ -2882,7 +2882,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
       [...wrongArmLines("right"), ...wrongArmLines("left"), wrongArmMirrorLine("right"), wrongArmMirrorLine("left"), pathAgainLine("forward", "right"), pathAgainLine("side", "right"), pathAgainLine("side", "both"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left"), armUpLine("left"), armUpLine("right")].forEach((t) => lines.add(t));
-      if (combinedQueue.some((q) => (q.prescription.id ?? "").startsWith("standing_side_bend"))) SIDE_BEND_LINES.forEach((t) => lines.add(t));
+      if (combinedQueue.some((q) => movementOf(q.prescription.id) === "standing_side_bend")) SIDE_BEND_LINES.forEach((t) => lines.add(t));
       if (coachRef.current.struggleOn) STRUGGLE_LINES.forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => q.prescription.brief?.ceiling != null)) HIGH_ENOUGH_LINES.forEach((t) => lines.add(t));
       {
@@ -3526,7 +3526,7 @@ At most two short natural spoken sentences. No lists.`
         // drop the placement; she asks for room above the head and the reps wait until placed again.
         {
           const slugH = ghostSlugRef.current ?? "";
-          const armEx = slugH.startsWith("shoulder_flexion") || slugH.startsWith("shoulder_abduction");
+          const armEx = reachOf(slugH) !== null;
           const ph = ghostPhaseInfRef.current;
           const rs = reachRef.current?.stage;
           const lifting = ph === "lifting" || ph === "top" || ph === "holding" || rs === "up" || rs === "hold";
@@ -3754,7 +3754,7 @@ At most two short natural spoken sentences. No lists.`
           `plane2d=${fmt(inferenceLoop.getFeatures()?.[side === "left" ? "leftArmPlaneDeg" : "rightArmPlaneDeg"])} ` +
           `bent=${inferenceLoop.getFeatures()?.[side === "left" ? "leftElbowBent" : "rightElbowBent"] ?? "?"} | ` +
           `3d: elev=${fmt(w3?.elevDeg)} plane=${fmt(w3?.planeDeg)} elbow=${fmt(w3?.elbowDeg)} | ` +
-          `opp=${fmt(inferenceLoop.getFeatures()?.[(ghostSlugRef.current ?? "").startsWith("knee_extension") ? (side === "left" ? "kneeAngleRight" : "kneeAngleLeft") : side === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"])} ` +
+          `opp=${fmt(inferenceLoop.getFeatures()?.[movementOf(ghostSlugRef.current) === "knee_extension" ? (side === "left" ? "kneeAngleRight" : "kneeAngleLeft") : side === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"])} ` +
           `wrongArm=${repCoachRef.current.wrongArmNow} reach=${reachRef.current?.stage ?? "-"} voice=${voice.stage}${voice.speaking() ? "*" : ""} path=${pathSidewaysNow() ? "side" : abdFrontNow() ? "front" : "ok"} ` +
           `${flowRef.current.trace()} sit=${playbookRef.current.inCharge ?? "-"} guide=${postureLatchRef.current?.get() ?? "?"} legs=${inferenceLoop.getFeatures()?.posture ?? "?"} shY=${inferenceLoop.getFeatures()?.shoulderCenterY?.toFixed(3) ?? "?"}`);
       }
@@ -3944,7 +3944,7 @@ At most two short natural spoken sentences. No lists.`
           writeDebugLog("info", "REACH", `Range check ${index + 1} of ${nChecks}${again ? " (re-check)" : ""}: ${plan.side === "both" ? "both arms" : `${plan.side} arm`}, ${plan.kind === "side" ? "out to the side" : "forward"}`);
         }
         const planR = currentReachRef.current?.plan ?? null;
-        const kindR: "forward" | "side" = planR?.kind ?? ((ghostSlugRef.current ?? "").startsWith("shoulder_abduction") ? "side" : "forward");
+        const kindR: "forward" | "side" = planR?.kind ?? reachOf(ghostSlugRef.current) ?? "forward";
         const sideR: "right" | "left" | "both" = planR?.side ?? (pR?.side === "left" ? "left" : pR?.side === "right" ? "right" : "both");
         const sdR = sideR === "both" ? null : sideR;
         const rc = reachRef.current;
@@ -4266,8 +4266,10 @@ At most two short natural spoken sentences. No lists.`
         const sd = p?.side === "left" ? "left" : "right";
         const feats = inferenceLoop.getFeatures();
         const plane = feats?.[sd === "left" ? "leftArmPlaneDeg" : "rightArmPlaneDeg"] ?? null;
-        const flexion = (ghostSlugRef.current ?? "").startsWith("shoulder_flexion");
-        const abduction = (ghostSlugRef.current ?? "").startsWith("shoulder_abduction");
+        // v0.123.0 (rulebook R4): the way the arm must go, from the exercise's rule.
+        const mustR = ruleFor(ghostSlugRef.current)?.direction?.must ?? null;
+        const flexion = mustR === "forward";
+        const abduction = mustR === "out_to_side";
         const line = repCoachRef.current.update({
           nowMs: snapNow,
           phase: ghostPhaseInfRef.current,
@@ -4280,7 +4282,7 @@ At most two short natural spoken sentences. No lists.`
           // near overhead both movements look alike.
           wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd, formOf(sessionQueue.getActivePrescription()))
             // v0.111.0: a side bend leaning without the reaching arm up and over.
-            : (ghostSlugRef.current ?? "").startsWith("standing_side_bend") && feats && formOf(sessionQueue.getActivePrescription()).bendArmUp
+            : movementOf(ghostSlugRef.current) === "standing_side_bend" && feats && formOf(sessionQueue.getActivePrescription()).bendArmUp
               ? bendArmUp(feats, sd) === false : null,
           wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
           side: p?.side === "both" ? "both" : sd,
@@ -4288,7 +4290,7 @@ At most two short natural spoken sentences. No lists.`
           movement: ruleFor(ghostSlugRef.current)?.coach ?? "forward",
           // v0.45.1: one-leg extensions call the wrong knee too (the other knee's interior angle).
           oppositeMetric: (flexion || abduction) && p?.side !== "both" ? oppositeOf(feats, abduction ? "side" : "forward", sd)
-            : (ghostSlugRef.current ?? "").startsWith("knee_extension") && p?.side !== "both" ? (feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)
+            : movementOf(ghostSlugRef.current) === "knee_extension" && p?.side !== "both" ? (feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)
             : null,
           startThreshold: p?.startThreshold,
           oneArmOnly: (flexion || abduction) && p?.side === "both" ? (() => {
@@ -4296,7 +4298,7 @@ At most two short natural spoken sentences. No lists.`
             const l = feats?.[abduction ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? null;
             const st = p?.startThreshold ?? 40;
             return r !== null && l !== null && Math.max(r, l) >= st + 25 && Math.min(r, l) < st;
-          })() : (ghostSlugRef.current ?? "").startsWith("knee_extension") && p?.side === "both" && feats ? (() => {
+          })() : movementOf(ghostSlugRef.current) === "knee_extension" && p?.side === "both" && feats ? (() => {
             // v0.55.1 (run A-80B599BE): one knee straight, the other down (or not believed: legReach.ts).
             const { right: r, left: l } = bothKnees(feats);
             const st = p?.startThreshold ?? 105;
@@ -4354,7 +4356,7 @@ At most two short natural spoken sentences. No lists.`
           const sinceReady = (performance.now() - ghostReadyStartRef.current) / 1000;
           const clock = demoClock(reps === 0 ? sinceReady : sinceReady - BETWEEN_REPS_REST_S);
           const narrate = clock && (reps === 0 || clock.cycle >= 1) ? clock : null;
-          narratorRef.current.setMovement(abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : (ghostSlugRef.current ?? "").startsWith("standing_side_bend") ? "bend" : "forward", p?.side === "both", sd);
+          narratorRef.current.setMovement(ruleFor(ghostSlugRef.current)?.coach ?? "forward", p?.side === "both", sd);
           const say = narratorRef.current.update(narrate, voice.busy());
           if (say && coachRef.current.demoNarrationOn) sayInSet({ kind: "guide", text: say, tag: "demo" }, { source: "guide", text: say });
         } else {
@@ -4374,20 +4376,21 @@ At most two short natural spoken sentences. No lists.`
       // Facing the camera, a forward raise comes toward the lens: the side-view
       // ghost would sweep the arm sideways (the wrong movement), so step 12
       // draws the front-view ghost arm and a "Reach here" line instead.
-      const frontFlexion = slug.startsWith("shoulder_flexion") && inferenceLoop.getFacingView() === "front";
+      const moveG = movementOf(slug);
+      const frontFlexion = moveG === "shoulder_flexion" && inferenceLoop.getFacingView() === "front";
       // v0.18.0: abduction (always facing the camera) gets the guide too, seen
       // from the front; it used to fall back to the old ghost arm and a band of
       // text over the camera (the owner's run A-556BBB87).
-      const abductionGuide = slug.startsWith("shoulder_abduction");
+      const abductionGuide = moveG === "shoulder_abduction";
       // v0.19.0: leg extensions and sit to stand too, seen side on (they had the old
       // ghost leg drawn over the camera and a band of text).
-      const legGuide = slug.startsWith("knee_extension");
-      const standGuide = slug === "sit_to_stand";
+      const legGuide = moveG === "knee_extension";
+      const standGuide = moveG === "sit_to_stand";
       // v0.28.0: side bends, seen from the front.
-      const bendGuide = slug.startsWith("standing_side_bend");
+      const bendGuide = moveG === "standing_side_bend";
       // v0.22.1 (run A-D72C855F): every forward raise keeps the guide, whatever the view. Turning side on
       // (the patient stood up and turned) brought back the old ghost and a big band of text over the camera.
-      const guideCard = slug.startsWith("shoulder_flexion") || abductionGuide || legGuide || standGuide || bendGuide;
+      const guideCard = moveG === "shoulder_flexion" || abductionGuide || legGuide || standGuide || bendGuide;
       // Side on, the guide faces the way the patient faces on the (mirrored) screen: nose ahead of the
       // shoulders. It faced a fixed way per side and was backwards in one-leg extensions and sit to stand.
       {

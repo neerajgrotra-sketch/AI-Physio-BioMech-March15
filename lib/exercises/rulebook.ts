@@ -287,3 +287,9 @@ export function ruleForMetric(metric: string | null | undefined): Rule | null {
   if (!metric) return null;
   return MOVEMENTS.map((m) => RULEBOOK[m]).find((r) => Object.values(r.metric).includes(metric as MetricSource)) ?? null;
 }
+
+/** v0.123.0 (R4): the lift an arm exercise's range check asks for ("forward" / "side"), or null (no arm calibration). */
+export function reachOf(slug: string | null | undefined): "forward" | "side" | null {
+  const c = ruleFor(slug)?.calibration;
+  return c && c.kind === "arm" ? c.reach : null;
+}

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { join } from "node:path";
-import { MISS_REASONS, MOVEMENTS, RULEBOOK, missesFor, movementOf, ruleFor, ruleForMetric, sideOf, type Rule, type Side, type Words } from "./rulebook";
+import { MISS_REASONS, MOVEMENTS, RULEBOOK, missesFor, movementOf, reachOf, ruleFor, ruleForMetric, sideOf, type Rule, type Side, type Words } from "./rulebook";
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
 import { calibrationKindFor } from "@/lib/engine/calibration";
 import { reachChecksFor } from "@/lib/session/scanPlan";
@@ -168,5 +168,32 @@ describe("R3 (v0.123.0): counting and calibration read the rulebook", () => {
     expect(scanGroupOf("neck_rotation")).toBeNull();
     expect([appliesTo("knee_extension_left"), appliesTo("standing_side_bend_alternating"), appliesTo("sit_to_stand")]).toEqual([true, false, false]);
     expect([moveOf("shoulder_abduction_both"), moveOf("knee_extension_bilateral"), moveOf("shoulder_flexion_left")]).toEqual(["side", "knee", "forward"]);
+  });
+});
+
+describe("R4 (v0.123.0): SessionRunner's checks give the same answers from the rulebook", () => {
+  // Today's exercise names, and a few that aren't exercises (old answers must hold for them too).
+  const SLUGS = [...MOVEMENTS.flatMap((m) => Object.values(RULEBOOK[m].slugs) as string[]), "shoulder_flexion", "neck_rotation_left", "", "shoulder_shrug"];
+  // The checks as SessionRunner wrote them before R4, word for word.
+  const old = {
+    reach: (s: string) => (s.startsWith("shoulder_flexion") ? "forward" : s.startsWith("shoulder_abduction") ? "side" : null),
+    arm: (s: string) => s.startsWith("shoulder_"),
+    flexion: (s: string) => s.startsWith("shoulder_flexion"),
+    abduction: (s: string) => s.startsWith("shoulder_abduction"),
+    knee: (s: string) => s.startsWith("knee_extension"),
+    bend: (s: string) => s.startsWith("standing_side_bend"),
+    stand: (s: string) => s === "sit_to_stand",
+    coach: (s: string) => (s.startsWith("shoulder_abduction") ? "side" : s.startsWith("knee_extension") ? "knee" : s === "sit_to_stand" ? "stand" : s.startsWith("standing_side_bend") ? "bend" : "forward"),
+  };
+  it.each(SLUGS)("%s", (s) => {
+    expect(reachOf(s)).toBe(old.reach(s));
+    // "shoulder_" meant an arm raise: the only shoulder exercises; an unknown shoulder name is not one any more.
+    if (s !== "shoulder_shrug") expect(reachOf(s) !== null).toBe(old.arm(s));
+    expect(ruleFor(s)?.direction?.must === "forward").toBe(old.flexion(s));
+    expect(ruleFor(s)?.direction?.must === "out_to_side").toBe(old.abduction(s));
+    expect(movementOf(s) === "knee_extension").toBe(old.knee(s));
+    expect(movementOf(s) === "standing_side_bend").toBe(old.bend(s));
+    expect(movementOf(s) === "sit_to_stand").toBe(old.stand(s));
+    expect(ruleFor(s)?.coach ?? "forward").toBe(old.coach(s));
   });
 });
