@@ -3144,3 +3144,12 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   replay can let it go as the loop does. Replays of all recordings are unchanged.
 - Replaying the knee recording with its freeze read as the person check: let go at 108 s, then the holds show the next
   problem (the patient lowers at 2.7-2.9 s of a 3 s hold: failed_hold), the next step.
+
+## v0.125.1 — a hold lowered just before its end counts (run A-C6F01AAD, Right Leg Straighten)
+
+- Once the stall watchdog let the knee reps through (v0.125.0), every hold failed: the patient held 2.7-2.9 s of a
+  3 s hold and lowered as the count ended; the counter saw a dip before the time was up (failed_hold).
+- repStateMachine `HOLD_END_GRACE_MS` (500): a hold that dips within that of its end, its form right all along, is
+  done (a rep, judged as one: uneven arms still fail as such). Timed to when the dip began.
+- Replays: seven near-miss holds in older recordings now count (EXPECT entries in recordings.test.ts), two now fail
+  for the real reason (uneven arms). holdEnd.test.ts: 2.7 s counts, 2.0 s doesn't; the knee recording counts 3+.

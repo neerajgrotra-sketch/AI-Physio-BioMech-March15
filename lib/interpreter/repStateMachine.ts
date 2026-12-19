@@ -67,6 +67,9 @@ function judgeRep(
 
 // How long the metric may sit below the hold floor before the hold ends.
 export const HOLD_DIP_GRACE_MS = 300;
+/** v0.125.1 (run A-C6F01AAD, Right Leg Straighten: holds of 2.7-2.9 s in a 3 s hold, lowered as the count ended, all
+ *  failed_hold): a hold lowered at most this short of its time, with the form right, counts. */
+export const HOLD_END_GRACE_MS = 500;
 // A form slip mid-hold (arm drifting out to the side, elbow softening) must
 // last this long before the hold pauses; and a pause keeps the time already
 // held instead of starting again (the owner's run A-57EDFCAD: the sideways
@@ -305,7 +308,15 @@ export function updateRepState(
           // a miss on form too, in Arm Out: there "plane" is the lift's way up (in front), judged for the whole lift. In
           // a forward raise "plane" is also read at the top, and flickers as the arm comes down, so it is left as it was.
           const wentInFront = formIssue === "plane" && ruleForMetric(prescription.target.metric)?.direction?.must === "out_to_side";
-          lastRepEvaluation = everBadForm || wentInFront
+          // v0.125.1: lowered within HOLD_END_GRACE_MS of the hold's end (timed to when the dip began): the hold is done.
+          const heldToDip = enteredTopAtMs !== null ? dipStartedAtMs - enteredTopAtMs : 0;
+          const nearlyDone = !everBadForm && !wentInFront && heldToDip >= prescription.hold.durationMs - HOLD_END_GRACE_MS;
+          if (nearlyDone) {
+            justFailedRep = false;
+            justCompletedHold = true;
+            lastRepEvaluation = judgeRep(prescription, balanceOk, isolationOk, everViolatedIsolation, everHadBilateralParticipationGap);
+            if (lastRepEvaluation.outcome === "success") { repCount += 1; justCompletedRep = true; } else { justFailedRep = true; }
+          } else lastRepEvaluation = everBadForm || wentInFront
             ? buildRepEvaluation("failed", everBadForm && badFormKind === "elbow" ? "failed_straight_arm" : "failed_form")
             : buildRepEvaluation("failed", "failed_hold");
           holdSatisfied = true; // judged; don't judge again while lowering
