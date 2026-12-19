@@ -7,6 +7,7 @@
 // Tested by lib/engine/calibration.test.ts.
 // ============================================================
 
+import { ruleForMetric } from "@/lib/exercises/rulebook";
 import type { ExercisePrescription, MetricSource } from "@/lib/types/exercise";
 import type { MovementFeatures } from "@/lib/types/movement";
 
@@ -14,18 +15,9 @@ import type { MovementFeatures } from "@/lib/types/movement";
 export type CalibrationKind = "arm" | "none";
 
 export function calibrationKindFor(metric: MetricSource): CalibrationKind {
-  switch (metric) {
-    case "rightArmElevationDeg":
-    case "leftArmElevationDeg":
-    case "bilateralArmElevationDeg":
-    case "rightShoulderAbductionDeg":
-    case "leftShoulderAbductionDeg":
-    case "bilateralShoulderAbductionDeg":
-      return "arm";
-    default:
-      // Knee angles and sit-to-stand use absolute thresholds.
-      return "none";
-  }
+  // v0.123.0 (rulebook R3): the exercise's rule (lib/exercises/rulebook.ts `calibration`). Arm raises take the resting
+  // position; knee angles, sit to stand and side bends use absolute thresholds.
+  return ruleForMetric(metric)?.calibration.kind ?? "none";
 }
 
 /**

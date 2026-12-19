@@ -1,3 +1,4 @@
+import { ruleForMetric } from "@/lib/exercises/rulebook";
 import type { MovementPhase, ExercisePrescription } from "@/lib/types/exercise";
 import { formOf } from "@/lib/interpreter/formSettings";
 import type { RepEvaluation, RuntimeRepState } from "@/lib/engine/runtimeTypes";
@@ -303,7 +304,7 @@ export function updateRepState(
           // three seconds" six times): an arm that comes down while its form is still wrong (inside the slip grace) is
           // a miss on form too, in Arm Out: there "plane" is the lift's way up (in front), judged for the whole lift. In
           // a forward raise "plane" is also read at the top, and flickers as the arm comes down, so it is left as it was.
-          const wentInFront = formIssue === "plane" && prescription.target.metric.includes("ShoulderAbduction");
+          const wentInFront = formIssue === "plane" && ruleForMetric(prescription.target.metric)?.direction?.must === "out_to_side";
           lastRepEvaluation = everBadForm || wentInFront
             ? buildRepEvaluation("failed", everBadForm && badFormKind === "elbow" ? "failed_straight_arm" : "failed_form")
             : buildRepEvaluation("failed", "failed_hold");

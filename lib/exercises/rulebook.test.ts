@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { join } from "node:path";
-import { MISS_REASONS, MOVEMENTS, RULEBOOK, missesFor, movementOf, ruleFor, sideOf, type Rule, type Side, type Words } from "./rulebook";
+import { MISS_REASONS, MOVEMENTS, RULEBOOK, missesFor, movementOf, ruleFor, ruleForMetric, sideOf, type Rule, type Side, type Words } from "./rulebook";
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
 import { calibrationKindFor } from "@/lib/engine/calibration";
 import { reachChecksFor } from "@/lib/session/scanPlan";
@@ -145,5 +145,30 @@ describe("R2 (v0.122.0): Leena's words come from the rulebook", () => {
     const { pathAgainLine } = await import("@/lib/coaching/repCoach");
     expect(pathAgainLine("side", "both")).toBe(RULEBOOK.shoulder_abduction.cues.pathAgain!.both);
     expect(pathAgainLine("forward", "right")).toBe(RULEBOOK.shoulder_flexion.cues.pathAgain!.right);
+  });
+});
+
+describe("R3 (v0.123.0): counting and calibration read the rulebook", () => {
+  it("each angle belongs to one rule", () => {
+    for (const m of MOVEMENTS) for (const metric of Object.values(RULEBOOK[m].metric)) expect(ruleForMetric(metric)?.movement).toBe(m);
+    expect(ruleForMetric("torsoLeanDeg")).toBeNull();
+  });
+  it("the body group, the stalled lift and the direction, as they were before R3", () => {
+    expect(MOVEMENTS.map((m) => [m, RULEBOOK[m].group, RULEBOOK[m].struggle, RULEBOOK[m].direction?.must ?? null])).toEqual([
+      ["shoulder_flexion", "upper", true, "forward"],
+      ["shoulder_abduction", "upper", true, "out_to_side"],
+      ["knee_extension", "lower", true, null],
+      ["standing_side_bend", "upper", false, null],
+      ["sit_to_stand", "lower", false, null],
+    ]);
+  });
+  it("the counting's helpers answer from the rule", async () => {
+    const { scanGroupOf } = await import("@/lib/session/scanPlan");
+    const { appliesTo, moveOf } = await import("@/lib/coaching/struggle");
+    expect(scanGroupOf("shoulder_abduction_left")).toBe("upper");
+    expect(scanGroupOf("sit_to_stand")).toBe("lower");
+    expect(scanGroupOf("neck_rotation")).toBeNull();
+    expect([appliesTo("knee_extension_left"), appliesTo("standing_side_bend_alternating"), appliesTo("sit_to_stand")]).toEqual([true, false, false]);
+    expect([moveOf("shoulder_abduction_both"), moveOf("knee_extension_bilateral"), moveOf("shoulder_flexion_left")]).toEqual(["side", "knee", "forward"]);
   });
 });
