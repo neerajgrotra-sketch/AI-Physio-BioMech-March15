@@ -655,6 +655,9 @@ export function useInferenceLoop() {
                 justFailedRep: false,
                 justCompletedHold: false,
                 lastRepEvaluation: { outcome: "none", reason: null },
+                // v0.121.0 (run A-22AEC991, the fifth): the way the arm is climbing is still followed while the reps
+                // wait, so a forward raise made before they open is known as one when they do (lib/interpreter/liftPath.ts).
+                abdPath: output.repState.abdPath,
               };
             }
 

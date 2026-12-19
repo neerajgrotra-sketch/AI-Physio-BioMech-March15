@@ -3006,3 +3006,28 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   three lifts running. Now the second side lift in a row hears it another way (`pathAgainLine`: "Still out to the side.
   Reach straight towards the screen, as if pointing at me."), and after that it isn't repeated until a lift is held the
   right way (`pathRun`); the brain is asked about the repeated fault as before.
+
+## Arm Out enforced, its re-check out to the side, the count on time (v0.121.0, run A-22AEC991 19 Dec, the owner: "as the exercise switched to abduction, it broke… why did shoulder abduction could not detect that user was doing flexion")
+
+- The re-check: a re-check (the patient turned) in Left Arm Out ran the session's planned check, which takes the first
+  arm exercise's movement: forward. It refused the patient's correct side lifts twice ("That went out to the side…
+  lift it straight in front of you") and gave up on the left arm. `planFor` (lib/session/scanPlan.ts) gives a check the
+  movement of the exercise it runs in.
+- Forward raises in Arm Out: the "in front" judgement (`abdVerdict`, lib/interpreter/liftPath.ts) needed 4 samples while
+  the arm climbed through 60-110°. A quick raise crosses that in 0.3 s, three frames, and was never judged: two forward
+  raises counted in Right Arm Out. Once the arm is past the mid-range (`past`), `ABD_PAST_MIN` (2) samples decide. The
+  path is also cleared on the way down (a lift begun again from lowering kept the last side lift's readings, which
+  outvoted the forward raise), and it is followed while still "ready" above the start, and while the reps wait
+  (useInferenceLoop and the replay keep `abdPath` through the gate): Both Arms Out's first lift, a forward raise made
+  before the reps opened, counted when they opened at the top.
+- In Arm Out an arm lowered while its lift reads "in front" (inside the hold's slip grace) is `failed_form` ("Take your
+  arm out to the side, not in front of you"), not `failed_hold`: the forward raises heard "Hold it at the top for the
+  full three seconds" six times. Forward raises keep `failed_hold` there (their top-of-lift plane flickers on the way down).
+- The count: the browser's voice took 4.4-4.7 s over "Hold… 3… 2… 1." in a 3 s hold, and v0.120.0 cut it at the rep's
+  end, so only "Hold… 3…" was heard. The browser voice now says a countdown as its beats a second apart
+  (`countdownBeats`, `COUNT_BEAT_MS`; "Hold, 3", "2", "1"); `cancel` ends a count waiting between beats.
+- "Whenever you're ready, lift both arms together." at the start of Left Arm Out: the hesitation timer ran from the last
+  exercise's final rep. It starts again with each exercise (`hesitationExRef`).
+- Replays changed (recordings.test.ts EXPECT): A-22AEC991-4 (5 reps, the forward raises misses on direction),
+  A-22AEC991-5 (5), A-AF4BADA2-1 (a diagonal lift, out to the side then swept in front, now counts), A-AF4BADA2-2.
+  Tested by abdEnforce.test.ts and abdPath.test.ts.

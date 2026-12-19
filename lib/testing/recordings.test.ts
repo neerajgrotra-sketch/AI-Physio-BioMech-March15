@@ -57,6 +57,18 @@ describe("recordings replay as they were counted", () => {
 // meant to change with a fix gets its new expectation here, keyed by file name.
 type Refs = { right: number | null; left: number | null };
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string }> = {
+  // v0.121.0 (run A-22AEC991, the fifth): quick forward raises in Arm Out are judged (three samples through mid-range,
+  // then past it), a lift begun on the way down starts a new path, and the way up is followed while the reps wait.
+  // Live counted two forward raises (Right Arm Out) and one (Both Arms Out, made before the reps opened); now misses
+  // on direction. The direction misses say so (failed_form, not failed_hold).
+  "A-22AEC991-4-shoulder_abduction_right.json.gz": { repCount: 5, fails: ["failed_hold", "failed_form", "failed_hold", "failed_form", "failed_form", "failed_form", "failed_hold", "failed_height"], why: "quick forward raises judged" },
+  "A-22AEC991-5-shoulder_abduction_bilateral.json.gz": { repCount: 5, fails: ["failed_form"], why: "a forward raise made before the reps opened" },
+  // A diagonal lift (out to the side to 0.82, swung in front to 0.38 at the top) was called "in front" on a path that
+  // missed its first two climbing frames; with them it is a side lift, which counts (a diagonal lift is accepted, v0.18.0).
+  // The 74.5 s miss was a lift whose path still held the last lift's readings.
+  "A-AF4BADA2-1-shoulder_abduction_right.json.gz": { repCount: 6, fails: ["failed_hold", "failed_isolation", "failed_hold"], why: "a diagonal lift's first climbing frames" },
+  // The first lift, its hold paused for the direction and lowered inside the grace: a miss on direction.
+  "A-AF4BADA2-2-shoulder_abduction_bilateral.json.gz": { repCount: 6, fails: ["failed_form", "failed_form", "failed_hold"], why: "a direction miss said as one" },
   // v0.71.0 (run A-8A613FCB): the arm rested at 45-50° between reps, above the 33° finish line taken with it hanging,
   // so the reps never came back to "ready" and the other arm's rest was never learned (three false isolation misses).
   // The resting place now follows the patient (lib/engine/restSettle.ts). With its recorded (side raise) forward

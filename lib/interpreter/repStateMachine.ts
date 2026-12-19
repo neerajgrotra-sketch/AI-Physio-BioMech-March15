@@ -299,8 +299,13 @@ export function updateRepState(
           // that is what went wrong, not the time: the patient held, just not
           // the right way (run A-19D3F7EA: 6 "hold it two full seconds" after
           // holds of 2-3 s with the arm reading sideways).
-          lastRepEvaluation = everBadForm
-            ? buildRepEvaluation("failed", badFormKind === "elbow" ? "failed_straight_arm" : "failed_form")
+          // v0.121.0 (run A-22AEC991, the fifth: forward raises in Right Arm Out heard "Hold it at the top for the full
+          // three seconds" six times): an arm that comes down while its form is still wrong (inside the slip grace) is
+          // a miss on form too, in Arm Out: there "plane" is the lift's way up (in front), judged for the whole lift. In
+          // a forward raise "plane" is also read at the top, and flickers as the arm comes down, so it is left as it was.
+          const wentInFront = formIssue === "plane" && prescription.target.metric.includes("ShoulderAbduction");
+          lastRepEvaluation = everBadForm || wentInFront
+            ? buildRepEvaluation("failed", everBadForm && badFormKind === "elbow" ? "failed_straight_arm" : "failed_form")
             : buildRepEvaluation("failed", "failed_hold");
           holdSatisfied = true; // judged; don't judge again while lowering
           phase = "lowering";

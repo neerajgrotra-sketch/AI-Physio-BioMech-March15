@@ -26,6 +26,7 @@ export function setVoiceGender(g: Gender) { gender = g; }
 export function voiceGender(): Gender { return gender; }
 
 import { forSpeech, speechChunks } from "./forSpeech";
+import { countdownBeats, COUNT_BEAT_MS } from "./countdown";
 export { forSpeech };
 
 // ── Leena's mouth (v0.29.0, lib/voice/lipSync.ts) ─────────────────────────────
@@ -126,6 +127,8 @@ if (typeof window !== "undefined" && window.speechSynthesis) {
 }
 let speakToken = 0;
 
+/** A countdown waiting between beats (cancel ends it at once). */
+let beatWait: { at: number; end: () => void } | null = null;
 const browserEngine: VoiceEngine = {
   speak(text, onEnd, onStart) {
     if (typeof window === "undefined" || !window.speechSynthesis) { onEnd(); return; }
@@ -146,7 +149,9 @@ const browserEngine: VoiceEngine = {
     // v0.118.0 (run A-22AEC991, the fourth): a long line a sentence or so at a time (speechChunks): Chrome's voice goes
     // quiet on one longer than about 15 s and never says it ended.
     const full = forSpeech(text);
-    const chunks = speechChunks(full);
+    // v0.121.0: the hold's count is said a beat a second (each number on time), not as one slow sentence.
+    const beats = countdownBeats(text);
+    const chunks = beats ?? speechChunks(full);
     const v = preferredVoice();
     const snap = speakToken;
     let done = false;
@@ -168,7 +173,12 @@ const browserEngine: VoiceEngine = {
         if (done) return;
         offset = base + chunks[k].length + 1;
         // Cut (cancel() moves the token on): the line has ended, as before; otherwise the next chunk.
-        if (snap === speakToken && k + 1 < chunks.length) sayChunk(k + 1); else end();
+        if (snap === speakToken && k + 1 < chunks.length) {
+          // A count's next beat waits for its second (from when the first was heard).
+          const wait = beats && started.at ? started.at + (k + 1) * COUNT_BEAT_MS - (typeof performance !== "undefined" ? performance.now() : Date.now()) : 0;
+          if (wait > 20) { beatWait = { at: window.setTimeout(() => { beatWait = null; sayChunk(k + 1); }, wait), end }; }
+          else sayChunk(k + 1);
+        } else end();
       };
       if (k === 0) u.onstart = () => {
         audible = true; analysing = false;
@@ -193,6 +203,8 @@ const browserEngine: VoiceEngine = {
   },
   cancel() {
     speakToken++;
+    // A count waiting for its next beat has ended too.
+    if (beatWait) { const w = beatWait; beatWait = null; window.clearTimeout(w.at); w.end(); }
     current = null;
     audible = false;
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();

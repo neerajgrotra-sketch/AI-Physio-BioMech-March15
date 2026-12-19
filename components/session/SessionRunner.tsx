@@ -33,7 +33,7 @@ import { HandsCutWatch } from "@/lib/positioning/handsCut";
 import { SessionFlow } from "@/lib/conductor/flow";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
-import { ScanPlan, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
+import { ScanPlan, planFor, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
 import { MemoryRecorder, briefFromMemory, fallbackRefs, memoryLines, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
 import { makeSetupPlan, setupPlanLines, stationsOf } from "@/lib/setup/setupPlan";
@@ -3922,7 +3922,8 @@ At most two short natural spoken sentences. No lists.`
             coachRef.current.reachCheckOn && (!runIndexesRef.current || again) && scanPlanRef.current.needsReach(nChecks) &&
             (ghostRepCountRef.current === 0 || again) && ghostPhaseInfRef.current === "ready" && inferenceLoop.isCalibrated()) {
           const index = scanPlanRef.current.nextReach(nChecks)!;
-          const plan = reachChecksRef.current[index];
+          // v0.121.0: the movement of the exercise it runs in (a re-check in Left Arm Out is out to the side).
+          const plan = planFor(reachChecksRef.current[index], ghostSlugRef.current ?? pR.id);
           reachScanRef.current = false;
           currentReachRef.current = { plan, index, again };
           // v0.102.0 (docs/LEENA.md M1): the first check is the brief one too when this arm was learned last session and
