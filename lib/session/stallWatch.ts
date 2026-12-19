@@ -50,12 +50,16 @@ export class StallWatch {
   private last: number | null = null;
   private freed = new Set<HoldReason>();
   private total: Partial<Record<HoldReason, number>> = {};
+  private tried: Partial<Record<HoldReason, number>> = {};
 
   /** A new exercise: everything held again, totals from zero. */
-  reset() { this.log = []; this.last = null; this.freed.clear(); this.total = {}; }
+  reset() { this.log = []; this.last = null; this.freed.clear(); this.total = {}; this.tried = {}; }
 
   /** Whether a hold has been let go (the loop then ignores it). */
   released(r: HoldReason): boolean { return this.freed.has(r); }
+
+  /** v0.126.0: time the patient tried while held, per hold, this exercise (ms). */
+  triedTotals(): Partial<Record<HoldReason, number>> { return { ...this.tried }; }
 
   /** Time held, per hold, this exercise (ms). */
   totals(): Partial<Record<HoldReason, number>> { return { ...this.total }; }
@@ -68,7 +72,7 @@ export class StallWatch {
     // Someone else in view: the person check counts again.
     if (others > 0) this.freed.delete("people");
     const on = holds.filter((h) => !this.freed.has(h));
-    if (dt > 0) for (const h of on) this.total[h] = (this.total[h] ?? 0) + dt;
+    if (dt > 0) for (const h of on) { this.total[h] = (this.total[h] ?? 0) + dt; if (trying) this.tried[h] = (this.tried[h] ?? 0) + dt; }
     // Judged only when guesses alone hold a patient who is trying.
     const guesses = on.filter((h) => RELEASABLE.includes(h) && !(h === "people" && others > 0));
     if (trying && dt > 0 && guesses.length && guesses.length === on.length) this.log.push({ t: now, dt, holds: guesses });
@@ -89,4 +93,16 @@ export class StallWatch {
 /** One line for the log. */
 export function stallLine(e: StallEvent): string {
   return `${(e.trying / 1000).toFixed(0)} s of trying held only by ${e.words}: let go for the rest of this exercise (a guess, not a safety)`;
+}
+
+/** v0.126.0 (step 4 of the plan): an exercise's health for the log and the physio's setup report: each hold that held
+ *  the reps HEALTH_MIN_S or more, longest first, with how long the patient tried meanwhile; null when nothing did. */
+export const HEALTH_MIN_S = 2;
+export function healthLine(held: Partial<Record<HoldReason, number>>, tried: Partial<Record<HoldReason, number>>): string | null {
+  const rows = (Object.entries(held) as Array<[HoldReason, number]>).filter(([, ms]) => ms >= HEALTH_MIN_S * 1000).sort((a, b) => b[1] - a[1]);
+  if (!rows.length) return null;
+  return "Reps held: " + rows.map(([h, ms]) => {
+    const t = Math.round((tried[h] ?? 0) / 1000);
+    return `${HOLD_WORDS[h]} ${Math.round(ms / 1000)} s${t > 0 ? ` (tried ${t} s)` : ""}`;
+  }).join("; ");
 }

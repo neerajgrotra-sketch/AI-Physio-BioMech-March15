@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { buildSetupReport, entriesFromLog, gaveUpWhy, issueWords, type ReportEntry } from "./setupReport";
+import { healthLine } from "./stallWatch";
 
 /** A session's log, as SessionRunner writes it: [seconds, category, message, detail?]. */
 const log = (rows: Array<[number, string, string, string?]>): ReportEntry[] =>
@@ -121,5 +122,30 @@ describe("v0.116.0: the coach's set-up report (the owner's request)", () => {
     const r = buildSetupReport(entriesFromLog(j.entries ?? j));
     expect(r.headline.length).toBeGreaterThan(0);
     for (const s of r.sections) expect(s.endT === null || s.endT >= s.startT).toBe(true);
+  });
+});
+
+describe("v0.126.0: each exercise's health (step 4 of the plan)", () => {
+  it("what held the reps, the patient trying meanwhile, and a hold let go, are listed, and a long one at the top", () => {
+    const line = healthLine({ people: 80000, calibration: 3200, restFirst: 900 }, { people: 41000 });
+    expect(line).toBe("Reps held: not sure who the patient is 80 s (tried 41 s); calibration not finished 3 s");
+    const r = buildSetupReport(log([
+      [0, "SESSION", "Beginning"],
+      [10, "COACHING", "Exercise started: Right Leg Straighten"],
+      [50, "STALL", "15 s of trying held only by not sure who the patient is: let go for the rest of this exercise (a guess, not a safety)"],
+      [90, "HEALTH", line!],
+      [90, "SESSION", "Exercise complete: Right Leg Straighten"],
+      [91, "COACHING", "Exercise started: Left Leg Straighten"],
+      [120, "HEALTH", healthLine({ calibration: 3000 }, {})!],
+      [120, "SESSION", "Exercise complete: Left Leg Straighten"],
+    ]));
+    const [right, left] = r.sections.filter((s) => s.kind === "exercise");
+    expect(right.verdict).toBe("struggled");
+    expect(right.items.map((i) => i.tone)).toEqual(["problem", "problem"]);
+    expect(right.items[0].text).toMatch(/^Let go: 15 s of trying/);
+    expect(left.verdict).toBe("smooth");
+    expect(left.items[0]).toMatchObject({ tone: "info", text: "Reps held: calibration not finished 3 s" });
+    expect(r.struggles).toContain("Right Leg Straighten: the patient was trying while the reps were held: not sure who the patient is 80 s (tried 41 s); calibration not finished 3 s.");
+    expect(healthLine({ restFirst: 1500 }, {})).toBeNull();
   });
 });
