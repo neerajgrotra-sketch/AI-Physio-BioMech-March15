@@ -21,13 +21,8 @@ const sidesOf = (r: Rule) => SIDES.filter((s) => r.slugs[s]);
 
 /** The gaps the rulebook shows in today's behaviour, each to be closed in R2 (then removed from here). */
 const KNOWN_GAPS = [
-  "shoulder_flexion failed_isolation: no words unless the template has correction_isolation",
-  "shoulder_flexion failed_bilateral_participation: falls back to the height line",
-  "shoulder_abduction failed_isolation: no words unless the template has correction_isolation",
-  "shoulder_abduction failed_bilateral_participation: falls back to the height line",
+  // R2 (v0.122.0) gave the other arm and uneven arms and legs their own words. Left for R3 (the counting):
   "shoulder_abduction bent_elbow: the watch list says failed_straight_arm, the counter doesn't check it",
-  "knee_extension failed_bilateral_participation: falls back to the height line",
-  "sit_to_stand failed_bilateral_participation: falls back to the height line",
 ];
 
 function gaps(): string[] {
@@ -132,4 +127,23 @@ describe.skipIf(!files.length)("recorded sessions miss only in ways the rulebook
     }
     expect(off).toEqual([]);
   }, 120000);
+});
+
+describe("R2 (v0.122.0): Leena's words come from the rulebook", () => {
+  const say = (slug: string, miss: string) => getFallbackText("rep_failed", build(slug), miss);
+  it("the other arm joining in has words without a template line", () => {
+    expect(say("shoulder_flexion_right", "failed_isolation")).toBe("Keep your other arm resting by your side.");
+    expect(say("shoulder_abduction_left", "failed_isolation")).toBe("Keep your other arm resting by your side.");
+  });
+  it("uneven arms and legs have their own words, not the height line", () => {
+    expect(say("shoulder_flexion_bilateral", "failed_bilateral_participation")).toBe("Lift both arms together, to the same height.");
+    expect(say("shoulder_abduction_bilateral", "failed_bilateral_participation")).toBe("Lift both arms together, to the same height.");
+    expect(say("knee_extension_bilateral", "failed_bilateral_participation")).toBe("Straighten both legs together.");
+    expect(say("sit_to_stand", "failed_bilateral_participation")).toBe("Push up evenly through both legs.");
+  });
+  it("the rep coach's direction words are the rule's", async () => {
+    const { pathAgainLine } = await import("@/lib/coaching/repCoach");
+    expect(pathAgainLine("side", "both")).toBe(RULEBOOK.shoulder_abduction.cues.pathAgain!.both);
+    expect(pathAgainLine("forward", "right")).toBe(RULEBOOK.shoulder_flexion.cues.pathAgain!.right);
+  });
 });

@@ -23,6 +23,14 @@
 // ============================================================
 
 import { armUpLine } from "@/lib/exercises/bendArm";
+import { ruleForCoach, type Cues, type Side } from "@/lib/exercises/rulebook";
+
+/** v0.122.0 (rulebook R2): a cue from the movement's rule (lib/exercises/rulebook.ts), by side; `orElse` for a
+ *  movement whose rule has none (as said before). */
+function cueOf(movement: string | undefined, side: string | undefined, k: Exclude<keyof Cues, "together">, orElse: string): string {
+  const s: Side = side === "right" || side === "left" ? side : "both";
+  return ruleForCoach(movement)?.cues[k]?.[s] ?? orElse;
+}
 import { VARIANTS, variant } from "@/lib/coach/leena";
 import { nextRest, nextResettle, restShareFor, REST_TAU_MS, type Resettle } from "@/lib/interpreter/restEstimate";
 
@@ -97,8 +105,7 @@ export function wrongArmMirrorLine(side: "right" | "left"): string {
 }
 /** v0.120.0: the second lift in a row that went the wrong way, said another way. Exported for preloading. */
 export function pathAgainLine(movement: string | undefined, side: string | undefined): string {
-  if (movement === "side") return side === "both" ? "Out to your sides, like wings, not in front." : "Out to your side, like a wing, not in front.";
-  return "Still out to the side. Reach straight towards the screen, as if pointing at me.";
+  return cueOf(movement, side, "pathAgain", "Still out to the side. Reach straight towards the screen, as if pointing at me.");
 }
 /** The wrong-leg call in leg extensions (v0.45.1). Exported for preloading. */
 export function wrongLegLines(side: "right" | "left"): string[] {
@@ -317,7 +324,7 @@ export class RepCoach {
     // Both-arms exercise lifted with one arm (lasting, not a moment's lag).
     this.oneArmSince = i.oneArmOnly && (active || i.phase === "ready") ? (this.oneArmSince ?? now) : null;
     if (this.oneArmSince !== null && now - this.oneArmSince >= FORM_PERSIST_MS && this.can("both", now)) {
-      return this.say("both", now, i.movement === "knee" ? "Straighten both legs together." : "Lift both arms together.");
+      return this.say("both", now, ruleForCoach(i.movement)?.cues.together ?? "Lift both arms together.");
     }
 
     // Form first: it matters more than height. A lift that went up out to
@@ -337,9 +344,7 @@ export class RepCoach {
         this.pathRun += 1;
         if (this.pathRun > 2) return null;
         if (this.pathRun === 2) return this.say("plane", now, pathAgainLine(i.movement, i.side));
-        return this.say("plane", now, i.movement === "side"
-          ? (i.side === "both" ? "That's in front of you. Lower your arms, and lift them out to the sides." : "That's in front of you. Lower your arm, and lift it out to the side.")
-          : "That's out to the side. Lower your arm, and lift it forward, in front of you.");
+        return this.say("plane", now, cueOf(i.movement, i.side, "pathFirst", "That's out to the side. Lower your arm, and lift it forward, in front of you."));
       }
       return null;
     }
@@ -349,10 +354,8 @@ export class RepCoach {
     if (this.planeSince !== null && now - this.planeSince >= FORM_PERSIST_MS && this.can("plane", now)) {
       this.planeCued = true;
       return this.say("plane", now, i.movement === "bend"
-        ? armUpLine(i.side === "left" ? "left" : "right")
-        : i.movement === "side"
-        ? (i.side === "both" ? "Take your arms out to the sides, not in front." : "Take your arm out to the side, not in front.")
-        : "Bring your arm in front of you.");
+        ? cueOf(i.movement, i.side === "left" ? "left" : "right", "plane", armUpLine(i.side === "left" ? "left" : "right"))
+        : cueOf(i.movement, i.side, "plane", "Bring your arm in front of you."));
     }
     // Acknowledge the correction on the way up.
     if (this.planeCued && i.phase === "lifting" && i.wrongPlane === false && this.can("better", now)) {

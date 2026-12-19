@@ -3047,3 +3047,16 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   and "legs uneven" said with the height line, and Arm Out's bent elbow on the watch list but not checked.
 - Next: R2 Leena's words read it, R3 the counting and calibration, R4 SessionRunner's checks, R5 a draft Arm Out
   coaching spec. R2-R4 must replay every recording with the same reps and misses.
+
+## The rulebook, step R2: Leena's words read it (v0.122.0; the owner, 19 Dec: "Yes" to R2)
+
+- Misses: `getFallbackText` (rep_failed) takes the words from the exercise's rule (`missWords`: the rule's `code`
+  line, or the coaching strings' line with the app's fallback; the side from the metric, `sideForMetric`). An exercise
+  the rulebook doesn't know keeps the old chain.
+- Gaps R1 found, closed: the other arm joining in had no words unless the template had correction_isolation (now
+  "Keep your other arm resting by your side."); uneven arms, legs and standing were said with the height line, "Lift a
+  little higher." (now "Lift both arms together, to the same height.", "Straighten both legs together.", "Push up
+  evenly through both legs."). Left for R3: Arm Out's bent elbow (on the watch list, not checked by the counter).
+- During the rep: the rule's `cues` (`pathFirst`, `pathAgain`, `plane`, `together`) are what lib/coaching/repCoach.ts
+  says (`cueOf`, `ruleForCoach`), word for word as before; SessionRunner takes the coach's movement from the rule.
+- Counting is untouched: every recording replays as before.

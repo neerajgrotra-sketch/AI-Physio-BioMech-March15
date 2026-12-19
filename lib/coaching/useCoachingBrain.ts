@@ -36,6 +36,7 @@
 //    which always fires.
 // ============================================================
 
+import { missWords, ruleFor, sideForMetric } from "@/lib/exercises/rulebook";
 import { armUpLine, leanOf } from "@/lib/exercises/bendArm";
 import { COACH_NAME } from "@/lib/coach/leena";
 import { noteLine } from "@/lib/brief/brief";
@@ -1004,7 +1005,13 @@ export function getFallbackText(
     case "rep_completed":
       return null;
 
-    case "rep_failed":
+    case "rep_failed": {
+      // v0.122.0 (rulebook R2): the exercise's rule says the words for each miss (lib/exercises/rulebook.ts).
+      const rule = ruleFor(prescription.id);
+      const side = rule ? sideForMetric(rule, prescription.target.metric) : null;
+      if (rule && side && failureReason) return missWords(rule, failureReason, side, prescription.coaching);
+    }
+      // An exercise the rulebook doesn't know: as before.
       if (failureReason === "failed_height")
         return prescription.coaching.failedHeight;
       if (failureReason === "failed_hold")
