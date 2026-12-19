@@ -41,6 +41,17 @@ export function reachChecksFor(queue: Array<{ slug: string; side?: string | null
   return sides.length ? sides.map((side) => ({ kind, side })) : [{ kind, side: "both" }];
 }
 
+/**
+ * v0.121.0 (run A-22AEC991, the fifth: a re-check in Left Arm Out asked for forward lifts and refused the patient's
+ * correct side lifts twice, "That went out to the side… lift it straight in front of you"): a check is for the movement
+ * of the exercise it runs in. The planned checks keep the session's first arm movement; one run in an exercise with
+ * another movement (a re-check in an out-to-the-side exercise) takes that exercise's.
+ */
+export function planFor(plan: ReachPlan, slug: string | null | undefined): ReachPlan {
+  const k = armKind(slug ?? "");
+  return k && k !== plan.kind ? { ...plan, kind: k } : plan;
+}
+
 /** Where a scan is kept: the exercise's station (its position for the camera; a second visit shares it), else its body
  *  group (captures and sessions planned before v0.54.0). */
 export function scanKeyOf(slug: string, station?: string | null): string | null {

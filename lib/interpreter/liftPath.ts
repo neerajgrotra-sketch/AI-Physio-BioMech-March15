@@ -33,6 +33,8 @@ const MAX_SAMPLES = 90;
 export function nextPath(samples: number[], phase: string, metric: number | null, plane: number | null | undefined): number[] {
   if (metric === null) return samples;
   if (phase === "ready" && metric < MID_LO) return samples.length ? [] : samples;
+  // v0.121.0: lowering straight into the next lift starts a new path (as for abduction, below).
+  if (phase === "lowering") return samples.length ? [] : samples;
   // Only once the lift has started (an arm resting on a desk at 45-55° must
   // not count).
   if (phase === "lifting" && metric >= MID_LO && metric <= MID_HI && plane !== null && plane !== undefined) {
@@ -70,7 +72,11 @@ export const ABD_MID_HI = 110;
 export const OUT_SIDE = 0.62;
 export const PLANE_SIDE = 45;
 export type AbdSample = { out: number | null; plane: number | null };
-export type AbdPath = { right: AbdSample[]; left: AbdSample[] };
+// v0.121.0 (run A-22AEC991, the fifth: forward raises in Right Arm Out counted): a quick lift crosses the mid-range in
+// 0.3 s, three frames, one short of PATH_MIN_SAMPLES, and was never judged. `past`: the arm has climbed beyond the
+// mid-range, so its samples are all there will be; from then ABD_PAST_MIN of them decide.
+export const ABD_PAST_MIN = 2;
+export type AbdPath = { right: AbdSample[]; left: AbdSample[]; past?: { right: boolean; left: boolean } };
 export const emptyAbdPath = (): AbdPath => ({ right: [], left: [] });
 
 /** One arm's samples through mid-range on the way up; empty again at rest. */
@@ -80,34 +86,42 @@ export function nextAbdPath(
 ): AbdPath {
   if (metric === null) return path;
   if (phase === "ready" && metric < MID_LO) return path.right.length || path.left.length ? emptyAbdPath() : path;
+  // v0.121.0 (run A-22AEC991, the fifth): a lift that starts again on the way down (lowering straight into lifting,
+  // never back at rest) is a new lift: the last one's side readings outvoted a forward raise, which then counted.
+  if (phase === "lowering") return path.right.length || path.left.length || path.past ? emptyAbdPath() : path;
   // Also at the top: facing the camera a forward raise reads high on the abduction angle at once
   // (64 -> 128° within a few frames in run A-556BBB87), before it has been sampled on the way up.
-  if (phase !== "lifting" && phase !== "top" && phase !== "holding") return path;
+  // v0.121.0 (run A-22AEC991, the fifth): and while still "ready", above the start: a lift made while the reps were
+  // held (the opening's words) climbed with nothing sampled, and the forward raise counted once they opened at the top.
+  if (phase !== "lifting" && phase !== "top" && phase !== "holding" && !(phase === "ready" && metric >= MID_LO)) return path;
   const add = (s: AbdSample[], a: { elev: number | null; out: number | null; plane: number | null }) =>
     a.elev !== null && a.elev >= ABD_MID_LO && a.elev <= ABD_MID_HI && (a.out !== null || a.plane !== null) && s.length < MAX_SAMPLES
       ? [...s, { out: a.out, plane: a.plane }] : s;
-  return { right: add(path.right, arms.right), left: add(path.left, arms.left) };
+  const beyond = (a: { elev: number | null }, was: boolean | undefined) => !!was || (a.elev !== null && a.elev > ABD_MID_HI);
+  return { right: add(path.right, arms.right), left: add(path.left, arms.left),
+    past: { right: beyond(arms.right, path.past?.right), left: beyond(arms.left, path.past?.left) } };
 }
 
 const median = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 
 /** "front" when this arm's lift went up in front, "side" when out to the side, null not judged yet. */
-export function abdArmVerdict(samples: AbdSample[]): "side" | "front" | null {
-  if (samples.length < PATH_MIN_SAMPLES) return null;
+export function abdArmVerdict(samples: AbdSample[], past = false): "side" | "front" | null {
+  const min = past ? ABD_PAST_MIN : PATH_MIN_SAMPLES;
+  if (samples.length < min) return null;
   const outs = samples.map((s) => s.out).filter((x): x is number => x !== null);
   const planes = samples.map((s) => s.plane).filter((x): x is number => x !== null);
   // The 2D share decides when there is one: the 3D plane swings with how the
   // patient sits (CLAUDE.md, "form references") and let two clear forward raises
   // through in run A-556BBB87. The plane is the fallback.
-  if (outs.length >= PATH_MIN_SAMPLES) return median(outs) >= OUT_SIDE ? "side" : "front";
-  if (planes.length >= PATH_MIN_SAMPLES) return median(planes) >= PLANE_SIDE ? "side" : "front";
+  if (outs.length >= min) return median(outs) >= OUT_SIDE ? "side" : "front";
+  if (planes.length >= min) return median(planes) >= PLANE_SIDE ? "side" : "front";
   return null;
 }
 
 /** The exercise's arms: in front if any of them went up in front. */
 export function abdVerdict(path: AbdPath, side: "right" | "left" | "both"): "side" | "front" | null {
-  const arms = side === "both" ? [path.right, path.left] : [path[side]];
-  const v = arms.map(abdArmVerdict);
+  const arms: Array<"right" | "left"> = side === "both" ? ["right", "left"] : [side];
+  const v = arms.map((a) => abdArmVerdict(path[a], path.past?.[a]));
   if (v.includes("front")) return "front";
   return v.every((x) => x === "side") ? "side" : null;
 }

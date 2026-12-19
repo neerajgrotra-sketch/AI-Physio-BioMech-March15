@@ -139,7 +139,7 @@ export function replay(
     const restBlock = restFirst.update(now, !positioned(i) || repHold(i) || !calibrated || frozen(i) || standing,
       out.activeMetricValue, p.startThreshold, restFirstApplies(p.target.metric)) && rep.phase === "ready";
     rep = (frozen(i) || standing) && rep.phase !== "complete" ? dropRepInProgress(rep)
-      : gateClosed || restBlock ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false } : out.repState;
+      : gateClosed || restBlock ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false, abdPath: out.repState.abdPath } : out.repState;
     // v0.71.0, as in the loop: the resting place follows the patient after each rep (lib/engine/restSettle.ts).
     if (calibrationKindFor(p.target.metric) === "arm" && calibrated) {
       const st = restSettle.update(now, rep.phase, out.activeMetricValue, p);

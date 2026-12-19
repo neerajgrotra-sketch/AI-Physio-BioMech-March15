@@ -261,6 +261,7 @@ export function useCoachingBrain() {
 
   // Hesitation tracking
   const lastRepCompletedAtMsRef = useRef<number | null>(null);
+  const hesitationExRef = useRef<string | null>(null);
   const hesitationFiredRef = useRef(false);
   // v0.16.1 (run A-30156354, a patient moving fast): an AI remark that arrives
   // while the patient is mid-rep waits here for their next pause, or rides on
@@ -736,6 +737,13 @@ export function useCoachingBrain() {
     const exerciseIsComplete = repCount >= prescription.repTarget ||
       phase === "complete";
 
+    // v0.121.0 (run A-22AEC991, the fifth: "Whenever you're ready, lift both arms together." at the start of Left Arm
+    // Out): the time since the last rep is this exercise's; the last exercise's final rep doesn't make a new one "hesitating".
+    if (hesitationExRef.current !== (prescription.id ?? null)) {
+      hesitationExRef.current = prescription.id ?? null;
+      lastRepCompletedAtMsRef.current = null;
+      hesitationFiredRef.current = false;
+    }
     if (
       phase === "ready" &&
       !exerciseIsComplete &&
