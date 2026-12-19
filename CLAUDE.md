@@ -3167,3 +3167,15 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Not lib/testing/sessionCheck.ts, which is the opening's log-based check (docs/OPENING.md).
 - First report: 9 recordings where the patient tried 20-38 s in a row while held, most by `repHold` (the session
   holding the reps while Leena talks: intros, demonstrations).
+
+## Main green (no version: tests only; step 3 of the plan, the owner, 19 Dec: "Yes")
+
+- The seven recording tests that had failed on main since later rules changed them now have `EXPECT` entries in
+  recordings.test.ts, each compared with what the live session did: five accepted (misses merged or no longer said
+  before the reps open, short lifts now said as height misses, a hold started during the scan no longer judged).
+- Two lose a rep the live session counted and carry a `review` note, printed as REVIEW on every run until looked at:
+  A-22AEC991-0d (probably a false "other arm": its 3D reading stayed resting) and A-C6F01AAD-3 (an old v0.63 rep now
+  an out-of-form miss).
+- openingScorecard.test.ts: `CARRIED_MOVING`, two of run A-C6F01AAD's recordings that start already placed while the
+  patient still moves from the exercise before (no opening to judge).
+- `npm test` is green: from now on any failure is new.
