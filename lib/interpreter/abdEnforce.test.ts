@@ -77,3 +77,21 @@ describe.skipIf(!existsSync(at("A-22AEC991-4-shoulder_abduction_right.json.gz"))
     expect(out.events[0]).toMatchObject({ kind: "fail", reason: "failed_form" });
   });
 });
+
+describe("v0.123.0: Arm Out checks the elbow, as Arm Raise does", () => {
+  it("an Arm Out lift held with the elbow bent is a bent-elbow miss, and the direction comes first", async () => {
+    const { interpretMovement } = await import("@/lib/interpreter/movementInterpreter");
+    const { emptyMovementFeatures } = await import("@/lib/biomechanics/extractMovementFeatures");
+    let rep = createInitialRepState();
+    let reason: string | null = null;
+    for (let t = 0; t < 7000; t += 33) {
+      const v = t < 600 ? 10 + t / 4 : t < 4000 ? 160 : Math.max(10, 160 - (t - 4000) / 4);
+      const f = { ...emptyMovementFeatures(), rightShoulderAbductionDeg: v, rightArmElevationDeg: Math.min(v, 120), rightArmOutShare: 0.9, rightElbowBent: t > 700 };
+      const out = interpretMovement(rep, f as any, rx, { timestampMs: t, personDetected: true, balanceOk: true, activeMetricValue: null });
+      rep = out.repState;
+      if (rep.justFailedRep) reason = rep.lastRepEvaluation.reason;
+      expect(rep.justCompletedRep).toBe(false);
+    }
+    expect(reason).toBe("failed_straight_arm");
+  });
+});

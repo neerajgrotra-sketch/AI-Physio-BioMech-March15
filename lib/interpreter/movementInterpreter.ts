@@ -225,7 +225,13 @@ function getFormIssue(features: MovementFeatures, prescription: ExercisePrescrip
   const m = prescription.target.metric;
   const flexion = mustGo(prescription) === "forward";
   // Abduction lifted in front: a forward raise, whatever the arm does at the top.
-  if (isAbduction(prescription)) return inFront ? "plane" : null;
+  // v0.123.0 (the owner, 19 Dec: "elbow check on"): and a bent elbow, as in Arm Raise (the watch list said Arm Out
+  // checked it; the counter didn't). The direction comes first.
+  if (isAbduction(prescription)) {
+    if (inFront) return "plane";
+    const arms = prescription.side === "right" ? ["right"] : prescription.side === "left" ? ["left"] : ["right", "left"];
+    return arms.some((s) => (s === "right" ? features.rightElbowBent : features.leftElbowBent) === true) ? "elbow" : null;
+  }
   // A side bend: the arm opposite the lean reaches up and over (v0.111.0).
   const lean = leanOf(m);
   if (lean) return formOf(prescription).bendArmUp && bendArmUp(features, lean) === false ? "arm" : null;
