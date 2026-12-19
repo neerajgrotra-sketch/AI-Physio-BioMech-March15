@@ -33,7 +33,7 @@ import { voice } from "@/lib/voice/voice";
 import { createPoseSource } from "@/lib/pose/createPoseDetector";
 import type { PoseSource } from "@/lib/pose/multiPoseDetector";
 import { PersonLock, lockLine, type LockState, type AskWhy } from "@/lib/people/personLock";
-import { StallWatch, type HoldReason, type StallEvent } from "@/lib/session/stallWatch";
+import { StallWatch, healthLine, type HoldReason, type StallEvent } from "@/lib/session/stallWatch";
 import { normalizePoseFrame } from "@/lib/pose/normalizePoseFrame";
 import { FeatureHistory } from "@/lib/pose/poseFrameHistory";
 import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
@@ -1091,6 +1091,8 @@ export function useInferenceLoop() {
     /** A new session: forget the locked patient. */
     /** v0.123.2: a change of position: the patient's build is learned again there (lib/people/personLock.ts). */
     newPosition: () => personLockRef.current.newPosition(),
+    /** v0.126.0: this exercise's health line (lib/session/stallWatch.ts healthLine), or null. */
+    healthLine: () => healthLine(stallRef.current.watch.totals(), stallRef.current.watch.triedTotals()),
     resetPeople: () => { personLockRef.current.reset(); peopleRef.current = { state: "none", others: 0, since: 0, asking: null, chosenAt: 0 }; },
     /** v0.53.2: the patient is standing in an exercise that must be done seated (reps stand still meanwhile). */
     standingInSeated: () => seatedGuardRef.current?.guard.now ?? false,

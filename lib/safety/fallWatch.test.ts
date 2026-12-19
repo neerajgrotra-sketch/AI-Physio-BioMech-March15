@@ -127,7 +127,7 @@ describe.skipIf(!files.length)("FallWatch over the real recordings", () => {
       }
     }
     expect(fired).toEqual([]);
-  });
+  }, 120000); // reads every recording: more than the default 5 s while the whole suite runs
 });
 
 describe("hips guessed above the shoulders (v0.107.0, run A-84145236 round 5)", () => {

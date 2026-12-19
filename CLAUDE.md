@@ -3179,3 +3179,14 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - openingScorecard.test.ts: `CARRIED_MOVING`, two of run A-C6F01AAD's recordings that start already placed while the
   patient still moves from the exercise before (no opening to judge).
 - `npm test` is green: from now on any failure is new.
+
+## v0.126.0 — each exercise's health in the setup report (step 4 of the plan, the owner, 19 Dec: "Yes")
+
+- At the end of each exercise (and when the session ends) SessionRunner logs a HEALTH line from the stall watchdog
+  (`inferenceLoop.healthLine()`, lib/session/stallWatch.ts `healthLine`): every hold that held the reps 2 s or more,
+  longest first, with how long the patient tried meanwhile (`triedTotals`), e.g. "Reps held: not sure who the patient
+  is 80 s (tried 41 s)".
+- fallWatch.test.ts "never fires" gets a 2-minute timeout: it reads every recording and timed out under a full run.
+- The setup report (lib/session/setupReport.ts) shows it under the exercise, and STALL lines as "Let go: ...". 10 s or
+  more of trying while held (`HEALTH_TRIED_S`) marks the exercise as a struggle and lists it at the top, so where a
+  session stalled shows at a glance.

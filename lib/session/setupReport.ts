@@ -10,7 +10,8 @@
 //     said, what her looks at the picture saw, when she noticed she was stuck, and how long it took.
 //   - Each calibration (an arm's range check): the rest step, each lift and why one was refused, what she said, waits
 //     while the patient was out of place, looks she took and lines she held back, and how it ended (learned or not).
-//   - Each exercise: what changed in the set-up mid-way (moved, turned, out of view, placed again) and the reps.
+//   - Each exercise: what changed in the set-up mid-way (moved, turned, out of view, placed again) and the reps;
+//     v0.126.0: what held the reps and for how long while the patient tried (HEALTH), holds let go (STALL).
 // Struggles are listed first: anything that took long, gave up, or where her look found nothing to do.
 // Pure: no React, no clock. Tested by setupReport.test.ts.
 // ============================================================
@@ -35,6 +36,8 @@ export type ReportSection = {
 };
 export type SetupReport = { headline: string; struggles: string[]; sections: ReportSection[] };
 
+/** v0.126.0: the patient tried this long while the reps were held: a struggle, listed at the top. */
+export const HEALTH_TRIED_S = 10;
 /** Placing longer than this is a struggle. */
 export const SLOW_PLACING_S = 20;
 /** A placement failure seen again within this long is the same stretch. */
@@ -255,6 +258,15 @@ export function buildSetupReport(entries: ReportEntry[], coach = "Leena", male =
       continue;
     }
     if (c === "SESSION" && /^Reps paused: /.test(m)) { add(exercise ?? now(), t, "info", m); continue; }
+    // v0.126.0 (step 4 of the plan): what held the reps in this exercise, and holds the stall watchdog let go.
+    if (c === "HEALTH" && /^Reps held: /.test(m)) {
+      const tried = Math.max(0, ...[...m.matchAll(/\(tried (\d+) s\)/g)].map((x) => Number(x[1])));
+      const s = exercise ?? now();
+      add(s, t, tried >= HEALTH_TRIED_S ? "problem" : "info", m);
+      if (s && tried >= HEALTH_TRIED_S && s.verdict === "smooth") s.verdict = "struggled";
+      continue;
+    }
+    if (c === "STALL") { add(exercise ?? now(), t, "problem", `Let go: ${m}`); continue; }
     if (c === "COACHING" && /^Rep failed: /.test(m)) { const w = FAIL_WORDS[m.replace(/^Rep failed: /, "")] ?? m.replace(/^Rep failed: failed_/, ""); reps.missed.set(w, (reps.missed.get(w) ?? 0) + 1); continue; }
     if (c === "COACHING" && /^Rep completed event fired/.test(m)) { reps.counted += 1; continue; }
     if (c === "SESSION" && /^(Exercise complete|All exercises complete|Ended)/.test(m)) {
@@ -276,6 +288,7 @@ export function buildSetupReport(entries: ReportEntry[], coach = "Leena", male =
     if (s.kind === "placing" && (s.verdict === "struggled" || s.verdict === "unfinished")) struggles.push(`${s.title}: ${s.summary}`);
     if (s.kind === "calibration" && s.verdict === "gave_up") struggles.push(`${s.title}: gave up (${gaveUpWhy(s.summary)}); she used the standard settings.`);
     if (s.kind === "calibration" && s.verdict === "unfinished") struggles.push(`${s.title}: not finished.`);
+    for (const h of s.items.filter((i) => i.tone === "problem" && /^Reps held: /.test(i.text))) struggles.push(`${s.title}: ${h.text.replace(/^Reps held: /, "the patient was trying while the reps were held: ")}.`);
     const blind = s.items.filter((i) => /found nothing she could act on/.test(i.text)).length;
     if (blind) struggles.push(`${s.title}: her look at the picture found nothing to act on ${blind === 1 ? "once" : `${blind} times`}.`);
     const held = s.items.filter((i) => /^Held back/.test(i.text));

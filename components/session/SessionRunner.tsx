@@ -2032,6 +2032,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const handleExerciseComplete = useCallback(() => {
     const prescription = sessionQueue.getActivePrescription();
     const exerciseCtx = patientContext.getCurrentExerciseContext();
+    // v0.126.0 (step 4): what held the reps in this exercise, for the setup report.
+    { const h = inferenceLoop.healthLine(); if (h) writeDebugLog("info", "HEALTH", h); }
     writeDebugLog("success", "SESSION", `Exercise complete: ${prescription?.name ?? "?"}`);
     sendRecordings();
     therapyFinishRef.current("exercise complete");
@@ -4943,6 +4945,7 @@ At most two short natural spoken sentences. No lists.`
       voice.stopAll("session ended");
       voice.setStage("done");
       inferenceLoop.stopLoop(); // no more reps or positioning; the camera itself stops after the save (it clears the queue the results read)
+      { const h = inferenceLoop.healthLine(); if (h) writeDebugLog("info", "HEALTH", h); }
       writeDebugLog("info", "SESSION", `Ended (${mode.status}${mode.reason ? `, ${mode.reason}` : ""}): saving`);
       planTrackRef.current.finish(Date.now(), "stopped");
       await writeSessionResults(true);
