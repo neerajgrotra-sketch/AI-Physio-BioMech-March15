@@ -3031,3 +3031,19 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - Replays changed (recordings.test.ts EXPECT): A-22AEC991-4 (5 reps, the forward raises misses on direction),
   A-22AEC991-5 (5), A-AF4BADA2-1 (a diagonal lift, out to the side then swept in front, now counts), A-AF4BADA2-2.
   Tested by abdEnforce.test.ts and abdPath.test.ts.
+
+## The rulebook, step R1 (no version: nothing testers see; the owner, 19 Dec: "Shouldn't all the exercise checks be part of the coaching engine for each exercise… Yes start")
+
+- lib/exercises/rulebook.ts: one entry per movement (Arm Raise, Arm Out, Knee Straightening, Side Bend, Sit to Stand):
+  each side's slug and angle, the rep coach's movement, the calibration (`arm` with the lift the range check asks for,
+  or `none`), the way the limb must go, every fault (`detect` in words, the miss it gives or null when only coached,
+  its sides, its watch-list item) and the words for every miss (`code`, the exercise's coaching `strings` with the
+  app's fallback, or `none`). `movementOf`, `ruleFor`, `sideOf`, `missesFor`.
+- Measured rules stay in code here; the words a physio edits stay in the coaching spec and the coaching strings.
+- Nothing reads it yet. rulebook.test.ts keeps it a true copy: each entry against buildPrescription (angle, other-arm
+  and lean limits), calibrationKindFor and reachChecksFor, the watch list, `getFallbackText` (now exported) for every
+  miss with and without a template's words, and every recorded session's live and replayed misses. `KNOWN_GAPS` lists
+  what it found, to be closed in R2: no words for the other arm joining in unless the template has them, "arms uneven"
+  and "legs uneven" said with the height line, and Arm Out's bent elbow on the watch list but not checked.
+- Next: R2 Leena's words read it, R3 the counting and calibration, R4 SessionRunner's checks, R5 a draft Arm Out
+  coaching spec. R2-R4 must replay every recording with the same reps and misses.

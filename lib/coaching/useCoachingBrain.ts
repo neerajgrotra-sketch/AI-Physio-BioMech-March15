@@ -992,7 +992,8 @@ export function useCoachingBrain() {
 // Drawn from prescription coaching strings.
 // ============================================================
 
-function getFallbackText(
+/** The words for a moment when the AI has none (a miss: lib/exercises/rulebook.ts `misses` describes them, rulebook.test.ts checks). */
+export function getFallbackText(
   trigger: CoachingTrigger,
   prescription: ExercisePrescription,
   failureReason: string | null
