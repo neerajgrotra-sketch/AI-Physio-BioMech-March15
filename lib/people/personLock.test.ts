@@ -173,6 +173,33 @@ describe("PersonLock v0.79.0: the patient's build", () => {
     expect(b.asking).toBeNull();
   });
 
+  it("v0.123.2: after a change of position the build is learned again once placed (run A-C6F01AAD)", () => {
+    // Side-on and seated the same patient's 3D build reads differently (here: HELPER's proportions).
+    const k = new PersonLock();
+    let t = 0;
+    for (; t < 3000; t += 33) k.update(t, [person(0.4, 0.35)], A, true, [world(PATIENT, t)]);
+    k.newPosition();
+    // Turning side-on: not placed for a while, then placed in the new position.
+    for (const end = t + 2000; t < end; t += 33) k.update(t, [person(0.42, 0.36)], A, false, [world(HELPER, t)]);
+    for (const end = t + 3000; t < end; t += 33) expect(k.update(t, [person(0.42, 0.36)], A, true, [world(HELPER, t)]).state).toBe("patient");
+    // A short gap (out of view a moment): the same patient comes back and is taken, built as learned here.
+    k.update(t, [], A, true); t += 4000;
+    let r = k.update(t, [person(0.42, 0.36)], A, true, [world(HELPER, t)]);
+    for (let n = 0; n < 60 && r.state !== "patient"; n++) { t += 33; r = k.update(t, [person(0.42, 0.36)], A, true, [world(HELPER, t)]); }
+    expect(r.state).toBe("patient");
+    expect(r.events).not.toContain("stranger");
+  });
+
+  it("v0.123.2: without a change of position the same return is still a stranger", () => {
+    const k = new PersonLock();
+    let t = 0;
+    for (; t < 3000; t += 33) k.update(t, [person(0.4, 0.35)], A, true, [world(PATIENT, t)]);
+    k.update(t, [], A, true); t += 4000;
+    let r = k.update(t, [person(0.42, 0.36)], A, true, [world(HELPER, t)]);
+    for (let n = 0; n < 60 && !r.events.includes("stranger"); n++) { t += 33; r = k.update(t, [person(0.42, 0.36)], A, true, [world(HELPER, t)]); }
+    expect(r.events).toContain("stranger");
+  });
+
   it("a lone stranger steady somewhere else is not relocked; the patient is", () => {
     const k = new PersonLock();
     let t = 0;

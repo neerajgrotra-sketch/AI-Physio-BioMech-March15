@@ -116,15 +116,28 @@ export class PersonLock {
   private ask: { why: AskWhy; since: number } | null = null;
   private raisers: Raiser[] = [];
   private lastDiff: number | null = null;
+  // v0.123.2: after a change of position, the build is learned again only once the patient is placed there.
+  private relearn: null | "unplace" | "place" = null;
 
   get isLocked() { return this.locked; }
   get current() { return this.state; }
   get asking() { return this.ask?.why ?? null; }
 
+  /** v0.123.2 (run A-C6F01AAD, Right Leg Straighten: the build learned standing face-on didn't fit the same patient
+   *  seated side-on, the 3D shoulders and hips narrower, and the reps paused all exercise, 80 s): a change of position.
+   *  The build is forgotten and learned again from the new position once the patient is placed there (not while
+   *  they turn or sit down); meanwhile a return is taken as without 3D. The lock itself (where the patient is) stays. */
+  newPosition() {
+    this.sig.clear(); this.check = null; this.stranger = null;
+    if (this.ask?.why === "stranger") this.ask = null;
+    this.relearn = "unplace";
+  }
+
   /** Forget everything (a new session). */
   reset() {
     this.locked = false; this.last = null; this.lastAt = -Infinity; this.state = "none"; this.others = 0; this.home = null;
     this.sig.clear(); this.check = null; this.stranger = null; this.unsureSince = null; this.ask = null; this.raisers = [];
+    this.relearn = null;
   }
 
   /** `worlds`: each pose's keypoints3D (BlazePose's 33 points in metres), for the build; optional. */
@@ -133,6 +146,9 @@ export class PersonLock {
     let diff: number | null | undefined;
     const bodies = people.map((lm) => bodyOf(lm, aspect));
     const readable = bodies.map((b, i) => (b ? i : -1)).filter((i) => i >= 0);
+    // After a change of position: placed again (no longer placed, then placed) before the build is learned.
+    if (this.relearn === "unplace" && !placed) this.relearn = "place";
+    else if (this.relearn === "place" && placed) this.relearn = null;
     const finish = (index: number | null, state: LockState): LockResult => {
       const others = index === null ? readable.length : readable.filter((i) => i !== index).length;
       if (this.locked && others > 0 && this.others === 0) events.push("others");
@@ -160,7 +176,7 @@ export class PersonLock {
       if (state === "patient") {
         const h = this.home, k = fresh || !h ? 1 : Math.min(1, Math.max(0, t - this.lastAt) / HOME_MS);
         this.home = h ? { x: h.x + (b.x - h.x) * k, y: h.y + (b.y - h.y) * k, size: h.size + (b.size - h.size) * k } : b;
-        this.sig.add(sampleOf(worlds?.[i]));
+        if (!this.relearn) this.sig.add(sampleOf(worlds?.[i]));
         this.check = null; this.stranger = null;
       }
       this.last = b; this.lastAt = t;

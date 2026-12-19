@@ -1064,6 +1064,8 @@ export function useInferenceLoop() {
     /** PEOPLE log lines since the last call. */
     takePeopleLog: (): string[] => peopleLogRef.current.splice(0),
     /** A new session: forget the locked patient. */
+    /** v0.123.2: a change of position: the patient's build is learned again there (lib/people/personLock.ts). */
+    newPosition: () => personLockRef.current.newPosition(),
     resetPeople: () => { personLockRef.current.reset(); peopleRef.current = { state: "none", others: 0, since: 0, asking: null, chosenAt: 0 }; },
     /** v0.53.2: the patient is standing in an exercise that must be done seated (reps stand still meanwhile). */
     standingInSeated: () => seatedGuardRef.current?.guard.now ?? false,
