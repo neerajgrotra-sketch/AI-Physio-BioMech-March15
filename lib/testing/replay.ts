@@ -29,6 +29,8 @@ import { angleValues } from "@/lib/review/angleSet";
 import { bendSideOf, heldMs, LineWatch, VerdictWatch, type Lines, type RepVerdict } from "@/lib/review/coachReadout";
 
 export const CALIBRATION_WINDOW_MS = 3000; // same as useInferenceLoop
+/** v0.126.0: trying while held, with gaps shorter than this, is one stretch (lib/testing/wholeSession.ts). */
+export const STUCK_GAP_MS = 3000;
 
 export type ReplayEvent = { t: number; kind: "rep" | "fail" | "hold"; reason?: string | null };
 
@@ -62,6 +64,11 @@ export function replay(
   const stall = new StallWatch();
   const stalls: Array<StallEvent & { t: number }> = [];
   const frozen = (i: number) => frozenOnly(i) || (people(i) && !stall.released("people"));
+  // v0.126.0 (lib/testing/wholeSession.ts): time the patient tried while held, per hold, and the longest such stretch
+  // (gaps under STUCK_GAP_MS joined).
+  const heldTrying: Partial<Record<HoldReason, number>> = {};
+  const stuck = { from: null as number | null, last: -Infinity, longest: 0 };
+  let prevT: number | null = null;
   const p: ExercisePrescription = structuredClone(prescription);
   let rep = createInitialRepState();
   const history = new FeatureHistory(5);
@@ -157,6 +164,15 @@ export function replay(
     if (restRule) holds.push("restFirst");
     const trying = out.repState.phase !== "ready" && out.repState.phase !== "complete";
     for (const e of stall.update(now, holds, trying, 0)) stalls.push({ ...e, t: now });
+    const holding = holds.filter((h) => !stall.released(h));
+    const dtT = prevT === null ? 0 : Math.min(500, Math.max(0, now - prevT));
+    prevT = now;
+    if (trying && holding.length) {
+      for (const h of holding) heldTrying[h] = (heldTrying[h] ?? 0) + dtT;
+      if (stuck.from === null || now - stuck.last > STUCK_GAP_MS) stuck.from = now;
+      stuck.last = now;
+      stuck.longest = Math.max(stuck.longest, now - stuck.from);
+    }
     const restBlock = restRule && !stall.released("restFirst");
     rep = (frozen(i) || standing) && rep.phase !== "complete" ? dropRepInProgress(rep)
       : gateClosed || restBlock ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false, abdPath: out.repState.abdPath } : out.repState;
@@ -184,7 +200,7 @@ export function replay(
     if (rep.phase === "complete" && completeAt === null) completeAt = now;
   }
 
-  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, stalls, stallTotals: stall.totals(), bends, struggles, settles, metric, sides, readings, elbow3d, coach, verdicts, lineNotes: lineWatch.all(), prescription: p, view: view.currentView() };
+  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, stalls, stallTotals: stall.totals(), heldTrying, longestStuckMs: stuck.longest, bends, struggles, settles, metric, sides, readings, elbow3d, coach, verdicts, lineNotes: lineWatch.all(), prescription: p, view: view.currentView() };
 }
 
 /** A timeline of [durationMs, value-or-function-of-progress] segments, sampled at `fps`. */

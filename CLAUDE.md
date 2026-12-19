@@ -3153,3 +3153,17 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   done (a rep, judged as one: uneven arms still fail as such). Timed to when the dip began.
 - Replays: seven near-miss holds in older recordings now count (EXPECT entries in recordings.test.ts), two now fail
   for the real reason (uneven arms). holdEnd.test.ts: 2.7 s counts, 2.0 s doesn't; the knee recording counts 3+.
+
+## The whole-session check (no version: tests only; step 2 of the plan, the owner, 19 Dec: "Yes")
+
+- lib/testing/wholeSession.ts replays every pulled recording, grouped into the sessions they came from (by
+  `sessionId`), in order, and reports per exercise: reps of the target, misses, finished or not, the time the patient
+  tried while held (per hold, from the replay's new `heldTrying`) and the longest such stretch (`longestStuckMs`, gaps
+  under `STUCK_GAP_MS` joined); 20 s or more is flagged STUCK.
+- wholeSession.test.ts compares it with lib/testing/wholeSessionBaseline.json (counts only, no movement data): any change
+  to how a recorded session plays out fails, naming each exercise and what changed, until looked at and accepted with
+  `UPDATE_WHOLE_SESSION=1 npx vitest run lib/testing/wholeSession.test.ts`. Recordings are local, so it runs where
+  they were pulled (a missing file is left out, not a failure). Checked: undoing v0.125.1 fails it on 6 exercises.
+- Not lib/testing/sessionCheck.ts, which is the opening's log-based check (docs/OPENING.md).
+- First report: 9 recordings where the patient tried 20-38 s in a row while held, most by `repHold` (the session
+  holding the reps while Leena talks: intros, demonstrations).
