@@ -33,6 +33,7 @@ import { HandsCutWatch } from "@/lib/positioning/handsCut";
 import { SessionFlow } from "@/lib/conductor/flow";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
+import { ruleFor } from "@/lib/exercises/rulebook";
 import { ScanPlan, planFor, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
 import { MemoryRecorder, briefFromMemory, fallbackRefs, memoryLines, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
@@ -4283,7 +4284,8 @@ At most two short natural spoken sentences. No lists.`
               ? bendArmUp(feats, sd) === false : null,
           wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
           side: p?.side === "both" ? "both" : sd,
-          movement: abduction ? "side" : (ghostSlugRef.current ?? "").startsWith("knee_extension") ? "knee" : ghostSlugRef.current === "sit_to_stand" ? "stand" : (ghostSlugRef.current ?? "").startsWith("standing_side_bend") ? "bend" : "forward",
+          // v0.122.0 (rulebook R2): the exercise's rule says the coach's movement.
+          movement: ruleFor(ghostSlugRef.current)?.coach ?? "forward",
           // v0.45.1: one-leg extensions call the wrong knee too (the other knee's interior angle).
           oppositeMetric: (flexion || abduction) && p?.side !== "both" ? oppositeOf(feats, abduction ? "side" : "forward", sd)
             : (ghostSlugRef.current ?? "").startsWith("knee_extension") && p?.side !== "both" ? (feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)

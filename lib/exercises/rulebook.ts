@@ -51,6 +51,16 @@ export type FaultRule = {
   sides: readonly Side[];
 };
 
+/** What Leena says while the rep is going on (lib/coaching/repCoach.ts), by side. `pathFirst`: a lift that went the
+ *  wrong way (said once, the lift won't count); `pathAgain`: the next lift in a row the wrong way; `plane`: drifting
+ *  the wrong way at the top; `together`: one limb doing a both-sides exercise. */
+export type Cues = {
+  pathFirst?: Partial<Record<Side, string>>;
+  pathAgain?: Partial<Record<Side, string>>;
+  plane?: Partial<Record<Side, string>>;
+  together?: string;
+};
+
 export type Rule = {
   movement: Movement;
   /** The patient's name for it. */
@@ -66,6 +76,8 @@ export type Rule = {
   /** The way the limb must go, and the fault for going the other way; null when the direction isn't judged. */
   direction: { must: "forward" | "out_to_side"; wrong: string } | null;
   faults: FaultRule[];
+  /** What Leena says during the rep. */
+  cues: Cues;
   /** The words for every miss this movement can produce. */
   misses: Partial<Record<MissReason, Words>>;
 };
@@ -77,9 +89,13 @@ const BOTH: readonly Side[] = ["both"];
 const height: Words = { from: "strings", key: "failedHeight", fallback: "Lift a little higher." };
 const holdW: Words = { from: "strings", key: "failedHold", fallback: "Hold for the full duration." };
 const balance: Words = { from: "strings", key: "failedBalance", fallback: "Keep your posture steady." };
-const isolation: Words = { from: "strings", key: "failedIsolation", fallback: null };
-// lib/coaching/useCoachingBrain.ts: a miss with no line of its own falls through to the height line.
-const unevenToday: Words = { from: "strings", key: "failedHeight", fallback: "Lift a little higher." };
+// v0.122.0 (R2): templates rarely have correction_isolation, and nothing was said; now the app's own line.
+const isolation: Words = { from: "strings", key: "failedIsolation", fallback: "Keep your other arm resting by your side." };
+// v0.122.0 (R2): "arms uneven" was said with the height line ("Lift a little higher."); now its own.
+const unevenArms: Words = { from: "code", text: { both: "Lift both arms together, to the same height." } };
+const unevenLegs: Words = { from: "code", text: { both: "Straighten both legs together." } };
+const unevenStand: Words = { from: "code", text: { both: "Push up evenly through both legs." } };
+const all3 = (t: string): Partial<Record<Side, string>> => ({ right: t, left: t, both: t });
 const straightArm: Words = { from: "code", text: { right: "Keep your arm straight, and lift it from the shoulder.", left: "Keep your arm straight, and lift it from the shoulder.", both: "Keep your arm straight, and lift it from the shoulder." } };
 
 export const RULEBOOK: Record<Movement, Rule> = {
@@ -102,11 +118,17 @@ export const RULEBOOK: Record<Movement, Rule> = {
       { id: "shoulder_hiking", watch: "shoulder_hiking", miss: null, sides: ALL, detect: "watched by the AI in words only" },
       { id: "rushing", watch: "rushing", miss: null, sides: ALL, detect: "coached on the way down (repCoach slower), never a miss" },
     ],
+    cues: {
+      pathFirst: all3("That's out to the side. Lower your arm, and lift it forward, in front of you."),
+      pathAgain: all3("Still out to the side. Reach straight towards the screen, as if pointing at me."),
+      plane: all3("Bring your arm in front of you."),
+      together: "Lift both arms together.",
+    },
     misses: {
       failed_height: height, failed_hold: holdW, failed_balance: balance, failed_isolation: isolation,
       failed_form: { from: "code", text: { right: "Raise your arm in front of you, not out to the side.", left: "Raise your arm in front of you, not out to the side.", both: "Raise your arm in front of you, not out to the side." } },
       failed_straight_arm: straightArm,
-      failed_bilateral_participation: unevenToday,
+      failed_bilateral_participation: unevenArms,
     },
   },
   shoulder_abduction: {
@@ -129,10 +151,16 @@ export const RULEBOOK: Record<Movement, Rule> = {
       { id: "shoulder_hiking", watch: "shoulder_hiking", miss: null, sides: ALL, detect: "watched by the AI in words only" },
       { id: "rushing", watch: "rushing", miss: null, sides: ALL, detect: "coached on the way down (repCoach slower), never a miss" },
     ],
+    cues: {
+      pathFirst: { right: "That's in front of you. Lower your arm, and lift it out to the side.", left: "That's in front of you. Lower your arm, and lift it out to the side.", both: "That's in front of you. Lower your arms, and lift them out to the sides." },
+      pathAgain: { right: "Out to your side, like a wing, not in front.", left: "Out to your side, like a wing, not in front.", both: "Out to your sides, like wings, not in front." },
+      plane: { right: "Take your arm out to the side, not in front.", left: "Take your arm out to the side, not in front.", both: "Take your arms out to the sides, not in front." },
+      together: "Lift both arms together.",
+    },
     misses: {
       failed_height: height, failed_hold: holdW, failed_balance: balance, failed_isolation: isolation,
       failed_form: { from: "code", text: { right: "Take your arm out to the side, not in front of you.", left: "Take your arm out to the side, not in front of you.", both: "Take your arms out to the sides, not in front of you." } },
-      failed_bilateral_participation: unevenToday,
+      failed_bilateral_participation: unevenArms,
     },
   },
   knee_extension: {
@@ -150,7 +178,8 @@ export const RULEBOOK: Record<Movement, Rule> = {
       { id: "short_hold", watch: "short_hold", miss: "failed_hold", sides: ALL, detect: "lowered before the hold was done" },
       { id: "rushing", watch: "rushing", miss: null, sides: ALL, detect: "coached on the way down (repCoach slower), never a miss" },
     ],
-    misses: { failed_height: height, failed_hold: holdW, failed_balance: balance, failed_bilateral_participation: unevenToday },
+    cues: { together: "Straighten both legs together." },
+    misses: { failed_height: height, failed_hold: holdW, failed_balance: balance, failed_bilateral_participation: unevenLegs },
   },
   standing_side_bend: {
     movement: "standing_side_bend",
@@ -167,6 +196,7 @@ export const RULEBOOK: Record<Movement, Rule> = {
       { id: "rushing", watch: "rushing", miss: null, sides: ONE, detect: "coached on the way back up (repCoach slower), never a miss" },
     ],
     // lib/coaching/useCoachingBrain.ts: a side bend's form miss is the arm-up line (armUpLine).
+    cues: { plane: { right: armUpLine("right"), left: armUpLine("left") } },
     misses: { failed_height: height, failed_hold: holdW, failed_form: { from: "code", text: { right: armUpLine("right"), left: armUpLine("left") } } },
   },
   sit_to_stand: {
@@ -184,7 +214,8 @@ export const RULEBOOK: Record<Movement, Rule> = {
       { id: "hands_push", watch: "hands_push", miss: null, sides: BOTH, detect: "watched by the AI in words only" },
       { id: "rushing", watch: "rushing", miss: null, sides: BOTH, detect: "coached on the way down (repCoach slower), never a miss" },
     ],
-    misses: { failed_height: height, failed_hold: holdW, failed_bilateral_participation: unevenToday },
+    cues: {},
+    misses: { failed_height: height, failed_hold: holdW, failed_bilateral_participation: unevenStand },
   },
 };
 
@@ -214,4 +245,24 @@ export function missesFor(rule: Rule, side: Side): MissReason[] {
   const out = new Set<MissReason>(["failed_height"]);
   for (const f of rule.faults) if (f.miss && f.sides.includes(side)) out.add(f.miss);
   return MISS_REASONS.filter((m) => out.has(m));
+}
+
+/** The rule for the rep coach's movement ("forward", "side", "knee", "stand", "bend"), or null. */
+export function ruleForCoach(movement: string | null | undefined): Rule | null {
+  return MOVEMENTS.map((m) => RULEBOOK[m]).find((r) => r.coach === movement) ?? null;
+}
+
+/** The side a metric is for in this rule (a side bend's metric says which way it leans). */
+export function sideForMetric(rule: Rule, metric: string): Side | null {
+  for (const s of ["right", "left", "both"] as const) if (rule.metric[s] === metric) return s;
+  return null;
+}
+
+/** A miss's words for an exercise: the rule's `code` line, the coaching strings' line or the app's fallback; null
+ *  when the rule has none (or says nothing). */
+export function missWords(rule: Rule, miss: string, side: Side, coaching: Partial<Record<"failedHeight" | "failedHold" | "failedBalance" | "failedIsolation", string | undefined>>): string | null {
+  const w = rule.misses[miss as MissReason];
+  if (!w || w.from === "none") return null;
+  if (w.from === "code") return w.text[side] ?? null;
+  return coaching[w.key] ?? w.fallback;
 }
