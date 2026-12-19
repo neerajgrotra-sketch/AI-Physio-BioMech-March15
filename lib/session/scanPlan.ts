@@ -13,18 +13,22 @@
 // poor (dark, parts not seen) is done once more. Pure. Tested by scanPlan.test.ts.
 // ============================================================
 
+import { ruleFor } from "@/lib/exercises/rulebook";
+
 export type ScanGroup = "upper" | "lower";
 
 export function scanGroupOf(slug: string): ScanGroup | null {
-  if (slug.startsWith("shoulder_") || slug.startsWith("standing_side_bend")) return "upper";
-  if (slug.startsWith("knee_extension") || slug === "sit_to_stand") return "lower";
-  return null;
+  // v0.123.0 (rulebook R3): the exercise's rule (`group`).
+  return ruleFor(slug)?.group ?? null;
 }
 
 export type ReachPlan = { kind: "forward" | "side"; side: "right" | "left" | "both" };
 
-const armKind = (slug: string): "forward" | "side" | null =>
-  slug.startsWith("shoulder_flexion") ? "forward" : slug.startsWith("shoulder_abduction") ? "side" : null;
+// v0.123.0 (rulebook R3): the lift the range check asks for is the exercise's rule (`calibration.reach`).
+const armKind = (slug: string): "forward" | "side" | null => {
+  const c = ruleFor(slug)?.calibration;
+  return c && c.kind === "arm" ? c.reach : null;
+};
 
 /**
  * v0.55.0 (station set-up; run A-E3B09505: one check of both arms, reading the higher arm, took the right arm's lift

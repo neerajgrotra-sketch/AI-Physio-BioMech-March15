@@ -69,6 +69,10 @@ export type Rule = {
   slugs: Partial<Record<Side | "alternating", string>>;
   /** The angle measured on each side. */
   metric: Partial<Record<Side, MetricSource>>;
+  /** v0.123.0 (R3): where the camera sees it: "upper" facing it (arms, side bends), "lower" side on (knees, standing). */
+  group: "upper" | "lower";
+  /** v0.123.0 (R3): a lift that stalls short may count at the patient's limit (lib/coaching/struggle.ts). */
+  struggle: boolean;
   /** The rep coach's movement (lib/coaching/repCoach.ts `movement`). */
   coach: "forward" | "side" | "knee" | "stand" | "bend";
   /** Calibration: `arm` takes the resting position and the range check (the lift it asks for); `none` uses fixed lines. */
@@ -101,6 +105,8 @@ const straightArm: Words = { from: "code", text: { right: "Keep your arm straigh
 export const RULEBOOK: Record<Movement, Rule> = {
   shoulder_flexion: {
     movement: "shoulder_flexion",
+    group: "upper",
+    struggle: true,
     name: "Arm Raise",
     slugs: { right: "shoulder_flexion_right", left: "shoulder_flexion_left", both: "shoulder_flexion_bilateral" },
     metric: { right: "rightArmElevationDeg", left: "leftArmElevationDeg", both: "bilateralArmElevationDeg" },
@@ -133,6 +139,8 @@ export const RULEBOOK: Record<Movement, Rule> = {
   },
   shoulder_abduction: {
     movement: "shoulder_abduction",
+    group: "upper",
+    struggle: true,
     name: "Arm Out",
     slugs: { right: "shoulder_abduction_right", left: "shoulder_abduction_left", both: "shoulder_abduction_bilateral" },
     metric: { right: "rightShoulderAbductionDeg", left: "leftShoulderAbductionDeg", both: "bilateralShoulderAbductionDeg" },
@@ -165,6 +173,8 @@ export const RULEBOOK: Record<Movement, Rule> = {
   },
   knee_extension: {
     movement: "knee_extension",
+    group: "lower",
+    struggle: true,
     name: "Knee Straightening",
     slugs: { right: "knee_extension_right", left: "knee_extension_left", both: "knee_extension_bilateral" },
     metric: { right: "rightKneeExtensionDeg", left: "leftKneeExtensionDeg", both: "bilateralKneeExtensionDeg" },
@@ -183,6 +193,8 @@ export const RULEBOOK: Record<Movement, Rule> = {
   },
   standing_side_bend: {
     movement: "standing_side_bend",
+    group: "upper",
+    struggle: false,
     name: "Side Bend",
     slugs: { right: "standing_side_bend_right", left: "standing_side_bend_left", alternating: "standing_side_bend_alternating" },
     metric: { right: "sideBendRightDeg", left: "sideBendLeftDeg" },
@@ -201,6 +213,8 @@ export const RULEBOOK: Record<Movement, Rule> = {
   },
   sit_to_stand: {
     movement: "sit_to_stand",
+    group: "lower",
+    struggle: false,
     name: "Sit to Stand",
     slugs: { both: "sit_to_stand" },
     metric: { both: "kneeToHipExtensionScore" },
@@ -265,4 +279,10 @@ export function missWords(rule: Rule, miss: string, side: Side, coaching: Partia
   if (!w || w.from === "none") return null;
   if (w.from === "code") return w.text[side] ?? null;
   return coaching[w.key] ?? w.fallback;
+}
+
+/** v0.123.0 (R3): the rule an angle belongs to (the counting works from the exercise's metric), or null. */
+export function ruleForMetric(metric: string | null | undefined): Rule | null {
+  if (!metric) return null;
+  return MOVEMENTS.map((m) => RULEBOOK[m]).find((r) => Object.values(r.metric).includes(metric as MetricSource)) ?? null;
 }

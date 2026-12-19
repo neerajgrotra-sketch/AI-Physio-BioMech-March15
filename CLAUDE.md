@@ -3060,3 +3060,16 @@ Points BlazePose guesses beyond the frame's edge are ignored.
 - During the rep: the rule's `cues` (`pathFirst`, `pathAgain`, `plane`, `together`) are what lib/coaching/repCoach.ts
   says (`cueOf`, `ruleForCoach`), word for word as before; SessionRunner takes the coach's movement from the rule.
 - Counting is untouched: every recording replays as before.
+
+## The rulebook, step R3: counting and calibration read it (no version: nothing testers see; the owner, 19 Dec: "yes start step 3")
+
+- The rule gains `group` (upper / lower) and `struggle` (a stalled lift may count at the patient's limit), and
+  `ruleForMetric` finds an angle's rule.
+- Read from the rule now: the way the limb must go in the rep counter (lib/interpreter/movementInterpreter.ts `mustGo`:
+  the Arm Out "in front" check, the Arm Raise path and plane, `liftPlane`), Arm Out's direction miss on lowering
+  (repStateMachine `wentInFront`), the calibration kind (lib/engine/calibration.ts `calibrationKindFor`), the range
+  check's lift and the scan's body group (lib/session/scanPlan.ts), and the stalled lift (lib/coaching/struggle.ts
+  `appliesTo`, `moveOf`). Which feature holds each angle stays where it is (measurement, not a rule).
+- Every recording (80) replays identically: reps, misses to the millisecond, rest settles, stalled lifts.
+- Arm Out's bent elbow (the one gap left): turning the elbow check on for Arm Out, tried on the 24 Arm Out recordings,
+  adds one miss and changes no rep count. Left off until the owner decides.

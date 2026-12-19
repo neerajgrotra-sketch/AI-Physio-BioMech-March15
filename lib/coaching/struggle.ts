@@ -21,6 +21,7 @@
 // ============================================================
 
 import { formOf } from "@/lib/interpreter/formSettings";
+import { ruleFor } from "@/lib/exercises/rulebook";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { RuntimeRepState } from "@/lib/engine/runtimeTypes";
 
@@ -55,7 +56,8 @@ export function struggleFloor(base: number, start: number, metric: string, pct: 
 
 // Not sit to stand (no angle) nor side bends: their range is a few degrees, and they have their own forgiving rule
 // (lib/exercises/sideBendFlow.ts); a breather there would drop the very lean it eases on.
-export const appliesTo = (slug: string | null | undefined) => !!slug && slug !== "sit_to_stand" && !slug.startsWith("standing_side_bend");
+// v0.123.0 (rulebook R3): the exercise's rule (`struggle`). An exercise the rulebook doesn't know: as before (yes).
+export const appliesTo = (slug: string | null | undefined) => !!slug && (ruleFor(slug)?.struggle ?? true);
 
 type Attempt = { best: number; anchor: number; anchorAt: number; fired: boolean };
 
@@ -147,8 +149,11 @@ export class StruggleWatch {
 
 export type StruggleMove = "forward" | "side" | "knee";
 
-export const moveOf = (slug: string): StruggleMove =>
-  slug.startsWith("knee_extension") ? "knee" : slug.startsWith("shoulder_abduction") ? "side" : "forward";
+// v0.123.0 (rulebook R3): from the exercise's rule (the coach's movement).
+export const moveOf = (slug: string): StruggleMove => {
+  const c = ruleFor(slug)?.coach;
+  return c === "knee" || c === "side" ? c : "forward";
+};
 
 const downWords = (m: StruggleMove, both: boolean) =>
   m === "knee" ? (both ? "Bring your legs down" : "Bring your leg down")

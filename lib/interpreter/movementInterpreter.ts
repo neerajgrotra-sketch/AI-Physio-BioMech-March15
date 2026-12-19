@@ -1,3 +1,4 @@
+import { ruleForMetric } from "@/lib/exercises/rulebook";
 import { nextPath, pathVerdict, nextAbdPath, abdVerdict, emptyAbdPath } from "@/lib/interpreter/liftPath";
 import { bendArmUp, leanOf } from "@/lib/exercises/bendArm";
 import { nextRest, nextResettle, restShareFor } from "@/lib/interpreter/restEstimate";
@@ -203,8 +204,7 @@ const planeLimitForRx = (p: ExercisePrescription) => {
 // v0.111.0: "arm": a side bend leaning without the reaching arm up and over (lib/exercises/bendArm.ts).
 export type FormIssue = "plane" | "elbow" | "arm" | null;
 function liftPlane(features: MovementFeatures, prescription: ExercisePrescription): number | null {
-  const m = prescription.target.metric;
-  if (m !== "rightArmElevationDeg" && m !== "leftArmElevationDeg" && m !== "bilateralArmElevationDeg") return null;
+  if (mustGo(prescription) !== "forward") return null;
   const r = features.rightArmPlaneDeg, l = features.leftArmPlaneDeg;
   if (prescription.side === "right") return r;
   if (prescription.side === "left") return l;
@@ -217,13 +217,13 @@ export const pathSidewaysNow = () => pathSideways;
 // v0.18.0: abduction that went up in front (a forward raise): it won't count.
 let abdFront = false;
 export const abdFrontNow = () => abdFront;
-const isAbduction = (p: ExercisePrescription) => {
-  const m = p.target.metric;
-  return m === "rightShoulderAbductionDeg" || m === "leftShoulderAbductionDeg" || m === "bilateralShoulderAbductionDeg";
-};
+// v0.123.0 (rulebook R3): which way the limb must go is the exercise's rule (lib/exercises/rulebook.ts `direction`):
+// out to the side (Arm Out: a lift in front is the fault) or forward (Arm Raise: out to the side is).
+const mustGo = (p: ExercisePrescription) => ruleForMetric(p.target.metric)?.direction?.must ?? null;
+const isAbduction = (p: ExercisePrescription) => mustGo(p) === "out_to_side";
 function getFormIssue(features: MovementFeatures, prescription: ExercisePrescription, sidewaysPath = false, inFront = false): FormIssue {
   const m = prescription.target.metric;
-  const flexion = m === "rightArmElevationDeg" || m === "leftArmElevationDeg" || m === "bilateralArmElevationDeg";
+  const flexion = mustGo(prescription) === "forward";
   // Abduction lifted in front: a forward raise, whatever the arm does at the top.
   if (isAbduction(prescription)) return inFront ? "plane" : null;
   // A side bend: the arm opposite the lean reaches up and over (v0.111.0).
