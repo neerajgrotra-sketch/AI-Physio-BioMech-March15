@@ -3103,3 +3103,13 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   (`beatAt`), whatever the browser says; a number still playing just queues the next. The line ends with the last
   number. The numbers are said alone ("3", "2", "1"; 5 to 1 for 5 s holds), without "Hold," in front.
 - countdown.test.ts plays it against a voice that reports ends late (the old way fails it).
+
+## v0.123.2 — the build is learned again after a change of position (run A-C6F01AAD, the owner: knee extensions "did not work")
+
+- Right Leg Straighten never counted: the person lock compared the patient, now seated side-on, with the build learned
+  standing face-on (the 3D shoulders and hips look narrower side-on), found them "not built like the patient", and
+  froze the reps for the whole exercise (80 s; the replay shows the knee past the target many times, every rep frozen).
+- `PersonLock.newPosition()` (called by SessionRunner at a change of position, through `inferenceLoop.newPosition`)
+  forgets the build and learns it again once the patient is placed in the new position (not while they turn or sit);
+  meanwhile a return is taken as without 3D. Without a change of position a differently built person in the chair is
+  still a stranger (the v0.79.0 tests stand, and a new one checks it).

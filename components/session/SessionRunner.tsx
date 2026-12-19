@@ -2078,6 +2078,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
             voice.say({ source: "system", text: stationChangeLine(nextStation!) });
             noteStation(prevStation);
             setupWatchRef.current.forget();
+            // v0.123.2: the patient's build looks different from the new position; learned again once placed there.
+            inferenceLoop.newPosition();
           }
           // Same camera set-up as the last exercise: the patient stays placed.
           // The flow decides whether the placement carries over (the same set-up) or must be found again.
