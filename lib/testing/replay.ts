@@ -21,6 +21,7 @@ import { decodeFrames, type Recording, type RecEvent } from "@/lib/testing/recor
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
 import { RestFirst, restFirstApplies } from "@/lib/session/scanHold";
 import { StallWatch, type HoldReason, type StallEvent } from "@/lib/session/stallWatch";
+import { StuckExplainer, type Explain } from "@/lib/session/stuckExplain";
 import { RestSettle, applySettled } from "@/lib/engine/restSettle";
 import { applyThresholds, calibrateThresholds, calibrationKindFor, FeatureSpikeFilter } from "@/lib/engine/calibration";
 import type { ExercisePrescription } from "@/lib/types/exercise";
@@ -63,6 +64,10 @@ export function replay(
   // v0.125.0, as in the loop: the stall watchdog (lib/session/stallWatch.ts).
   const stall = new StallWatch();
   const stalls: Array<StallEvent & { t: number }> = [];
+  // v0.127.0, as in the loop: where Leena explains she can't get going (lib/session/stuckExplain.ts).
+  const explainer = new StuckExplainer();
+  const explains: Array<Explain & { t: number }> = [];
+  let openPeak: number | null = null;
   const frozen = (i: number) => frozenOnly(i) || (people(i) && !stall.released("people"));
   // v0.126.0 (lib/testing/wholeSession.ts): time the patient tried while held, per hold, and the longest such stretch
   // (gaps under STUCK_GAP_MS joined).
@@ -197,10 +202,17 @@ export function replay(
     if (rep.justCompletedRep) events.push({ t: now, kind: "rep" });
     if (rep.justFailedRep) events.push({ t: now, kind: "fail", reason: rep.lastRepEvaluation.reason });
     if (rep.justCompletedHold) events.push({ t: now, kind: "hold" });
+    {
+      const v = out.activeMetricValue;
+      if (!holding.length && v !== null && Number.isFinite(v)) openPeak = Math.max(openPeak ?? -Infinity, v);
+      const ex = explainer.update(now, { tried: stall.triedTotals(), holds: holding,
+        judged: rep.justCompletedRep || rep.justFailedRep || !!rep.justCompletedHold, peak: openPeak, start: p.startThreshold, target: p.targetThreshold });
+      if (ex) explains.push({ ...ex, t: now });
+    }
     if (rep.phase === "complete" && completeAt === null) completeAt = now;
   }
 
-  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, stalls, stallTotals: stall.totals(), heldTrying, longestStuckMs: stuck.longest, bends, struggles, settles, metric, sides, readings, elbow3d, coach, verdicts, lineNotes: lineWatch.all(), prescription: p, view: view.currentView() };
+  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, stalls, explains, stallTotals: stall.totals(), heldTrying, longestStuckMs: stuck.longest, bends, struggles, settles, metric, sides, readings, elbow3d, coach, verdicts, lineNotes: lineWatch.all(), prescription: p, view: view.currentView() };
 }
 
 /** A timeline of [durationMs, value-or-function-of-progress] segments, sampled at `fps`. */

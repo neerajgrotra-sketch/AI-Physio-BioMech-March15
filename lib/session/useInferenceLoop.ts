@@ -34,6 +34,7 @@ import { createPoseSource } from "@/lib/pose/createPoseDetector";
 import type { PoseSource } from "@/lib/pose/multiPoseDetector";
 import { PersonLock, lockLine, type LockState, type AskWhy } from "@/lib/people/personLock";
 import { StallWatch, healthLine, type HoldReason, type StallEvent } from "@/lib/session/stallWatch";
+import { StuckExplainer, type Explain } from "@/lib/session/stuckExplain";
 import { normalizePoseFrame } from "@/lib/pose/normalizePoseFrame";
 import { FeatureHistory } from "@/lib/pose/poseFrameHistory";
 import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
@@ -232,6 +233,8 @@ export type CoachingEventCallbacks = {
   onRestSettled?: (event: Settled, nowMs: number) => void;
   /** v0.125.0: the stall watchdog let a hold go, or a needed hold keeps holding a patient who is trying (lib/session/stallWatch.ts). */
   onStall?: (event: StallEvent, nowMs: number) => void;
+  /** v0.127.0: Leena can't get the exercise going: what to say and record (lib/session/stuckExplain.ts). */
+  onStuck?: (explain: Explain, nowMs: number) => void;
   feedFrame: (params: {
     phase: string;
     repCount: number;
@@ -273,6 +276,7 @@ export function useInferenceLoop() {
   const personLockRef = useRef(new PersonLock());
   // v0.125.0: the stall watchdog, per exercise (lib/session/stallWatch.ts).
   const stallRef = useRef({ slug: "", watch: new StallWatch() });
+  const stuckRef = useRef({ slug: "", x: new StuckExplainer(), peak: null as number | null });
   const peopleRef = useRef<{ state: LockState; others: number; since: number; asking: AskWhy | null; chosenAt: number }>({ state: "none", others: 0, since: 0, asking: null, chosenAt: 0 });
   const peopleLogRef = useRef<string[]>([]);
   const othersRef = useRef<PoseLandmarksMap[]>([]); // the other people in the last frame (their faces are pixelated in a look)
@@ -687,6 +691,19 @@ export function useInferenceLoop() {
             }
 
             repStateRef.current = output.repState;
+            // v0.127.0: can't get going? Leena says why and it is recorded (lib/session/stuckExplain.ts).
+            if (stuckRef.current.slug !== slugNow) { stuckRef.current.slug = slugNow; stuckRef.current.x.reset(); stuckRef.current.peak = null; }
+            {
+              const stillHeld = holdsNow.filter((h) => !sw.released(h));
+              const v = output.activeMetricValue;
+              if (!stillHeld.length && v !== null && Number.isFinite(v)) stuckRef.current.peak = Math.max(stuckRef.current.peak ?? -Infinity, v);
+              const ex = stuckRef.current.x.update(nowMs, {
+                tried: sw.triedTotals(), holds: stillHeld,
+                judged: output.repState.justCompletedRep || output.repState.justFailedRep || !!output.repState.justCompletedHold,
+                peak: stuckRef.current.peak, start: activePrescription.startThreshold, target: activePrescription.targetThreshold,
+              });
+              if (ex) coachingCallbacks.onStuck?.(ex, nowMs);
+            }
             // v0.75.0: each attempt's peak and verdict, for the coach readout beside the angles (lib/review/coachReadout.ts).
             if (verdictRef.current.for !== activePrescription) { verdictRef.current.for = activePrescription; verdictRef.current.watch.reset(); }
             verdictRef.current.watch.update(nowMs, output.repState.phase, output.activeMetricValue, output.repState);

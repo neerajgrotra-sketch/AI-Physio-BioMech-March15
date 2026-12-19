@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { buildSetupReport, entriesFromLog, gaveUpWhy, issueWords, type ReportEntry } from "./setupReport";
 import { healthLine } from "./stallWatch";
+import { stuckRecord, HOLD_LINES } from "@/lib/session/stuckExplain";
 
 /** A session's log, as SessionRunner writes it: [seconds, category, message, detail?]. */
 const log = (rows: Array<[number, string, string, string?]>): ReportEntry[] =>
@@ -147,5 +148,21 @@ describe("v0.126.0: each exercise's health (step 4 of the plan)", () => {
     expect(left.items[0]).toMatchObject({ tone: "info", text: "Reps held: calibration not finished 3 s" });
     expect(r.struggles).toContain("Right Leg Straighten: the patient was trying while the reps were held: not sure who the patient is 80 s (tried 41 s); calibration not finished 3 s.");
     expect(healthLine({ restFirst: 1500 }, {})).toBeNull();
+  });
+});
+
+describe("v0.127.0: where Leena couldn't get an exercise going (the owner's request)", () => {
+  it("what she recorded and said is listed under the exercise and among the struggles", () => {
+    const rec = stuckRecord({ why: "calibration", say: HOLD_LINES.calibration, record: "the patient tried 10 s while the reps were held by calibration not finished" });
+    const r = buildSetupReport(log([
+      [0, "SESSION", "Beginning"],
+      [10, "COACHING", "Exercise started: Right Leg Straighten"],
+      [30, "NOT COUNTING", rec],
+      [60, "SESSION", "Exercise complete: Right Leg Straighten"],
+    ]));
+    const [ex] = r.sections.filter((s) => s.kind === "exercise");
+    expect(ex.verdict).toBe("struggled");
+    expect(ex.items[0]).toMatchObject({ tone: "problem", text: rec });
+    expect(r.struggles).toContain(`Right Leg Straighten: couldn't get going, the patient tried 10 s while the reps were held by calibration not finished — said: "${HOLD_LINES.calibration}".`);
   });
 });

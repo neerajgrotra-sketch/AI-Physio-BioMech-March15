@@ -65,6 +65,7 @@ import { OpeningGoal, PLACED_LINE, RESUME_LINE as OPENING_RESUME_LINE } from "@/
 import { ReentryGoal, NOBODY_LINE, NOBODY_RETRY } from "@/lib/conductor/goals/reentry";
 import { SetVoice, setEventLine, repCueOf, DEFAULT_SOURCE, type RepPhase, type SetKind } from "@/lib/conductor/setVoice";
 import { bindSetVoice, sayInSet } from "@/lib/voice/setChannel";
+import { stuckRecord, type Explain } from "@/lib/session/stuckExplain";
 import type { SessionState } from "@/lib/conductor/state";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
@@ -1815,6 +1816,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const breatherUntilRef = useRef<number | null>(null);
   const breathersRef = useRef(0);
   const easedSaidRef = useRef(0);
+  // v0.127.0 (lib/session/stuckExplain.ts): Leena can't get the exercise going: she says why, and it is recorded
+  // (NOT COUNTING, shown in the setup report). She waits for her own line to finish rather than cut it off.
+  const explainRef = useRef<(ex: Explain) => void>(() => {});
+  explainRef.current = (ex) => {
+    writeDebugLog("warning", "NOT COUNTING", stuckRecord(ex));
+    if (ex.say) sayInSet({ kind: "correction", text: ex.say, tag: `stuck_${ex.why}`, whileHeld: true, maxWaitMs: 8000 },
+      { source: "correction", text: ex.say, maxWaitMs: 8000 });
+  };
   const struggleEvRef = useRef<(ev: StruggleEvent, nowMs: number) => void>(() => {});
   struggleEvRef.current = (ev, nowMs) => {
     const p = sessionQueue.getActivePrescription();
@@ -1876,6 +1885,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     onStruggle: (ev: StruggleEvent, nowMs: number) => struggleEvRef.current(ev, nowMs),
     // v0.125.0: the stall watchdog (lib/session/stallWatch.ts): a hold let go, or a needed one holding a patient who tries.
     onStall: (ev: StallEvent) => writeDebugLog("warning", "STALL", stallLine(ev)),
+    onStuck: (ex: Explain) => explainRef.current(ex),
     onRestSettled: (ev: Settled) => restSettledRef.current(ev),
     onHoldStarted: (ms: number, nowMs: number) => coachingCallbacksRef.current.onHoldStarted(ms, nowMs),
     onExerciseStarted: (nowMs: number) => {
