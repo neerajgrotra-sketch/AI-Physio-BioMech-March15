@@ -3263,3 +3263,16 @@ mismatched. She does not have to speak all the time as it can get annoying."
   "Perfect — I can see you clearly" line, the intro waiting for placement, the hands-cut placing without the re-entry
   goal, and the resume gate (lib/session/resumeGate.ts is no longer used by the session). Behaviour is unchanged: these
   paths only ran with a switch off, and nobody tested them. A saved value for them is ignored.
+
+## v0.132.0 — the Coach Lab's "Try on recordings" (step 3 of 3)
+
+- Before saving, the Coach Lab (components/admin/CoachPreview.tsx, beside the live preview) replays the clinic's last
+  12 recorded exercises in the browser, as they ran and with only the changed settings (lib/testing/preview.ts
+  `previewOne`: the recording's own settings, the changed ones laid over them; the module tuning set and put back), and
+  lists what would have been different (`diffWords`: reps, misses by reason, eases, explanations, guesses let go).
+- What the replay can show (lib/testing/previewKeys.ts): holding (sideways allowance, hold slip), rest settle, easing,
+  the struggle rule, the side bend arm, letting a guess go, the stuck explainer. The voice's choices (repeating a
+  correction, head shakes, the hold count's finish, the greeting) aren't in a recording's replay: the Coach Lab names
+  them as "shows in the next live session". The replay loads only when "Try" is pressed.
+- E.g. on run A-E8A38423's side bend: never easing the arm (floor = line) "eased 3 → 2"; a line of 0.45 "missed: hold
+  1 → 2; missed: form 2 → 1; eased 3 → 2".
