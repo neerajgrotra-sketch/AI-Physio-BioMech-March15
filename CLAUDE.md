@@ -3290,3 +3290,13 @@ mismatched. She does not have to speak all the time as it can get annoying."
   logs and physio notes use the exercise's numbers.
 - "Try on recordings" now shows the struggle rule (lib/testing/preview.ts: counted at their limit, breathers, fewer reps,
   moved on). The breather's length isn't in the replay (it doesn't pause the reps), so it is listed as live-only.
+
+## v0.134.0 — the hold count's last number falls on the hold's end
+
+- Run A-A80A615E (the owner: "hold is still not good"): the browser voice said "2" as the hold started and "1" a second
+  later, in a 2 s hold. The patient lowered on "1", and the hold broke at about 0.9 s, three times in a row on the right
+  arm raise; Leena then kept asking to "hold it for the full two seconds" and chose to demonstrate again.
+- lib/voice/countdown.ts `countdownBeats` now leads with "Hold" (also when the line leaves it out), so each number is
+  on its second and "1" is asked for at the hold's end (2 s hold: Hold 0 s, 2 at 1 s, 1 at 2 s). The count may finish
+  after the rep counts (setVoice `countFinishing`, v0.128).
+- The natural voice still plays "Hold… 2… 1." as one clip at its own pace (it was out of credits this run).
