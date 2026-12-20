@@ -14,6 +14,19 @@ describe("v0.23.3 voice fixes", () => {
   });
 });
 
+describe("v0.134.0 the last number falls on the hold's end (run A-A80A615E: holds broke on \"1\" at 0.9 s)", () => {
+  it("a 2 s hold: Hold at 0, 2 at 1 s, 1 at 2 s", () => {
+    const beats = countdownBeats(countdownLine(2, false))!;
+    expect(beats).toEqual(["Hold", "2", "1"]);
+    expect(beatAt(beats.length - 1)).toBe(2000);
+    for (const secs of [2, 3, 4, 5]) for (const withHold of [true, false]) {
+      const b = countdownBeats(countdownLine(secs, withHold))!;
+      expect(b[b.length - 1]).toBe("1");
+      expect(beatAt(b.length - 1)).toBe(secs * 1000); // the hold's end, never before
+    }
+  });
+});
+
 describe("v0.123.1 the countdown keeps time (run A-C6F01AAD: only \"3\" or \"2\" was heard)", () => {
   it("each number starts on its second, though the browser says each ended late", async () => {
     vi.useFakeTimers();
@@ -35,12 +48,13 @@ describe("v0.123.1 the countdown keeps time (run A-C6F01AAD: only \"3\" or \"2\"
     let ended = -1;
     _sayBeats(countdownBeats(countdownLine(3, true))!, countdownLine(3, true), () => { ended = Date.now() - t0; });
     vi.advanceTimersByTime(5000);
-    expect(spoken.map((s) => s.text)).toEqual(["3", "2", "1"]);
-    // The old way ("2" after "3" ended, "1" after "2") put "1" at 2.4 s and later: past a 3 s hold's end with a slow
-    // voice. Now "1" is asked for at 2 s.
-    expect(beatAt(2)).toBe(2000);
+    expect(spoken.map((s) => s.text)).toEqual(["Hold", "3", "2", "1"]);
+    // Each number on its own second. v0.134.0: "Hold" leads, so "1" is asked for at 3 s, the 3 s hold's end.
+    expect(beatAt(3)).toBe(3000);
     expect(spoken[1].at - t0).toBeLessThanOrEqual(1200);
     expect(spoken[2].at - t0).toBeLessThanOrEqual(2200);
+    expect(spoken[3].at - t0).toBeGreaterThanOrEqual(3000);
+    expect(spoken[3].at - t0).toBeLessThanOrEqual(3200);
     expect(ended).toBeGreaterThan(0);
     vi.useRealTimers();
     vi.unstubAllGlobals();

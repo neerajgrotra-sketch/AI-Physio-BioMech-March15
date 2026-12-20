@@ -12,11 +12,16 @@ export function countdownLine(secs: number, withHold: boolean): string {
  *  v0.123.1 (run A-C6F01AAD, the owner: "all it says 3, or 2"): the numbers alone ("3", "2", "1"), each started on its
  *  own second from when the line was handed over (`beatAt`), not after the browser says the last one ended (it says so
  *  about half a second late, so "1" fell at 3 s and the rep's end cut it). */
+/** v0.134.0 (run A-A80A615E, the owner: "hold is still not good"): "Hold" first, then the numbers, so the last number
+ *  falls on the hold's END. Before, "2" came as the hold started and "1" a second later, in a 2 s hold: the patient
+ *  lowered on "1", as anyone would, and the hold broke at 0.9 s three times in a row. Now, for a 2 s hold, "Hold" at
+ *  0 s, "2" at 1 s, "1" at 2 s, as the rep counts. The lead "Hold" is said even when the line leaves it out (they know
+ *  the rhythm): it is the beat that keeps the numbers on time. */
 export const COUNT_BEAT_MS = 1000;
 export function countdownBeats(text: string): string[] | null {
   const m = text.trim().match(/^(Hold… )?((?:\d… )*\d)\.$/);
   if (!m) return null;
-  return m[2].split("… ");
+  return ["Hold", ...m[2].split("… ")];
 }
 /** When beat k starts, in ms after the line is handed to the voice. */
 export const beatAt = (k: number) => k * COUNT_BEAT_MS;
