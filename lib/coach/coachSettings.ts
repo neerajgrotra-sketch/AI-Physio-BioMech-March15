@@ -115,11 +115,13 @@ export type CoachSettings = {
   seeMaxTips: number;
   seeSkipAfterSeconds: number;
   seeRetryAtEnd: boolean;
+  /** v0.137.0: a protocol started but not finished closes itself after this many days (lib/session/closeOverdue.ts). */
+  closeUnfinishedDays: number;
 };
 
 export type SettingDef = {
   key: keyof CoachSettings;
-  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "When a patient struggles" | "When Leena can't see the patient" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
+  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "When a patient struggles" | "When Leena can't see the patient" | "Patient portal" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
   label: string;
   help: string;
   kind: "number" | "boolean" | "choice";
@@ -206,6 +208,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   seeMaxTips: 2,
   seeSkipAfterSeconds: 45,
   seeRetryAtEnd: true,
+  closeUnfinishedDays: 2,
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
@@ -322,6 +325,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "Time in one exercise that she couldn't see them, in all. Then she apologises and moves on; the summary marks it \"skipped: couldn't see\" and the physio gets an alert. She never swaps in an exercise the physio didn't prescribe." },
   { key: "seeRetryAtEnd", group: "When Leena can't see the patient", kind: "boolean", label: "Try a skipped exercise once more at the end",
     help: "After the last exercise, she tries each one skipped for this reason once more (\"Before we finish, let's try...\"). If she still can't see them it is left there." },
+  { key: "closeUnfinishedDays", group: "Patient portal", kind: "number", min: 1, max: 30, step: 1, unit: "days", label: "Close unfinished protocols after",
+    help: "A protocol the patient started but didn't finish (stopped, left, or finished early) closes itself this long after they last worked on it: it leaves their to-do list and shows as \"Not finished in time\". What they did stays saved. Until then they can continue where they left off. Protocols never started stay to do." },
   { key: "stallSeconds", group: "Coaching cues", kind: "number", min: 0.5, max: 5, step: 0.5, unit: "s", label: "\"A little higher\" after",
     help: "How long the arm must stop short of the target before the coach asks for a little more." },
   { key: "showSessionDetails", group: "Session screen", kind: "boolean", label: "Show the details under the coach and camera",

@@ -15,6 +15,8 @@ import NotPatient from '@/components/portal/NotPatient'
 import { portalGoals } from '@/lib/goals/goals'
 import { GOAL_SELECT, toGoal } from '@/lib/goals/load'
 import type { PortalAccount, PortalClinic } from '@/lib/portal/account'
+import { resolveCoachSettings } from '@/lib/coach/coachSettings'
+import { closeOverdue } from '@/lib/session/closeOverdue'
 
 export const dynamic = 'force-dynamic'
 export const fetchCache = 'force-no-store'
@@ -57,6 +59,12 @@ export default async function PortalPage() {
       repeats_allowed: s.repeats_allowed, repeat_limit: s.repeat_limit,
     }
   })
+
+  // v0.137.0: protocols started but not finished within the clinic's days close themselves (lib/session/closeOverdue.ts).
+  {
+    const { data: cs } = await db.from('coach_settings').select('settings').eq('clinic_id', me.patient.clinic_id).maybeSingle()
+    await closeOverdue(db, sessions, resolveCoachSettings((cs as { settings?: unknown } | null)?.settings ?? null).closeUnfinishedDays)
+  }
 
   const rawResults = (resultsQ.data ?? []) as any[]
   const templateIds = new Set<string>()

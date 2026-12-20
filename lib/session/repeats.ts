@@ -68,9 +68,12 @@ export type RepeatState = {
 /** Whether opening this session now is a repeat, and whether it may go ahead. Not finished = not a repeat. */
 export function repeatState(s: OutcomeInput, r: RepeatSetting, doneToday: number): RepeatState {
   const how = outcomeOf(s);
-  const finished = how === "complete" || how === "closed_by_physio";
+  // v0.137.0: closed for not being finished in time counts as closed too (a fresh start is a repeat, if allowed).
+  const finished = how === "complete" || how === "closed_by_physio" || how === "closed_unfinished";
   if (!finished) return { finished, may: false, round: null, leftAfter: null, why: null };
-  if (!r.allowed) return { finished, may: false, round: null, leftAfter: null, why: "You've finished this session. Your physio hasn't set it up to be done again." };
+  if (!r.allowed) return { finished, may: false, round: null, leftAfter: null, why: how === "closed_unfinished"
+    ? "This session has closed, as it wasn't finished in time. Your physio can set it up for you again."
+    : "You've finished this session. Your physio hasn't set it up to be done again." };
   if (r.limit !== null && doneToday >= r.limit) {
     return { finished, may: false, round: null, leftAfter: 0,
       why: `You've done this session ${doneToday === 1 ? "once more" : `${doneToday} more times`} today, which is what your physio allows. Well done, and rest now: you can do it again tomorrow.` };

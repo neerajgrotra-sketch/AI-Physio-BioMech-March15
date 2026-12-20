@@ -3342,3 +3342,18 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - Swept across all 104 recordings: tips only where the tracker really lost the patient (A-A80A615E-6 side bend: "step
   away from what's on your right" at 79 s; two other genuine slips), none in clean runs, no skips. seeWatch.test.ts
   replays A-A80A615E-6 when present.
+
+## v0.137.0 — unfinished protocols close themselves after the clinic's number of days
+
+- The owner: "for the protocols that are left in patient portal unfinished or partially done, how can we close those
+  protocols"; then: "make it a setting on number of days, so that each clinic can adjust it. For now default to 2 days".
+  Until now an unfinished protocol stayed on the patient's to-do list until the physio pressed Mark completed.
+- lib/session/outcome.ts `isOverdue`: started (under way, paused, or finished early) and untouched for the clinic's
+  `closeUnfinishedDays` (Coach Lab, group "Patient portal", 1-30, default 2) since its last activity
+  (progress.updated_at). Never started stays to do. lib/session/closeOverdue.ts writes it (status completed,
+  pause_reason "closed_unfinished", outcome "closed_unfinished") whenever the patient portal, the session link or the
+  admin loads the session, so no scheduled job and no schema change.
+- What it looks like: the portal moves it from To do to the history as "Not finished in time · X of Y exercises done";
+  the admin badge reads "Not finished in time" with the last activity; opened again it is a repeat when the physio
+  allows repeats (lib/session/repeats.ts), else "This session has closed, as it wasn't finished in time". Results stay.
+  Continue (RESUME_DAYS, 7) only lasts until it closes.
