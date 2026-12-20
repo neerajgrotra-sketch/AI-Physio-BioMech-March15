@@ -3357,3 +3357,30 @@ mismatched. She does not have to speak all the time as it can get annoying."
   the admin badge reads "Not finished in time" with the last activity; opened again it is a repeat when the physio
   allows repeats (lib/session/repeats.ts), else "This session has closed, as it wasn't finished in time". Results stay.
   Continue (RESUME_DAYS, 7) only lasts until it closes.
+
+## v0.138.0 — the set-up check: can the camera measure this patient here?
+
+- The owner (run A-76586AA2): "I don't think the purpose of calibration is what it is supposed to be. It is supposed to
+  be able to confirm that person is positioned properly, all body parts are visible that is required by the exercise,
+  as the person moves their arm side, up, etc, nothing is being cut from the camera, same for the feet. environment is
+  safe etc. … Calibration should be a setting in the control panel itself". In that run "calibration" was a range check
+  per arm ("That's your comfortable range today") plus a body scan, said over the placement voice, 81 s before the first
+  rep. Step 1 of 3 ("Build the split"); then the silent baseline (step 2) and posture words that follow the posture (3).
+- lib/conductor/goals/setupCheck.ts `SetupCheckGoal` (id SCAN, so it runs in the station scan's slot): once per position
+  (station). A still look (`LOOK_MS`): every needed body point seen (ScanQuality), too dark, bright light behind them
+  (`lighting` bright, or `glare` ≥ GLARE_SHARE, now passed in `SessionState.scan.lighting`), clothing that blends in (all
+  points found only faintly in good light), the feet in the picture where the position needs them (lower body or a
+  standing station). Then, for arm positions, the sweep: "reach both arms up high… out wide… and back down"; a hand or
+  elbow at the picture's edge while reaching is cut off (top: step back; picture left = the patient's right hand: move
+  to your left). The first problem gets one fix line (`FIX_LINES`), then that part again, `retries` times; then it carries
+  on: "I'll do my best with what I can see". Never longer than `budgetMs`. Nothing about range is measured or said.
+  Its lines wait for the voice (maxWaitMs, not urgent). Tested in setupCheck.test.ts with the real voice simulator.
+- SessionRunner: with `setupCheckOn` it opens instead of the ScanGoal, and the range check (`reachDue`, the reach start,
+  the arm re-check) is off; a re-check after a change runs the set-up check again. The beam animation only with
+  `bodyScanOn`. The result is logged (SETUP CHECK) and, when something was fixed or left, kept as an adaptation
+  (`setup_check`, action fixed / caveat); lib/review/alerts.ts flags a caveat as "Set-up not ideal" (set-up).
+- Coach Lab, "Set-up check": on, arm sweep, feet, lighting, clothing (and its confidence, 0.7), fixes before carrying on
+  (1), at most 30 s, and "What Leena's AI look should also check": the first free-text setting (kind "text",
+  `maxLength`, `cleanText`; a textarea in the admin). The look route (app/api/coach/look) reads it on the server from the
+  session's clinic and adds it to the prompt (lib/vision/prompt.ts `lookSystemWith`); never from the browser. The look
+  advises; the measurements decide.

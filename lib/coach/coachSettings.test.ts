@@ -11,6 +11,7 @@ describe("coach settings", () => {
       const v = COACH_DEFAULTS[d.key];
       if (d.kind === "number") { expect(v).toBeGreaterThanOrEqual(d.min!); expect(v).toBeLessThanOrEqual(d.max!); }
       else if (d.kind === "choice") expect(d.options!.map(o => o.value)).toContain(v);
+      else if (d.kind === "text") expect(typeof v).toBe("string");
       else expect(typeof v).toBe("boolean");
     }
   });
@@ -21,6 +22,11 @@ describe("coach settings", () => {
     expect(s.guideOrbitOn).toBe(true);
     expect(s.stallSeconds).toBe(COACH_DEFAULTS.stallSeconds);
     expect((s as any).junk).toBeUndefined();
+  });
+  it("free text is kept clean and short (v0.138.0)", () => {
+    expect(resolveCoachSettings({ setupLookNotes: "  Hip patients need a chair with arms.\u0007 " }).setupLookNotes).toBe("Hip patients need a chair with arms.");
+    expect(resolveCoachSettings({ setupLookNotes: "x".repeat(900) }).setupLookNotes).toHaveLength(600);
+    expect(resolveCoachSettings({ setupLookNotes: 4 }).setupLookNotes).toBe("");
   });
   it("a choice keeps only a listed value", () => {
     expect(resolveCoachSettings({ guideCharacter: "man" }).guideCharacter).toBe("man");
