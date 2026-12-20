@@ -121,6 +121,9 @@ export type CoachSettings = {
    * range check: can the camera measure this patient here? */
   setupCheckOn: boolean;
   setupSweepOn: boolean;
+  /** v0.139.0: the leg lift, and the points staying on the body through the sweep or lift (lib/session/trackCheck.ts). */
+  setupLegsOn: boolean;
+  setupTrackingOn: boolean;
   setupFeetOn: boolean;
   setupLightOn: boolean;
   setupClothingOn: boolean;
@@ -225,6 +228,8 @@ export const COACH_DEFAULTS: CoachSettings = {
   closeUnfinishedDays: 2,
   setupCheckOn: true,
   setupSweepOn: true,
+  setupLegsOn: true,
+  setupTrackingOn: true,
   setupFeetOn: true,
   setupLightOn: true,
   setupClothingOn: true,
@@ -351,9 +356,13 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
   { key: "closeUnfinishedDays", group: "Patient portal", kind: "number", min: 1, max: 30, step: 1, unit: "days", label: "Close unfinished protocols after",
     help: "A protocol the patient started but didn't finish (stopped, left, or finished early) closes itself this long after they last worked on it: it leaves their to-do list and shows as \"Not finished in time\". What they did stays saved. Until then they can continue where they left off. Protocols never started stay to do." },
   { key: "setupCheckOn", group: "Set-up check", kind: "boolean", label: "Check the set-up before each position's exercises",
-    help: "Once per position (sitting, standing, side on...), before its first exercise: can the camera measure this patient here? Leena checks, from the body points, what is switched on below, and for the first problem says one fix (\"step back a little\", \"close the curtains behind you\"), checks once more, and then carries on either way, noting what was left for the physio (the summary and the results). It is not a range check: nothing about the patient's range is measured or said. Replaces the body scan and the range check; off, those run as before." },
+    help: "Once per position (sitting, standing, side on...), before its first exercise: can the camera measure this patient here? First the room: she waits for her AI look at the set-up (when on) and says what it found, then the body. Leena checks, from the body points, what is switched on below, and for the first problem says one fix (\"step back a little\", \"close the curtains behind you\"), checks once more, and then carries on either way, noting what was left for the physio (the summary and the results). It is not a range check: nothing about the patient's range is measured or said. Replaces the body scan and the range check; off, those run as before." },
   { key: "setupSweepOn", group: "Set-up check", kind: "boolean", label: "Arm sweep (arm exercises)",
     help: "\"Reach both arms up high, then out wide, and back down\": the hands and elbows must stay in the picture. A hand that leaves the picture gets the way to move (step back, move left or right)." },
+  { key: "setupLegsOn", group: "Set-up check", kind: "boolean", label: "Leg lift (leg exercises)",
+    help: "\"Lift one foot a little off the floor, then the other\" (standing: \"one heel, then the other\"): each foot must lift where the camera can see it, and stay in the picture." },
+  { key: "setupTrackingOn", group: "Set-up check", kind: "boolean", label: "The points stay on the body while moving",
+    help: "Through the arm sweep or the leg lift, the body points must follow the body: no bone longer than a real one, left and right never swapped, no point leaping across the picture (a point caught on the wall or the chair). If they don't, Leena asks for a plain wall behind them and more light. Tuned on the recorded sessions: it found the run where the tracker left the patient's body, and stays quiet in good ones." },
   { key: "setupFeetOn", group: "Set-up check", kind: "boolean", label: "Feet in the picture (standing and leg exercises)",
     help: "For positions standing up or with leg exercises, both ankles must be in the picture, or Leena asks the patient to step back." },
   { key: "setupLightOn", group: "Set-up check", kind: "boolean", label: "Lighting",

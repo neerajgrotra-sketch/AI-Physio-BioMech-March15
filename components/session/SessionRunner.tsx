@@ -884,7 +884,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   /** v0.138.0: the set-up check's result: logged, and anything left kept for the physio (the results' alerts). */
   const noteSetupCheck = (g: SetupCheckGoal) => {
     const r = g.report(Date.now());
-    writeDebugLog(r.passed ? "success" : "warning", "SETUP CHECK", `${g.outcome()} in ${(r.ms / 1000).toFixed(1)} s`);
+    writeDebugLog(r.passed ? "success" : "warning", "SETUP CHECK", `${g.outcome()} in ${(r.ms / 1000).toFixed(1)} s`,
+      g.trackNotes.length ? `tracking: ${g.trackNotes.join(" · ")}` : undefined);
     if (r.passed && !r.problems.length) return;
     const p = sessionQueue.getActivePrescription();
     const qi = sessionQueue.getActiveQueueIndex();
@@ -2013,7 +2014,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       scanGoalRef.current = new SetupCheckGoal({
         group: g, why: `placed, ${key} (exercise ${sessionQueue.queueIndex + 1})`, aspect: videoAspect(),
         feet: g === "lower" || /stand/i.test(key),
-        tune: { sweep: coach.setupSweepOn, feet: coach.setupFeetOn, light: coach.setupLightOn, clothing: coach.setupClothingOn,
+        standing: framingIntelligence.chosenPosture() === "standing" || /stand/i.test(key),
+        // v0.139.0: the room first: the AI look at the placed patient is sent on the next frame (lookBusy, remark).
+        lookExpected: visionOn(),
+        tune: { sweep: coach.setupSweepOn, legs: coach.setupLegsOn, tracking: coach.setupTrackingOn, feet: coach.setupFeetOn, light: coach.setupLightOn, clothing: coach.setupClothingOn,
           clothingScore: coach.setupClothingScore, retries: coach.setupRetries, budgetMs: coach.setupBudgetSeconds * 1000 },
       });
       writeDebugLog("info", "SETUP CHECK", `started: ${key} (${g}), exercise ${sessionQueue.queueIndex + 1}`);
@@ -2540,6 +2544,13 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     // and is said once the check has ended (afterCalibRef).
     // docs/OPENING.md step 3: while an exercise's start is under way, a remark goes to the opening goal: said in its turn
     // before the calibration, not at all once the calibration has started.
+    // v0.139.0: the room before the body: while the set-up check waits for this look, its remark is the check's to say,
+    // before it asks anything of the body.
+    const sc = scanGoalRef.current;
+    if (line && sc instanceof SetupCheckGoal && sc.remark(line)) {
+      writeDebugLog("info", "VISION", `Given to the set-up check, said before the body is checked: "${line}"`);
+      return;
+    }
     const og = openingRef.current;
     if (line && og && !og.done()) {
       const kept = og.report(line, `look (${trig.why})`);
@@ -3525,7 +3536,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
             t: Date.now(), voice: { busy: voice.busy() }, held: false,
             arm: { metric: pS ? getEffectiveActiveMetricValue(inferenceLoop.getFeatures() as any, pS) : null, sample: EMPTY_SAMPLE },
             placed: framingIntelligence.prerequisiteResultRef.current.allMet,
-            scan: { frame: (frame as any) ?? null, lighting: light },
+            scan: { frame: (frame as any) ?? null, lighting: light, lookBusy: visionRef.current.inFlight },
           });
           for (const ev of move?.events ?? []) {
             if (ev.kind === "scan_start") {
