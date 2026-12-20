@@ -797,24 +797,21 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const [rescanTick, setRescanTick] = useState(0);
   const reachRangeRef = useRef<Record<number, number>>({}); // queue index -> comfortable range (measured degrees)
   const angleBiasRef = useRef(new AngleBias());            // 3D minus measured near the top, for the hand circle
-  // docs/OPENING.md step 3 (Coach Lab openingOwner): one owner of each exercise's start (lib/conductor/goals/opening.ts).
+  // docs/OPENING.md step 3: one owner of each exercise's start (lib/conductor/goals/opening.ts).
   // Placement, the quick check and the scan still run as before and report to it; it decides when "Perfect" is said,
   // when her look's remarks are said (before the calibration only), when the intro is asked for, and when the reps open.
   const openingRef = useRef<OpeningGoal | null>(null);
   const openingStateRef = useRef<SessionState | null>(null);
   const perfectSaidRef = useRef(false);
-  const openingOn = () => coachRef.current.openingOwner !== false;
   const openingHolds = () => !!openingRef.current && !openingRef.current.done();
-  // docs/OPENING.md step 4 (Coach Lab reentryOwner): placement lost once the reps are open has one owner
+  // docs/OPENING.md step 4: placement lost once the reps are open has one owner
   // (lib/conductor/goals/reentry.ts): the placement ladder, the hands-cut line, the posture lines and the resume gate
   // are quiet while it runs.
   const reentryRef = useRef<ReentryGoal | null>(null);
-  const reentryOn = () => coachRef.current.reentryOwner !== false;
   const reentryHolds = () => !!reentryRef.current && !reentryRef.current.done();
-  // v0.108.0 (Coach Lab setVoiceOwner): during a set every coaching line is proposed (lib/voice/setChannel.ts) and the
+  // v0.108.0: during a set every coaching line is proposed (lib/voice/setChannel.ts) and the
   // conductor picks one at a time, only while it fits what the patient is doing (lib/conductor/setVoice.ts).
   const setVoiceRef = useRef(new SetVoice());
-  const setOwnerOn = () => coachRef.current.setVoiceOwner !== false;
   const frozenNowRef = useRef<string | null>(null);
   const deferredIntroRef = useRef(false);                  // the exercise intro waits for the range check
   // v0.96.0 (run A-F7435B4F: the check gave up, its closing line was dropped behind a look's line and the intro was cut
@@ -1907,35 +1904,18 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         return;
       }
       // docs/OPENING.md step 3: the exercise's start belongs to the opening goal; it asks for the intro when its turn comes.
-      if (openingOn()) {
-        const placedNow = framingIntelligence.prerequisiteResultRef.current.allMet;
-        const confirm = !perfectSaidRef.current || !placedNow;
-        // Back from a pause (v0.104.3's resume): placed again, "That's better", and the exercise isn't introduced again.
-        const reentry = resumingRef.current;
-        resumingRef.current = false;
-        openingRef.current = new OpeningGoal({ external: true, confirm, reentry, openWithIntro: coachRef.current.openWithIntro });
-        introAskedRef.current = false;
-        startedSinceRef.current = null;
-        pendingIntroRef.current = false;
-        inferenceLoop.setRepHold(true);
-        writeDebugLog("info", "OPENING", `Exercise ${sessionQueue.getActiveQueueIndex() + 1}: the opening starts (${reentry ? "after a pause" : confirm ? "will confirm placement" : "already placed"})`);
-        return;
-      }
-      // The range check comes first (the owner's run: the intro said "raise
-      // your right arm", the patient started, then the range check cut in).
-      // The intro is given when it finishes.
-      if (reachDue() || reachRef.current) {
-        deferredIntroRef.current = true;
-        writeDebugLog("info", "COACHING", "Exercise intro waits for the range check");
-        return;
-      }
-      // v0.63.3: and for the station's scan (knee exercises: the intro was lost behind the scan's lines).
-      if (scanHeld() || stationScanDue()) {
-        deferredIntroRef.current = true;
-        writeDebugLog("info", "COACHING", "Exercise intro waits for the scan");
-        return;
-      }
-      coachingCallbacksRef.current.onExerciseStarted(nowMs);
+      // (v0.131.0: always; the Coach Lab's switch back to the old start is gone.)
+      const placedNow = framingIntelligence.prerequisiteResultRef.current.allMet;
+      const confirm = !perfectSaidRef.current || !placedNow;
+      // Back from a pause (v0.104.3's resume): placed again, "That's better", and the exercise isn't introduced again.
+      const reentry = resumingRef.current;
+      resumingRef.current = false;
+      openingRef.current = new OpeningGoal({ external: true, confirm, reentry, openWithIntro: true });
+      introAskedRef.current = false;
+      startedSinceRef.current = null;
+      pendingIntroRef.current = false;
+      inferenceLoop.setRepHold(true);
+      writeDebugLog("info", "OPENING", `Exercise ${sessionQueue.getActiveQueueIndex() + 1}: the opening starts (${reentry ? "after a pause" : confirm ? "will confirm placement" : "already placed"})`);
     },
     feedFrame: (params: any) => coachingCallbacksRef.current.feedFrame(params),
   }).current;
@@ -2015,8 +1995,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     setSessionPhase("confirmed");
     writeDebugLog("info", "SESSION", "Framing confirmed — prerequisites met, starting session");
 
-    // docs/OPENING.md step 3: with the opening goal, "Perfect" is its line, said once no instruction is still playing.
-    if (!openingOn()) voice.say({ source: "system", text: "Perfect — I can see you clearly. Let's begin." });
+    // docs/OPENING.md step 3: "Perfect" is the opening goal's line, said once no instruction is still playing.
 
     // Advance to running after 1.5s
     window.setTimeout(() => {
@@ -2148,12 +2127,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           framingIntelligence.forcePreExerciseCheck(null, createEmptyFeatures(), nextItem.prescription, Date.now());
           // The intro (and the guide's demonstration) start once the patient
           // is placed: now if they still are, else when positioning locks.
-          if (framingIntelligence.prerequisiteResultRef.current.allMet || openingOn()) {
-            stableCoachingCallbacks.onExerciseStarted(Date.now());
-          } else {
-            pendingIntroRef.current = true;
-            writeDebugLog("info", "COACHING", "Exercise intro waits until the patient is placed");
-          }
+          // (The opening goal places them and asks for the intro in its turn.)
+          stableCoachingCallbacks.onExerciseStarted(Date.now());
         };
 
         // If there's a rest period before this next block, show rest screen first
@@ -2466,7 +2441,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     // docs/OPENING.md step 3: while an exercise's start is under way, a remark goes to the opening goal: said in its turn
     // before the calibration, not at all once the calibration has started.
     const og = openingRef.current;
-    if (line && openingOn() && og && !og.done()) {
+    if (line && og && !og.done()) {
       const kept = og.report(line, `look (${trig.why})`);
       writeDebugLog("info", "VISION", kept ? `Given to the opening, said before the calibration: "${line}"` : `Not said (the calibration has started): "${line}"`);
       for (const e of og.takeEvents()) if (e.kind === "setup_log") writeDebugLog("info", "OPENING", e.text);
@@ -3157,9 +3132,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
     // countdown, no save, the timer running on. It now runs on every frame, a person or not.
     // v0.108.0: the conductor's say during the set, one frame (lib/conductor/setVoice.ts).
     function setVoiceStep(now: number) {
-      const on = setOwnerOn();
-      bindSetVoice(on ? (line) => setVoiceRef.current.propose(line, Date.now()) : null);
-      if (!on) return;
+      bindSetVoice((line) => setVoiceRef.current.propose(line, Date.now()));
       const sv = setVoiceRef.current;
       const running = sessionPhaseRef.current === "running" && !flowRef.current.over && !restScreenRef.current;
       const moment = {
@@ -3540,7 +3513,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           const active = armEx && sessionPhaseRef.current === "running" && present && framingIntelligence.prerequisiteResultRef.current.allMet && lifting;
           if (handsCutRef.current.update(Date.now(), frame as any, sidesH, active)) {
             writeDebugLog("warning", "POSITION", `Hands out of the top of the picture (${ph}${rs ? `, check ${rs}` : ""}): placing again`);
-            framingIntelligence.noteHandsCut(!reentryOn());
+            framingIntelligence.noteHandsCut(false);
           }
         }
         // Present or not, placed or not: the flow knows, and says why reps stand still (lib/conductor/flow.ts freeze).
@@ -3562,19 +3535,18 @@ The app does not record pain or symptoms: never state that pain was or was not r
         // v0.104.2 (run A-84145236): placed again after a reposition, her placement lines stop, she says it's fine to carry
         // on, and the reps open once that has been said (lib/session/resumeGate.ts).
         // docs/OPENING.md step 4: placement lost once the reps are open: the re-entry goal, one frame.
-        const reOn = reentryOn();
-        framingIntelligence.setReentryOwner(reOn);
+        framingIntelligence.setReentryOwner(true);
         {
           const runningNow = sessionPhaseRef.current === "running" && !flowRef.current.over && !restScreenRef.current;
           const safetyNow = fz0 === "safety";
           const preR = framingIntelligence.prerequisiteResultRef.current;
-          if (reOn && runningNow && !safetyNow && !openingHolds() && !reentryRef.current && !preR.allMet && ghostPhaseInfRef.current !== "complete") {
+          if (runningNow && !safetyNow && !openingHolds() && !reentryRef.current && !preR.allMet && ghostPhaseInfRef.current !== "complete") {
             const hc = flowRef.current.placement.handsCut;
             const why = hc ? "hands_cut" : voice.has("system", "resumed") ? "resume" : "lost";
             reentryRef.current = new ReentryGoal(Date.now(), why, hc ? { id: "tilt_up", message: HANDS_CUT_LINE, retry: "Move back a little, or tilt the camera up." } : undefined);
           }
           const rg = reentryRef.current;
-          if (rg && (!runningNow || !reOn)) reentryRef.current = null;
+          if (rg && !runningNow) reentryRef.current = null;
           else if (rg && !rg.done() && !safetyNow) {
             const f0 = preR.allMet ? null : preR.failures[0];
             const pz = inferenceLoop.getFeatures()?.posture;
@@ -3604,22 +3576,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
             if (rg.done()) reentryRef.current = null;
           }
         }
-        const rStep = reOn ? { hold: false, say: false } as { hold: boolean; say: boolean; opened?: "said" | "time" }
-          : resumeGateRef.current.update(Date.now(), fz0, flowRef.current.phase === "running" && !flowRef.current.over,
-            voice.has("system", RESUME_KEY));
-        if (rStep.say && openingHolds()) writeDebugLog("info", "POSITION", "Placed again: the opening says so");
-        else if (rStep.say) {
-          if (voice.has("position")) {
-            voice.stopOwn(["position"], "placed again");
-            voice.say({ source: "system", text: RESUME_LINE, key: RESUME_KEY, interrupt: true });
-          } else if (voice.has("system", "resumed")) {
-            // v0.104.3: back from a pause and still in place: "…let me check…", then this, then the reps.
-            voice.say({ source: "system", text: RESUME_LINE, key: RESUME_KEY, maxWaitMs: 15000 });
-          }
-          writeDebugLog("info", "POSITION", "Placed again: placement lines stopped, the reps open once she has said so");
-        }
-        if (rStep.opened) writeDebugLog("info", "POSITION", rStep.opened === "said" ? "Placed again: said, reps open" : "Placed again: reps open (time)");
-        const fz = fz0 ?? ((rStep.hold && !openingHolds()) || reentryHolds() ? "reposition" : null);
+        // v0.131.0: placed again is the re-entry goal's (the old resume gate, lib/session/resumeGate.ts, ran only with it off).
+        const fz = fz0 ?? (reentryHolds() ? "reposition" : null);
         const why = fz === "safety" ? (fallGoalRef.current ? "possible fall: asking if they're all right" : "arms crossed: asking if they want to stop") : fz === "away" ? "patient out of view" : fz === "reposition" ? (fz0 ? "repositioning" : "placed again, telling them") : fz === "scan" ? "scanning" : fz === "breather" ? "a breather after a struggle" : null;
         inferenceLoop.setFrozen(fz);
         frozenNowRef.current = fz;
@@ -4107,7 +4065,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
             scanPlanRef.current.again = false;
             setupWatchRef.current.remember();
             // v0.96.0: the reps stay held until the closing line, a held-back remark and the intro have been said.
-            if (openingOn() && openingRef.current) writeDebugLog("info", "CALIBRATION", "Calibration finished: the opening goes on (closing line, intro, reps)");
+            if (openingRef.current) writeDebugLog("info", "CALIBRATION", "Calibration finished: the opening goes on (closing line, intro, reps)");
             else {
               afterCalibRef.current = { stage: "closing", at: snapNow, quietAt: null };
               writeDebugLog("info", "CALIBRATION", "Calibration finished: closing line, then the exercise intro, then the reps");
@@ -4246,7 +4204,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           voice.stopOwn(["intro"], "they had already started");
           introSkipUntilRef.current = 0;
           writeDebugLog("info", "OPENING", "Intro not said: the patient had already started");
-        } else if (coachRef.current.openWithIntro && voice.saying("intro") && !(openingRef.current && !openingRef.current.done())
+        } else if (voice.saying("intro") && !(openingRef.current && !openingRef.current.done())
           && guidePhase(ghostSlugRef.current, ghostPhaseInfRef.current, ghostActiveMetricRef.current, ghostPrescriptionRef.current?.startThreshold) !== "ready") {
           voice.stopOwn(["intro"], "they have started the movement");
           writeDebugLog("info", "OPENING", "Intro stopped: the patient started the movement");
