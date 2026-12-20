@@ -17,8 +17,11 @@
 // Each shake is logged (GESTURE), so a run can be checked.
 // ============================================================
 
-export const QUIET_MS = 15000;
-export const SHAKE_GAP_MS = 4000;
+import { TUNING, TUNING_DEFAULTS } from "@/lib/coach/tuning";
+
+/** Defaults; the live values are the Coach Lab's (lib/coach/tuning.ts). */
+export const QUIET_MS = TUNING_DEFAULTS.quietMs;
+export const SHAKE_GAP_MS = TUNING_DEFAULTS.shakeGapMs;
 export const AFTER_REP_MS = 1500;
 /** The rep coach's kinds that are a wrong move (she shakes her head for them). */
 export const SHAKE_TAGS: ReadonlySet<string> = new Set(["wrongArm", "wrongWay", "plane", "straight", "both"]);
@@ -38,8 +41,8 @@ export class Nudger {
     if (!SHAKE_TAGS.has(tag)) return "say";
     if (m.phase === "holding" || m.now - m.countedAt < AFTER_REP_MS) return "none";
     const said = this.saidAt.get(tag);
-    if (said !== undefined && m.now - said < QUIET_MS) {
-      if (m.now - this.shookAt < SHAKE_GAP_MS) return "none";
+    if (said !== undefined && m.now - said < TUNING.quietMs) {
+      if (m.now - this.shookAt < TUNING.shakeGapMs) return "none";
       this.shookAt = m.now;
       return "shake";
     }

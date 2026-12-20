@@ -137,6 +137,7 @@ import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
 import { COACH, COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor, setCoach } from "@/lib/coach/leena";
 import { Nudger } from "@/lib/coach/nudge";
+import { applyTuning } from "@/lib/coach/tuning";
 import { cameraWords, fallbackGreeting, greetingOk, greetingPrompt, openingPoint } from "@/lib/coach/opening";
 import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog, resetVariety, setVoiceGender } from "@/lib/voice/voice";
 import { allVariantLines } from "@/lib/voice/lineVariants";
@@ -731,6 +732,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   setCoach(coach.coach);
   setVoiceGender(COACH.gender);
   coachRef.current = coach;
+  // v0.130.0: the Coach Lab's "How Leena coaches" numbers, read live by the coaching modules (lib/coach/tuning.ts).
+  applyTuning(coach);
   useEffect(() => {
     repCoachRef.current.configure({
       stallMs: coach.stallSeconds * 1000,
@@ -1389,7 +1392,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       q.prescription.form = makeForm({ maxPlaneDeg: t.sidewaysAllowanceDeg, holdSlipMs: t.holdSlipSeconds * 1000,
         restSettleMs: c.restSettleSeconds * 1000, easeFloorPct: c.easeFloorPct, struggleOn: c.struggleOn, bendArmUp: c.bendArmUp,
         // v0.124.0: the physio's "arm up and over the head" tick for this exercise (lib/brief/watchFor.ts).
-        bendArmOver: !!q.prescription.brief?.watch?.includes("arm_over"), forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
+        bendArmOver: !!q.prescription.brief?.watch?.includes("arm_over"), bendOverLine: c.armOverLine, bendOverFloor: c.armOverFloor, forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
     }
   };
   const clearFormRefs = () => {

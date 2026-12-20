@@ -51,8 +51,8 @@ export function overHeadOf(f: Pick<MovementFeatures, "leftWristOverHead" | "righ
 /** The arm check an exercise's settings ask for: over the head (its Watch for tick), above the shoulder (the clinic's
  *  Coach Lab setting), or none. Null when it can't be read. */
 export function bendArmOk(f: Pick<MovementFeatures, "leftWristOverHead" | "rightWristOverHead" | "leftWristToShoulderDy" | "rightWristToShoulderDy">,
-  lean: "left" | "right", form: { bendArmUp: boolean; bendArmOver?: boolean; bendOverMin?: number }): boolean | null {
-  if (form.bendArmOver) return bendArmOver(f, lean, form.bendOverMin ?? OVER_HEAD);
+  lean: "left" | "right", form: { bendArmUp: boolean; bendArmOver?: boolean; bendOverMin?: number; bendOverLine?: number }): boolean | null {
+  if (form.bendArmOver) return bendArmOver(f, lean, form.bendOverMin ?? form.bendOverLine ?? OVER_HEAD);
   if (form.bendArmUp) return bendArmUp(f, lean);
   return true;
 }

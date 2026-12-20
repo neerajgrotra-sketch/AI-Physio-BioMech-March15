@@ -21,6 +21,7 @@
 // ============================================================
 
 import type { VoiceSource } from "@/lib/voice/director";
+import { TUNING, TUNING_DEFAULTS } from "@/lib/coach/tuning";
 
 /** What the line is, which sets its rank and what may cut what. */
 export type SetKind =
@@ -105,7 +106,7 @@ export const OVER_STEADY_MS = 400;
 /** v0.128.0 (run A-E8A38423, the owner: "still said 3, 2 but one was missing"): the browser's voice queues each number
  *  of the count behind the last, so "1" of a 3 s hold starts at about 2.6-3 s and the rep's end cut it, every rep. A
  *  counted rep's count may finish: it is cut only this long after the rep was counted, and the praise waits for it. */
-export const HOLD_FINISH_MS = 1500;
+export const HOLD_FINISH_MS = TUNING_DEFAULTS.holdFinishMs; // the default; live: TUNING.holdFinishMs (the Coach Lab)
 
 type Waiting = SetLine & { at: number; id: number };
 export type SetEvent = { what: "said" | "dropped"; kind: SetKind; tag?: string; text: string; why?: string };
@@ -245,7 +246,7 @@ export class SetVoice {
   /** v0.128.0: the count being said is for the rep just counted, and may still finish (HOLD_FINISH_MS). */
   private countFinishing(s: SetMoment): boolean {
     const p = this.playing;
-    return !!p && s.voiceBusy && p.kind === "hold" && p.attempt === this.attempt - 1 && this.endedCounted && s.now - this.endedAt < HOLD_FINISH_MS;
+    return !!p && s.voiceBusy && p.kind === "hold" && p.attempt === this.attempt - 1 && this.endedCounted && s.now - this.endedAt < TUNING.holdFinishMs;
   }
 
   /** Is a line of this kind waiting? */

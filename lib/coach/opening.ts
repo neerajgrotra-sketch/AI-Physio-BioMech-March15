@@ -17,6 +17,7 @@
 
 import type { PatientHistory } from "@/lib/patient/history";
 import { PAIN_ATTENTION } from "@/lib/session/questionnaire";
+import { TUNING, TUNING_DEFAULTS } from "@/lib/coach/tuning";
 
 export type OpeningPoint =
   | { kind: "pain"; fact: string; line: string }
@@ -75,14 +76,14 @@ export function exerciseWords(slugs: string[]): string {
   return shown.length <= 1 ? (shown[0] ?? "a few gentle moves") : `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
 }
 
-export const GREETING_MAX_WORDS = 30;
+export const GREETING_MAX_WORDS = TUNING_DEFAULTS.greetingMaxWords; // the default; live: TUNING.greetingMaxWords
 
 /** Whether the AI's greeting can be said: no question (she can't hear the answer), short, no names (said already),
  *  no degrees, no list. */
 export function greetingOk(text: string, names: string[]): boolean {
   const t = text.trim();
   if (!t || /\?/.test(t) || /°|degrees?\b/i.test(t) || /^\s*[-*•\d]/m.test(t)) return false;
-  if (t.split(/\s+/).length > GREETING_MAX_WORDS) return false;
+  if (t.split(/\s+/).length > TUNING.greetingMaxWords) return false;
   if (/\b(good (morning|afternoon|evening)|hello|hi there)\b/i.test(t)) return false;
   for (const n of names) if (n && new RegExp(`\\b${n.replace(/[^\w]/g, "")}\\b`, "i").test(t)) return false;
   return true;
@@ -97,7 +98,7 @@ export function fallbackGreeting(point: OpeningPoint, slugs: string[]): string {
 export function greetingPrompt(o: { coach: string; opener: string; point: OpeningPoint; slugs: string[]; goal?: string | null }): { system: string; user: string } {
   return {
     system: `You are ${o.coach}, a warm physiotherapist talking to a patient by voice. You have just said: "${o.opener}" `
-      + `Carry on in one or two short spoken sentences, ${GREETING_MAX_WORDS - 5} words at most in all: plain everyday words, contractions. `
+      + `Carry on in one or two short spoken sentences, ${Math.max(10, TUNING.greetingMaxWords - 5)} words at most in all: plain everyday words, contractions. `
       + "Mention only the one thing you are given about earlier sessions, and what they will do today in the words given. "
       + "Never ask a question: you cannot hear the answer. Do not say hello, the time of day, or anyone's name. "
       + "No lists, no numbers of degrees, no exercise names as written. Do not mention the camera or positioning.",
