@@ -2,7 +2,7 @@
 // lib/voice/setChannel.ts
 // ============================================================
 // How a part asks to speak during a set (lib/conductor/setVoice.ts). With the conductor's set voice bound
-// (SessionRunner, Coach Lab `setVoiceOwner`), the line is proposed and the conductor picks; unbound (the switch off,
+// (SessionRunner, always since v0.131.0), the line is proposed and the conductor picks; unbound (the switch off,
 // the local demo) the part's own request goes straight to the voice, as before v0.108.0.
 // ============================================================
 

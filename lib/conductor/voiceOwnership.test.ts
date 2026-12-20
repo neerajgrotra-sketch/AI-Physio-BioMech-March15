@@ -26,7 +26,7 @@ const SET_SOURCES = ["correction", "hold", "count", "coach", "rep", "ai", "wrapu
 
 /** Every direct call to the voice, by file, and why it isn't a set line. */
 const VOICE_CALLS: Record<string, { n: number; why: string }> = {
-  "components/session/SessionRunner.tsx": { n: 38, why: "the greeting, system lines (away, turned away, camera, pause, end), the session's end, and carrying out the goals' moves and the set voice's pick" },
+  "components/session/SessionRunner.tsx": { n: 35, why: "(v0.131.0: 3 fewer, the old start and resume-gate lines gone with their switches) the greeting, system lines (away, turned away, camera, pause, end), the session's end, and carrying out the goals' moves and the set voice's pick" },
   "lib/framing/useFramingIntelligence.ts": { n: 4, why: "placement before the reps and the set-up goal's moves" },
   "lib/coaching/useCoachingBrain.ts": { n: 1, why: "the exercise intro (the opening asks for it) and the last rep's celebration" },
   "lib/voice/setChannel.ts": { n: 1, why: "the set voice switched off: the part's own request, as before v0.108.0" },

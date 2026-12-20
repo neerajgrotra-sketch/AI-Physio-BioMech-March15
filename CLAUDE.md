@@ -3255,3 +3255,11 @@ mismatched. She does not have to speak all the time as it can get annoying."
   exercise's form settings instead, which recordings keep, so a replay judges as the run did.
 - Rule: behaviour (what happens when) stays in code with tests; only numbers are settings. A new coaching number goes
   into the Coach Lab, not a constant.
+
+## v0.131.0 — the old always-on switches are gone (step 2 of 3)
+
+- Coach Lab's openingOwner, reentryOwner, openWithIntro and setVoiceOwner (on since v0.104-0.109) are removed with the
+  old paths they could switch back to: the old exercise start (range check / scan / intro without the opening goal), the
+  "Perfect — I can see you clearly" line, the intro waiting for placement, the hands-cut placing without the re-entry
+  goal, and the resume gate (lib/session/resumeGate.ts is no longer used by the session). Behaviour is unchanged: these
+  paths only ran with a switch off, and nobody tested them. A saved value for them is ignored.

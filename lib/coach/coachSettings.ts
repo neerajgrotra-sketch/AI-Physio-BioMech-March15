@@ -31,14 +31,8 @@ export type CoachSettings = {
   bodyScanOn: boolean;
   // Before the exercise
   reachCheckOn: boolean;
-  /** docs/OPENING.md step 3: one owner of the opening (OpeningGoal). Off: the opening as in v0.104.4. */
-  openingOwner: boolean;
-  /** docs/OPENING.md step 4: one owner when placement is lost after the reps opened (ReentryGoal). Off: as in v0.106.2. */
-  reentryOwner: boolean;
-  /** v0.109.1: the reps open as the exercise intro starts; starting the movement stops the intro. */
-  openWithIntro: boolean;
-  /** v0.108.0: during a set every coaching line is proposed and the conductor picks (lib/conductor/setVoice.ts). Off: as in v0.107.0. */
-  setVoiceOwner: boolean;
+  // v0.131.0: openingOwner, reentryOwner, openWithIntro and setVoiceOwner are gone: always on since v0.104-0.109, their old
+  // paths untested. A saved value for them is ignored.
   recordSessions: boolean;
   // On the camera
   showHandTarget: boolean;
@@ -134,10 +128,6 @@ export const COACH_DEFAULTS: CoachSettings = {
   showSessionDetails: false,
   showSetupReport: true,
   reachCheckOn: true,
-  openingOwner: true,
-  reentryOwner: true,
-  openWithIntro: true,
-  setVoiceOwner: true,
   recordSessions: true,
   // v0.19.1: off by default (the owner's testers found the circles confused more than they helped);
   // the range check still learns the hand position, so turning it on works from rep 1.
@@ -212,14 +202,6 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "When the patient is placed for an exercise (the 3-second resting check for arm exercises), a glowing beam sweeps over their body on the camera and the joints light up, ending on \"Scan complete\" with a soft chime. A look only; it changes nothing measured." },
   { key: "reachCheckOn", group: "Before the exercise", kind: "boolean", label: "Range check before the first rep",
     help: "Before each arm's first forward raise, the patient lifts the arm as high as is comfortable and holds it, once. It records today's comfortable range for the physio and places the hand circle correctly from the first rep. Not a rep; skipped when continuing a paused session." },
-  { key: "openingOwner", group: "Before the exercise", kind: "boolean", label: "One voice for the start of each exercise",
-    help: "Leena says one thing at a time while getting the patient in place: \"Perfect\" only once she has finished an instruction, remarks about the room before the calibration (never after), the exercise introduced once, and the reps counted only once she has finished speaking. Turn off to go back to how the start worked before (v0.104.4)." },
-  { key: "openWithIntro", group: "Before the exercise", kind: "boolean", label: "The patient may start while the coach introduces the exercise",
-    help: "The repetitions count from the moment the coach starts introducing each exercise, and the coach stops talking as soon as the patient starts the movement. Off: the patient waits until the whole introduction has been said (each one took 15-30 seconds)." },
-  { key: "reentryOwner", group: "Before the exercise", kind: "boolean", label: "One voice when the patient moves out of place",
-    help: "Once the reps have started, if the patient moves so the camera can't measure them (stands up, comes too close, hands out of the picture), Leena gives one instruction at a time until they are back, mentions a change of sitting or standing once, then says \"That's better\" and the reps carry on. Turn off to go back to how it worked before (v0.106.2)." },
-  { key: "setVoiceOwner", group: "Coaching cues", kind: "boolean", label: "One voice during the set",
-    help: "During the reps, every part that wants to speak (corrections, \"a little higher\", the hold count, praise, the AI's remarks, the demonstration) asks first, and Leena says one thing at a time, only while it still fits what the patient is doing: \"a little higher\" only while lifting, the count only while holding, a remark only at rest and never straight after a correction. Turn off to go back to how it worked before (v0.107.0)." },
   { key: "recordSessions", group: "Before the exercise", kind: "boolean", label: "Record sessions for testing",
     help: "Saves the body points the camera tracked (no pictures or video) for each exercise, so the team can replay a real session to check a fix before it reaches patients." },
   { key: "showHandTarget", group: "On the camera", kind: "boolean", label: "Show where the hand should reach",
