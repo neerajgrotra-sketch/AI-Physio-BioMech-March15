@@ -8,7 +8,7 @@ import { bendArmOk, armUpLine } from "@/lib/exercises/bendArm";
 import { stallLine, type StallEvent } from "@/lib/session/stallWatch";
 import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
 import { easeLine, switchLine, armEaseLine, ARM_FLOOR, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
-import { BREATHER_MS, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
+import { tuneOf, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
 import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
 import { CaptureVideo, uploadCaptureVideo, uploadTherapyVideo, videoSupported } from "@/lib/session/videoCapture";
@@ -1389,7 +1389,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       q.prescription.form = makeForm({ maxPlaneDeg: t.sidewaysAllowanceDeg, holdSlipMs: t.holdSlipSeconds * 1000,
         restSettleMs: c.restSettleSeconds * 1000, easeFloorPct: c.easeFloorPct, struggleOn: c.struggleOn, bendArmUp: c.bendArmUp,
         // v0.124.0: the physio's "arm up and over the head" tick for this exercise (lib/brief/watchFor.ts).
-        bendArmOver: !!q.prescription.brief?.watch?.includes("arm_over"), bendOverLine: c.armOverLine, bendOverFloor: c.armOverFloor, forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
+        bendArmOver: !!q.prescription.brief?.watch?.includes("arm_over"), bendOverLine: c.armOverLine, bendOverFloor: c.armOverFloor,
+        // v0.133.0: the struggle numbers (Coach Lab, "When a patient struggles").
+        struggleStallMs: c.struggleStallSeconds * 1000, struggleMaxEases: c.struggleMaxEases, breatherMs: c.struggleBreatherSeconds * 1000,
+        struggleFewerAfter: c.struggleFewerAfter, struggleMaxFewer: c.struggleMaxFewer, struggleMoveOnAfter: c.struggleMoveOnAfter,
+        forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
     }
   };
   const clearFormRefs = () => {
@@ -1840,9 +1844,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const index = cur?.index ?? sessionQueue.getActiveQueueIndex?.() ?? 0;
     const push = (action: string, detail: Record<string, number | string>, say: string | null, why: string) =>
       brainRef.current.adaptations.push({ at, exercise: slug, index, situations: ["struggling"], action, detail, say, why } as any);
+    const tune = tuneOf(p);
     switch (ev.kind) {
       case "ease": {
-        writeDebugLog("info", "STRUGGLE", `Stalled at ${ev.peak}° short of ${ev.from}°: target ${ev.from}° -> ${ev.to}° so this rep counts at their limit (physio's ${ev.base}°, floor ${ev.floor}°, ${ev.n} of 2)`);
+        writeDebugLog("info", "STRUGGLE", `Stalled at ${ev.peak}° short of ${ev.from}°: target ${ev.from}° -> ${ev.to}° so this rep counts at their limit (physio's ${ev.base}°, floor ${ev.floor}°, ${ev.n} of ${tune.maxEases})`);
         if (cur && cur.slug === slug) cur.target = ev.to;
         planTrackRef.current.adapt({ type: "ease", target: ev.to }, nowMs);
         push("ease", { target: ev.to, note: `a lift stalled at ${ev.peak}° (target ${ev.from}°), so the target was lowered to ${ev.to}° and the rep counted at their limit (the physio's ${ev.base}°, never below ${ev.floor}°)` },
@@ -1853,10 +1858,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         breathersRef.current += 1;
         const both = p?.side === "both";
         const line = breatherLine(moveOf(slug), both, breathersRef.current);
-        writeDebugLog("info", "STRUGGLE", `Stalled at ${ev.peak}° (${ev.why.replace(/_/g, " ")}, floor ${ev.floor}° of the physio's ${ev.base}°): a breather of ${BREATHER_MS / 1000} s, this attempt not counted as a miss`);
-        breatherUntilRef.current = Date.now() + BREATHER_MS;
+        writeDebugLog("info", "STRUGGLE", `Stalled at ${ev.peak}° (${ev.why.replace(/_/g, " ")}, floor ${ev.floor}° of the physio's ${ev.base}°): a breather of ${tune.breatherMs / 1000} s, this attempt not counted as a miss`);
+        breatherUntilRef.current = Date.now() + tune.breatherMs;
         sayInSet({ kind: "correction", text: line, tag: "breather", whileHeld: true }, { source: "correction", text: line, interrupt: true });
-        push("flag_for_physio", { note: `a lift stalled at ${ev.peak}° (target ${ev.base}°${ev.why === "below_floor" ? `, under the lowest Leena may count, ${ev.floor}°` : ev.why === "eased_enough" ? ", eased twice already" : ", the clinic doesn't let Leena lower targets"}): reassured, a ${BREATHER_MS / 1000} s breather, then tried again` },
+        push("flag_for_physio", { note: `a lift stalled at ${ev.peak}° (target ${ev.base}°${ev.why === "below_floor" ? `, under the lowest Leena may count, ${ev.floor}°` : ev.why === "eased_enough" ? (tune.maxEases ? `, eased ${tune.maxEases} times already` : ", counting at their limit is off") : ", the clinic doesn't let Leena lower targets"}): reassured, a ${tune.breatherMs / 1000} s breather, then tried again` },
           line, "struggled: a breather");
         break;
       }
@@ -1866,12 +1871,12 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         planTrackRef.current.adapt({ type: "ease", reps: ev.to }, nowMs);
         const line = fewerLine(ev.left);
         sayInSet({ kind: "again", text: line, tag: "fewer", maxWaitMs: 8000 }, { source: "coach", text: line, maxWaitMs: 8000 });
-        push("ease", { reps: ev.to, note: `struggled three times, so ${ev.to} reps instead of ${ev.from}` }, line, "struggled: fewer reps");
+        push("ease", { reps: ev.to, note: `struggled ${tune.fewerAfter} times, so ${ev.to} reps instead of ${ev.from}` }, line, "struggled: fewer reps");
         break;
       }
       case "move_on": {
         writeDebugLog("info", "STRUGGLE", `Struggled again after ${ev.tried} of ${ev.of} tried: moving on`);
-        push("move_on", { note: `struggled four times (${ev.tried} of ${ev.of} reps tried), so Leena moved on` }, MOVE_ON_LINE, "struggled: moved on");
+        push("move_on", { note: `struggled ${tune.moveOnAfter} times (${ev.tried} of ${ev.of} reps tried), so Leena moved on` }, MOVE_ON_LINE, "struggled: moved on");
         planTrackRef.current.finish(nowMs, "moved_on");
         sayInSet({ kind: "wrapup", text: MOVE_ON_LINE, tag: "move_on", whileHeld: true }, { source: "wrapup", text: MOVE_ON_LINE });
         handleExerciseCompleteRef.current();

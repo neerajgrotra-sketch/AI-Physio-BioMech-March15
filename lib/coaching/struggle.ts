@@ -18,9 +18,12 @@
 // After `FEWER_AFTER` struggles in an exercise, fewer reps (at most `MAX_FEWER` under the physio's, never fewer than
 // counted + 1); after `MOVE_ON_AFTER`, once half the reps were tried, moving on. Arm raises and knees (`appliesTo`).
 // Off unless the exercise's form settings say so (`struggleOn`), so older recordings replay as they ran.
+// v0.133.0 (the owner: "we should be building these as settings"): the stall time, eases, breather, fewer-reps and
+// move-on counts come from the exercise's form settings (Coach Lab, "When a patient struggles"; `tuneOf`); the
+// constants below are the defaults, used when a setting is absent (recordings made before).
 // ============================================================
 
-import { formOf } from "@/lib/interpreter/formSettings";
+import { formOf, type FormSettings } from "@/lib/interpreter/formSettings";
 import { ruleFor } from "@/lib/exercises/rulebook";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { RuntimeRepState } from "@/lib/engine/runtimeTypes";
@@ -44,6 +47,17 @@ export type StruggleEvent =
   | { kind: "move_on"; tried: number; of: number };
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
+
+export type StruggleTune = { stallMs: number; maxEases: number; breatherMs: number; fewerAfter: number; maxFewer: number; moveOnAfter: number };
+
+/** The struggle numbers an exercise runs with: its form settings', else the built-in ones. */
+export function tuneOf(p: { form?: FormSettings | null } | null | undefined): StruggleTune {
+  const f = formOf(p);
+  return {
+    stallMs: f.struggleStallMs ?? STALL_MS, maxEases: f.struggleMaxEases ?? MAX_EASES, breatherMs: f.breatherMs ?? BREATHER_MS,
+    fewerAfter: f.struggleFewerAfter ?? FEWER_AFTER, maxFewer: f.struggleMaxFewer ?? MAX_FEWER, moveOnAfter: f.struggleMoveOnAfter ?? MOVE_ON_AFTER,
+  };
+}
 
 /** Where a metric's scale starts for the floor: a knee bent at 90, else straight down / upright (0). */
 export const zeroOf = (metric: string) => (/KneeExtensionDeg$|^kneeAngle/.test(metric) ? 90 : 0);
@@ -88,6 +102,7 @@ export class StruggleWatch {
   update(rep: RuntimeRepState, p: ExercisePrescription, metric: number | null, now: number): StruggleEvent[] {
     if (!appliesTo(p.id) || !formOf(p).struggleOn) return [];
     const out: StruggleEvent[] = [];
+    const tune = tuneOf(p);
     if (rep.justCompletedRep || rep.justFailedRep) { this.judged += 1; if (!rep.justCompletedRep) this.easedPending = false; }
 
     if (rep.phase === "lifting" && metric !== null && Number.isFinite(metric)) {
@@ -99,7 +114,7 @@ export class StruggleWatch {
       const real = a.best >= start + REAL_TRY * (target - start) && a.best < target;
       const stillUp = metric >= a.best - SAG_DEG;
       const stalledFor = now - a.anchorAt;
-      if (!a.fired && real && stillUp && stalledFor >= STALL_MS) {
+      if (!a.fired && real && stillUp && stalledFor >= tune.stallMs) {
         a.fired = true;
         this.struggles += 1;
         const form = formOf(p);
@@ -108,7 +123,7 @@ export class StruggleWatch {
         const to = r1(Math.min(a.best, metric) - MARGIN_DEG);
         const peak = r1(a.best);
         if (form.easeFloorPct >= 100) out.push({ kind: "breather", peak, base, floor, why: "no_lowering" });
-        else if (this.eases >= MAX_EASES) out.push({ kind: "breather", peak, base, floor, why: "eased_enough" });
+        else if (this.eases >= tune.maxEases) out.push({ kind: "breather", peak, base, floor, why: "eased_enough" });
         else if (to < floor || target - to < MIN_STEP) out.push({ kind: "breather", peak, base, floor, why: "below_floor" });
         else {
           this.eases += 1;
@@ -128,11 +143,11 @@ export class StruggleWatch {
       this.handled = this.struggles;
       const tried = this.judged + this.breathers;
       const counted = rep.repCount;
-      if (this.struggles >= MOVE_ON_AFTER && !this.movedOn && tried * 2 >= p.repTarget && counted < p.repTarget) {
+      if (this.struggles >= tune.moveOnAfter && !this.movedOn && tried * 2 >= p.repTarget && counted < p.repTarget) {
         this.movedOn = true;
         out.push({ kind: "move_on", tried, of: p.repTarget });
-      } else if (this.struggles >= FEWER_AFTER && !this.fewerDone) {
-        const to = Math.max(this.baseReps - MAX_FEWER, counted + 1, 1);
+      } else if (this.struggles >= tune.fewerAfter && !this.fewerDone) {
+        const to = Math.max(this.baseReps - tune.maxFewer, counted + 1, 1);
         if (to < p.repTarget) {
           this.fewerDone = true;
           const from = p.repTarget;
@@ -183,5 +198,5 @@ export const MOVE_ON_LINE = "That's plenty for this one. You did really well. Le
 /** Every line, to make ahead. */
 export const STRUGGLE_LINES = [...new Set([
   ...(["forward", "side", "knee"] as StruggleMove[]).flatMap((m) => [false, true].flatMap((b) => [breatherLine(m, b, 1), breatherLine(m, b, 2)])),
-  ...AGAIN_LINES, ...EASED_LINES, fewerLine(1), fewerLine(2), fewerLine(3), MOVE_ON_LINE,
+  ...AGAIN_LINES, ...EASED_LINES, ...[1, 2, 3, 4, 5].map(fewerLine), MOVE_ON_LINE,
 ])];

@@ -63,6 +63,9 @@ export type Recording = {
     bendArmOver?: boolean; // v0.124.0 (absent before: off)
     bendOverLine?: number; // v0.130.0 (absent before: 0.55)
     bendOverFloor?: number; // v0.130.0 (absent before: 0.4)
+    // v0.133.0: the struggle numbers (absent before: the built-in ones, lib/coaching/struggle.ts)
+    struggleStallMs?: number; struggleMaxEases?: number; breatherMs?: number;
+    struggleFewerAfter?: number; struggleMaxFewer?: number; struggleMoveOnAfter?: number;
   };
   frames: number[][];
   live: { events: RecEvent[]; repCount: number };

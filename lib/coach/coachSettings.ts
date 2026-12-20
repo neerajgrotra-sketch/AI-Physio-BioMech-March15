@@ -99,11 +99,18 @@ export type CoachSettings = {
   greetingMaxWords: number;
   armOverLine: number;
   armOverFloor: number;
+  /** v0.133.0: how Leena handles a struggle (lib/coaching/struggle.ts), carried in each exercise's form settings. */
+  struggleStallSeconds: number;
+  struggleMaxEases: number;
+  struggleBreatherSeconds: number;
+  struggleFewerAfter: number;
+  struggleMaxFewer: number;
+  struggleMoveOnAfter: number;
 };
 
 export type SettingDef = {
   key: keyof CoachSettings;
-  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
+  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "When a patient struggles" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
   label: string;
   help: string;
   kind: "number" | "boolean" | "choice";
@@ -177,6 +184,12 @@ export const COACH_DEFAULTS: CoachSettings = {
   greetingMaxWords: 30,
   armOverLine: 0.55,
   armOverFloor: 0.4,
+  struggleStallSeconds: 2.5,
+  struggleMaxEases: 2,
+  struggleBreatherSeconds: 12,
+  struggleFewerAfter: 3,
+  struggleMaxFewer: 2,
+  struggleMoveOnAfter: 4,
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
@@ -223,7 +236,7 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
   { key: "brainOn", group: "Coaching cues", kind: "boolean", label: "Leena decides what to do (AI)",
     help: "Between repetitions, when something starts (tiring, two misses in a row, the same fault again, stopping short, not trying for a while), Leena's AI chooses one move: a specific tip, a rest, showing it again, easing the exercise a little within safe limits (never above your target, at most a fifth of the way back to the start, at most 2 fewer reps, once per exercise), or moving on. Everything she changes is listed on the session result. Off: the earlier remarks between reps." },
   { key: "struggleOn", group: "Coaching cues", kind: "boolean", label: "When a patient struggles, be forgiving",
-    help: "When a lift stalls short of the target (no higher for a moment and a half, at least half way there), Leena stops asking for higher. If they are at or above the lowest target below, she lowers the target to where they are and the rep counts at their limit (at most twice an exercise, the lower target kept for the rest of it), then praises it. Further down, she reassures them, asks them to bring it down and rests the reps about 12 seconds, then invites another try; that attempt isn't counted as a miss. After three struggles in an exercise she asks for up to 2 fewer reps; after four, once half the reps were tried, she moves on. Every change is listed on the session result for the physio. Off: she keeps encouraging and stalled lifts are recorded as missed." },
+    help: "When a lift stalls short of the target (at least half way there, no higher for a while), Leena stops asking for higher. If they are at or above the lowest target below, she lowers the target to where they are and the rep counts at their limit (the lower target kept for the rest of the exercise), then praises it. Further down, she reassures them, asks them to bring it down and gives them a breather, then invites another try; that attempt isn't counted as a miss. After a few struggles in an exercise she asks for fewer reps, and after more she moves on. The numbers are under When a patient struggles. Arm raises and knee extensions (side bends have their own easing). Every change is listed on the session result for the physio. Off: she keeps encouraging and stalled lifts are recorded as missed." },
   { key: "bendArmUp", group: "Coaching cues", kind: "boolean", label: "Side bends: the arm must reach up and over",
     help: "A side bend is a reach: leaning to the right, the left arm goes up and over the head, and the other way round. On, the hold only runs while that arm's hand is above its shoulder; a lean without the arm up isn't counted, and Leena says \"Reach your left arm up and over your head as you lean.\" Off: only the lean is judged. Stricter for one patient's exercise: tick \"Arm not up and over the head\" in its Watch for list on Assign Protocol (ticked by default for new side bends), and the hand must be over the head." },
   { key: "easeFloorPct", group: "Coaching cues", kind: "number", min: 75, max: 100, step: 5, unit: "%", label: "Leena may lower a target to no less than",
@@ -267,6 +280,18 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "With \"Arm not up and over the head\" ticked, the reaching hand must be this far above the nose, in torso lengths. Full reaches in our recordings sit 0.6-0.9; a hand by the ear 0.07-0.5." },
   { key: "armOverFloor", group: "How Leena coaches", kind: "number", min: 0.3, max: 0.9, step: 0.05, label: "Side bends: Leena may ease that to",
     help: "When the hand keeps dipping under the line, Leena may lower it, never under this. Set it equal to the line above to never ease." },
+  { key: "struggleStallSeconds", group: "When a patient struggles", kind: "number", min: 2, max: 10, step: 0.5, unit: "s", label: "A lift counts as a struggle after",
+    help: "How long a lift must stay short of the target, at least half way there and no higher, before Leena treats it as a struggle (\"A little higher\" comes first). Needs \"When a patient struggles, be forgiving\" on." },
+  { key: "struggleMaxEases", group: "When a patient struggles", kind: "number", min: 0, max: 5, step: 1, label: "Count a rep at their limit at most (times per exercise)",
+    help: "Each time, the target is lowered to just under where they reached (never under the lowest target in Coaching cues) and kept there for the rest of the exercise. 0: never; every struggle gets a breather instead." },
+  { key: "struggleBreatherSeconds", group: "When a patient struggles", kind: "number", min: 5, max: 30, step: 1, unit: "s", label: "A breather lasts",
+    help: "When she can't count it, Leena reassures them, asks them to bring it down and pauses the reps this long, then invites another try. That attempt isn't counted as a miss." },
+  { key: "struggleFewerAfter", group: "When a patient struggles", kind: "number", min: 1, max: 6, step: 1, label: "Fewer reps after (struggles in an exercise)",
+    help: "Once this many struggles have happened in one exercise, Leena asks for fewer reps (once per exercise)." },
+  { key: "struggleMaxFewer", group: "When a patient struggles", kind: "number", min: 0, max: 4, step: 1, unit: "reps", label: "At most this many fewer reps",
+    help: "Never fewer than the reps already counted plus one. 0: she never lowers the rep target." },
+  { key: "struggleMoveOnAfter", group: "When a patient struggles", kind: "number", min: 2, max: 8, step: 1, label: "Move on after (struggles in an exercise)",
+    help: "Once this many struggles have happened and at least half the reps were tried, Leena moves to the next exercise. Never fewer than the fewer-reps count above." },
   { key: "stallSeconds", group: "Coaching cues", kind: "number", min: 0.5, max: 5, step: 0.5, unit: "s", label: "\"A little higher\" after",
     help: "How long the arm must stop short of the target before the coach asks for a little more." },
   { key: "showSessionDetails", group: "Session screen", kind: "boolean", label: "Show the details under the coach and camera",
@@ -328,6 +353,7 @@ export function resolveCoachSettings(saved: unknown): CoachSettings {
   out.awayCountdownSeconds = Math.max(out.awayCountdownSeconds, out.awayPauseSeconds + 1);
   out.awayEndSeconds = Math.max(out.awayEndSeconds, out.awayCountdownSeconds + 5);
   if (out.armOverFloor > out.armOverLine) out.armOverFloor = out.armOverLine;
+  if (out.struggleMoveOnAfter < out.struggleFewerAfter) out.struggleMoveOnAfter = out.struggleFewerAfter;
   return out;
 }
 

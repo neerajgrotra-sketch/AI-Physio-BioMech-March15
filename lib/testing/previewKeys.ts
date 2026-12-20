@@ -17,11 +17,18 @@ export const FORM_KEYS: Partial<Record<keyof CoachSettings, (v: number | boolean
   bendArmUp: (v) => ({ bendArmUp: v }),
   armOverLine: (v) => ({ bendOverLine: v }),
   armOverFloor: (v) => ({ bendOverFloor: v }),
+  struggleStallSeconds: (v) => ({ struggleStallMs: (v as number) * 1000 }),
+  struggleMaxEases: (v) => ({ struggleMaxEases: v }),
+  struggleFewerAfter: (v) => ({ struggleFewerAfter: v }),
+  struggleMaxFewer: (v) => ({ struggleMaxFewer: v }),
+  struggleMoveOnAfter: (v) => ({ struggleMoveOnAfter: v }),
 };
 /** Coach Lab settings that act through the replayed watchdogs (lib/coach/tuning.ts). */
 export const TUNING_KEYS: Array<keyof CoachSettings> = ["stallReleaseSeconds", "stuckExplainOn", "stuckTriedSeconds", "notStartedSeconds", "explainEverySeconds", "explainSayMax"];
 /** Changed settings a replay can't show. */
-export const VOICE_ONLY: Array<keyof CoachSettings> = ["quietCorrectionSeconds", "shakeGapSeconds", "holdCountFinishSeconds", "greetingMaxWords"];
+export const VOICE_ONLY: Array<keyof CoachSettings> = ["quietCorrectionSeconds", "shakeGapSeconds", "holdCountFinishSeconds", "greetingMaxWords",
+  // v0.133.0: the replay doesn't pause the reps for a breather, so its length shows only live.
+  "struggleBreatherSeconds"];
 
 /** The settings changed between the saved ones and the draft, split by what the preview can show. */
 export function changedKeys(saved: CoachSettings, draft: CoachSettings) {

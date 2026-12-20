@@ -46,7 +46,22 @@ export type FormSettings = {
    *  OVER_HEAD and ARM_FLOOR. Recordings keep them, so a replay judges as the run did. */
   bendOverLine?: number;
   bendOverFloor?: number;
+  /** v0.133.0 (the owner: these should be settings): how Leena handles a struggle (lib/coaching/struggle.ts), from the
+   *  Coach Lab. Unset: the built-in numbers, so recordings made before replay as they ran. */
+  struggleStallMs?: number;
+  struggleMaxEases?: number;
+  breatherMs?: number;
+  struggleFewerAfter?: number;
+  struggleMaxFewer?: number;
+  struggleMoveOnAfter?: number;
 };
+
+const STRUGGLE_RANGES = {
+  struggleStallMs: [2000, 10000], struggleMaxEases: [0, 5], breatherMs: [3000, 60000],
+  struggleFewerAfter: [1, 10], struggleMaxFewer: [0, 5], struggleMoveOnAfter: [1, 10],
+} as const;
+export type StruggleKey = keyof typeof STRUGGLE_RANGES;
+export const STRUGGLE_KEYS = Object.keys(STRUGGLE_RANGES) as StruggleKey[];
 
 // 0 = straight in front, 90 = straight out to the side. 75 accepts the slightly outward lift many patients have (was
 // 60: the owner's run had holds wavering at 55-75° on genuine forward raises).
@@ -105,6 +120,12 @@ export function makeForm(p: Partial<FormSettings> = {}): FormSettings {
     bendArmOver: p.bendArmOver === true,
     ...(num(p.bendOverLine) !== null ? { bendOverLine: Math.max(0.2, Math.min(1, num(p.bendOverLine)!)) } : {}),
     ...(num(p.bendOverFloor) !== null ? { bendOverFloor: Math.max(0.2, Math.min(1, num(p.bendOverFloor)!)) } : {}),
+    ...Object.fromEntries(STRUGGLE_KEYS.flatMap((k) => {
+      const v = num(p[k]);
+      if (v === null) return [];
+      const [lo, hi] = STRUGGLE_RANGES[k];
+      return [[k, Math.max(lo, Math.min(hi, k === "struggleStallMs" || k === "breatherMs" ? v : Math.round(v)))]];
+    })),
   };
 }
 
@@ -225,4 +246,5 @@ export const settingsOf = (f: FormSettings) => ({
   bendArmOver: f.bendArmOver === true,
   ...(f.bendOverLine !== undefined ? { bendOverLine: f.bendOverLine } : {}),
   ...(f.bendOverFloor !== undefined ? { bendOverFloor: f.bendOverFloor } : {}),
+  ...Object.fromEntries(STRUGGLE_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])),
 });
