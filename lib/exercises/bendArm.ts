@@ -36,17 +36,23 @@ export function bendArmUp(f: Pick<MovementFeatures, "leftWristToShoulderDy" | "r
 export const OVER_HEAD = 0.55;
 
 /** Whether the reaching hand is over the head: true / false, or null when it can't be read (never a fault). */
-export function bendArmOver(f: Pick<MovementFeatures, "leftWristOverHead" | "rightWristOverHead">, lean: "left" | "right"): boolean | null {
+export function bendArmOver(f: Pick<MovementFeatures, "leftWristOverHead" | "rightWristOverHead">, lean: "left" | "right", min = OVER_HEAD): boolean | null {
+  const v = overHeadOf(f, lean);
+  if (v === null) return null;
+  return v >= min;
+}
+
+/** The reaching hand's height over the head (torso lengths above the nose), or null. */
+export function overHeadOf(f: Pick<MovementFeatures, "leftWristOverHead" | "rightWristOverHead">, lean: "left" | "right"): number | null {
   const v = reachingArm(lean) === "left" ? f.leftWristOverHead : f.rightWristOverHead;
-  if (v === null || v === undefined) return null;
-  return v >= OVER_HEAD;
+  return v === null || v === undefined || !Number.isFinite(v) ? null : v;
 }
 
 /** The arm check an exercise's settings ask for: over the head (its Watch for tick), above the shoulder (the clinic's
  *  Coach Lab setting), or none. Null when it can't be read. */
 export function bendArmOk(f: Pick<MovementFeatures, "leftWristOverHead" | "rightWristOverHead" | "leftWristToShoulderDy" | "rightWristToShoulderDy">,
-  lean: "left" | "right", form: { bendArmUp: boolean; bendArmOver?: boolean }): boolean | null {
-  if (form.bendArmOver) return bendArmOver(f, lean);
+  lean: "left" | "right", form: { bendArmUp: boolean; bendArmOver?: boolean; bendOverMin?: number }): boolean | null {
+  if (form.bendArmOver) return bendArmOver(f, lean, form.bendOverMin ?? OVER_HEAD);
   if (form.bendArmUp) return bendArmUp(f, lean);
   return true;
 }

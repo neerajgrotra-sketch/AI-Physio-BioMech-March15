@@ -721,7 +721,7 @@ export function useInferenceLoop() {
             // active prescription in place; the replay does the same.
             if (isSideBend(slugNow)) {
               if (!sideBendRef.current || !sideBendRef.current.isFor(activePrescription)) sideBendRef.current = new SideBendFlow(activePrescription);
-              for (const ev of sideBendRef.current.update(output.repState, activePrescription, output.activeMetricValue))
+              for (const ev of sideBendRef.current.update(output.repState, activePrescription, output.activeMetricValue, smoothedFeatures, nowMs))
                 coachingCallbacks.onSideBend?.(ev, nowMs);
             } else sideBendRef.current = null;
             // v0.88.0: a lift that stalls short of the target (lib/coaching/struggle.ts); may lower the target in

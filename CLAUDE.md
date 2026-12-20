@@ -3206,3 +3206,25 @@ Points BlazePose guesses beyond the frame's edge are ignored.
   it as NOT COUNTING ("Couldn't get going: ..."; STUCK stays the set-up's own look, lib/setup/stuck.ts). The setup
   report shows it under the exercise, marks the exercise as a struggle and lists it at the top.
 - Over the 89 local recordings it would have spoken 54 times, mostly holds while she talked and freezes.
+
+## v0.128.0 — the opening, the hold count's last number, the arm over the head eases (run A-E8A38423, 20 Dec)
+
+The owner: "check the starting words for Leena how she recognizes the sessions done, asking for pain etc. Sometimes it
+makes no sense how she starts … the hold countdowns were not improved, still said 3, 2 but one was missing … in side
+bends, patient struggle to meet the exercise and leena could not make adjustments."
+- The opening (lib/coach/opening.ts): ONE thing from earlier sessions (`openingPoint`: an extra round, pain, sorer
+  after, a hard session, a long gap, a streak, a second session today, the first session), today's exercises in everyday
+  words (`exerciseWords`), and the AI's words checked (`greetingOk`: no question, since she can't hear the answer; short;
+  no names, degrees, greetings or lists) else a fixed line (`fallbackGreeting`); logged (GREETING). The run's greeting
+  said the last session "felt tough" and "a brilliant run" together, then a garbled list. The camera's words are shorter
+  (`cameraWords`: the look at the set-up and "set up the way you did last time" are no longer said), so the camera comes
+  on sooner (it took over a minute). A patient who shares the coach's name hears "It's me, your coach" (`openerWords`).
+- The hold count: the browser's voice queues each number behind the last, so "1" of a 3 s hold started at about
+  2.6-3 s and the rep's end cut it, every rep. A counted rep's count may now finish (lib/conductor/setVoice.ts
+  `HOLD_FINISH_MS` 1.5 s; the praise waits for it); a missed rep's is still cut at once.
+- Side bends (lib/exercises/sideBendFlow.ts `easedOver`): the reaching hand (0.4-0.7 over the head against the 0.55
+  line) kept dipping: "Reach your left arm up and over your head" ten times, holds broken. A miss with the hand under the
+  line at the top for 0.5 s lowers it to a little under where the hand usually was, never under `ARM_FLOOR` 0.4, so once
+  in practice; said out loud ("That's a good reach…", `armEaseLine`) and logged as an adaptation (BEND). The run before's
+  hand-by-the-ear reaches sat about 0.5 too: the first ones are still missed and coached, and the later ones may count
+  after her eased line. Not when the clinic allows no easing (easeFloorPct 100). The form's `bendOverMin` holds it.

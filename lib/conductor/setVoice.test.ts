@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SetVoice, repCueOf, REMARK_AFTER_MS, REMARK_PAUSE_MS, type SetMoment, type RepPhase } from "./setVoice";
+import { SetVoice, HOLD_FINISH_MS, repCueOf, REMARK_AFTER_MS, REMARK_PAUSE_MS, type SetMoment, type RepPhase } from "./setVoice";
 
 const m = (now: number, phase: RepPhase, o: Partial<SetMoment> = {}): SetMoment =>
   ({ now, inSet: true, phase, held: false, voiceBusy: false, exercise: 0, ...o });
@@ -324,7 +324,30 @@ describe("v0.120.0 (run A-635414C9): the praise isn't lost behind a slow hold co
     expect(v.step(m(0, "holding"))).not.toBeNull();
     expect(v.stale(m(500, "holding", { voiceBusy: true }))).toBeNull();
     v.attemptEnded(1000, true);
-    expect(v.stale(m(1033, "lowering", { voiceBusy: true }))?.source).toBe("hold");
+    // v0.128.0: a counted rep's count may finish its last number first (HOLD_FINISH_MS), then it is cut.
+    expect(v.stale(m(1033, "lowering", { voiceBusy: true }))).toBeNull();
+    expect(v.stale(m(1000 + HOLD_FINISH_MS, "lowering", { voiceBusy: true }))?.source).toBe("hold");
+  });
+});
+
+describe("v0.128.0 (run A-E8A38423, the owner: \"still said 3, 2 but one was missing\"): the count's last number is heard", () => {
+  it("the rep counts as the browser starts \"1\": the count finishes, then the praise", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "hold", text: "Hold… 3… 2… 1." }, 0);
+    expect(v.step(m(0, "holding"))).not.toBeNull();
+    v.attemptEnded(3000, true);
+    v.propose({ kind: "praise", text: "Well done." }, 3000);
+    expect(v.stale(m(3033, "lowering", { voiceBusy: true }))).toBeNull();
+    expect(v.step(m(3033, "lowering", { voiceBusy: true }))).toBeNull();   // the praise waits for the "1"
+    expect(v.stale(m(3600, "lowering", { voiceBusy: false }))).toBeNull(); // "1" said, the voice quiet
+    expect(v.step(m(3633, "lowering", { voiceBusy: false }))?.line.text).toBe("Well done.");
+  });
+  it("a missed rep's count is still cut at once", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "hold", text: "Hold… 3… 2… 1." }, 0);
+    v.step(m(0, "holding"));
+    v.attemptEnded(2000, false);
+    expect(v.stale(m(2033, "lowering", { voiceBusy: true }))?.why).toBe("the hold is over: the rep ended");
   });
 });
 

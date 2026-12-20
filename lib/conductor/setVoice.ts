@@ -15,7 +15,7 @@
 //  - one waiting line per kind (the newest); the highest rank that fits goes first; corrections, the hold count and
 //    praise may cut a lower line, the rest wait for quiet;
 //  - a rep counted or missed ends the attempt's own lines (the hold count, cues for the lift), a count still being said
-//    included (v0.120.0);
+//    included (v0.120.0), though a counted rep's count may finish its last number first (HOLD_FINISH_MS, v0.128.0);
 //  - a remark (the AI, the brain) isn't said within `REMARK_AFTER_MS` of a correction or cue (it said the same fault
 //    again in other words), and the guide's narration only when nothing else from the set is waiting or just said.
 // ============================================================
@@ -102,6 +102,11 @@ export type SetMoment = {
  *  a line's `over` must hold before it is cut (a flicker of the reading doesn't cut it). */
 export const OVER_STEADY_MS = 400;
 
+/** v0.128.0 (run A-E8A38423, the owner: "still said 3, 2 but one was missing"): the browser's voice queues each number
+ *  of the count behind the last, so "1" of a 3 s hold starts at about 2.6-3 s and the rep's end cut it, every rep. A
+ *  counted rep's count may finish: it is cut only this long after the rep was counted, and the praise waits for it. */
+export const HOLD_FINISH_MS = 1500;
+
 type Waiting = SetLine & { at: number; id: number };
 export type SetEvent = { what: "said" | "dropped"; kind: SetKind; tag?: string; text: string; why?: string };
 
@@ -119,6 +124,8 @@ export class SetVoice {
   private readySince: number | null = null;
   /** Attempts ended so far (counted or missed), and the last line handed to the voice with the attempt it was for. */
   private attempt = 0;
+  private endedAt = -Infinity;
+  private endedCounted = false;
   private playing: { kind: SetKind; source: VoiceSource; attempt: number; text: string; whileHeld?: boolean; over?: (s: SetMoment) => boolean; overSince: number | null } | null = null;
   private exercise: number | undefined = undefined;
 
@@ -138,6 +145,7 @@ export class SetVoice {
   attemptEnded(now: number, counted: boolean): void {
     if (counted) this.lastCount = now;
     this.attempt += 1;
+    this.endedAt = now; this.endedCounted = counted;
     // v0.108.1: a correction still waiting was about that attempt too (unless it is about a hold: a breather, sit back).
     for (const k of ["hold", "cue", "correction"] as SetKind[]) {
       const w = this.waiting.get(k);
@@ -182,10 +190,13 @@ export class SetVoice {
       if (!s.inSet) { this.waiting.delete(w.kind); this.drop(w, "the set isn't running"); }
       else if (s.now - w.at > wait) { this.waiting.delete(w.kind); this.drop(w, this.fits(w, s) ? "waited too long" : "its moment passed"); }
     }
+    // v0.128.0: a counted rep's count still finishing: nothing cuts it but a correction.
+    const finishing = this.countFinishing(s);
     const order = [...this.waiting.values()].sort((a, b) => RANK[b.kind] - RANK[a.kind] || b.id - a.id);
     for (const w of order) {
       if (!this.fits(w, s)) continue;
       if (s.voiceBusy && !CUTS.has(w.kind)) return null; // the best that fits waits for quiet
+      if (finishing && w.kind !== "correction") return null;
       if (w.kind === "guide") {
         const other = [...this.waiting.values()].some(o => o.kind !== "guide");
         const lastAny = Math.max(...(Object.entries(this.lastSaid).filter(([k]) => k !== "guide").map(([, t]) => t as number)), -Infinity);
@@ -224,11 +235,17 @@ export class SetVoice {
     // v0.120.0 (run A-635414C9: the browser's voice takes 4.2 s for "Hold… 2… 1.", the hold 2 s): the count went on past
     // the counted rep, and the praise waited behind it and expired, six times ("That's your best yet!" among them). The
     // attempt it counted for is over: it stops, and the praise is said.
-    if (!why && p.kind === "hold" && p.attempt < this.attempt) why = "the hold is over: the rep ended";
+    if (!why && p.kind === "hold" && p.attempt < this.attempt && !this.countFinishing(s)) why = "the hold is over: the rep ended";
     if (!why) return null;
     this.playing = null;
     this.events.push({ what: "dropped", kind: p.kind, text: p.text, why: `cut while being said: ${why}` });
     return { source: p.source, why };
+  }
+
+  /** v0.128.0: the count being said is for the rep just counted, and may still finish (HOLD_FINISH_MS). */
+  private countFinishing(s: SetMoment): boolean {
+    const p = this.playing;
+    return !!p && s.voiceBusy && p.kind === "hold" && p.attempt === this.attempt - 1 && this.endedCounted && s.now - this.endedAt < HOLD_FINISH_MS;
   }
 
   /** Is a line of this kind waiting? */

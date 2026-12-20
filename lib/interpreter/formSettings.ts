@@ -38,6 +38,10 @@ export type FormSettings = {
    *  setting in the exercise"): this exercise's Watch for list has "arm_over": the reaching hand must be over the head
    *  (bendArmOver), not just above the shoulder. Set per exercise by the session from the physio's ticks. */
   bendArmOver?: boolean;
+  /** v0.128.0 (run A-E8A38423, the owner: "patient struggle to meet the exercise and leena could not make
+   *  adjustments"): how far over the head counts for this patient today, after Leena eased it (lib/exercises/
+   *  sideBendFlow.ts `easedOver`); unset is OVER_HEAD. Set during the exercise only, never saved. */
+  bendOverMin?: number;
 };
 
 // 0 = straight in front, 90 = straight out to the side. 75 accepts the slightly outward lift many patients have (was
