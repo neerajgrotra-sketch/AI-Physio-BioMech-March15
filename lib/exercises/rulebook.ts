@@ -119,7 +119,7 @@ export const RULEBOOK: Record<Movement, Rule> = {
       { id: "bent_elbow", watch: "bent_elbow", miss: "failed_straight_arm", sides: ALL, detect: "the elbow reads bent (rightElbowBent / leftElbowBent)" },
       { id: "other_arm", watch: "other_arm", miss: "failed_isolation", sides: ONE, detect: "the other arm's elevation past its rest + maxOppositeArmElevationDeg (35)" },
       { id: "uneven_arms", watch: "uneven_arms", miss: "failed_bilateral_participation", sides: BOTH, detect: "one arm lagging the other (getBilateralParticipationOk)" },
-      { id: "trunk_lean", watch: "trunk_lean", miss: "failed_balance", sides: ALL, detect: "torso lean past its rest + allowance (maxTorsoLeanDeg 18)" },
+      { id: "trunk_lean", watch: "trunk_lean", miss: "failed_balance", sides: ALL, detect: "torso lean past its rest + allowance (maxTorsoLeanDeg 18); v0.135.0: at the target, the body upright (lib/interpreter/upright.ts: shoulders tilted at most uprightTiltDeg, sideways lean at most uprightLeanDeg; a form fault, the hold waits, missed as failed_balance)" },
       { id: "short_hold", watch: "short_hold", miss: "failed_hold", sides: ALL, detect: "lowered before the hold was done" },
       { id: "shoulder_hiking", watch: "shoulder_hiking", miss: null, sides: ALL, detect: "watched by the AI in words only" },
       { id: "rushing", watch: "rushing", miss: null, sides: ALL, detect: "coached on the way down (repCoach slower), never a miss" },
@@ -152,7 +152,7 @@ export const RULEBOOK: Record<Movement, Rule> = {
         detect: "each arm's sideways share (else plane) through 60-110° on the way up (liftPath abdVerdict; v0.121.0 judges quick lifts once past it)" },
       { id: "other_arm", watch: "other_arm", miss: "failed_isolation", sides: ONE, detect: "the other arm's abduction past its rest + maxOppositeArmElevationDeg (30)" },
       { id: "uneven_arms", watch: "uneven_arms", miss: "failed_bilateral_participation", sides: BOTH, detect: "one arm lagging the other (getBilateralParticipationOk)" },
-      { id: "trunk_lean", watch: "trunk_lean", miss: "failed_balance", sides: ALL, detect: "torso lean past its rest + allowance (maxTorsoLeanDeg 15)" },
+      { id: "trunk_lean", watch: "trunk_lean", miss: "failed_balance", sides: ALL, detect: "torso lean past its rest + allowance (maxTorsoLeanDeg 15); v0.135.0: at the target, the body upright (lib/interpreter/upright.ts: shoulders tilted at most uprightTiltDeg, sideways lean at most uprightLeanDeg; a form fault, the hold waits, missed as failed_balance)" },
       { id: "short_hold", watch: "short_hold", miss: "failed_hold", sides: ALL, detect: "lowered before the hold was done" },
       // v0.123.0 (the owner: "elbow check on"): checked by the counter, as in Arm Raise.
       { id: "bent_elbow", watch: "bent_elbow", miss: "failed_straight_arm", sides: ALL, detect: "the elbow reads bent (rightElbowBent / leftElbowBent), after the direction" },

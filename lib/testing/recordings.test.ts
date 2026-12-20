@@ -69,6 +69,10 @@ const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string; 
     review: "probably a false 'other arm': its 3D reading stayed 27-37° (resting), the 2D one rose about 12° over its rest; on the list of false isolation misses" },
   "A-C6F01AAD-3-shoulder_flexion_bilateral.json.gz": { repCount: 5, fails: ["failed_hold", "failed_hold", "failed_form", "failed_form", "failed_hold", "failed_hold", "failed_bilateral_participation", "failed_form"], why: "v0.63 live counted the 53 s rep",
     review: "a rep the old v0.63 session counted is now an out-of-form miss; the form rules changed many times since" },
+  // v0.135.0 (run A-A80A615E): a lift out to the side peaked at 109.1° live (top: 110° less its 3° tolerance) and missed
+  // as form; the replay's reading peaks just under 107°, so the same sideways lift misses as height. Both a miss of the
+  // same lift; the live session's readings were a hair higher. (Its settings have no upright limits: as it ran.)
+  "A-A80A615E-4-shoulder_flexion_left.json.gz": { repCount: 6, fails: ["failed_height"], why: "v0.132 live: a sideways lift that peaked 2° higher live missed as form, in the replay as height" },
   // v0.125.1 (run A-C6F01AAD: knee holds lowered at 2.7-2.9 s of 3 s, all failed_hold): HOLD_END_GRACE_MS.
   "A-121F5771-2-shoulder_flexion_bilateral.json.gz": { repCount: 6, fails: [], why: "v0.125.1: a hold lowered within 0.5 s of its end counts" },
   "A-C6F01AAD-3-shoulder_flexion_right.json.gz": { repCount: 6, fails: ["failed_height", "failed_isolation", "failed_form"], why: "v0.125.1: a hold lowered within 0.5 s of its end counts" },

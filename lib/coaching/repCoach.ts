@@ -23,6 +23,7 @@
 // ============================================================
 
 import { armUpLine } from "@/lib/exercises/bendArm";
+import { UPRIGHT_LINE } from "@/lib/interpreter/upright";
 import { ruleForCoach, type Cues, type Side } from "@/lib/exercises/rulebook";
 
 /** v0.122.0 (rulebook R2): a cue from the movement's rule (lib/exercises/rulebook.ts), by side; `orElse` for a
@@ -43,6 +44,8 @@ export type RepCoachInput = {
   repTarget: number;
   elbowBent: boolean | null;  // facing the camera only, else null
   wrongPlane: boolean | null; // forward raise going out to the side (v0.111.0: a side bend's reaching arm down), else null
+  /** v0.135.0: an arm raise with the body leaning or the shoulders tilted (lib/interpreter/upright.ts); null: not judged. */
+  notUpright?: boolean | null;
   /** This lift went up out to the side (lib/interpreter/liftPath.ts): it won't count however it ends. */
   wrongPath?: boolean;
   /** One-arm exercises: which arm it is, and the OTHER arm's elevation now. */
@@ -151,6 +154,7 @@ export class RepCoach {
   private phaseSince = 0;
   private best: { v: number; at: number } | null = null; // best angle this lift, and when
   private bentSince: number | null = null;
+  private uprightSince: number | null = null;
   private planeSince: number | null = null;
   private pathSince: number | null = null;
   private oneArmSince: number | null = null;
@@ -189,6 +193,7 @@ export class RepCoach {
     this.phaseSince = 0;
     this.best = null;
     this.bentSince = null;
+    this.uprightSince = null;
     this.planeSince = null;
     this.pathSince = null;
     this.oneArmSince = null;
@@ -356,6 +361,12 @@ export class RepCoach {
       return this.say("plane", now, i.movement === "bend"
         ? cueOf(i.movement, i.side === "left" ? "left" : "right", "plane", armUpLine(i.side === "left" ? "left" : "right"))
         : cueOf(i.movement, i.side, "plane", "Bring your arm in front of you."));
+    }
+    // v0.135.0 (run A-A80A615E: side bends counted as arm raises): the body leaning or the shoulders tilted, at the
+    // height (the hold waits for it). Before the elbow: a bend to the side also bends the arm over.
+    this.uprightSince = active && i.notUpright === true && i.phase !== "lifting" ? (this.uprightSince ?? now) : null;
+    if (this.uprightSince !== null && now - this.uprightSince >= FORM_PERSIST_MS && this.can("upright", now)) {
+      return this.say("upright", now, UPRIGHT_LINE);
     }
     // Acknowledge the correction on the way up.
     if (this.planeCued && i.phase === "lifting" && i.wrongPlane === false && this.can("better", now)) {

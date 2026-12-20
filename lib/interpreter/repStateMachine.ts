@@ -50,6 +50,12 @@ export const REARM_RISE_DEG = 12;
 // lost, the reading 78° between 130s) re-armed the counter and made a phantom rep that then failed.
 export const REARM_LOW_MS = 300;
 
+/** The miss for a form fault: a bent elbow, the body not upright (v0.135.0, lib/interpreter/upright.ts), else the way
+ *  the limb went. */
+function missOfForm(k: string | null | undefined): "failed_straight_arm" | "failed_balance" | "failed_form" {
+  return k === "elbow" ? "failed_straight_arm" : k === "upright" ? "failed_balance" : "failed_form";
+}
+
 function judgeRep(
   prescription: ExercisePrescription,
   balanceOk: boolean,
@@ -107,7 +113,7 @@ export function updateRepState(
   balanceOk: boolean,
   isolationOk: boolean,
   bilateralParticipationOk: boolean,
-  formIssue: "plane" | "elbow" | "arm" | null = null
+  formIssue: "plane" | "elbow" | "arm" | "upright" | null = null
 ): RuntimeRepState {
   const formOk = formIssue === null;
   // No reading this frame (the joint was not seen, or tracking dropped out):
@@ -221,7 +227,7 @@ export function updateRepState(
           lastRepEvaluation =
             everBadForm
               // reached the height, but never held it the right way
-              ? buildRepEvaluation("failed", badFormKind === "elbow" ? "failed_straight_arm" : "failed_form")
+              ? buildRepEvaluation("failed", missOfForm(badFormKind))
               : prescription.side === "both" && everHadBilateralParticipationGap
               ? buildRepEvaluation("failed", "failed_bilateral_participation")
               : everReachedTarget && prescription.hold.required
@@ -317,7 +323,7 @@ export function updateRepState(
             lastRepEvaluation = judgeRep(prescription, balanceOk, isolationOk, everViolatedIsolation, everHadBilateralParticipationGap);
             if (lastRepEvaluation.outcome === "success") { repCount += 1; justCompletedRep = true; } else { justFailedRep = true; }
           } else lastRepEvaluation = everBadForm || wentInFront
-            ? buildRepEvaluation("failed", everBadForm && badFormKind === "elbow" ? "failed_straight_arm" : "failed_form")
+            ? buildRepEvaluation("failed", everBadForm ? missOfForm(badFormKind) : "failed_form")
             : buildRepEvaluation("failed", "failed_hold");
           holdSatisfied = true; // judged; don't judge again while lowering
           phase = "lowering";

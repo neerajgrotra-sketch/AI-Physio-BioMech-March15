@@ -106,6 +106,10 @@ export type CoachSettings = {
   struggleFewerAfter: number;
   struggleMaxFewer: number;
   struggleMoveOnAfter: number;
+  /** v0.135.0: arm raises need the body upright (lib/interpreter/upright.ts). */
+  uprightOn: boolean;
+  uprightTiltDeg: number;
+  uprightLeanDeg: number;
 };
 
 export type SettingDef = {
@@ -190,6 +194,9 @@ export const COACH_DEFAULTS: CoachSettings = {
   struggleFewerAfter: 3,
   struggleMaxFewer: 2,
   struggleMoveOnAfter: 4,
+  uprightOn: true,
+  uprightTiltDeg: 24,
+  uprightLeanDeg: 12,
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
@@ -280,6 +287,12 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "With \"Arm not up and over the head\" ticked, the reaching hand must be this far above the nose, in torso lengths. Full reaches in our recordings sit 0.6-0.9; a hand by the ear 0.07-0.5." },
   { key: "armOverFloor", group: "How Leena coaches", kind: "number", min: 0.3, max: 0.9, step: 0.05, label: "Side bends: Leena may ease that to",
     help: "When the hand keeps dipping under the line, Leena may lower it, never under this. Set it equal to the line above to never ease." },
+  { key: "uprightOn", group: "Coaching cues", kind: "boolean", label: "Arm raises: the body must stay upright",
+    help: "An arm raise (forward or out to the side) counts only with the body upright at the top: no leaning or bending to the side to get the arm higher. If they lean, the hold waits, Leena says \"Keep your body upright, and lift from your shoulder.\" and a rep lowered that way is missed for posture. Off: only the arm is judged." },
+  { key: "uprightTiltDeg", group: "Coaching cues", kind: "number", min: 15, max: 45, step: 1, unit: "°", label: "Arm raises: shoulders may tilt at most",
+    help: "How far the line between the shoulders may tilt at the top. Good raises in our recordings stayed within about 15-19°; side bends passed off as raises tilted 29-38°." },
+  { key: "uprightLeanDeg", group: "Coaching cues", kind: "number", min: 6, max: 30, step: 1, unit: "°", label: "Arm raises: body may lean sideways at most",
+    help: "How far the body may lean to the side at the top. Good raises in our recordings stayed within 8°; side bends passed off as raises leaned 9-14°." },
   { key: "struggleStallSeconds", group: "When a patient struggles", kind: "number", min: 2, max: 10, step: 0.5, unit: "s", label: "A lift counts as a struggle after",
     help: "How long a lift must stay short of the target, at least half way there and no higher, before Leena treats it as a struggle (\"A little higher\" comes first). Needs \"When a patient struggles, be forgiving\" on." },
   { key: "struggleMaxEases", group: "When a patient struggles", kind: "number", min: 0, max: 5, step: 1, label: "Count a rep at their limit at most (times per exercise)",

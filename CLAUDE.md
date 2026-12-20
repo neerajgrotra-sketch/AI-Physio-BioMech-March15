@@ -3300,3 +3300,16 @@ mismatched. She does not have to speak all the time as it can get annoying."
   on its second and "1" is asked for at the hold's end (2 s hold: Hold 0 s, 2 at 1 s, 1 at 2 s). The count may finish
   after the rep counts (setVoice `countFinishing`, v0.128).
 - The natural voice still plays "Hold… 2… 1." as one clip at its own pace (it was out of credits this run).
+## v0.135.0 — arm raises need the body upright
+
+- Run A-A80A615E (the owner: "there is no integrity of exercise maintained, user could do whatever they want"): four of
+  six counted reps in Left Arm Raise were side bends with the arm curled over the head (the video shows it). The arm read
+  126-152° and "forward", so they counted; the shoulders tilted 31-38°, the body leaned 9-14°. Counted raises in every
+  earlier recording stayed within about 15-19° tilt and 8° lean; the one at 29° (A-635414C9) was a twisted diagonal reach.
+- lib/interpreter/upright.ts `uprightOk`: at the target, an arm raise (forward or out to the side, one arm or both) needs
+  the shoulders tilted at most `uprightTiltDeg` and the sideways lean at most `uprightLeanDeg` (form settings, from the
+  Coach Lab "Arm raises: the body must stay upright", 24° and 12°). Otherwise the form fault "upright" (getFormIssue): the
+  hold waits, the rep coach says `UPRIGHT_LINE` (a cue, may be a head shake), and an attempt lowered that way misses as
+  failed_balance (repStateMachine `missOfForm`). Unset in recordings made before, so they replay as they ran.
+- Replayed with the limits on: A-A80A615E-4 counts 2 (the 4 side bends missed for posture), A-635414C9-0d's twisted reach
+  is missed, and no other counted rep in any recording changes. upright.test.ts.

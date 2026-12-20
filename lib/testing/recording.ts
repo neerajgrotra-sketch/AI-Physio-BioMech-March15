@@ -66,6 +66,8 @@ export type Recording = {
     // v0.133.0: the struggle numbers (absent before: the built-in ones, lib/coaching/struggle.ts)
     struggleStallMs?: number; struggleMaxEases?: number; breatherMs?: number;
     struggleFewerAfter?: number; struggleMaxFewer?: number; struggleMoveOnAfter?: number;
+    // v0.135.0: the body upright in arm raises (absent before: not judged)
+    uprightTiltDeg?: number; uprightLeanDeg?: number;
   };
   frames: number[][];
   live: { events: RecEvent[]; repCount: number };

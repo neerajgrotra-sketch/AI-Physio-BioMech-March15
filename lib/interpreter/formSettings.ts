@@ -54,6 +54,11 @@ export type FormSettings = {
   struggleFewerAfter?: number;
   struggleMaxFewer?: number;
   struggleMoveOnAfter?: number;
+  /** v0.135.0 (run A-A80A615E: side bends counted as arm raises): an arm raise needs the body upright at the target,
+   *  shoulders tilted at most this, the body leaning sideways at most that (lib/interpreter/upright.ts). Unset: not
+   *  judged (recordings made before). */
+  uprightTiltDeg?: number;
+  uprightLeanDeg?: number;
 };
 
 const STRUGGLE_RANGES = {
@@ -126,6 +131,8 @@ export function makeForm(p: Partial<FormSettings> = {}): FormSettings {
       const [lo, hi] = STRUGGLE_RANGES[k];
       return [[k, Math.max(lo, Math.min(hi, k === "struggleStallMs" || k === "breatherMs" ? v : Math.round(v)))]];
     })),
+    ...(num(p.uprightTiltDeg) !== null ? { uprightTiltDeg: Math.max(5, Math.min(60, num(p.uprightTiltDeg)!)) } : {}),
+    ...(num(p.uprightLeanDeg) !== null ? { uprightLeanDeg: Math.max(3, Math.min(45, num(p.uprightLeanDeg)!)) } : {}),
   };
 }
 
@@ -247,4 +254,6 @@ export const settingsOf = (f: FormSettings) => ({
   ...(f.bendOverLine !== undefined ? { bendOverLine: f.bendOverLine } : {}),
   ...(f.bendOverFloor !== undefined ? { bendOverFloor: f.bendOverFloor } : {}),
   ...Object.fromEntries(STRUGGLE_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])),
+  ...(f.uprightTiltDeg !== undefined ? { uprightTiltDeg: f.uprightTiltDeg } : {}),
+  ...(f.uprightLeanDeg !== undefined ? { uprightLeanDeg: f.uprightLeanDeg } : {}),
 });

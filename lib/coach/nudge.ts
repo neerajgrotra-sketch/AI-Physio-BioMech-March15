@@ -24,7 +24,7 @@ export const QUIET_MS = TUNING_DEFAULTS.quietMs;
 export const SHAKE_GAP_MS = TUNING_DEFAULTS.shakeGapMs;
 export const AFTER_REP_MS = 1500;
 /** The rep coach's kinds that are a wrong move (she shakes her head for them). */
-export const SHAKE_TAGS: ReadonlySet<string> = new Set(["wrongArm", "wrongWay", "plane", "straight", "both"]);
+export const SHAKE_TAGS: ReadonlySet<string> = new Set(["wrongArm", "wrongWay", "plane", "straight", "both", "upright"]);
 
 export type NudgeMoment = { now: number; phase: string; countedAt: number };
 export type Nudge = "say" | "shake" | "none";

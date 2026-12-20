@@ -22,6 +22,10 @@ export const FORM_KEYS: Partial<Record<keyof CoachSettings, (v: number | boolean
   struggleFewerAfter: (v) => ({ struggleFewerAfter: v }),
   struggleMaxFewer: (v) => ({ struggleMaxFewer: v }),
   struggleMoveOnAfter: (v) => ({ struggleMoveOnAfter: v }),
+  // v0.135.0: off clears both (null: unset); on alone keeps what the recording had (the numbers carry the limits).
+  uprightOn: (v) => (v ? {} : { uprightTiltDeg: null, uprightLeanDeg: null }),
+  uprightTiltDeg: (v) => ({ uprightTiltDeg: v }),
+  uprightLeanDeg: (v) => ({ uprightLeanDeg: v }),
 };
 /** Coach Lab settings that act through the replayed watchdogs (lib/coach/tuning.ts). */
 export const TUNING_KEYS: Array<keyof CoachSettings> = ["stallReleaseSeconds", "stuckExplainOn", "stuckTriedSeconds", "notStartedSeconds", "explainEverySeconds", "explainSayMax"];

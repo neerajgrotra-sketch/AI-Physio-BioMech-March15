@@ -1,3 +1,4 @@
+import { uprightOk } from "@/lib/interpreter/upright";
 import { ruleForMetric } from "@/lib/exercises/rulebook";
 import { nextPath, pathVerdict, nextAbdPath, abdVerdict, emptyAbdPath } from "@/lib/interpreter/liftPath";
 import { bendArmOk, leanOf } from "@/lib/exercises/bendArm";
@@ -202,7 +203,7 @@ const planeLimitForRx = (p: ExercisePrescription) => {
  * there is no issue (repStateMachine).
  */
 // v0.111.0: "arm": a side bend leaning without the reaching arm up and over (lib/exercises/bendArm.ts).
-export type FormIssue = "plane" | "elbow" | "arm" | null;
+export type FormIssue = "plane" | "elbow" | "arm" | "upright" | null;
 function liftPlane(features: MovementFeatures, prescription: ExercisePrescription): number | null {
   if (mustGo(prescription) !== "forward") return null;
   const r = features.rightArmPlaneDeg, l = features.leftArmPlaneDeg;
@@ -229,6 +230,8 @@ function getFormIssue(features: MovementFeatures, prescription: ExercisePrescrip
   // checked it; the counter didn't). The direction comes first.
   if (isAbduction(prescription)) {
     if (inFront) return "plane";
+    // v0.135.0: the body upright (lib/interpreter/upright.ts).
+    if (uprightOk(features, formOf(prescription)) === false) return "upright";
     const arms = prescription.side === "right" ? ["right"] : prescription.side === "left" ? ["left"] : ["right", "left"];
     return arms.some((s) => (s === "right" ? features.rightElbowBent : features.leftElbowBent) === true) ? "elbow" : null;
   }
@@ -244,6 +247,7 @@ function getFormIssue(features: MovementFeatures, prescription: ExercisePrescrip
   const plane = (s: string) => (s === "right" ? features.rightArmPlaneDeg : features.leftArmPlaneDeg);
   const bent = (s: string) => (s === "right" ? features.rightElbowBent : features.leftElbowBent);
   if (sides.some((s) => { const p = plane(s); return p !== null && p !== undefined && p > planeLimit(formOf(prescription), s as "right" | "left"); })) return "plane";
+  if (uprightOk(features, formOf(prescription)) === false) return "upright";
   if (sides.some((s) => bent(s) === true)) return "elbow";
   return null;
 }
