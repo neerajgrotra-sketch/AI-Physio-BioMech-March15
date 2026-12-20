@@ -22,8 +22,18 @@
 //          `retries` times.
 //   done   "All set…", or, out of tries or out of time (`budgetMs`), "I'll do my best with what I can see": the
 //          problems left are its `caveats`, kept for the physio. The patient is never stuck here.
-// Safety (space, a chair on wheels, a walker) is the AI look's (lib/vision), at the same moment, with the clinic's own
-// instructions (Coach Lab `setupLookNotes`). The resting position is taken silently by the rep loop as before.
+// v0.139.0 (step 1b, the owner: "once all the calibration is done, then we know that the body, like the measurement
+// points are fully attached to the body properly and the environment is safe"):
+//   env    first the room: while Leena's AI look at the placed patient is still out (`scan.lookBusy`, at most
+//          `ENV_WAIT_MS`) the check waits, and the look's remark (safety, space, light: `remark`) is said before anything
+//          is asked of the body. Then the look and the movement as below.
+//   legs   (leg positions) "lift one foot a little off the floor, then the other" (standing: "one heel, then the
+//          other"): each ankle lifts, and the feet stay in the picture.
+//   track  through the arm sweep or the leg lift, lib/session/trackCheck.ts checks the points stay on the body (no bone
+//          stretched past a real one, left and right not swapped, no point leaping across the picture); if not, the
+//          fix is a plain wall behind them and more light.
+// Safety (space, a chair on wheels, a walker) is the AI look's (lib/vision), with the clinic's own instructions (Coach
+// Lab `setupLookNotes`). The resting position is taken silently by the rep loop as before.
 // Same shape as ScanGoal (id SCAN, `summaries`, `timeUp`, the scan events), so the screen runs it in the scan's slot.
 // Pure; tested by setupCheck.test.ts.
 // ============================================================
@@ -35,6 +45,7 @@ import { ScanQuality, type Frame, type ScanSummary } from "@/lib/session/scanQua
 import type { ScanGroup } from "@/lib/session/scanPlan";
 import { SCAN } from "./scan";
 import { GLARE_SHARE } from "./setup";
+import { TrackCheck, type Limb } from "@/lib/session/trackCheck";
 
 export const LOOK_MS = 2500;
 export const SWEEP_MAX_MS = 14000;   // the sweep's time to happen once asked (said, then done)
@@ -43,10 +54,18 @@ export const FIX_MS = 7000;          // after a fix's line, before trying that p
 export const EDGE = 0.02;            // a point this close to the picture's edge (or past it) is cut off
 export const SEEN = 0.5;
 export const FEET_SHARE = 0.7;       // the ankles seen in this share of the look's frames
+export const ENV_WAIT_MS = 10000;    // waiting for the AI look at the room before the body (its own limit is 12 s)
+export const ENV_START_MS = 1500;    // an expected look not sent by then (its own limits): the body goes ahead
+export const SETTLE_MS = 1500;       // after out wide, the sweep ends by this long even if the arms stay up
+export const LIFT = 0.08;            // a foot (or heel) lifted: the ankle this far up, in shin lengths
 
 export type SetupCheckTune = {
   /** The arm sweep (positions with arm exercises). */
   sweep: boolean;
+  /** The leg lift (positions with leg exercises). */
+  legs: boolean;
+  /** The points must stay on the body through the sweep or the lift. */
+  tracking: boolean;
   /** The feet must be in the picture where the position needs them. */
   feet: boolean;
   /** The light: too dark, or bright behind them. */
@@ -59,13 +78,16 @@ export type SetupCheckTune = {
   /** The whole check, at most (then it ends with what is left as caveats). */
   budgetMs: number;
 };
-export const SETUP_CHECK_DEFAULTS: SetupCheckTune = { sweep: true, feet: true, light: true, clothing: true, clothingScore: 0.7, retries: 1, budgetMs: 30000 };
+export const SETUP_CHECK_DEFAULTS: SetupCheckTune = { sweep: true, legs: true, tracking: true, feet: true, light: true, clothing: true, clothingScore: 0.7, retries: 1, budgetMs: 30000 };
 
-export type SetupProblem = "not_seen" | "dark" | "backlight" | "clothing" | "feet" | "cut_top" | "cut_left" | "cut_right" | "no_sweep";
+export type SetupProblem = "not_seen" | "dark" | "backlight" | "clothing" | "feet" | "cut_top" | "cut_left" | "cut_right" | "no_sweep" | "tracking_arms" | "tracking_legs" | "no_legs";
 
 export const LOOK_LINE = "Let me check I can see you properly. Stay as you are for a moment.";
 export const SWEEP_LINE = "Now reach both arms up high, as far as is comfortable, then out wide to the sides, and back down.";
 export const SWEEP_AGAIN_LINE = "Once more, please: both arms up high, then out wide, and back down.";
+export const LEGS_SEATED_LINE = "Now lift one foot a little off the floor, then the other, and put them down.";
+export const LEGS_STANDING_LINE = "Now lift one heel, then the other, keeping your toes on the floor.";
+export const LEGS_AGAIN_LINE = "Once more, please: one foot, then the other.";
 export const DONE_LINE = "All set, I can see you well.";
 export const CAVEAT_LINE = "Thank you. I'll do my best with what I can see.";
 export const AGAIN_LINE = "Thank you. Let me check again.";
@@ -81,12 +103,17 @@ export const FIX_LINES: Record<SetupProblem, string> = {
   cut_left: "Your right hand went out of the picture. Move a little to your left, into the middle.",
   cut_right: "Your left hand went out of the picture. Move a little to your right, into the middle.",
   no_sweep: "",
+  tracking_arms: "I'm having trouble following your arms. A plain wall behind you, and more light in front of you, would help.",
+  tracking_legs: "I'm having trouble following your legs. A clear floor around your feet, and more light, would help.",
+  no_legs: "",
 };
 /** For the physio. */
 export const PROBLEM_WORDS: Record<SetupProblem, string> = {
   not_seen: "body points not all seen", dark: "too dark", backlight: "bright light behind them", clothing: "clothing blends into the background",
   feet: "feet not in the picture", cut_top: "hands cut off at the top when reaching up", cut_left: "right hand cut off when reaching out",
   cut_right: "left hand cut off when reaching out", no_sweep: "didn't reach up and out (sweep not seen)",
+  tracking_arms: "body points didn't stay on the arms when moving", tracking_legs: "body points didn't stay on the legs when moving",
+  no_legs: "didn't lift their feet (leg check not seen)",
 };
 
 export type SetupCheckOptions = {
@@ -95,10 +122,14 @@ export type SetupCheckOptions = {
   aspect?: number;
   /** The position needs the feet seen (standing, or the legs). */
   feet?: boolean;
+  /** Standing (the leg check lifts the heels, not the feet). */
+  standing?: boolean;
+  /** An AI look at the room is expected now (the look is on): wait for it before the body. */
+  lookExpected?: boolean;
   tune?: Partial<SetupCheckTune>;
 };
 
-type Phase = "ask_look" | "look" | "ask_sweep" | "sweep" | "fix" | "closing" | "done";
+type Phase = "env" | "ask_look" | "look" | "ask_sweep" | "sweep" | "fix" | "closing" | "done";
 type Part = "look" | "sweep";
 
 export type SetupCheckReport = { passed: boolean; problems: SetupProblem[]; caveats: SetupProblem[]; tries: number; ms: number; outOfTime: boolean };
@@ -109,7 +140,12 @@ export class SetupCheckGoal implements Goal {
   readonly id = SCAN;
   readonly priority = 55;
   readonly tune: SetupCheckTune;
-  private phase: Phase = "ask_look";
+  private phase: Phase = "env";
+  private remarks: string[] = [];
+  private lookSeen = false;
+  private track: TrackCheck | null = null;
+  private feetBase: { left: number; right: number; shin: number } | null = null;
+  private lifted = { left: false, right: false };
   private part: Part = "look";
   private startedAt: number | null = null;
   private askedAt = 0;
@@ -117,7 +153,7 @@ export class SetupCheckGoal implements Goal {
   private q: ScanQuality;
   private ankles = { seen: 0, n: 0 };
   private glare: number[] = [];
-  private sweep = { up: false, wide: false, cut: null as SetupProblem | null };
+  private sweep = { up: false, wide: false, wideAt: 0, down: false, cut: null as SetupProblem | null };
   private results: ScanSummary[] = [];
   private found: SetupProblem[] = [];
   private tries = 0;
@@ -132,7 +168,18 @@ export class SetupCheckGoal implements Goal {
 
   get summaries(): ScanSummary[] { return this.results; }
   get stage(): Phase { return this.phase; }
-  private get sweeps() { return this.tune.sweep && this.o.group === "upper"; }
+  /** What moves in the movement part: the arms (arm positions), the legs (leg positions), or nothing. */
+  private get limb(): Limb | null {
+    return this.o.group === "upper" ? (this.tune.sweep ? "arms" : null) : this.tune.legs ? "legs" : null;
+  }
+  private get sweeps() { return this.limb !== null; }
+
+  /** Something about the room to say first (the AI look's remark). Taken only before the body is checked. */
+  remark(text: string): boolean {
+    if ((this.phase !== "env" && this.phase !== "ask_look") || this.tries || !text.trim()) return false;
+    if (!this.remarks.includes(text)) this.remarks.push(text);
+    return true;
+  }
 
   step(s: SessionState): CoachMove {
     const move: CoachMove = { holdReps: true, caption: this.caption() };
@@ -144,8 +191,22 @@ export class SetupCheckGoal implements Goal {
       this.close(s.t, move);
     }
     switch (this.phase) {
+      case "env": {
+        // The room first: wait for the AI look that is still out, then say its remark (one at a time, voice quiet).
+        const waited = s.t - this.startedAt;
+        if (s.scan?.lookBusy) this.lookSeen = true;
+        const waiting = this.o.lookExpected && waited < ENV_WAIT_MS && (s.scan?.lookBusy || (!this.lookSeen && waited < ENV_START_MS));
+        if (waiting) break;
+        this.phase = "ask_look";
+      }
+      // falls through
       case "ask_look": {
         if (s.held) break;
+        if (this.remarks.length) {
+          if (s.voice.busy) break;
+          move.say = { text: this.remarks.shift()!, source: "system", kind: "setup_room", maxWaitMs: 8000 };
+          break;
+        }
         this.askedAt = s.t; this.phase = "look"; this.stepAt = -1;
         move.say = this.line(this.tries ? AGAIN_LINE : LOOK_LINE, "setup_look", ["look"]);
         break;
@@ -166,7 +227,11 @@ export class SetupCheckGoal implements Goal {
           this.q.addFrame(f);
           this.q.addLighting(s.scan?.lighting ?? null);
           if (s.scan?.lighting?.glare !== undefined) this.glare.push(s.scan.lighting.glare);
-          if (f) { this.ankles.n++; if (["left_ankle", "right_ankle"].some((k) => inPicture(f, k))) this.ankles.seen++; }
+          if (f) {
+            this.ankles.n++;
+            if (["left_ankle", "right_ankle"].some((k) => inPicture(f, k))) this.ankles.seen++;
+            this.noteFeet(f);
+          }
           break;
         }
         const sum = this.q.summary();
@@ -179,17 +244,30 @@ export class SetupCheckGoal implements Goal {
       case "ask_sweep": {
         if (s.held) break;
         this.askedAt = s.t; this.phase = "sweep"; this.stepAt = -1;
-        this.sweep = { up: false, wide: false, cut: null };
-        move.say = this.line(this.part === "sweep" && this.tries ? SWEEP_AGAIN_LINE : SWEEP_LINE, "setup_sweep", ["sweep"]);
+        this.sweep = { up: false, wide: false, wideAt: 0, down: false, cut: null };
+        this.lifted = { left: false, right: false };
+        this.track = this.tune.tracking && this.limb ? new TrackCheck(this.limb) : null;
+        const again = this.part === "sweep" && this.tries;
+        const text = this.limb === "legs" ? (again ? LEGS_AGAIN_LINE : this.o.standing ? LEGS_STANDING_LINE : LEGS_SEATED_LINE)
+          : again ? SWEEP_AGAIN_LINE : SWEEP_LINE;
+        move.say = this.line(text, this.limb === "legs" ? "setup_legs" : "setup_sweep", ["sweep"]);
         break;
       }
       case "sweep": {
         if (this.stepAt < 0) this.stepAt = this.askedAt;
         const f = s.scan?.frame ?? null;
-        if (f) this.watchSweep(f);
-        const back = this.sweep.up && this.sweep.wide;
+        this.track?.add(s.t, f ? (f.landmarks as never) : null);
+        if (f) { if (this.limb === "legs") this.watchLegs(f); else this.watchSweep(f, s.t); }
+        const legs = this.limb === "legs";
+        // The arms: up and out, then back down (or SETTLE_MS after out wide): a hand cut off at full stretch still counts.
+        const back = legs ? this.lifted.left && this.lifted.right
+          : this.sweep.up && this.sweep.wide && (this.sweep.down || s.t - this.sweep.wideAt >= SETTLE_MS);
         if (this.sweep.cut || back || s.t - this.stepAt >= SWEEP_MAX_MS) {
-          const problems: SetupProblem[] = this.sweep.cut ? [this.sweep.cut] : back ? [] : ["no_sweep"];
+          const v = this.track?.verdict() ?? null;
+          if (v) this.trackNotes.push(`${legs ? "legs" : "arms"}: ${v.why ?? "stayed on the body"} (${v.frames} frames)`);
+          const problems: SetupProblem[] = this.sweep.cut ? [this.sweep.cut]
+            : v && !v.ok ? [legs ? "tracking_legs" : "tracking_arms"]
+            : back ? [] : [legs ? "no_legs" : "no_sweep"];
           this.after("sweep", problems, s.t, move);
         }
         break;
@@ -241,8 +319,33 @@ export class SetupCheckGoal implements Goal {
     return out;
   }
 
+  /** The tracking checks' findings, for the log. */
+  readonly trackNotes: string[] = [];
+
+  /** The feet at rest in the look, for the leg lift: each ankle's height and the shin's length. */
+  private noteFeet(f: NonNullable<Frame>) {
+    const lm = f.landmarks;
+    const la = lm.left_ankle, ra = lm.right_ankle, lk = lm.left_knee, rk = lm.right_knee;
+    if (![la, ra, lk, rk].every((p) => p && (p.score ?? 1) >= SEEN)) return;
+    const shin = (Math.hypot(la!.x - lk!.x, la!.y - lk!.y) + Math.hypot(ra!.x - rk!.x, ra!.y - rk!.y)) / 2;
+    const b = this.feetBase;
+    this.feetBase = b ? { left: (b.left * 3 + la!.y) / 4, right: (b.right * 3 + ra!.y) / 4, shin: (b.shin * 3 + shin) / 4 } : { left: la!.y, right: ra!.y, shin };
+  }
+
+  /** Each foot (or heel) lifted LIFT shins above where it rested; a foot at the picture's edge is cut off. */
+  private watchLegs(f: NonNullable<Frame>) {
+    const lm = f.landmarks;
+    for (const side of ["left", "right"] as const) {
+      const a = lm[`${side}_ankle`];
+      if (!a || (a.score ?? 1) < SEEN) continue;
+      if (a.y >= 1 - EDGE && !this.sweep.cut) this.sweep.cut = "feet";
+      if (!this.feetBase) { this.noteFeet(f); continue; }
+      if (this.feetBase[side] - a.y > LIFT * this.feetBase.shin) this.lifted[side] = true;
+    }
+  }
+
   /** The hands up high (above the nose) and out wide (well past the shoulders); a hand or elbow at an edge is cut off. */
-  private watchSweep(f: NonNullable<Frame>) {
+  private watchSweep(f: NonNullable<Frame>, t: number) {
     const lm = f.landmarks;
     const ls = lm.left_shoulder, rs = lm.right_shoulder, nose = lm.nose;
     if (!ls || !rs) return;
@@ -259,13 +362,16 @@ export class SetupCheckGoal implements Goal {
     }
     const wr = ["left_wrist", "right_wrist"].map((k) => lm[k]).filter((p): p is NonNullable<typeof p> => !!p && (p.score ?? 1) >= SEEN);
     if (wr.length === 2 && wr.every((p) => p.y < topY)) this.sweep.up = true;
-    if (wr.length === 2 && wr.every((p) => Math.abs(p.x - mid) > sw * 1.3 && p.y < Math.max(ls.y, rs.y) + sw * 0.5)) this.sweep.wide = true;
+    if (!this.sweep.wide && wr.length === 2 && wr.every((p) => Math.abs(p.x - mid) > sw * 1.3 && p.y < Math.max(ls.y, rs.y) + sw * 0.5)) {
+      this.sweep.wide = true; this.sweep.wideAt = t;
+    }
+    if (this.sweep.wide && wr.length === 2 && wr.every((p) => p.y > Math.max(ls.y, rs.y) + sw * 0.3 && Math.abs(p.x - mid) < sw * 1.2)) this.sweep.down = true;
   }
 
   /** The problems still there at the end (the last try's), for the physio. */
   caveats(): SetupProblem[] {
-    if (this.phase === "ask_look" || (this.phase === "look" && !this.results.length)) return this.outOfTime ? ["not_seen"] : [];
-    return this.lastProblems.filter((p) => p !== "no_sweep" || this.sweeps);
+    if (this.phase === "env" || this.phase === "ask_look" || (this.phase === "look" && !this.results.length)) return this.outOfTime ? ["not_seen"] : [];
+    return this.lastProblems.filter((p) => (p !== "no_sweep" && p !== "no_legs") || this.sweeps);
   }
 
   report(t: number): SetupCheckReport {
@@ -289,7 +395,8 @@ export class SetupCheckGoal implements Goal {
   }
 
   caption(): string {
-    return this.phase === "sweep" || this.phase === "ask_sweep" ? "Reach up high, then out wide"
+    return this.phase === "env" ? "Checking your space"
+      : this.phase === "sweep" || this.phase === "ask_sweep" ? (this.limb === "legs" ? "Lift one foot, then the other" : "Reach up high, then out wide")
       : this.phase === "fix" ? "Let's fix that, then check again" : "Checking I can see you";
   }
 

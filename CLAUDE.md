@@ -3384,3 +3384,25 @@ mismatched. She does not have to speak all the time as it can get annoying."
   `maxLength`, `cleanText`; a textarea in the admin). The look route (app/api/coach/look) reads it on the server from the
   session's clinic and adds it to the prompt (lib/vision/prompt.ts `lookSystemWith`); never from the browser. The look
   advises; the measurements decide.
+
+## v0.139.0 — the set-up check, step 1b: the room first, the legs, and points that stay on the body
+
+- The owner: "position the person, make sure all the environment is right, lighting conditions are good, no weird light
+  is coming from the back … move their hands all the way up, left, ask them to move their feet so you can see the whole
+  body … once all the calibration is done, then we know that the body, like the measurement points are fully attached
+  to the body properly and the environment is safe".
+- The room first (lib/conductor/goals/setupCheck.ts, phase `env`): with the look on (`lookExpected`), the check waits for
+  Leena's AI look at the placed patient (`SessionState.scan.lookBusy` = VisionWatch.inFlight; at most ENV_WAIT_MS 10 s,
+  or ENV_START_MS 1.5 s when none is sent), and the look's remark goes to the check (`remark`, from lookFor in
+  SessionRunner) and is said before anything is asked of the body. Later remarks go the usual way.
+- The legs (leg positions, Coach Lab `setupLegsOn`): "lift one foot a little off the floor, then the other" (standing:
+  "one heel, then the other"): each ankle rises LIFT (0.08) shin lengths above where it rested in the look; an ankle at
+  the bottom edge is the feet fix.
+- The points stay on the body (`setupTrackingOn`, lib/session/trackCheck.ts `TrackCheck`) through the arm sweep or the leg
+  lift: no bone longer than a real one against the trunk (MAX_BONE; shrinking is normal in a flat picture and doesn't
+  count), left and right not swapped, fewer than JUMPS (5) leaps of ≥ 15% of the picture faster than 4 widths a second.
+  Fix line: a plain wall behind them and more light (`tracking_arms` / `tracking_legs`). Tuned on the 104 recordings
+  in 8-s windows: 2.3% of windows elsewhere (mostly in runs with trouble), 21% in A-A80A615E, the run where the tracker
+  left the patient's body (trackCheck.test.ts pins < 4% and > 12% when the recordings are present).
+- The arm sweep now ends once the arms are back down (or 1.5 s after out wide), so a hand cut off at full stretch counts.
+- The SETUP CHECK log line carries the tracking findings.

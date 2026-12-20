@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Frame } from "@/lib/session/scanQuality";
 import { COOPERATIVE, simulate, type PatientScript, type SimResult } from "../simulator";
-import { CAVEAT_LINE, DONE_LINE, FIX_LINES, LOOK_LINE, SWEEP_LINE, SetupCheckGoal, type SetupCheckOptions } from "./setupCheck";
+import { CAVEAT_LINE, DONE_LINE, FIX_LINES, LEGS_SEATED_LINE, LEGS_STANDING_LINE, LOOK_LINE, SWEEP_LINE, SetupCheckGoal, type SetupCheckOptions } from "./setupCheck";
 
 // The set-up check (v0.138.0): can the camera measure this patient here? Played with the real voice.
 type P = { x: number; y: number; score?: number };
@@ -29,14 +29,41 @@ const heard = (r: SimResult) => r.heard;
 const end = (r: SimResult) => r.arm.at(-1)!.t;
 const said = (r: SimResult, kind: string) => r.events.find((e) => e.event === "started" && e.kind === kind)?.text;
 
+/** Between two poses, a fraction k of the way (a real body moves smoothly: the tracking check counts leaps). */
+const lerp = (a: Frame, b: Frame, k: number): Frame => ({
+  landmarks: Object.fromEntries(Object.keys(a!.landmarks).map((key) => {
+    const p = a!.landmarks[key]!, q = b!.landmarks[key]!;
+    return [key, { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, score: q.score }];
+  })),
+});
+/** Key poses at times (ms), moved between smoothly over 600 ms. */
+const path = (keys: [number, Frame][]) => (dt: number): Frame => {
+  let i = 0;
+  while (i + 1 < keys.length && dt >= keys[i + 1][0]) i++;
+  const [t0, f0] = keys[i];
+  const prev = i ? keys[i - 1][1] : f0;
+  return lerp(prev, f0, Math.min(1, (dt - t0) / 600));
+};
 /** A patient who sweeps when asked: still until the sweep's ask has been said, then up, then wide, then down. */
 const sweeper = (g: SetupCheckGoal, f: { up?: Frame; wide?: Frame } = {}) => {
   let from: number | null = null;
+  const move = path([[0, STILL], [6000, f.up ?? UP], [8000, f.wide ?? WIDE], [10000, STILL]]);
   return (t: number) => {
     if (g.stage !== "sweep") { from = null; return { frame: STILL, lighting: LIGHT }; }
     from ??= t;
-    const dt = t - from;
-    return { frame: dt < 6000 ? STILL : dt < 8000 ? f.up ?? UP : dt < 10000 ? f.wide ?? WIDE : STILL, lighting: LIGHT };
+    return { frame: move(t - from), lighting: LIGHT };
+  };
+};
+const LEFT_UP = frame({ left_ankle: { y: 0.84 } });
+const RIGHT_UP = frame({ right_ankle: { y: 0.84 } });
+/** A patient who lifts one foot, then the other, when asked. */
+const lifter = (g: SetupCheckGoal, still: Frame = STILL) => {
+  let from: number | null = null;
+  const move = path([[0, still], [5000, LEFT_UP], [6500, still], [7500, RIGHT_UP], [9000, still]]);
+  return (t: number) => {
+    if (g.stage !== "sweep") { from = null; return { frame: still, lighting: LIGHT }; }
+    from ??= t;
+    return { frame: move(t - from), lighting: LIGHT };
   };
 };
 
@@ -57,15 +84,17 @@ describe("the set-up check", () => {
     expect(r.events.some((e) => /comfortable range|range today/i.test(e.text ?? ""))).toBe(false);
   });
 
-  it("no sweep for the legs, but the feet must be in the picture", () => {
+  it("leg positions: the feet must be in the picture, then a foot lift", () => {
     const noFeet = frame({ left_ankle: { y: 1.02 }, right_ankle: { y: 1.03 } });
     let feet = false;
     const g = goal({ group: "lower", feet: true });
-    const r = simulate([g], PATIENT, { scan: () => {
+    const lift = lifter(g);
+    const r = simulate([g], PATIENT, { scan: (t) => {
       if (g.stage === "fix") feet = true;
-      return { frame: feet ? STILL : noFeet, lighting: LIGHT };
+      return feet ? lift(t) : { frame: noFeet, lighting: LIGHT };
     } });
-    expect(heard(r)).toEqual(["setup_look", "setup_fix_feet", "setup_look", "setup_done"]);
+    expect(heard(r)).toEqual(["setup_look", "setup_fix_feet", "setup_look", "setup_legs", "setup_done"]);
+    expect(said(r, "setup_legs")).toBe(LEGS_SEATED_LINE);
     expect(said(r, "setup_fix_feet")).toBe(FIX_LINES.feet);
     expect(g.report(end(r)).passed).toBe(true);
     expect(g.report(end(r)).problems).toEqual(["feet"]);
@@ -105,6 +134,61 @@ describe("the set-up check", () => {
     const off = goal({ tune: { retries: 0, sweep: false, clothing: false } });
     simulate([off], PATIENT, { scan: () => ({ frame: frame({}, 0.6), lighting: LIGHT }) });
     expect(off.caveats()).toEqual([]);
+  });
+
+  it("standing, the leg check lifts the heels", () => {
+    const g = goal({ group: "lower", feet: true, standing: true });
+    const r = simulate([g], PATIENT, { scan: lifter(g) });
+    expect(said(r, "setup_legs")).toBe(LEGS_STANDING_LINE);
+    expect(g.report(end(r)).passed).toBe(true);
+    expect(g.trackNotes[0]).toMatch(/legs: stayed on the body/);
+  });
+
+  it("points that leap off the arms during the sweep: a plain wall and more light, then noted", () => {
+    const g = goal({ tune: { retries: 1 } });
+    const smooth = sweeper(g);
+    // Every few frames the right wrist flickers to the picture's far corner (the tracker on the background), and back.
+    let n = 0;
+    const r = simulate([g], PATIENT, { scan: (t) => {
+      const v = smooth(t);
+      if (g.stage !== "sweep" || ++n % 9) return v;
+      return { ...v, frame: frame({ ...Object.fromEntries(Object.entries(v.frame!.landmarks).map(([k, p]) => [k, p!])), right_wrist: { x: 0.05, y: 0.95 } }) };
+    } });
+    expect(heard(r)).toContain("setup_fix_tracking_arms");
+    expect(said(r, "setup_fix_tracking_arms")).toBe(FIX_LINES.tracking_arms);
+    expect(g.report(end(r)).caveats).toEqual(["tracking_arms"]);
+    expect(g.trackNotes[0]).toMatch(/jumped/);
+  });
+
+  it("the room first: waits for the AI look, says its remark, then the body", () => {
+    const g = goal({ tune: { sweep: false }, lookExpected: true });
+    let busy = true;
+    const r = simulate([g], PATIENT, { scan: (t) => {
+      if (busy && t > 4000) { busy = false; expect(g.remark("There's a rug by your feet. Could you move it aside?")).toBe(true); }
+      return { frame: STILL, lighting: LIGHT, lookBusy: busy };
+    } });
+    expect(heard(r)).toEqual(["setup_room", "setup_look", "setup_done"]);
+    const room = r.events.find((e) => e.event === "started" && e.kind === "setup_room")!;
+    expect(room.t).toBeGreaterThanOrEqual(4000);
+    // A remark once the body is being checked is not taken (said the usual way instead).
+    expect(g.remark("late")).toBe(false);
+  });
+
+  it("the AI look never answers: the check starts anyway after ENV_WAIT_MS", () => {
+    const g = goal({ tune: { sweep: false }, lookExpected: true });
+    const r = simulate([g], PATIENT, { scan: () => ({ frame: STILL, lighting: LIGHT, lookBusy: true }) });
+    const look = r.events.find((e) => e.event === "started" && e.kind === "setup_look")!;
+    expect(look.t).toBeGreaterThanOrEqual(10000);
+    expect(look.t).toBeLessThan(11000);
+    expect(g.done()).toBe(true);
+  });
+
+  it("an expected look that is never sent (its limits): the body goes ahead after 1.5 s", () => {
+    const g = goal({ tune: { sweep: false }, lookExpected: true });
+    const r = simulate([g], PATIENT, { scan: () => ({ frame: STILL, lighting: LIGHT, lookBusy: false }) });
+    const look = r.events.find((e) => e.event === "started" && e.kind === "setup_look")!;
+    expect(look.t).toBeGreaterThanOrEqual(1500);
+    expect(look.t).toBeLessThan(2500);
   });
 
   it("never keeps the patient: out of time it ends with what is left", () => {
