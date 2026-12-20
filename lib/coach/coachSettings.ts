@@ -110,11 +110,16 @@ export type CoachSettings = {
   uprightOn: boolean;
   uprightTiltDeg: number;
   uprightLeanDeg: number;
+  /** v0.136.0: when Leena can't see the patient well enough (lib/session/seeWatch.ts). */
+  seeTipAfterSeconds: number;
+  seeMaxTips: number;
+  seeSkipAfterSeconds: number;
+  seeRetryAtEnd: boolean;
 };
 
 export type SettingDef = {
   key: keyof CoachSettings;
-  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "When a patient struggles" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
+  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "When a patient struggles" | "When Leena can't see the patient" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
   label: string;
   help: string;
   kind: "number" | "boolean" | "choice";
@@ -197,6 +202,10 @@ export const COACH_DEFAULTS: CoachSettings = {
   uprightOn: true,
   uprightTiltDeg: 24,
   uprightLeanDeg: 12,
+  seeTipAfterSeconds: 8,
+  seeMaxTips: 2,
+  seeSkipAfterSeconds: 45,
+  seeRetryAtEnd: true,
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
@@ -305,6 +314,14 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "Never fewer than the reps already counted plus one. 0: she never lowers the rep target." },
   { key: "struggleMoveOnAfter", group: "When a patient struggles", kind: "number", min: 2, max: 8, step: 1, label: "Move on after (struggles in an exercise)",
     help: "Once this many struggles have happened and at least half the reps were tried, Leena moves to the next exercise. Never fewer than the fewer-reps count above." },
+  { key: "seeTipAfterSeconds", group: "When Leena can't see the patient", kind: "number", min: 3, max: 30, step: 1, unit: "s", label: "Give a tip after",
+    help: "How long the camera must keep losing the patient during an exercise (the body points slipping off them, too faint, or jumping) before Leena says what would help: step away from the furniture on one side, turn on a light, step closer, or more light and a plain wall. Each tip is for the cause she measured." },
+  { key: "seeMaxTips", group: "When Leena can't see the patient", kind: "number", min: 0, max: 4, step: 1, label: "At most this many tips per exercise",
+    help: "Each a different cause where there is one, at least 15 s apart. Once it clears she says \"That's better\". 0: no tips (it can still skip)." },
+  { key: "seeSkipAfterSeconds", group: "When Leena can't see the patient", kind: "number", min: 20, max: 180, step: 5, unit: "s", label: "Skip the exercise after",
+    help: "Time in one exercise that she couldn't see them, in all. Then she apologises and moves on; the summary marks it \"skipped: couldn't see\" and the physio gets an alert. She never swaps in an exercise the physio didn't prescribe." },
+  { key: "seeRetryAtEnd", group: "When Leena can't see the patient", kind: "boolean", label: "Try a skipped exercise once more at the end",
+    help: "After the last exercise, she tries each one skipped for this reason once more (\"Before we finish, let's try...\"). If she still can't see them it is left there." },
   { key: "stallSeconds", group: "Coaching cues", kind: "number", min: 0.5, max: 5, step: 0.5, unit: "s", label: "\"A little higher\" after",
     help: "How long the arm must stop short of the target before the coach asks for a little more." },
   { key: "showSessionDetails", group: "Session screen", kind: "boolean", label: "Show the details under the coach and camera",

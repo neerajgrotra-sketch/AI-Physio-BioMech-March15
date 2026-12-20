@@ -94,6 +94,19 @@ export function alertsOf(r: AlertInput): Alert[] {
       detail: bits.length ? `${bits.join(", ")}.` : "Leena saw the patient struggling and adjusted her coaching." });
   } else if (movedOn) out.push({ id: "struggle", level: "attention", icon: "⏭️", label: "Moved on early", detail: "Leena moved to the next exercise before the set was done." });
 
+  // v0.136.0 (lib/session/seeWatch.ts): the camera couldn't follow the patient well enough, so an exercise was skipped.
+  const blind = withSit("cant_see");
+  const skips = blind.filter((a) => a.action === "skip");
+  if (skips.length) {
+    const names = Array.from(new Set(skips.map((a) => (typeof a.detail?.name === "string" ? a.detail.name : typeof a.exercise === "string" ? a.exercise : "")).filter(Boolean)));
+    const back = skips.some((a) => a.detail?.retry === true);
+    out.push({ id: "cant_see", level: "attention", icon: "🙈", label: skips.length > 1 ? `Skipped: couldn't see ×${skips.length}` : "Skipped: couldn't see",
+      detail: `Leena couldn't see the patient well enough to count ${names.length ? names.join(", ") : "an exercise"}, so she skipped it${back ? " (and tried it once more at the end)" : ""}. ` +
+        "Check the camera set-up with them: light in front, space either side, a plain background.",
+      more: skips.map(note).filter(Boolean) });
+  } else if (blind.some((a) => a.action === "tip")) out.push({ id: "cant_see", level: "setup", icon: "🙈", label: "Hard to see the patient",
+    detail: "The camera kept losing the patient for a while, and Leena asked them to change something: " + blind.filter((a) => a.action === "tip").map(note).filter(Boolean).slice(0, 3).join(" · ") });
+
   const q = cleanQuestionnaire(r.questionnaire);
   const qa = q?.answers ?? {};
   if (qa.pain !== undefined && qa.pain >= PAIN_ATTENTION)

@@ -25,6 +25,13 @@
 //     people in view the moment the patient is placed: `confirm`), Leena asks the patient to raise a hand (`asking`),
 //     and whoever holds a hand up for `RAISE_MS` becomes the patient (`chosen`), their build learned afresh. Placed with
 //     others in view, she carries on with her pick after `CONFIRM_GIVE_MS` if no hand comes (`confirmed`).
+//
+// v0.136.0 (run A-A80A615E, Side Bend Right: leaning toward a dark table in a dark top, the tracker put the arm and the
+// hip on the table's edge; that bent skeleton wasn't "built like the patient", so she asked a stranger to raise a hand,
+// again and again, with only the patient in the room): a SLIP. When the patient was being followed, alone, and the one
+// person still in view stops fitting (nobody left the picture, nobody else came in), it is the tracker slipping off the
+// patient, not someone else. The reps still pause (`unsure`), but she asks for no hand: `slipping` is true and the
+// event is "slip"; lib/session/seeWatch.ts counts it as trouble seeing them and gives the patient something to change.
 // Pure, no DOM: personLock.test.ts. Body points are picture fractions (x across, y down), as the loop's frames.
 // ============================================================
 
@@ -52,7 +59,7 @@ export type Body = { x: number; y: number; size: number };
 
 export type LockState = "free" | "patient" | "unsure" | "none";
 export type LockEvent = "locked" | "unsure" | "sure" | "relocked" | "back" | "others" | "alone"
-  | "ask" | "chosen" | "stranger" | "confirmed";
+  | "ask" | "chosen" | "stranger" | "confirmed" | "slip";
 /** Why Leena asks for a raised hand: others in view when the patient was placed, unsure for a while, or someone not
  *  built like the patient where the patient should be. */
 export type AskWhy = "confirm" | "unsure" | "stranger";
@@ -118,10 +125,15 @@ export class PersonLock {
   private lastDiff: number | null = null;
   // v0.123.2: after a change of position, the build is learned again only once the patient is placed there.
   private relearn: null | "unplace" | "place" = null;
+  // v0.136.0: the patient was followed, alone, and the one person in view has stopped fitting since (no one left or came).
+  private slipRun = false;
+  private slipSaid = false;
 
   get isLocked() { return this.locked; }
   get current() { return this.state; }
   get asking() { return this.ask?.why ?? null; }
+  /** v0.136.0: the tracker has slipped off the patient (alone in view): the reps pause, but nobody is asked for a hand. */
+  get slipping() { return this.slipRun && this.state === "unsure"; }
 
   /** v0.123.2 (run A-C6F01AAD, Right Leg Straighten: the build learned standing face-on didn't fit the same patient
    *  seated side-on, the 3D shoulders and hips narrower, and the reps paused all exercise, 80 s): a change of position.
@@ -137,7 +149,7 @@ export class PersonLock {
   reset() {
     this.locked = false; this.last = null; this.lastAt = -Infinity; this.state = "none"; this.others = 0; this.home = null;
     this.sig.clear(); this.check = null; this.stranger = null; this.unsureSince = null; this.ask = null; this.raisers = [];
-    this.relearn = null;
+    this.relearn = null; this.slipRun = false; this.slipSaid = false;
   }
 
   /** `worlds`: each pose's keypoints3D (BlazePose's 33 points in metres), for the build; optional. */
@@ -157,9 +169,11 @@ export class PersonLock {
       if (state === "unsure" && this.state !== "unsure") events.push("unsure");
       if (state === "patient" && this.state === "unsure" && !events.some((e) => e === "relocked" || e === "back" || e === "chosen" || e === "confirmed")) events.push("sure");
       if (state === "unsure") { if (this.unsureSince === null) this.unsureSince = t; } else this.unsureSince = null;
-      if (state === "patient") this.ask = null;
-      // Unsure for a while with nobody being checked: ask for a hand.
-      if (state === "unsure" && !this.ask && !this.check && this.unsureSince !== null && t - this.unsureSince >= ASK_AFTER_MS) {
+      if (state === "patient") { this.ask = null; this.slipRun = false; this.slipSaid = false; }
+      // A slip lasts while the one person stays alone in view; anyone else, or nobody, ends it.
+      if (others > 0 || index === null) { this.slipRun = false; this.slipSaid = false; }
+      // Unsure for a while with nobody being checked: ask for a hand (not for a slip: there is nobody else to ask about).
+      if (state === "unsure" && !this.ask && !this.slipRun && !this.check && this.unsureSince !== null && t - this.unsureSince >= ASK_AFTER_MS) {
         this.ask = { why: "unsure", since: t }; events.push("ask");
       }
       this.state = state;
@@ -245,7 +259,7 @@ export class PersonLock {
       // A return (after a gap, or from nobody in view): check the build first, when it is known.
       const v = this.checkBuild(t, bodies[i]!, sampleOf(worlds?.[i]), aspect);
       if (v === "wait") return finish(i, "unsure");
-      if (v === "different") { diff = this.lastDiff; return this.strangerFound(t, i, events, finish); }
+      if (v === "different") { diff = this.lastDiff; return this.slipRun ? this.slipped(i, events, finish) : this.strangerFound(t, i, events, finish); }
       if (this.lastDiff !== null) diff = this.lastDiff;
       if (this.state === "none") events.push("back");
       return take(i, "patient");
@@ -259,9 +273,12 @@ export class PersonLock {
     // in view, wait.
     if (readable.length === 1) {
       const i = readable[0], b = bodies[i]!;
+      // Followed alone a moment ago, and still alone: the tracker slipped, it is no newcomer.
+      if (!this.slipRun && fresh && this.others === 0 && this.state === "patient" && !this.stranger) this.slipRun = true;
       if (this.stranger && gapOf(b, this.stranger, aspect).dist < MATCH) return this.nearStranger(t, i, b, sampleOf(worlds?.[i]), aspect, take, finish);
       const v = this.checkBuild(t, b, sampleOf(worlds?.[i]), aspect);
-      if (v === "different") { diff = this.lastDiff; return this.strangerFound(t, i, events, finish); }
+      if (v === "different" && !this.slipRun) { diff = this.lastDiff; return this.strangerFound(t, i, events, finish); }
+      if (v === "different" && this.slipRun) { diff = this.lastDiff; return this.slipped(i, events, finish); }
       if (t - this.check!.since >= STEADY_MS && v !== "wait") {
         if (this.lastDiff !== null) diff = this.lastDiff;
         events.push("relocked");
@@ -304,6 +321,13 @@ export class PersonLock {
     return finish(i, "unsure");
   }
 
+  /** v0.136.0: the one person in view, followed alone, no longer fits: the tracker slipped. Wait, ask nobody. */
+  private slipped(i: number, events: LockEvent[], finish: (i: number | null, s: LockState) => LockResult): LockResult {
+    this.check = null; // checked again from fresh frames, so the patient is taken back once the points are right
+    if (!this.slipSaid) { this.slipSaid = true; events.push("slip"); }
+    return finish(i, "unsure");
+  }
+
   private strangerFound(t: number, i: number, events: LockEvent[], finish: (i: number | null, s: LockState) => LockResult): LockResult {
     this.stranger = this.check?.body ?? null;
     this.check = null;
@@ -343,6 +367,7 @@ export function lockLine(r: LockResult): string {
     chosen: "a raised hand: that person is the patient (build learned again)",
     stranger: "not built like the patient: not taken as the patient",
     confirmed: "no hand raised: carrying on with the person placed",
+    slip: "the tracker slipped off the patient (alone in view): reps paused, no hand asked for",
   };
   const d = r.diff === undefined ? "" : `, build difference ${r.diff === null ? "unknown" : r.diff.toFixed(3)}`;
   return `${r.events.map((e) => what[e]).join("; ")} (people in view: ${r.others + (r.index === null ? 0 : 1)}${d})`;

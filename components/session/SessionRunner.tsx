@@ -7,7 +7,7 @@
 import { bendArmOk, armUpLine } from "@/lib/exercises/bendArm";
 import { stallLine, type StallEvent } from "@/lib/session/stallWatch";
 import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
-import { easeLine, switchLine, armEaseLine, ARM_FLOOR, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
+import { easeLine, switchLine, armEaseLine, ARM_FLOOR, SIDE_BEND_LINES, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { uprightOk } from "@/lib/interpreter/upright";
 import { tuneOf, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
@@ -66,6 +66,7 @@ import { OpeningGoal, PLACED_LINE, RESUME_LINE as OPENING_RESUME_LINE } from "@/
 import { ReentryGoal, NOBODY_LINE, NOBODY_RETRY } from "@/lib/conductor/goals/reentry";
 import { SetVoice, setEventLine, repCueOf, DEFAULT_SOURCE, type RepPhase, type SetKind } from "@/lib/conductor/setVoice";
 import { bindSetVoice, sayInSet } from "@/lib/voice/setChannel";
+import { skipLine, retryLine, SPACE_LINE, type SeeEvent } from "@/lib/session/seeWatch";
 import { stuckRecord, type Explain } from "@/lib/session/stuckExplain";
 import type { SessionState } from "@/lib/conductor/state";
 import { PostureLatch } from "@/lib/pose/postureLatch";
@@ -1500,7 +1501,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const doneIdxRef = useRef<number[]>([]);
   const [pendingBegin, setPendingBegin] = useState(false);
   /** The run's exercise i, as its place in the full protocol. */
-  const fullIndexOf = (i: number) => (runIndexesRef.current ? runIndexesRef.current[i] ?? i : i);
+  // v0.136.0 (lib/session/seeWatch.ts): exercises skipped because Leena couldn't see the patient. `skipping` marks the
+  // completion under way as a skip (not done); `retries` maps a retry's queue index to its place in the full protocol;
+  // `skipped` the full indexes skipped and not since done.
+  const seeSkipRef = useRef<{ skipping: boolean; retries: Map<number, number>; skipped: Set<number> }>({ skipping: false, retries: new Map(), skipped: new Set() });
+  const fullIndexOf = (i: number) => seeSkipRef.current.retries.get(i) ?? (runIndexesRef.current ? runIndexesRef.current[i] ?? i : i);
 
   // Save where the patient is (app/api/session/progress: patients are not
   // signed in, so this goes through the server).
@@ -1838,6 +1843,41 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     if (ex.say) sayInSet({ kind: "correction", text: ex.say, tag: `stuck_${ex.why}`, whileHeld: true, maxWaitMs: 8000 },
       { source: "correction", text: ex.say, maxWaitMs: 8000 });
   };
+  // ── v0.136.0: Leena can't see the patient well enough (lib/session/seeWatch.ts) ──
+  // A tip for the cause she measured, "That's better" once it clears, and after too long an apology and a skip (tried
+  // once more at the end where the coach allows). Never another exercise in its place: only the physio prescribes.
+  const seeEvRef = useRef<(e: SeeEvent) => void>(() => {});
+  seeEvRef.current = (e) => {
+    const p = sessionQueue.getActivePrescription();
+    const qi = sessionQueue.getActiveQueueIndex();
+    const name = sessionQueue.getActiveQueue()[qi]?.displayName ?? p?.name ?? "this exercise";
+    const push = (action: string, detail: Record<string, unknown>, say: string | null, why: string) =>
+      brainRef.current.adaptations.push({ at: new Date().toISOString(), exercise: p?.id ?? "", index: ledgerRef.current.current?.index ?? qi,
+        situations: ["cant_see"], action, detail, say, why } as any);
+    if (e.kind === "tip") {
+      writeDebugLog("warning", "SEE", `Can't see the patient well (${e.cause.replace("_", " ")}): tip ${e.n}`);
+      voice.say({ source: "system", key: "see", text: e.line, interrupt: true });
+      const what: Record<string, string> = { side_right: "step away from what's on their right", side_left: "step away from what's on their left",
+        dark: "turn on a light", closer: "step closer to the camera", light: "add light in front and a plain background" };
+      push("tip", { cause: e.cause, note: `the camera kept losing them in ${name}: asked them to ${what[e.cause] ?? e.cause}` }, e.line, "couldn't see them: a tip");
+    } else if (e.kind === "better") {
+      writeDebugLog("info", "SEE", "Seeing the patient clearly again");
+      voice.say({ source: "system", key: "see", text: e.line });
+    } else {
+      const retry = coachRef.current.seeRetryAtEnd && !seeSkipRef.current.retries.has(qi);
+      const line = skipLine(name, retry);
+      const secs = Math.round(e.lostMs / 1000);
+      writeDebugLog("warning", "SEE", `Couldn't see the patient for ${secs} s in ${name} (${e.tips} tips): skipped${retry ? ", to try again at the end" : ""}`);
+      push("skip", { name, retry, lostSeconds: secs, tips: e.tips,
+        note: `couldn't see them well enough in ${name} for ${secs} s${e.tips ? ` after ${e.tips} tip${e.tips > 1 ? "s" : ""}` : ""}, so Leena skipped it${retry ? " to try again at the end" : seeSkipRef.current.retries.has(qi) ? " (its second try)" : ""}` },
+        line, "couldn't see them: skipped");
+      planTrackRef.current.finish(Date.now(), "moved_on");
+      sayInSet({ kind: "wrapup", text: line, tag: "see_skip", whileHeld: true }, { source: "wrapup", text: line });
+      seeSkipRef.current.skipping = true;
+      handleExerciseCompleteRef.current();
+    }
+  };
+  const seeLightAtRef = useRef(0);
   const struggleEvRef = useRef<(ev: StruggleEvent, nowMs: number) => void>(() => {});
   struggleEvRef.current = (ev, nowMs) => {
     const p = sessionQueue.getActivePrescription();
@@ -2019,7 +2059,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // v0.21.0: before the first exercise done standing, a patient who needs support is told to have
   // something sturdy to hold (their mobility profile). Once a session.
   const safetySaidRef = useRef(false);
+  const spaceSaidRef = useRef(false);
   const saySafety = useCallback((p: import("@/lib/types/exercise").ExercisePrescription | null | undefined) => {
+    // v0.136.0 (run A-A80A615E: leaning toward a dark table, the tracker put the arm and hip on its edge): before the
+    // first side bend, room to lean, clear of furniture.
+    if (p && !spaceSaidRef.current && isSideBend(p.id)) {
+      spaceSaidRef.current = true;
+      writeDebugLog("info", "SESSION", `Space: ${SPACE_LINE}`);
+      voice.say({ source: "system", text: SPACE_LINE });
+    }
     if (!p || safetySaidRef.current) return;
     // Arm exercises with a stand invite say the support line in the invite itself (v0.22.0).
     const invited = !!standAsk(initialPatientProfile?.mobility ?? {});
@@ -2051,9 +2099,21 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     // sessionQueue.queueIndex here is the value from when the loop started (v0.18.0:
     // every exercise was saved as "done 1/6" and rest breaks never matched).
     const completedIdx = sessionQueue.getActiveQueueIndex();
+    const seeSkip = seeSkipRef.current.skipping;
+    seeSkipRef.current.skipping = false;
     {
       const full = fullIndexOf(completedIdx);
-      const done = Array.from(new Set([...doneIdxRef.current, full])).sort((a, b) => a - b);
+      // v0.136.0: skipped because she couldn't see them: not done; tried once more at the end where the coach allows.
+      if (seeSkip) {
+        seeSkipRef.current.skipped.add(full);
+        const item = sessionQueue.getActiveQueue()[completedIdx];
+        if (item && coachRef.current.seeRetryAtEnd && !seeSkipRef.current.retries.has(completedIdx)) {
+          const at = sessionQueue.appendItem({ ...item });
+          seeSkipRef.current.retries.set(at, full);
+          writeDebugLog("info", "SEE", `${item.displayName}: skipped, to be tried again at the end (queue ${at + 1})`);
+        } else writeDebugLog("info", "SEE", `${item?.displayName ?? "?"}: skipped`);
+      } else seeSkipRef.current.skipped.delete(full);
+      const done = seeSkip ? doneIdxRef.current : Array.from(new Set([...doneIdxRef.current, full])).sort((a, b) => a - b);
       doneIdxRef.current = done;
       setDoneIdx(done);
       // The last one is saved as completed with the results.
@@ -2084,6 +2144,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         inferenceLoop.resetTrackingState();
 
         const startNextExercise = () => {
+          // v0.136.0: a skipped exercise tried again at the end: said, and the camera watch starts afresh.
+          if (seeSkipRef.current.retries.has(nextIndex)) {
+            inferenceLoop.resetSee();
+            voice.say({ source: "system", text: retryLine(nextItem.displayName) });
+          }
           // v0.55.0 (station set-up): a change of position is said once, as the next exercise begins; the body seen in
           // the last position is forgotten (the new one is remembered once it is calibrated).
           const prevStation = prescription?.station, nextStation = nextItem.prescription.station;
@@ -2488,7 +2553,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     // v0.62.2 (run A-C6F01AAD): finishing now with exercises left is saved as finished early (lib/session/outcome.ts).
     if (partial) postProgress(endModeRef.current.status, doneIdxRef.current,
       endModeRef.current.status === "completed" && doneIdxRef.current.length < fullQueue.length ? "finished_early" : endModeRef.current.reason);
-    else postProgress("completed", fullQueue.map((_, i) => i));
+    // v0.136.0: an exercise skipped because she couldn't see them stays not done.
+    else postProgress("completed", seeSkipRef.current.skipped.size ? doneIdxRef.current : fullQueue.map((_, i) => i));
     const summary = patientContext.buildSessionSummaryInput();
     if (!summary) {
       writeDebugLog("warning", "RESULTS", "buildSessionSummaryInput returned null — skipping write");
@@ -2939,6 +3005,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
     deferredIntroRef.current = false;
     scanGoalRef.current = null;
     fallWatchRef.current.reset(); stopWatchRef.current.reset(); stopHeldRef.current = 0; fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null); stopGoalRef.current = null; stopClickRef.current = null; stopEndAtRef.current = null; setStopConfirm(null);
+    seeSkipRef.current = { skipping: false, retries: new Map(), skipped: new Set() };
     const started = sessionQueue.beginSession(combinedQueue);
     if (!started) { writeDebugLog("error", "SESSION", "beginSession returned false"); return; }
     // Progress: continuing keeps what was finished earlier today.
@@ -3040,6 +3107,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
     inferenceLoop.setRecording(!!prescriptionId && coachRef.current.recordSessions,
       { sessionId: prescriptionId ?? null, index: () => sessionQueue.getActiveQueueIndex?.() ?? 0 });
     inferenceLoop.setMultiPerson(coachRef.current.multiPerson);
+    inferenceLoop.setSeeTune({ tipAfterMs: coachRef.current.seeTipAfterSeconds * 1000, maxTips: coachRef.current.seeMaxTips, skipAfterMs: coachRef.current.seeSkipAfterSeconds * 1000 });
     inferenceLoop.startLoop(video, sessionQueue.getActivePrescription, handleExerciseComplete, stableCoachingCallbacks, framingCallbacks, readinessEvaluator);
     // Start ghost render loop
     // Reset frame smoothing so first exercise anchors cleanly to fresh pose
@@ -3224,6 +3292,11 @@ The app does not record pain or symptoms: never state that pain was or was not r
           for (const line of inferenceLoop.takePeopleLog()) writeDebugLog("info", "PEOPLE", line);
           // v0.79.0: a raised hand chose the patient: thank them.
           { const at = inferenceLoop.people().chosenAt; if (at && at !== chosenSaidRef.current) { chosenSaidRef.current = at; voice.say({ source: "system", key: "people", text: CHOSEN_LINE, interrupt: true }); } }
+          // v0.136.0: trouble seeing them (lib/session/seeWatch.ts), with the picture's brightness once a second.
+          if (sessionPhaseRef.current === "running") {
+            if (snapNow - seeLightAtRef.current >= 1000) { seeLightAtRef.current = snapNow; inferenceLoop.setSeeLight(sampleLighting(videoElementRef.current)?.brightness ?? null); }
+            for (const e of inferenceLoop.takeSeeEvents()) if (!fallGoalRef.current && !stopGoalRef.current) seeEvRef.current(e);
+          } else inferenceLoop.takeSeeEvents();
           deriveAway(playbookRef.current.isActive("walked_away"), unseenMs / 1000);
           for (const e of evs) {
             if (e.type !== "step") continue;
@@ -4884,6 +4957,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
     inferenceLoop.setRecording(!!prescriptionId && coachRef.current.recordSessions,
       { sessionId: prescriptionId ?? null, index: () => sessionQueue.getActiveQueueIndex?.() ?? 0 });
     inferenceLoop.setMultiPerson(coachRef.current.multiPerson);
+    inferenceLoop.setSeeTune({ tipAfterMs: coachRef.current.seeTipAfterSeconds * 1000, maxTips: coachRef.current.seeMaxTips, skipAfterMs: coachRef.current.seeSkipAfterSeconds * 1000 });
     inferenceLoop.startLoop(video, sessionQueue.getActivePrescription, handleExerciseComplete, stableCoachingCallbacks, framingCallbacks, readinessEvaluator);
     startGhostLoop();
     writeDebugLog("info", "SESSION", "Resumed");

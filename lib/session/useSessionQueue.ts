@@ -244,6 +244,12 @@ export function useSessionQueue() {
     return queueRef.current;
   }, []);
 
+  /** v0.136.0: one more exercise at the end of the queue (a skipped exercise tried again); its index. */
+  const appendItem = useCallback((item: QueueItem): number => {
+    queueRef.current = [...queueRef.current, item];
+    return queueRef.current.length - 1;
+  }, []);
+
   const getActiveQueueIndex = useCallback((): number => {
     return queueIndexRef.current;
   }, []);
@@ -285,6 +291,7 @@ export function useSessionQueue() {
     // Async-safe getters
     getActivePrescription,
     getActiveQueue,
+    appendItem,
     getActiveQueueIndex,
     isAdvancePending,
 

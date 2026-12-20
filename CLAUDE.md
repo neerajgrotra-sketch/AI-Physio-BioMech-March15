@@ -3313,3 +3313,32 @@ mismatched. She does not have to speak all the time as it can get annoying."
   failed_balance (repStateMachine `missOfForm`). Unset in recordings made before, so they replay as they ran.
 - Replayed with the limits on: A-A80A615E-4 counts 2 (the 4 side bends missed for posture), A-635414C9-0d's twisted reach
   is missed, and no other counted rep in any recording changes. upright.test.ts.
+
+## v0.136.0 — when Leena can't see the patient: say what would help, skip with an apology, try again at the end
+
+- Run A-A80A615E (the owner: "as the user moved back and they tried to do side bends, pose tracker seems to leave the
+  user body.. failed session"; then: "when Leena is not able to guide the person, we have no guidance to user for
+  lighting, repositioning or even skipping the exercise"). In Side Bend Right, leaning toward a dark table in a dark
+  top, the tracker put the down arm and the hip on the table's edge (the video shows it). The person check took the bent
+  skeleton for someone else and asked a "stranger" to raise a hand, again and again, with only the patient in the room;
+  nothing counted for 100 s and nobody told the patient what to change. Brightness at set-up was good (88-90).
+- lib/session/seeWatch.ts `SeeWatch` (pure), run on every frame in useInferenceLoop with the signals the recordings keep
+  (placed, reps open, not paused). A frame is bad when the person check slipped (unsure, nobody else in view), two or more
+  of the exercise's own points are faint inside the picture (`neededForSlug`: the shoulders, hips and working arm; a
+  side bend's reaching arm; side on, the better-seen leg), or the torso jumped against the patient's own (a whole-body
+  size change, stepping back, doesn't count; the shoulder span is measured tilt-proof for side bends). A quarter of
+  10 s bad is trouble; it ends after 10 s almost clear.
+- After `tipAfterMs` of trouble, one tip for the measured cause (`TIP_LINES`: the stray points off to the patient's
+  right or left: step away from that side; a dark picture: a light; small in the picture: step closer; else more light
+  and a plain wall), at most `maxTips`, 15 s apart, each a different cause; "That's better…" once it clears. After
+  `skipAfterMs` lost in the exercise: `skipLine` (sorry), the exercise is skipped (not marked done) and, with
+  `seeRetryAtEnd`, added once more to the end of the queue (useSessionQueue `appendItem`; `retryLine` as it starts; its
+  results row is the retry's own). Never another exercise in its place. Each tip and skip is an adaptation
+  (`cant_see`), and lib/review/alerts.ts flags "Skipped: couldn't see" (attention) or "Hard to see the patient" (set-up).
+- Coach Lab, "When Leena can't see the patient": tip after 8 s, at most 2 tips, skip after 45 s, retry at the end on.
+- lib/people/personLock.ts: a SLIP. The patient followed alone, and the one person still in view stops fitting (nobody
+  left the picture or came in): the reps still pause, but no hand is asked for (`slipping`, event "slip").
+- Before the first side bend Leena asks for an arm's length of clear space each side, away from tables (`SPACE_LINE`).
+- Swept across all 104 recordings: tips only where the tracker really lost the patient (A-A80A615E-6 side bend: "step
+  away from what's on your right" at 79 s; two other genuine slips), none in clean runs, no skips. seeWatch.test.ts
+  replays A-A80A615E-6 when present.
