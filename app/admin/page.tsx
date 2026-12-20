@@ -2469,6 +2469,10 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
                           style={{ fontSize: 13, padding: "6px 8px", borderRadius: 6, border: `1px solid ${C.border}`, background: C.bg, color: C.text, fontFamily: "inherit", cursor: "pointer" }}>
                           {d.options?.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </select>
+                      ) : d.kind === "text" ? (
+                        <textarea id={`cs-${d.key}`} value={v as string} maxLength={d.maxLength} rows={3}
+                          onChange={e => set(d.key, e.target.value as never)}
+                          style={{ fontSize: 13, padding: "6px 8px", borderRadius: 6, border: `1px solid ${C.border}`, background: C.bg, color: C.text, fontFamily: "inherit", resize: "vertical" }} />
                       ) : d.kind === "boolean" ? (
                         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.textMuted, cursor: "pointer" }}>
                           <input id={`cs-${d.key}`} type="checkbox" checked={v as boolean} onChange={e => set(d.key, e.target.checked as never)} />

@@ -117,14 +117,28 @@ export type CoachSettings = {
   seeRetryAtEnd: boolean;
   /** v0.137.0: a protocol started but not finished closes itself after this many days (lib/session/closeOverdue.ts). */
   closeUnfinishedDays: number;
+  /** v0.138.0: the set-up check (lib/conductor/goals/setupCheck.ts), once per position, in place of the body scan and the
+   * range check: can the camera measure this patient here? */
+  setupCheckOn: boolean;
+  setupSweepOn: boolean;
+  setupFeetOn: boolean;
+  setupLightOn: boolean;
+  setupClothingOn: boolean;
+  setupClothingScore: number;
+  setupRetries: number;
+  setupBudgetSeconds: number;
+  /** The clinic's own instructions for the AI look at the set-up (app/api/coach/look), added to its prompt. */
+  setupLookNotes: string;
 };
 
 export type SettingDef = {
   key: keyof CoachSettings;
-  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "When a patient struggles" | "When Leena can't see the patient" | "Patient portal" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
+  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "When a patient struggles" | "When Leena can't see the patient" | "Patient portal" | "Set-up check" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
   label: string;
   help: string;
-  kind: "number" | "boolean" | "choice";
+  kind: "number" | "boolean" | "choice" | "text";
+  /** For kind "text": the most characters kept. */
+  maxLength?: number;
   /** For kind "choice": the allowed values and their labels. */
   options?: { value: string; label: string }[];
   min?: number;
@@ -209,6 +223,15 @@ export const COACH_DEFAULTS: CoachSettings = {
   seeSkipAfterSeconds: 45,
   seeRetryAtEnd: true,
   closeUnfinishedDays: 2,
+  setupCheckOn: true,
+  setupSweepOn: true,
+  setupFeetOn: true,
+  setupLightOn: true,
+  setupClothingOn: true,
+  setupClothingScore: 0.7,
+  setupRetries: 1,
+  setupBudgetSeconds: 30,
+  setupLookNotes: "",
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
@@ -327,6 +350,24 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "After the last exercise, she tries each one skipped for this reason once more (\"Before we finish, let's try...\"). If she still can't see them it is left there." },
   { key: "closeUnfinishedDays", group: "Patient portal", kind: "number", min: 1, max: 30, step: 1, unit: "days", label: "Close unfinished protocols after",
     help: "A protocol the patient started but didn't finish (stopped, left, or finished early) closes itself this long after they last worked on it: it leaves their to-do list and shows as \"Not finished in time\". What they did stays saved. Until then they can continue where they left off. Protocols never started stay to do." },
+  { key: "setupCheckOn", group: "Set-up check", kind: "boolean", label: "Check the set-up before each position's exercises",
+    help: "Once per position (sitting, standing, side on...), before its first exercise: can the camera measure this patient here? Leena checks, from the body points, what is switched on below, and for the first problem says one fix (\"step back a little\", \"close the curtains behind you\"), checks once more, and then carries on either way, noting what was left for the physio (the summary and the results). It is not a range check: nothing about the patient's range is measured or said. Replaces the body scan and the range check; off, those run as before." },
+  { key: "setupSweepOn", group: "Set-up check", kind: "boolean", label: "Arm sweep (arm exercises)",
+    help: "\"Reach both arms up high, then out wide, and back down\": the hands and elbows must stay in the picture. A hand that leaves the picture gets the way to move (step back, move left or right)." },
+  { key: "setupFeetOn", group: "Set-up check", kind: "boolean", label: "Feet in the picture (standing and leg exercises)",
+    help: "For positions standing up or with leg exercises, both ankles must be in the picture, or Leena asks the patient to step back." },
+  { key: "setupLightOn", group: "Set-up check", kind: "boolean", label: "Lighting",
+    help: "Too dark, or bright light behind the patient (a window: part of the picture blown out white), which makes the body points unreliable." },
+  { key: "setupClothingOn", group: "Set-up check", kind: "boolean", label: "Clothing that blends in",
+    help: "In good light, every point found but only faintly: usually a top close to the colour of the wall behind. Leena suggests a top that stands out, or more light." },
+  { key: "setupClothingScore", group: "Set-up check", kind: "number", min: 0.5, max: 0.9, step: 0.05, unit: "", label: "Clothing: faint when the points' confidence is under",
+    help: "The camera's average confidence in the body points (0 to 1) below which, in good light, the clothing is called out. Lower is more forgiving." },
+  { key: "setupRetries", group: "Set-up check", kind: "number", min: 0, max: 3, step: 1, unit: "", label: "Fixes to ask for before carrying on",
+    help: "How many times Leena asks for a fix and checks again. After that she carries on with the problem noted." },
+  { key: "setupBudgetSeconds", group: "Set-up check", kind: "number", min: 10, max: 90, step: 5, unit: "s", label: "The check takes at most",
+    help: "However it is going, the check ends by then and the exercise starts, with what is left noted for the physio." },
+  { key: "setupLookNotes", group: "Set-up check", kind: "text", maxLength: 600, label: "What Leena's AI look should also check",
+    help: "Your clinic's own instructions, added to what the AI look at the set-up checks (when \"Leena looks at the set-up\" is on), for example \"Patients after hip surgery must use a chair with arms\". It already checks the space around them, the camera, the light, the clothing, the furniture and others in view. It only advises; the measurements decide." },
   { key: "stallSeconds", group: "Coaching cues", kind: "number", min: 0.5, max: 5, step: 0.5, unit: "s", label: "\"A little higher\" after",
     help: "How long the arm must stop short of the target before the coach asks for a little more." },
   { key: "showSessionDetails", group: "Session screen", kind: "boolean", label: "Show the details under the coach and camera",
@@ -369,6 +410,11 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** Free text from the Coach Lab: printable characters only, trimmed, at most `max`. */
+export function cleanText(v: string, max: number): string {
+  return v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, max);
+}
+
 /** Saved (possibly partial, old or bad) values -> a complete, safe set. */
 export function resolveCoachSettings(saved: unknown): CoachSettings {
   const src = (saved && typeof saved === "object" ? saved : {}) as Record<string, unknown>;
@@ -377,6 +423,8 @@ export function resolveCoachSettings(saved: unknown): CoachSettings {
     const v = src[d.key];
     if (d.kind === "boolean") {
       if (typeof v === "boolean") (out as any)[d.key] = v;
+    } else if (d.kind === "text") {
+      if (typeof v === "string") (out as any)[d.key] = cleanText(v, d.maxLength ?? 600);
     } else if (d.kind === "choice") {
       if (typeof v === "string" && d.options?.some(o => o.value === v)) (out as any)[d.key] = v;
     } else if (typeof v === "number" && Number.isFinite(v)) {

@@ -18,6 +18,13 @@ describe("alertsOf", () => {
     expect(levelOf(a)).toBe("attention");
   });
 
+  it("a set-up check that carried on with a problem (v0.138.0)", () => {
+    const a = alertsOf({ ...base, adaptations: [{ action: "caveat", situations: ["setup_check"], detail: { station: "standing_front", note: "feet not in the picture" } }] })
+      .find((x) => x.id === "setup_check")!;
+    expect(a.level).toBe("setup");
+    expect(a.detail).toContain("feet not in the picture");
+    expect(alertsOf({ ...base, adaptations: [{ action: "fixed", situations: ["setup_check"], detail: { note: "fixed: too dark" } }] }).some((x) => x.id === "setup_check")).toBe(false);
+  });
   it("v0.136.0: an exercise skipped because Leena couldn't see the patient; tips alone are a set-up note", () => {
     const skip = { action: "skip", exercise: "standing_side_bend_right", situations: ["cant_see"], detail: { name: "Side Bend Right", retry: true, note: "couldn't see them for 45 s" } };
     const a = alertsOf({ ...base, adaptations: [skip] }).find((x) => x.id === "cant_see")!;

@@ -1,0 +1,305 @@
+// ============================================================
+// lib/conductor/goals/setupCheck.ts — the set-up check: can Leena measure this patient here? (v0.138.0)
+// ============================================================
+// The owner, after run A-76586AA2: "I don't think the purpose of calibration is what it is supposed to be. It is
+// supposed to be able to confirm that person is positioned properly, all body parts are visible that is required by the
+// exercise, as the person moves their arm side, up, etc, nothing is being cut from the camera, same for the feet.
+// environment is safe etc. … Calibration should be a setting in the control panel itself on what is the objective of
+// the calibration to begin with". In that run "calibration" was a range check of each arm ("as high as is comfortable…
+// That's your comfortable range today") plus a body scan, said over the placement voice, 81 s before the first rep.
+//
+// This goal replaces both, once per position (station), when the clinic has it on (Coach Lab, "Set-up check"). It
+// checks only what decides whether the camera can measure the exercises, MEASURED from the body points, and says ONE
+// fix for the first thing that fails:
+//   look   "Let me check I can see you properly…" then `LOOK_MS` of frames: every body point the position's exercises
+//          need is seen (ScanQuality), the light (too dark; bright light behind them), the clothing (the points seen,
+//          but only faintly, in good light: a top that blends into the background), and the feet when the position
+//          needs them (standing, or the legs).
+//   sweep  (arm positions) "Reach both arms up high… then out wide… and down": the hands and elbows must stay in the
+//          picture at the top and out wide (a hand past an edge says which way to move). Not a rep, not judged, no
+//          range is recorded: "as far as is comfortable".
+//   fix    the first problem's line, then `FIX_MS` to fix it (and placed again), and that part once more, at most
+//          `retries` times.
+//   done   "All set…", or, out of tries or out of time (`budgetMs`), "I'll do my best with what I can see": the
+//          problems left are its `caveats`, kept for the physio. The patient is never stuck here.
+// Safety (space, a chair on wheels, a walker) is the AI look's (lib/vision), at the same moment, with the clinic's own
+// instructions (Coach Lab `setupLookNotes`). The resting position is taken silently by the rep loop as before.
+// Same shape as ScanGoal (id SCAN, `summaries`, `timeUp`, the scan events), so the screen runs it in the scan's slot.
+// Pure; tested by setupCheck.test.ts.
+// ============================================================
+
+import type { Goal } from "../goal";
+import type { CoachLine, CoachMove, MoveEvent } from "../move";
+import type { SessionState } from "../state";
+import { ScanQuality, type Frame, type ScanSummary } from "@/lib/session/scanQuality";
+import type { ScanGroup } from "@/lib/session/scanPlan";
+import { SCAN } from "./scan";
+import { GLARE_SHARE } from "./setup";
+
+export const LOOK_MS = 2500;
+export const SWEEP_MAX_MS = 14000;   // the sweep's time to happen once asked (said, then done)
+export const ASK_MAX_MS = 9000;      // a step starts by this long after asking, even if the voice is still busy
+export const FIX_MS = 7000;          // after a fix's line, before trying that part again
+export const EDGE = 0.02;            // a point this close to the picture's edge (or past it) is cut off
+export const SEEN = 0.5;
+export const FEET_SHARE = 0.7;       // the ankles seen in this share of the look's frames
+
+export type SetupCheckTune = {
+  /** The arm sweep (positions with arm exercises). */
+  sweep: boolean;
+  /** The feet must be in the picture where the position needs them. */
+  feet: boolean;
+  /** The light: too dark, or bright behind them. */
+  light: boolean;
+  /** Clothing that blends in: the points seen only faintly in good light (mean score under `clothingScore`). */
+  clothing: boolean;
+  clothingScore: number;
+  /** Tries to fix a problem before carrying on with it noted. */
+  retries: number;
+  /** The whole check, at most (then it ends with what is left as caveats). */
+  budgetMs: number;
+};
+export const SETUP_CHECK_DEFAULTS: SetupCheckTune = { sweep: true, feet: true, light: true, clothing: true, clothingScore: 0.7, retries: 1, budgetMs: 30000 };
+
+export type SetupProblem = "not_seen" | "dark" | "backlight" | "clothing" | "feet" | "cut_top" | "cut_left" | "cut_right" | "no_sweep";
+
+export const LOOK_LINE = "Let me check I can see you properly. Stay as you are for a moment.";
+export const SWEEP_LINE = "Now reach both arms up high, as far as is comfortable, then out wide to the sides, and back down.";
+export const SWEEP_AGAIN_LINE = "Once more, please: both arms up high, then out wide, and back down.";
+export const DONE_LINE = "All set, I can see you well.";
+export const CAVEAT_LINE = "Thank you. I'll do my best with what I can see.";
+export const AGAIN_LINE = "Thank you. Let me check again.";
+/** One fix per problem: what to do, in the patient's words (their left and right). */
+export const FIX_LINES: Record<SetupProblem, string> = {
+  not_seen: "I can't quite see all of you. Move back a little, so I can see you from your head to your hips, and your hands.",
+  dark: "It's a little dark for me to see you well. Could you turn on a light in front of you, or open the curtains?",
+  backlight: "There's bright light behind you, which makes you hard to see. Could you close the curtains behind you, or turn so the light is in front of you?",
+  clothing: "It's hard for me to pick out your arms against the background. A top that stands out from the wall behind you would help, or more light in front of you.",
+  feet: "Step back a little, so I can see your feet as well.",
+  cut_top: "Your hands went out of the picture at the top. Step back a little, or tilt the camera up a touch.",
+  // The picture's left is the patient's right (facing the camera, not mirrored).
+  cut_left: "Your right hand went out of the picture. Move a little to your left, into the middle.",
+  cut_right: "Your left hand went out of the picture. Move a little to your right, into the middle.",
+  no_sweep: "",
+};
+/** For the physio. */
+export const PROBLEM_WORDS: Record<SetupProblem, string> = {
+  not_seen: "body points not all seen", dark: "too dark", backlight: "bright light behind them", clothing: "clothing blends into the background",
+  feet: "feet not in the picture", cut_top: "hands cut off at the top when reaching up", cut_left: "right hand cut off when reaching out",
+  cut_right: "left hand cut off when reaching out", no_sweep: "didn't reach up and out (sweep not seen)",
+};
+
+export type SetupCheckOptions = {
+  group: ScanGroup;
+  why: string;
+  aspect?: number;
+  /** The position needs the feet seen (standing, or the legs). */
+  feet?: boolean;
+  tune?: Partial<SetupCheckTune>;
+};
+
+type Phase = "ask_look" | "look" | "ask_sweep" | "sweep" | "fix" | "closing" | "done";
+type Part = "look" | "sweep";
+
+export type SetupCheckReport = { passed: boolean; problems: SetupProblem[]; caveats: SetupProblem[]; tries: number; ms: number; outOfTime: boolean };
+
+const ARM_POINTS = ["left_wrist", "right_wrist", "left_elbow", "right_elbow"];
+
+export class SetupCheckGoal implements Goal {
+  readonly id = SCAN;
+  readonly priority = 55;
+  readonly tune: SetupCheckTune;
+  private phase: Phase = "ask_look";
+  private part: Part = "look";
+  private startedAt: number | null = null;
+  private askedAt = 0;
+  private stepAt = 0;
+  private q: ScanQuality;
+  private ankles = { seen: 0, n: 0 };
+  private glare: number[] = [];
+  private sweep = { up: false, wide: false, cut: null as SetupProblem | null };
+  private results: ScanSummary[] = [];
+  private found: SetupProblem[] = [];
+  private tries = 0;
+  private outOfTime = false;
+  private lastProblems: SetupProblem[] = [];
+  private finishedAt = 0;
+
+  constructor(readonly o: SetupCheckOptions) {
+    this.tune = { ...SETUP_CHECK_DEFAULTS, ...o.tune };
+    this.q = new ScanQuality(o.group, o.why, o.aspect);
+  }
+
+  get summaries(): ScanSummary[] { return this.results; }
+  get stage(): Phase { return this.phase; }
+  private get sweeps() { return this.tune.sweep && this.o.group === "upper"; }
+
+  step(s: SessionState): CoachMove {
+    const move: CoachMove = { holdReps: true, caption: this.caption() };
+    const events: MoveEvent[] = [];
+    this.startedAt ??= s.t;
+    // Out of time: end with what is left.
+    if (this.phase !== "done" && this.phase !== "closing" && s.t - this.startedAt >= this.tune.budgetMs) {
+      this.outOfTime = true;
+      this.close(s.t, move);
+    }
+    switch (this.phase) {
+      case "ask_look": {
+        if (s.held) break;
+        this.askedAt = s.t; this.phase = "look"; this.stepAt = -1;
+        move.say = this.line(this.tries ? AGAIN_LINE : LOOK_LINE, "setup_look", ["look"]);
+        break;
+      }
+      case "look": {
+        if (this.stepAt < 0) {
+          // Look once the ask has been said (the voice quiet), or ASK_MAX_MS on.
+          if (s.voice.busy && s.t - this.askedAt < ASK_MAX_MS) break;
+          this.stepAt = s.t;
+          this.q = new ScanQuality(this.o.group, this.o.why, this.o.aspect);
+          this.ankles = { seen: 0, n: 0 };
+          this.glare = [];
+          events.push({ kind: "scan_start", ms: LOOK_MS, why: this.o.why });
+          break;
+        }
+        if (s.t < this.stepAt + LOOK_MS) {
+          const f = s.scan?.frame ?? null;
+          this.q.addFrame(f);
+          this.q.addLighting(s.scan?.lighting ?? null);
+          if (s.scan?.lighting?.glare !== undefined) this.glare.push(s.scan.lighting.glare);
+          if (f) { this.ankles.n++; if (["left_ankle", "right_ankle"].some((k) => inPicture(f, k))) this.ankles.seen++; }
+          break;
+        }
+        const sum = this.q.summary();
+        this.results.push(sum);
+        const problems = this.lookProblems(sum);
+        events.push({ kind: "scan_end", summary: sum, next: problems.length && this.tries < this.tune.retries ? "retry" : "done" });
+        this.after("look", problems, s.t, move);
+        break;
+      }
+      case "ask_sweep": {
+        if (s.held) break;
+        this.askedAt = s.t; this.phase = "sweep"; this.stepAt = -1;
+        this.sweep = { up: false, wide: false, cut: null };
+        move.say = this.line(this.part === "sweep" && this.tries ? SWEEP_AGAIN_LINE : SWEEP_LINE, "setup_sweep", ["sweep"]);
+        break;
+      }
+      case "sweep": {
+        if (this.stepAt < 0) this.stepAt = this.askedAt;
+        const f = s.scan?.frame ?? null;
+        if (f) this.watchSweep(f);
+        const back = this.sweep.up && this.sweep.wide;
+        if (this.sweep.cut || back || s.t - this.stepAt >= SWEEP_MAX_MS) {
+          const problems: SetupProblem[] = this.sweep.cut ? [this.sweep.cut] : back ? [] : ["no_sweep"];
+          this.after("sweep", problems, s.t, move);
+        }
+        break;
+      }
+      case "fix": {
+        // After the fix's line: a while to fix it, placed again and the voice quiet, then that part once more.
+        if (s.t - this.stepAt >= FIX_MS && s.placed !== false && !s.voice.busy) this.phase = this.part === "look" ? "ask_look" : "ask_sweep";
+        break;
+      }
+      case "closing": {
+        if (!s.voice.busy && s.t > this.finishedAt) this.phase = "done";
+        break;
+      }
+    }
+    if (events.length) move.events = events;
+    return move;
+  }
+
+  /** A step ended: on to the next, a fix, or the end. */
+  private after(part: Part, problems: SetupProblem[], t: number, move: CoachMove) {
+    this.part = part;
+    this.lastProblems = problems;
+    const fixable = problems.filter((p) => FIX_LINES[p]);
+    for (const p of problems) if (!this.found.includes(p)) this.found.push(p);
+    if (fixable.length && this.tries < this.tune.retries) {
+      this.tries++;
+      this.phase = "fix"; this.stepAt = t;
+      move.say = { text: FIX_LINES[fixable[0]], source: "system", kind: `setup_fix_${fixable[0]}` };
+      return;
+    }
+    if (part === "look" && this.sweeps) { this.phase = "ask_sweep"; return; }
+    this.close(t, move);
+  }
+
+  private close(t: number, move: CoachMove) {
+    this.phase = "closing"; this.finishedAt = t;
+    move.say = { text: this.caveats().length ? CAVEAT_LINE : DONE_LINE, source: "system", kind: "setup_done" };
+  }
+
+  private lookProblems(sum: ScanSummary): SetupProblem[] {
+    const out: SetupProblem[] = [];
+    if (this.tune.light && sum.lighting === "dark") out.push("dark");
+    // Bright behind them: the whole picture too bright, or a share of it blown out (a window: run A-635414C9's 6-11%).
+    const glare = this.glare.length ? [...this.glare].sort((a, b) => a - b)[Math.floor(this.glare.length / 2)] : 0;
+    if (this.tune.light && (sum.lighting === "bright" || glare >= GLARE_SHARE)) out.push("backlight");
+    if (sum.visibility === "poor" && !out.includes("dark")) out.push("not_seen");
+    else if (this.tune.clothing && sum.lighting === "good" && sum.seenPct >= 60 && sum.meanScore < this.tune.clothingScore) out.push("clothing");
+    if (this.tune.feet && this.o.feet && this.ankles.n > 0 && this.ankles.seen / this.ankles.n < FEET_SHARE) out.push("feet");
+    return out;
+  }
+
+  /** The hands up high (above the nose) and out wide (well past the shoulders); a hand or elbow at an edge is cut off. */
+  private watchSweep(f: NonNullable<Frame>) {
+    const lm = f.landmarks;
+    const ls = lm.left_shoulder, rs = lm.right_shoulder, nose = lm.nose;
+    if (!ls || !rs) return;
+    const sw = Math.abs(ls.x - rs.x) || 0.1;
+    const mid = (ls.x + rs.x) / 2;
+    const topY = nose && (nose.score ?? 1) >= SEEN ? nose.y : Math.min(ls.y, rs.y) - sw * 0.6;
+    for (const k of ARM_POINTS) {
+      const p = lm[k];
+      if (!p) continue;
+      const edge = p.y <= EDGE ? "cut_top" : p.x <= EDGE ? "cut_left" : p.x >= 1 - EDGE ? "cut_right" : null;
+      // Only while reaching (above the shoulders, or out past them): resting hands at the bottom edge don't count.
+      const reaching = p.y < Math.min(ls.y, rs.y) || Math.abs(p.x - mid) > sw * 1.2;
+      if (edge && reaching && !this.sweep.cut) this.sweep.cut = edge;
+    }
+    const wr = ["left_wrist", "right_wrist"].map((k) => lm[k]).filter((p): p is NonNullable<typeof p> => !!p && (p.score ?? 1) >= SEEN);
+    if (wr.length === 2 && wr.every((p) => p.y < topY)) this.sweep.up = true;
+    if (wr.length === 2 && wr.every((p) => Math.abs(p.x - mid) > sw * 1.3 && p.y < Math.max(ls.y, rs.y) + sw * 0.5)) this.sweep.wide = true;
+  }
+
+  /** The problems still there at the end (the last try's), for the physio. */
+  caveats(): SetupProblem[] {
+    if (this.phase === "ask_look" || (this.phase === "look" && !this.results.length)) return this.outOfTime ? ["not_seen"] : [];
+    return this.lastProblems.filter((p) => p !== "no_sweep" || this.sweeps);
+  }
+
+  report(t: number): SetupCheckReport {
+    const caveats = this.caveats();
+    return { passed: !caveats.length, problems: [...this.found], caveats, tries: this.tries, ms: this.startedAt === null ? 0 : t - this.startedAt, outOfTime: this.outOfTime };
+  }
+
+  done(): boolean { return this.phase === "done"; }
+
+  /** The start's time limit ran out: it ends with what it has. False if already done. */
+  timeUp(): boolean {
+    if (this.phase === "done") return false;
+    this.outOfTime = true;
+    this.phase = "done";
+    return true;
+  }
+
+  outcome(): string {
+    const c = this.caveats();
+    return `${c.length ? `done with ${c.map((p) => PROBLEM_WORDS[p]).join(", ")}` : "all set"}${this.tries ? ` (${this.tries} fix${this.tries > 1 ? "es" : ""} asked)` : ""}${this.outOfTime ? ", out of time" : ""}`;
+  }
+
+  caption(): string {
+    return this.phase === "sweep" || this.phase === "ask_sweep" ? "Reach up high, then out wide"
+      : this.phase === "fix" ? "Let's fix that, then check again" : "Checking I can see you";
+  }
+
+  private line(text: string, kind: string, phases: Phase[]): CoachLine {
+    // Not urgent: it waits for a line being said to end (run A-76586AA2: set-up lines cut each other), up to 8 s.
+    return { text, source: "system", kind, maxWaitMs: 8000, validWhile: () => phases.includes(this.phase) };
+  }
+}
+
+const inPicture = (f: NonNullable<Frame>, k: string) => {
+  const p = f.landmarks[k];
+  return !!p && (p.score ?? 1) >= SEEN && p.x > EDGE && p.x < 1 - EDGE && p.y > EDGE && p.y < 1 - EDGE;
+};

@@ -107,6 +107,12 @@ export function alertsOf(r: AlertInput): Alert[] {
   } else if (blind.some((a) => a.action === "tip")) out.push({ id: "cant_see", level: "setup", icon: "🙈", label: "Hard to see the patient",
     detail: "The camera kept losing the patient for a while, and Leena asked them to change something: " + blind.filter((a) => a.action === "tip").map(note).filter(Boolean).slice(0, 3).join(" · ") });
 
+  // v0.138.0 (lib/conductor/goals/setupCheck.ts): the set-up check carried on with something it couldn't get fixed.
+  const setupLeft = withSit("setup_check").filter((a) => a.action === "caveat");
+  if (setupLeft.length) out.push({ id: "setup_check", level: "setup", icon: "📷", label: "Set-up not ideal",
+    detail: `Leena carried on although ${Array.from(new Set(setupLeft.map(note).filter(Boolean))).join("; ") || "the set-up wasn't ideal"}. Measurements may be less reliable; check the camera set-up with them.`,
+    more: setupLeft.map((a) => (typeof a.detail?.station === "string" ? `${a.detail.station}: ${note(a)}` : note(a))).filter(Boolean) });
+
   const q = cleanQuestionnaire(r.questionnaire);
   const qa = q?.answers ?? {};
   if (qa.pain !== undefined && qa.pain >= PAIN_ATTENTION)

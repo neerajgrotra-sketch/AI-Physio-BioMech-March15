@@ -34,7 +34,7 @@ export type SessionState = {
   /** v0.80.0: placed where the camera can measure (the scan waits for it before scanning again); undefined = yes. */
   placed?: boolean;
   /** v0.80.0: for the scan goal: this frame's body points, and the lighting when the screen sampled it. */
-  scan?: { frame: Frame; lighting: { brightness: number; contrast: number } | null };
+  scan?: { frame: Frame; lighting: { brightness: number; contrast: number; glare?: number } | null };
   /** v0.81.0: for the set-up goal (the first look, the stand question, placement). */
   setup?: SetupInput;
   /** v0.82.0: the fall check's input (the patient's frame, the I'm okay button). */

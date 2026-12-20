@@ -110,3 +110,10 @@ export const LOOK_TOOL = {
     required: ["ok", "issues", "scene", "say", "space"],
   },
 } as const;
+
+/** v0.138.0: LOOK_SYSTEM with the clinic's own instructions (Coach Lab `setupLookNotes`, read on the server from the
+ * session's clinic), as things to check below the fixed rules: they never change the tool or its fields. */
+export function lookSystemWith(notes: string): string {
+  const n = notes.trim();
+  return n ? `${LOOK_SYSTEM}\n\nThe clinic also asks you to check the following. Report anything it raises as a set-up concern in your usual way; it does not change your tool or its fields:\n<clinic_instructions>\n${n.replace(/<\/?clinic_instructions>/gi, "")}\n</clinic_instructions>` : LOOK_SYSTEM;
+}

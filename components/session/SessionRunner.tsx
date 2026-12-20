@@ -51,6 +51,7 @@ import type { ExercisePrescription } from "@/lib/types/exercise";
 import { REST_FIRST_LINE, REST_FIRST_SAY_MS, SCAN_STILL_AGAIN_LINE, SCAN_STILL_LINE } from "@/lib/session/scanHold";
 import { SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lightingOf, scanLine, type ScanSummary } from "@/lib/session/scanQuality";
 import { SCAN, ScanGoal } from "@/lib/conductor/goals/scan";
+import { PROBLEM_WORDS, SetupCheckGoal } from "@/lib/conductor/goals/setupCheck";
 import { StartBudget, type HoldKind } from "@/lib/conductor/startBudget";
 import { FALL, FALL_LINES, FallGoal } from "@/lib/conductor/goals/fall";
 import { STOP, STOP_LINES, STOP_TELL_LINE, StopGoal, type StopChoice } from "@/lib/conductor/goals/stop";
@@ -842,14 +843,16 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const reachDue = () => {
     const p = sessionQueue.getActivePrescription();
     const k = p ? reachKey(p.id ?? "", p.side) : null;
-    return !!k && scanPlanRef.current.needsReach(reachChecksRef.current.length) && coachRef.current.reachCheckOn
+    // v0.138.0: the set-up check replaces the range check (it checks the camera can measure them, not their range).
+    return !!k && scanPlanRef.current.needsReach(reachChecksRef.current.length) && coachRef.current.reachCheckOn && !coachRef.current.setupCheckOn
       && (!runIndexesRef.current || scanPlanRef.current.again) && !flowRef.current.over;
   };
   // v0.63.3 (run A-C6F01AAD: knee reps were counted while the station's scan ran): the reps stand still while a
   // station's scan is due, running, or about to run again after a poor one (lib/session/scanHold.ts).
   // v0.80.0: the scan itself is a conductor goal (lib/conductor/goals/scan.ts): its words, timing, "keep still" and the
   // retry after a poor scan. It holds the reps while it is open (`scanHeld`); the screen draws it and keeps the results.
-  const scanGoalRef = useRef<ScanGoal | null>(null);
+  // v0.138.0: or the set-up check (lib/conductor/goals/setupCheck.ts) in its place, when the Coach Lab has it on.
+  const scanGoalRef = useRef<ScanGoal | SetupCheckGoal | null>(null);
   // v0.82.0 (S4, the owner's decision 4): a possible fall (lib/safety/fallWatch.ts) opens the fall check
   // (lib/conductor/goals/fall.ts): Leena asks if they're all right, the reps wait, the screen shows FallCheckCard.
   const fallWatchRef = useRef(new FallWatch());
@@ -871,12 +874,24 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const restSaidAtRef = useRef(0);
   /** The station's scan is still to come for the current exercise (placed, no quick check covering it). */
   const stationScanDue = () => {
-    if (!coachRef.current.bodyScanOn || !framingIntelligence.prerequisiteResultRef.current.allMet || flowRef.current.over) return false;
+    if ((!coachRef.current.bodyScanOn && !coachRef.current.setupCheckOn) || !framingIntelligence.prerequisiteResultRef.current.allMet || flowRef.current.over) return false;
     const p = sessionQueue.getActivePrescription();
     if (!p) return false;
     const key = scanKeyOf(p.id ?? "", p.station);
     if (!scanGroupOf(p.id ?? "") || !key || !scanPlanRef.current.needsScan(key)) return false;
     return !(reachKey(p.id ?? "", p.side) && reachDue());
+  };
+  /** v0.138.0: the set-up check's result: logged, and anything left kept for the physio (the results' alerts). */
+  const noteSetupCheck = (g: SetupCheckGoal) => {
+    const r = g.report(Date.now());
+    writeDebugLog(r.passed ? "success" : "warning", "SETUP CHECK", `${g.outcome()} in ${(r.ms / 1000).toFixed(1)} s`);
+    if (r.passed && !r.problems.length) return;
+    const p = sessionQueue.getActivePrescription();
+    const qi = sessionQueue.getActiveQueueIndex();
+    const note = r.passed ? `fixed: ${r.problems.map((k) => PROBLEM_WORDS[k]).join(", ")}` : r.caveats.map((k) => PROBLEM_WORDS[k]).join(", ");
+    brainRef.current.adaptations.push({ at: new Date().toISOString(), exercise: p?.id ?? "", index: ledgerRef.current.current?.index ?? qi,
+      situations: ["setup_check"], action: r.passed ? "fixed" : "caveat", detail: { ...r, station: p?.station ?? null, note },
+      say: null, why: r.outOfTime ? "the set-up check ran out of time" : "the set-up check" } as any);
   };
   /** v0.55.0: one line of "What Leena learned" (logged as LEARNED). */
   const learn = (kind: LearnedKind, text: string) => {
@@ -912,7 +927,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     if (c.kind === "recheck" && !midSet) {
       if (c.line) voice.say({ source: "system", text: c.line });
       const arm = reachOf(p.id) !== null;
-      if (arm && reachChecksRef.current.length && coachRef.current.reachCheckOn) {
+      if (arm && reachChecksRef.current.length && coachRef.current.reachCheckOn && !coachRef.current.setupCheckOn) {
         scanPlanRef.current.recheckArms();
         inferenceLoop.setRepHold(true);
       } else {
@@ -1984,7 +1999,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // The body scan, once per body group (v0.31.0): when the patient is placed for the group's first exercise (arm
   // exercises: during the one quick check instead), and again after a long time away or a poor scan.
   useEffect(() => {
-    if (!framingIntelligence.prerequisiteResult.allMet || !coach.bodyScanOn) return;
+    if (!framingIntelligence.prerequisiteResult.allMet || (!coach.bodyScanOn && !coach.setupCheckOn)) return;
     if (sessionPhase !== "running" && sessionPhase !== "framing" && sessionPhase !== "confirmed") return;
     const p = sessionQueue.getActivePrescription();
     if (!p) return;
@@ -1993,6 +2008,18 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     if (!g || !key || !scanPlanRef.current.needsScan(key) || reachRef.current || scanQRef.current || conductorRef.current.has(SCAN)) return;
     if (reachKey(p.id ?? "", p.side) && reachDue()) return; // scanned during the quick check
     scanPlanRef.current.markScanned(key);
+    // v0.138.0: the set-up check, once per position: can the camera measure them here (lib/conductor/goals/setupCheck.ts).
+    if (coach.setupCheckOn) {
+      scanGoalRef.current = new SetupCheckGoal({
+        group: g, why: `placed, ${key} (exercise ${sessionQueue.queueIndex + 1})`, aspect: videoAspect(),
+        feet: g === "lower" || /stand/i.test(key),
+        tune: { sweep: coach.setupSweepOn, feet: coach.setupFeetOn, light: coach.setupLightOn, clothing: coach.setupClothingOn,
+          clothingScore: coach.setupClothingScore, retries: coach.setupRetries, budgetMs: coach.setupBudgetSeconds * 1000 },
+      });
+      writeDebugLog("info", "SETUP CHECK", `started: ${key} (${g}), exercise ${sessionQueue.queueIndex + 1}`);
+      conductorRef.current.open(scanGoalRef.current);
+      return;
+    }
     // v0.80.0: the conductor runs it (asks, scans once asked, "keep still", a poor scan's advice and one more try).
     scanGoalRef.current = new ScanGoal({
       group: g, why: `placed, ${key} (exercise ${sessionQueue.queueIndex + 1})`, ms: SCAN_MS, aspect: videoAspect(),
@@ -3506,7 +3533,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
               if (ev.why.startsWith("again, kept still")) writeDebugLog("info", "SCAN", "moved during the scan: scanning again");
               const k = pS ? scanKeyOf(pS.id ?? "", pS.station) : null;
               if (k) scanPlanRef.current.markScanned(k);
-              showScan(ev.ms);
+              if (coachRef.current.bodyScanOn) showScan(ev.ms);
             } else if (ev.kind === "scan_end") {
               const sum = ev.summary;
               scanResultsRef.current = [...scanResultsRef.current, { ...sum, at: new Date().toISOString() }].slice(-20);
@@ -3520,6 +3547,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
         }
         // The goal reached: the reps open, and the exercise's intro (held for it) is given now (v0.63.3).
         if (scanGoalRef.current && !conductorRef.current.has(SCAN)) {
+          const sc = scanGoalRef.current;
+          if (sc instanceof SetupCheckGoal) noteSetupCheck(sc);
           scanGoalRef.current = null;
           ghostReadyStartRef.current = performance.now();
           narratorRef.current.reset();
@@ -3964,7 +3993,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
         const nChecks = reachChecksRef.current.length;
         const again = scanPlanRef.current.again;
         if (!reachRef.current && pR && keyR && nChecks &&
-            coachRef.current.reachCheckOn && (!runIndexesRef.current || again) && scanPlanRef.current.needsReach(nChecks) &&
+            coachRef.current.reachCheckOn && !coachRef.current.setupCheckOn && (!runIndexesRef.current || again) && scanPlanRef.current.needsReach(nChecks) &&
             (ghostRepCountRef.current === 0 || again) && ghostPhaseInfRef.current === "ready" && inferenceLoop.isCalibrated()) {
           const index = scanPlanRef.current.nextReach(nChecks)!;
           // v0.121.0: the movement of the exercise it runs in (a re-check in Left Arm Out is out to the side).
