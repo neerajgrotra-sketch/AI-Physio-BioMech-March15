@@ -7,7 +7,7 @@
 import { bendArmOk, armUpLine } from "@/lib/exercises/bendArm";
 import { stallLine, type StallEvent } from "@/lib/session/stallWatch";
 import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
-import { easeLine, switchLine, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
+import { easeLine, switchLine, armEaseLine, ARM_FLOOR, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { BREATHER_MS, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
 import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
@@ -136,6 +136,7 @@ import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSessi
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
 import { COACH, COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor, setCoach } from "@/lib/coach/leena";
+import { cameraWords, fallbackGreeting, greetingOk, greetingPrompt, openingPoint } from "@/lib/coach/opening";
 import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog, resetVariety, setVoiceGender } from "@/lib/voice/voice";
 import { allVariantLines } from "@/lib/voice/lineVariants";
 import type { VoiceStage } from "@/lib/voice/director";
@@ -1467,17 +1468,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     // patient; she only says she is turning it on to see them (the outline comes once she knows how they sit or stand).
     // v0.48.0: a volume tip first for a patient who is hard of hearing (the Brief's communication needs).
     const tip = brief?.patient.communication ? hearingTip(brief.patient.communication) : null;
-    return (tip ? tip + " " : "") + (setupPlan.say && !capture ? setupPlan.say + " " : "") + (full
-      ? "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise. Make sure there's room for all of you, head to feet."
-      : "Now I'll turn on your camera. First, I need to make sure I can see you properly, so I can guide you through each exercise.")
-      // v0.56.0: Leena's look (said once, as the camera comes on).
-      + (coach.visionOn && !capture ? " I'll also take a quick look at your set-up." : "")
-      // v0.69.0: filmed for their physio (they consented); said once, as the camera comes on.
-      + (sessionVideo && !capture ? " As you agreed, I'll record a video of your exercises for your physio." : "")
-      // v0.83.0: the stop signal, told once as the camera comes on.
-      + (coach.stopSignalOn && !capture ? " " + STOP_TELL_LINE : "")
-      // v0.102.0 (docs/LEENA.md M1): set up the way they did last time (now part of the set-up plan, v0.103.0).
-      + (setupPlan.remembered && !capture ? " Setting up the way you did last time will make it quicker." : "");
+    // v0.128.0 (lib/coach/opening.ts cameraWords, run A-E8A38423: the opening ran over a minute): only what they need
+    // now. The look at the set-up and "set up the way you did last time" are no longer said here.
+    return cameraWords({ full, hearing: tip, setup: setupPlan.say && !capture ? setupPlan.say : null,
+      video: !!sessionVideo && !capture, stop: coach.stopSignalOn && !capture ? STOP_TELL_LINE : null });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [combinedQueue, coach.visionOn, sessionVideo, coach.stopSignalOn, setupPlan]);
   useEffect(() => {
@@ -1800,6 +1794,16 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     if (ev.kind === "switch") {
       writeDebugLog("info", "BEND", `Switched to the ${ev.to} (target ${ev.target}°)`);
       sayInSet({ kind: "again", text: switchLine(ev.to), tag: "switch", maxWaitMs: 6000 }, { source: "coach", text: switchLine(ev.to), maxWaitMs: 6000 });
+      return;
+    }
+    if (ev.kind === "armEase") {
+      // v0.128.0 (lib/exercises/sideBendFlow.ts easedOver): the hand over the head eased to where this patient reaches.
+      writeDebugLog("info", "BEND", `Eased the arm over the head ${ev.from} -> ${ev.to} (the hand usually at ${ev.usual} at the top, ease ${ev.n})`);
+      const cur = ledgerRef.current.current;
+      brainRef.current.adaptations.push({ at: new Date(Date.now()).toISOString(), exercise: slug, index: cur?.index ?? 0, situations: ["stopped_short"], action: "ease",
+        detail: { note: `the reaching hand kept dipping under the over-the-head line (usually ${ev.usual} torso lengths over the nose, line ${ev.from}), so the line was eased to ${ev.to} (never under ${ARM_FLOOR})` },
+        say: armEaseLine(ev.n), why: "the arm over the head on a side bend, missed" });
+      sayInSet({ kind: "praise", text: armEaseLine(ev.n), tag: "armEase", maxWaitMs: 4000 }, { source: "rep", text: armEaseLine(ev.n), maxWaitMs: 4000 });
       return;
     }
     writeDebugLog("info", "BEND", `Eased the ${ev.side} target ${ev.from}° -> ${ev.to}° (reached ${ev.peak}°, physio's ${ev.base}°, ease ${ev.n})`);
@@ -2971,60 +2975,29 @@ The app does not record pain or symptoms: never state that pain was or was not r
 
     // Build greeting text
     const firstName = patientName ? patientName.split(" ")[0] : "there";
-    const hour = new Date().getHours();
-    const timeOfDay = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
-    const exerciseNames = combinedQueue.map(q => q.prescription.name).join(", ");
-    const firstExerciseName = combinedQueue[0].prescription.name;
 
-    // Previous session context
-    let prevContext = "This is your first session — welcome.";
-    if (previousSession) {
-      const score = previousSession.mobilityScore;
-      prevContext = `Last session was "${previousSession.sessionTitle}" with a mobility score of ${score} out of 100.`;
-    }
-    // v0.23.0: what the coach remembers (lib/patient/history.ts). A streak is celebrated briefly;
-    // a long gap is welcomed back gently, without guilt.
-    if (patientHistory.sessions) {
-      prevContext += ` ${historyFacts(patientHistory, combinedQueue.map((q) => q.prescription.id)).join(" ")}` +
-        " If they are on a streak, mention it in a few words. If it has been more than a week, welcome them back warmly and without guilt. Never say degrees.";
-    }
-    if (repeatRound) prevContext += ` ${repeatFact(repeatRound)}`;
-
-    // Framing instruction for first exercise
-    const firstPrescription = combinedQueue[0].prescription;
-    const coverage = (firstPrescription as any)?.framing?.requiredCoverage ?? "upper_body";
-    const framingHint = coverage === "full_body"
-      ? `For ${firstExerciseName}, I'll need to see your full body — head to feet.`
-      : coverage === "torso_and_hips"
-      ? `For ${firstExerciseName}, I'll need to see from your head to your knees.`
-      : `For ${firstExerciseName}, I'll need to see your upper body clearly.`;
-
-    // Generate greeting via Claude
+    // v0.128.0 (lib/coach/opening.ts, run A-E8A38423, the owner: "sometimes it makes no sense how she starts"): ONE
+    // thing from earlier sessions, today's exercises in everyday words, no question she can't hear the answer to; the
+    // AI's words are checked, else a fixed line.
+    const point = openingPoint(patientHistory.sessions ? patientHistory : null, repeatRound ?? null);
+    const slugsToday = combinedQueue.map((q) => q.prescription.id ?? "");
+    const fallback = fallbackGreeting(point, slugsToday);
     let greetingText: string;
     try {
+      const pr = greetingPrompt({ coach: COACH_NAME, opener: openerLine, point, slugs: slugsToday, goal: brief?.patient.goal ?? null });
       const resp = await fetch("/api/coach", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          system: `You are ${COACH_NAME}, a warm, friendly physiotherapist coaching ${firstName} live, face to face, by voice. You have just said: "${openerLine}" Carry on talking to them like a real person, not reading a script: relaxed, contractions, plain everyday words, a little personality. At most two short spoken sentences (35 words in all). Do NOT say hello, good ${timeOfDay}, your name or theirs again. Do not read out exercise names as written: say what they will do in everyday words (e.g. "a few gentle raises with your right arm"). No markdown, no lists, no degrees. Do not mention the camera or positioning: that is said after you.`,
-          messages: [{
-            role: "user",
-            content: `Generate a greeting for:
-- Patient: ${firstName}
-- Time of day: ${timeOfDay}
-- Today's exercises: ${exerciseNames}
-- Previous session: ${prevContext}
-${brief?.patient.goal ? `- Their own goal (from their physio): "${brief.patient.goal}". You may link today to it in a few words.\n` : ""}
-At most two short natural spoken sentences. No lists.`
-          }]
-        })
+        body: JSON.stringify({ system: pr.system, messages: [{ role: "user", content: pr.user }] }),
       });
       const data = await resp.json();
-      greetingText = data.text || (data.content?.[0]?.text ?? `Today we'll work through ${exerciseNames}.`);
+      const ai = String(data.text || (data.content?.[0]?.text ?? "")).replace(/\s+/g, " ").trim();
+      if (greetingOk(ai, [firstName === "there" ? "" : firstName, COACH_NAME])) greetingText = ai;
+      else { greetingText = fallback; writeDebugLog("warning", "GREETING", `The AI's greeting wasn't said (a question, too long, a name or a list): "${ai.slice(0, 160)}"`); }
     } catch {
-      greetingText = `Today we'll work through ${exerciseNames}.`;
+      greetingText = fallback;
     }
-    void framingHint;
+    writeDebugLog("info", "GREETING", `About earlier sessions: ${point.kind} (${point.fact})`);
     // Always end with what happens next, in fixed words (v0.25.1).
     greetingText = `${greetingText.trim()} ${cameraLine}`;
 

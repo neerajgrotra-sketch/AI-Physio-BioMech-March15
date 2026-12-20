@@ -35,8 +35,13 @@ describe("v0.124.0 side bends: the arm up and over the head", () => {
   it.runIf(existsSync(`${dir}/${owner}`))("the run's hand-by-the-ear side bends no longer count with the tick", () => {
     const before = run(owner, false), after = run(owner, true);
     expect(counted(before)).toBe(6);
-    expect(counted(after)).toBe(0);
+    // v0.128.0: the first ones are missed and coached; then Leena eases the line once, out loud and logged
+    // (lib/exercises/sideBendFlow.ts easedOver, never under ARM_FLOOR), and the later ones may count.
     expect(formMisses(after)).toBeGreaterThan(0);
+    expect(counted(after)).toBeLessThan(counted(before));
+    const ease = after.bends.find((b) => b.kind === "armEase");
+    expect(ease).toBeTruthy();
+    for (const e of after.events.filter((x) => x.kind === "rep")) expect(e.t).toBeGreaterThan(ease!.t);
   }, 60000);
 
   const full = "A-80B599BE-6-standing_side_bend_right.json.gz";

@@ -186,7 +186,7 @@ export function replay(
       const st = restSettle.update(now, rep.phase, out.activeMetricValue, p);
       if (st) { applySettled(p, st); settles.push({ t: now, rest: st.rest, finish: st.finish, start: st.start }); }
     }
-    for (const e of bendFlow.update(rep, p, out.activeMetricValue)) bends.push({ ...e, t: now });
+    for (const e of bendFlow.update(rep, p, out.activeMetricValue, f, now)) bends.push({ ...e, t: now });
     for (const e of struggle.update(rep, p, out.activeMetricValue, now)) struggles.push({ ...e, t: now });
     metric.push(out.activeMetricValue);
     opts.onFrame?.(i, f, { now, calibrated, positioned: positioned(i), metric: out.activeMetricValue, p });

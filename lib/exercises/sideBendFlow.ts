@@ -13,9 +13,20 @@
 // target half way toward what they reached, never below `FLOOR` of the physio's target nor within 2° of the
 // start line, at most `MAX_EASES` times per side. Leena encourages ("lean a little bit more"); the screen logs
 // it as an adaptation for the physio.
+//
+// v0.128.0 (run A-E8A38423, the owner: "patient struggle to meet the exercise and leena could not make adjustments"):
+// the arm over the head eases too. The lean target was eased twice, but the reaching hand, held 0.4-0.7 torso lengths
+// over the head against the 0.55 line, kept dipping under it: "Reach your left arm up and over your head" ten times,
+// holds broken and missed for form. A missed attempt during which the hand was under the line for `ARM_LOW_MS` at the
+// top lowers the line (`easedOver`) to a little under where the hand usually was (`ARM_MARGIN`), by at least
+// `ARM_STEP`, never under `ARM_FLOOR`, so once in practice (the run before's hand-by-the-ear reaches sat about 0.5 too:
+// the first ones are still missed and coached; easing is said out loud and logged for the physio, never silent). Not
+// when the clinic allows no easing (easeFloorPct 100). Leena says so (`armEaseLine`).
 // ============================================================
 
 import { formOf } from "@/lib/interpreter/formSettings";
+import { OVER_HEAD, overHeadOf } from "@/lib/exercises/bendArm";
+import type { MovementFeatures } from "@/lib/types/movement";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { RuntimeRepState } from "@/lib/engine/runtimeTypes";
 
@@ -27,6 +38,10 @@ export const EASE_SHARE = 0.5;   // half way from the target toward the peak rea
 export const MAX_EASES = 2;      // per side, per exercise
 export const REAL_TRY = 0.5;     // the peak got at least half way from the start line to the target
 export const MIN_STEP = 0.5;     // smaller changes aren't worth it
+export const ARM_FLOOR = 0.4;    // the hand still over the head (torso lengths above the nose)
+export const ARM_MARGIN = 0.1;   // under the hand's usual height at the top
+export const ARM_STEP = 0.1;     // each ease lowers the line at least this much
+export const ARM_LOW_MS = 500;   // under the line this long at the top for the miss to be about the arm
 
 export const isSideBend = (slug: string | null | undefined) => !!slug && slug.startsWith("standing_side_bend");
 export const isAlternating = (slug: string | null | undefined) => slug === ALTERNATING_SLUG;
@@ -35,7 +50,8 @@ export const otherSide = (s: BendSide): BendSide => (s === "left" ? "right" : "l
 
 export type SideBendEvent =
   | { kind: "ease"; side: BendSide; from: number; to: number; peak: number; base: number; n: number }
-  | { kind: "switch"; to: BendSide; target: number };
+  | { kind: "switch"; to: BendSide; target: number }
+  | { kind: "armEase"; from: number; to: number; usual: number; n: number };
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
@@ -46,6 +62,12 @@ export function easedTarget(target: number, base: number, start: number, peak: n
   const floor = Math.max(floorShare * base, start + 2);
   const to = r1(Math.max(floor, target - EASE_SHARE * (target - peak)));
   return target - to >= MIN_STEP ? to : null;
+}
+
+/** v0.128.0: where a missed attempt with the hand usually at `usual` puts the over-the-head line, or null to leave it. */
+export function easedOver(line: number, usual: number): number | null {
+  const to = Math.round(Math.max(ARM_FLOOR, Math.min(line - ARM_STEP, usual - ARM_MARGIN)) * 100) / 100;
+  return line - to >= ARM_STEP / 2 ? to : null;
 }
 
 /** Point a side bend prescription at one side (in place). */
@@ -63,6 +85,10 @@ export class SideBendFlow {
   private eases: Record<BendSide, number> = { left: 0, right: 0 };
   private peak: number | null = null;
   private switchDue = false;
+  private armEases = 0;
+  private arm: number[] = [];
+  private armLowMs = 0;
+  private lastT: number | null = null;
 
   private readonly p: ExercisePrescription;
 
@@ -82,10 +108,33 @@ export class SideBendFlow {
   easesFor(s: BendSide) { return this.eases[s]; }
 
   /** One frame, after the rep state machine. May change `p` in place; returns what happened. */
-  update(rep: RuntimeRepState, p: ExercisePrescription, metric: number | null): SideBendEvent[] {
+  update(rep: RuntimeRepState, p: ExercisePrescription, metric: number | null,
+    f?: Pick<MovementFeatures, "leftWristOverHead" | "rightWristOverHead"> | null, now?: number): SideBendEvent[] {
     if (!isSideBend(p.id)) return [];
     const out: SideBendEvent[] = [];
     const side = (p.side === "right" ? "right" : "left") as BendSide;
+    // v0.128.0: the reaching hand at the top of this attempt (only when the exercise checks it is over the head).
+    const form = formOf(p);
+    const dt = now === undefined || this.lastT === null ? 0 : Math.max(0, Math.min(200, now - this.lastT));
+    if (now !== undefined) this.lastT = now;
+    if (form.bendArmOver && f && (rep.phase === "top" || rep.phase === "holding")) {
+      const v = overHeadOf(f, side);
+      if (v !== null) {
+        this.arm.push(v);
+        if (v < (form.bendOverMin ?? OVER_HEAD)) this.armLowMs += dt;
+      }
+    }
+    if (rep.justFailedRep && form.bendArmOver && form.easeFloorPct < 100 && this.armLowMs >= ARM_LOW_MS && this.arm.length >= 3 && this.armEases < MAX_EASES) {
+      const sorted = [...this.arm].sort((a, b) => a - b);
+      const usual = sorted[Math.floor(sorted.length / 2)];
+      const from = form.bendOverMin ?? OVER_HEAD;
+      const to = easedOver(from, usual);
+      if (to !== null) {
+        this.armEases += 1;
+        p.form = { ...form, bendOverMin: to };
+        out.push({ kind: "armEase", from, to, usual: Math.round(usual * 100) / 100, n: this.armEases });
+      }
+    }
     if (rep.phase === "lifting" || rep.phase === "top" || rep.phase === "holding") {
       if (metric !== null && Number.isFinite(metric)) this.peak = this.peak === null ? metric : Math.max(this.peak, metric);
     }
@@ -101,7 +150,7 @@ export class SideBendFlow {
       }
     }
     if (rep.justCompletedRep || rep.justFailedRep) {
-      this.peak = null;
+      this.peak = null; this.arm = []; this.armLowMs = 0;
       if (isAlternating(p.id) && rep.phase !== "complete") this.switchDue = true;
     }
     if (this.switchDue && rep.phase === "ready" && !rep.justCompletedRep) {
@@ -122,10 +171,18 @@ export function easeLine(side: BendSide, n: number): string {
     : `Nearly there. Just bend a little bit more to your ${side}, as far as is comfortable.`;
 }
 
+/** v0.128.0: what Leena says when she eases the arm over the head. */
+export function armEaseLine(n: number): string {
+  return n === 1
+    ? "That's a good reach. Keep your hand up over your head, as high as is comfortable; it doesn't need to go any further."
+    : "That's fine. Keep that hand over your head while you lean, and hold it there.";
+}
+
 /** What Leena says as the alternating exercise switches side. */
 export const switchLine = (to: BendSide) => `Now lean to your ${to}.`;
 
 /** The lines to make ahead. */
 export const SIDE_BEND_LINES = [
   easeLine("left", 1), easeLine("left", 2), easeLine("right", 1), easeLine("right", 2), switchLine("left"), switchLine("right"),
+  armEaseLine(1), armEaseLine(2),
 ];

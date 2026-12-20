@@ -15,6 +15,8 @@
  */
 export type CoachId = "leena" | "shawn";
 export type CoachPerson = { id: CoachId; name: string; character: "woman" | "man"; gender: "female" | "male" };
+import { openerWords } from "@/lib/coach/opening";
+
 export const COACHES: Record<CoachId, CoachPerson> = {
   leena: { id: "leena", name: "Leena", character: "woman", gender: "female" },
   shawn: { id: "shawn", name: "Shawn", character: "man", gender: "male" },
@@ -97,11 +99,8 @@ export function sentenceAt(text: string, pos: number): string {
 
 /** The opener said the moment Begin is pressed: she introduces herself the first time, says her name after. */
 export function openerFor(firstName: string, hour: number, firstSession: boolean): string {
-  const tod = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
-  const hi = `Good ${tod}${firstName ? `, ${firstName}` : ""}!`;
-  return firstSession
-    ? `${hi} I'm ${COACH_NAME}, your coach. Give me a moment to get your session ready.`
-    : `${hi} It's ${COACH_NAME}. Give me a moment to get your session ready.`;
+  // v0.128.0: a patient who shares her name doesn't hear "Good evening, Leena! It's Leena." (lib/coach/opening.ts).
+  return openerWords(firstName, COACH_NAME, hour, firstSession);
 }
 
 // ── v0.30.0 (the owner: "show her hand and say no no", "clap or yay and jump with arms up") ─────────────────────
