@@ -8,6 +8,7 @@ import { bendArmOk, armUpLine } from "@/lib/exercises/bendArm";
 import { stallLine, type StallEvent } from "@/lib/session/stallWatch";
 import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
 import { easeLine, switchLine, armEaseLine, ARM_FLOOR, SIDE_BEND_LINES, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
+import { uprightOk } from "@/lib/interpreter/upright";
 import { tuneOf, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
 import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
@@ -1393,6 +1394,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         // v0.133.0: the struggle numbers (Coach Lab, "When a patient struggles").
         struggleStallMs: c.struggleStallSeconds * 1000, struggleMaxEases: c.struggleMaxEases, breatherMs: c.struggleBreatherSeconds * 1000,
         struggleFewerAfter: c.struggleFewerAfter, struggleMaxFewer: c.struggleMaxFewer, struggleMoveOnAfter: c.struggleMoveOnAfter,
+        // v0.135.0: arm raises need the body upright (Coach Lab; off: not judged).
+        ...(c.uprightOn ? { uprightTiltDeg: c.uprightTiltDeg, uprightLeanDeg: c.uprightLeanDeg } : {}),
         forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
     }
   };
@@ -4254,6 +4257,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
             : movementOf(ghostSlugRef.current) === "standing_side_bend" && feats
               ? bendArmOk(feats, sd, formOf(sessionQueue.getActivePrescription())) === false : null,
           wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
+          // v0.135.0: the body leaning or the shoulders tilted in an arm raise (lib/interpreter/upright.ts).
+          notUpright: (flexion || abduction) && feats ? (() => { const u = uprightOk(feats, formOf(sessionQueue.getActivePrescription())); return u === null ? null : !u; })() : null,
           side: p?.side === "both" ? "both" : sd,
           // v0.122.0 (rulebook R2): the exercise's rule says the coach's movement.
           movement: ruleFor(ghostSlugRef.current)?.coach ?? "forward",

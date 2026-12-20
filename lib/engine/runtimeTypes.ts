@@ -54,7 +54,7 @@ export type RuntimeRepState = {
   /** Hold time banked before a form slip paused it (resumes, doesn't restart). */
   heldBeforeSlipMs?: number | null;
   /** Which form problem kept the hold from running: out to the side, or a bent elbow. */
-  badFormKind?: "plane" | "elbow" | "arm" | null;
+  badFormKind?: "plane" | "elbow" | "arm" | "upright" | null;
   /** Plane readings while this lift climbed through mid-range (lib/interpreter/liftPath.ts). */
   liftPath?: number[];
   /** v0.19.1: a steady higher reading of the other arm, becoming its new rest (restEstimate.ts). */

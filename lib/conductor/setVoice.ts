@@ -271,7 +271,7 @@ export function repCueOf(k: string | null): { kind: SetKind; phases?: readonly R
     // said while the hold is still running inside its grace (phase holding; the rep may yet count). Once the hold
     // pauses for it the phase is top, and it is said.
     case "plane": return { kind: "correction", phases: ["ready", "lifting", "top"] };
-    case "straight": case "both": return { kind: "cue", phases: ["lifting", "top"] };
+    case "straight": case "both": case "upright": return { kind: "cue", phases: ["lifting", "top"] };
     case "better": return { kind: "cue", phases: ["lifting", "top", "holding"] };
     case "higher": return { kind: "cue", phases: ["lifting", "top"] };
     case "down": return { kind: "cue", phases: ["top", "holding", "lowering"] };
