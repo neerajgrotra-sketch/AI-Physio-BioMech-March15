@@ -33,6 +33,7 @@ import { voice } from "@/lib/voice/voice";
 import { createPoseSource } from "@/lib/pose/createPoseDetector";
 import type { PoseSource } from "@/lib/pose/multiPoseDetector";
 import { PersonLock, lockLine, type LockState, type AskWhy } from "@/lib/people/personLock";
+import { SeeWatch, neededForSlug, type SeeEvent, type SeeTune } from "@/lib/session/seeWatch";
 import { StallWatch, healthLine, type HoldReason, type StallEvent } from "@/lib/session/stallWatch";
 import { StuckExplainer, type Explain } from "@/lib/session/stuckExplain";
 import { normalizePoseFrame } from "@/lib/pose/normalizePoseFrame";
@@ -354,6 +355,9 @@ export function useInferenceLoop() {
   const recordOnRef = useRef(false);
   const recordCtxRef = useRef<{ sessionId: string | null; index: () => number }>({ sessionId: null, index: () => 0 });
   const recorderRef = useRef<Recorder | null>(null);
+  // v0.136.0: whether the camera can follow the patient in the exercise under way (lib/session/seeWatch.ts); its events
+  // wait for the screen (`takeSeeEvents`), which speaks, skips and records them.
+  const seeRef = useRef({ watch: new SeeWatch(), slug: null as string | null, light: null as number | null, events: [] as SeeEvent[], tune: null as Partial<SeeTune> | null });
   const recordingsRef = useRef<Recording[]>([]);
   const MAX_REC_FRAMES = 40000; // ~20 minutes at 30 fps: a long exercise stops recording, not the session
   const closeRecording = () => {
@@ -753,6 +757,17 @@ export function useInferenceLoop() {
               }
             }
 
+            // ── v0.136.0: can the camera follow them? The same signals the recording keeps (placed, reps open, not
+            // paused; a slip: the person check unsure with nobody else in view). ──
+            {
+              const sw = seeRef.current, slug = activePrescription.id ?? "";
+              if (sw.slug !== slug) { sw.slug = slug; sw.watch.reset(sw.tune ?? undefined); sw.events = []; }
+              const active = positioned && !repHoldRef.current && frozenRef.current === null && prevPhaseRef.current !== "complete";
+              for (const e of sw.watch.update({ t: nowMs, active, lm: normalized.personDetected ? normalized.landmarks : null,
+                slip: peopleUnsure && lock.others === 0, needed: neededForSlug(slug), brightness: sw.light }))
+                sw.events.push(e);
+            }
+
             const currentPhase = output.repState.phase;
             const prevPhase = prevPhaseRef.current;
 
@@ -1107,7 +1122,17 @@ export function useInferenceLoop() {
     takePeopleLog: (): string[] => peopleLogRef.current.splice(0),
     /** A new session: forget the locked patient. */
     /** v0.123.2: a change of position: the patient's build is learned again there (lib/people/personLock.ts). */
-    newPosition: () => personLockRef.current.newPosition(),
+    newPosition: () => { personLockRef.current.newPosition(); seeRef.current.watch.newPosition(); },
+    /** v0.136.0: trouble seeing the patient (lib/session/seeWatch.ts): the events since the last call. */
+    takeSeeEvents: (): SeeEvent[] => seeRef.current.events.splice(0),
+    /** v0.136.0: the picture's brightness now (0-255), for the "turn on a light" tip. */
+    setSeeLight: (b: number | null) => { seeRef.current.light = b; },
+    /** v0.136.0: the Coach Lab's tip and skip timings; from the next exercise (or `restart`). */
+    setSeeTune: (t: Partial<SeeTune>) => { seeRef.current.tune = t; },
+    /** v0.136.0: watch the exercise under way afresh (a retry at the end of the session). */
+    resetSee: () => { const sw = seeRef.current; sw.watch.reset(sw.tune ?? undefined); sw.events = []; },
+    /** v0.136.0: seconds the camera couldn't follow the patient in this exercise so far. */
+    seeLostMs: () => seeRef.current.watch.lost,
     /** v0.126.0: this exercise's health line (lib/session/stallWatch.ts healthLine), or null. */
     healthLine: () => healthLine(stallRef.current.watch.totals(), stallRef.current.watch.triedTotals()),
     resetPeople: () => { personLockRef.current.reset(); peopleRef.current = { state: "none", others: 0, since: 0, asking: null, chosenAt: 0 }; },

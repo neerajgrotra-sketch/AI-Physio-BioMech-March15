@@ -18,6 +18,15 @@ describe("alertsOf", () => {
     expect(levelOf(a)).toBe("attention");
   });
 
+  it("v0.136.0: an exercise skipped because Leena couldn't see the patient; tips alone are a set-up note", () => {
+    const skip = { action: "skip", exercise: "standing_side_bend_right", situations: ["cant_see"], detail: { name: "Side Bend Right", retry: true, note: "couldn't see them for 45 s" } };
+    const a = alertsOf({ ...base, adaptations: [skip] }).find((x) => x.id === "cant_see")!;
+    expect(a).toMatchObject({ level: "attention", label: "Skipped: couldn't see" });
+    expect(a.detail).toMatch(/count Side Bend Right, so she skipped it \(and tried it once more at the end\)/);
+    const tip = alertsOf({ ...base, adaptations: [{ action: "tip", situations: ["cant_see"], detail: { note: "asked them to step away from what's on their right" } }] });
+    expect(tip.find((x) => x.id === "cant_see")).toMatchObject({ level: "setup", label: "Hard to see the patient" });
+  });
+
   it("struggles say what Leena did", () => {
     const adaptations = [
       { action: "ease", situations: ["struggling"], detail: { target: 88, note: "…" } },

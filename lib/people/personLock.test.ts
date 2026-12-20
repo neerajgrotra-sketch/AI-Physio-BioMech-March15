@@ -280,3 +280,37 @@ describe("peopleLine", () => {
     expect(peopleLine({ asking: "unsure", retry: true })).toMatch(/Just raise one hand/);
   });
 });
+
+describe("PersonLock v0.136.0: a slip is not a stranger (run A-A80A615E)", () => {
+  it("alone in view, the skeleton jumps off the patient and reads as built differently: paused, no hand asked for; back when it fits", () => {
+    const k = new PersonLock();
+    let t = 0;
+    for (; t < 3000; t += 33) k.update(t, [person(0.4, 0.35)], A, true, [world(PATIENT, t)]);
+    // The tracker puts the hips on the table: the body jumps (much bigger torso), and the 3D build reads differently.
+    let sawSlip = false;
+    for (const end = t + ASK_AFTER_MS + 5000; t < end; t += 33) {
+      const r = k.update(t, [person(0.4, 0.35, 0.55)], A, true, [world(HELPER, t)]);
+      if (r.events.includes("slip")) { sawSlip = true; expect(lockLine(r)).toMatch(/slipped/); }
+      expect(r.events).not.toContain("stranger");
+      expect(r.asking).toBeNull();
+      if (t > 3300) { expect(r.state).toBe("unsure"); expect(k.slipping).toBe(true); }
+    }
+    expect(sawSlip).toBe(true);
+    // The points come back onto the patient.
+    let r = k.update(t, [person(0.4, 0.35)], A, true, [world(PATIENT, t)]);
+    for (let n = 0; n < 90 && r.state !== "patient"; n++) { t += 33; r = k.update(t, [person(0.4, 0.35)], A, true, [world(PATIENT, t)]); }
+    expect(r.state).toBe("patient");
+    expect(k.slipping).toBe(false);
+  });
+
+  it("someone else in view, or the patient leaving the picture first, is still the stranger path", () => {
+    const k = new PersonLock();
+    let t = 0;
+    for (; t < 3000; t += 33) k.update(t, [person(0.4, 0.35)], A, true, [world(PATIENT, t)]);
+    k.update(t, [], A, true); t += 4000;
+    let r = k.update(t, [person(0.41, 0.35)], A, true, [world(HELPER, t)]);
+    for (let n = 0; n < 60 && !r.events.includes("stranger"); n++) { t += 33; r = k.update(t, [person(0.41, 0.35)], A, true, [world(HELPER, t)]); }
+    expect(r.events).toContain("stranger");
+    expect(k.slipping).toBe(false);
+  });
+});
