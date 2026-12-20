@@ -17,12 +17,14 @@
 // ============================================================
 
 import { HOLD_WORDS, type HoldReason } from "@/lib/session/stallWatch";
+import { TUNING, TUNING_DEFAULTS } from "@/lib/coach/tuning";
 
-export const STUCK_TRIED_MS = 10000;
-export const NOT_STARTED_MS = 45000;
-export const EXPLAIN_EVERY_MS = 30000;
+/** Defaults; the live values are the Coach Lab's (lib/coach/tuning.ts). */
+export const STUCK_TRIED_MS = TUNING_DEFAULTS.stuckTriedMs;
+export const NOT_STARTED_MS = TUNING_DEFAULTS.notStartedMs;
+export const EXPLAIN_EVERY_MS = TUNING_DEFAULTS.explainEveryMs;
 /** Each line is said at most this often in an exercise; after that it is only recorded. */
-export const SAY_MAX = 2;
+export const SAY_MAX = TUNING_DEFAULTS.sayMax;
 /** With several holds on, the most basic is explained (out of view first: nothing else matters until they're seen). */
 export const HOLD_ORDER: HoldReason[] = ["safety", "away", "standing", "people", "reposition", "placement", "scan", "setup", "calibration", "restFirst", "breather", "repHold"];
 
@@ -70,19 +72,20 @@ export class StuckExplainer {
   reset() { this.explainedAt = null; this.said.clear(); this.triedAt = {}; this.openMs = 0; this.started = false; this.last = null; }
 
   update(now: number, s: StuckInput): Explain | null {
+    if (!TUNING.stuckOn) return null;
     const dt = this.last === null ? 0 : Math.max(0, Math.min(500, now - this.last));
     this.last = now;
     if (s.judged) this.started = true;
     if (!s.holds.length && !this.started) this.openMs += dt;
     // One explanation at a time, at most every EXPLAIN_EVERY_MS.
-    if (this.explainedAt !== null && now - this.explainedAt < EXPLAIN_EVERY_MS) return null;
+    if (this.explainedAt !== null && now - this.explainedAt < TUNING.explainEveryMs) return null;
     const speak = (k: string, line: string | null) => {
       const n = (this.said.get(k) ?? 0) + 1;
       this.said.set(k, n);
-      return n <= SAY_MAX ? line : null;
+      return n <= TUNING.sayMax ? line : null;
     };
     // A hold that keeps a trying patient from being counted: the most basic one on.
-    const stuck = HOLD_ORDER.filter((h) => s.holds.includes(h) && (s.tried[h] ?? 0) - (this.triedAt[h] ?? 0) >= STUCK_TRIED_MS);
+    const stuck = HOLD_ORDER.filter((h) => s.holds.includes(h) && (s.tried[h] ?? 0) - (this.triedAt[h] ?? 0) >= TUNING.stuckTriedMs);
     if (stuck.length) {
       const h = stuck[0];
       const ms = (s.tried[h] ?? 0) - (this.triedAt[h] ?? 0);
@@ -91,17 +94,17 @@ export class StuckExplainer {
       const say = speak(h, HOLD_LINES[h]);
       const also = s.holds.filter((k) => k !== h).map((k) => HOLD_WORDS[k]);
       return { why: h, say, record: `the patient tried ${Math.round(ms / 1000)} s while the reps were held by ${HOLD_WORDS[h]}`
-        + (also.length ? ` (also on: ${also.join(", ")})` : "") + (HOLD_LINES[h] && !say ? ` (not said again: said ${SAY_MAX} times already)` : "") };
+        + (also.length ? ` (also on: ${also.join(", ")})` : "") + (HOLD_LINES[h] && !say ? ` (not said again: said ${TUNING.sayMax} times already)` : "") };
     }
     // The reps open, nothing counted or missed.
-    if (this.openMs >= NOT_STARTED_MS) {
+    if (this.openMs >= TUNING.notStartedMs) {
       this.explainedAt = now;
       this.openMs = 0;
       const p = s.peak;
       const why = p === null ? "the movement was never read (nothing measurable in view)"
         : p < s.start ? `the movement never reached the start line (highest ${p.toFixed(0)}°, start ${s.start.toFixed(0)}°)`
         : `the movement passed the start line (highest ${p.toFixed(0)}°) but no attempt was finished (target ${s.target.toFixed(0)}°)`;
-      return { why: "nothing_counted", say: speak("nothing_counted", NOT_STARTED_LINE), record: `nothing counted or missed in ${Math.round(NOT_STARTED_MS / 1000)} s with the reps open: ${why}` };
+      return { why: "nothing_counted", say: speak("nothing_counted", NOT_STARTED_LINE), record: `nothing counted or missed in ${Math.round(TUNING.notStartedMs / 1000)} s with the reps open: ${why}` };
     }
     return null;
   }

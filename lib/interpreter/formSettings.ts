@@ -42,6 +42,10 @@ export type FormSettings = {
    *  adjustments"): how far over the head counts for this patient today, after Leena eased it (lib/exercises/
    *  sideBendFlow.ts `easedOver`); unset is OVER_HEAD. Set during the exercise only, never saved. */
   bendOverMin?: number;
+  /** v0.130.0: the clinic's line (Coach Lab `armOverLine`) and how far Leena may ease it (`armOverFloor`); unset:
+   *  OVER_HEAD and ARM_FLOOR. Recordings keep them, so a replay judges as the run did. */
+  bendOverLine?: number;
+  bendOverFloor?: number;
 };
 
 // 0 = straight in front, 90 = straight out to the side. 75 accepts the slightly outward lift many patients have (was
@@ -99,6 +103,8 @@ export function makeForm(p: Partial<FormSettings> = {}): FormSettings {
     struggleOn: p.struggleOn === true,
     bendArmUp: p.bendArmUp === true,
     bendArmOver: p.bendArmOver === true,
+    ...(num(p.bendOverLine) !== null ? { bendOverLine: Math.max(0.2, Math.min(1, num(p.bendOverLine)!)) } : {}),
+    ...(num(p.bendOverFloor) !== null ? { bendOverFloor: Math.max(0.2, Math.min(1, num(p.bendOverFloor)!)) } : {}),
   };
 }
 
@@ -217,4 +223,6 @@ export const settingsOf = (f: FormSettings) => ({
   struggleOn: f.struggleOn,
   bendArmUp: f.bendArmUp,
   bendArmOver: f.bendArmOver === true,
+  ...(f.bendOverLine !== undefined ? { bendOverLine: f.bendOverLine } : {}),
+  ...(f.bendOverFloor !== undefined ? { bendOverFloor: f.bendOverFloor } : {}),
 });

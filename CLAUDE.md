@@ -3241,3 +3241,17 @@ mismatched. She does not have to speak all the time as it can get annoying."
   patient is holding, nor within 1.5 s of a counted rep; the same fault again within 15 s of naming it (`QUIET_MS`) gets
   a head shake alone, no words (at most every 4 s); a fault she hasn't named yet is said. On the run: 21 corrections
   said, 13 a shake alone. Every shake is logged (GESTURE: with which words, or none and why).
+
+## v0.130.0 — Leena's coaching numbers in the Coach Lab (step 1 of 3, the owner: "we should be building these as settings in coaching settings to allow us to fine tune")
+
+- New Coach Lab group "How Leena coaches" (lib/coach/coachSettings.ts), defaults = the values each was tuned to:
+  don't repeat a correction for 15 s (then a head shake alone; 0: always said), head shakes at most every 4 s, let the
+  hold count finish for 1.5 s, explain when she can't get going (on), after 10 s of trying, "nothing counted yet" after
+  45 s, one explanation every 30 s, each said at most twice, let a guess go after 15 s, the greeting at most 30 words,
+  side bends' arm over the head 0.55 and how far it may ease 0.4 (= the line: never).
+- lib/coach/tuning.ts `TUNING`: the live values the modules read at the moment of use (nudge, setVoice, stuckExplain,
+  stallWatch, opening); `applyTuning` from the clinic's settings in SessionRunner; tests and replays use the defaults
+  unless they apply settings. What changes counting (the side bend arm: `bendOverLine`, `bendOverFloor`) goes with each
+  exercise's form settings instead, which recordings keep, so a replay judges as the run did.
+- Rule: behaviour (what happens when) stays in code with tests; only numbers are settings. A new coaching number goes
+  into the Coach Lab, not a constant.

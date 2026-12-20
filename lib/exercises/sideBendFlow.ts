@@ -65,8 +65,8 @@ export function easedTarget(target: number, base: number, start: number, peak: n
 }
 
 /** v0.128.0: where a missed attempt with the hand usually at `usual` puts the over-the-head line, or null to leave it. */
-export function easedOver(line: number, usual: number): number | null {
-  const to = Math.round(Math.max(ARM_FLOOR, Math.min(line - ARM_STEP, usual - ARM_MARGIN)) * 100) / 100;
+export function easedOver(line: number, usual: number, floor = ARM_FLOOR): number | null {
+  const to = Math.round(Math.max(floor, Math.min(line - ARM_STEP, usual - ARM_MARGIN)) * 100) / 100;
   return line - to >= ARM_STEP / 2 ? to : null;
 }
 
@@ -121,14 +121,14 @@ export class SideBendFlow {
       const v = overHeadOf(f, side);
       if (v !== null) {
         this.arm.push(v);
-        if (v < (form.bendOverMin ?? OVER_HEAD)) this.armLowMs += dt;
+        if (v < (form.bendOverMin ?? form.bendOverLine ?? OVER_HEAD)) this.armLowMs += dt;
       }
     }
     if (rep.justFailedRep && form.bendArmOver && form.easeFloorPct < 100 && this.armLowMs >= ARM_LOW_MS && this.arm.length >= 3 && this.armEases < MAX_EASES) {
       const sorted = [...this.arm].sort((a, b) => a - b);
       const usual = sorted[Math.floor(sorted.length / 2)];
-      const from = form.bendOverMin ?? OVER_HEAD;
-      const to = easedOver(from, usual);
+      const from = form.bendOverMin ?? form.bendOverLine ?? OVER_HEAD;
+      const to = easedOver(from, usual, form.bendOverFloor ?? ARM_FLOOR);
       if (to !== null) {
         this.armEases += 1;
         p.form = { ...form, bendOverMin: to };

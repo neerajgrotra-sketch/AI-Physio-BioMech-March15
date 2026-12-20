@@ -17,6 +17,8 @@
 // Pure: stallWatch.test.ts.
 // ============================================================
 
+import { TUNING, TUNING_DEFAULTS } from "@/lib/coach/tuning";
+
 export type HoldReason =
   | "placement" | "repHold" | "setup" | "calibration" | "standing" | "people" | "restFirst"
   | "away" | "reposition" | "scan" | "safety" | "breather";
@@ -24,7 +26,7 @@ export type HoldReason =
 /** Holds that are a guess (and fail safe), let go after a stall. */
 export const RELEASABLE: readonly HoldReason[] = ["people", "restFirst", "setup"];
 
-export const STALL_MS = 15000;      // trying this long while held, within the window: a stall
+export const STALL_MS = TUNING_DEFAULTS.stallMs; // the default; live: TUNING.stallMs (the Coach Lab)      // trying this long while held, within the window: a stall
 export const WINDOW_MS = 45000;
 
 /** What each hold means, for the log and the report. */
@@ -81,7 +83,7 @@ export class StallWatch {
     for (const e of this.log) for (const h of e.holds) cost.set(h, (cost.get(h) ?? 0) + e.dt);
     const events: StallEvent[] = [];
     for (const [h, ms] of cost) {
-      if (ms < STALL_MS || this.freed.has(h)) continue;
+      if (ms < TUNING.stallMs || this.freed.has(h)) continue;
       this.freed.add(h);
       events.push({ reason: h, trying: ms, action: "released", words: HOLD_WORDS[h] });
     }

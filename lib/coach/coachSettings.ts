@@ -91,11 +91,25 @@ export type CoachSettings = {
   therapyVideoRetention: "30" | "60" | "90" | "180" | "365" | "keep";
   reviewShowSkeleton: boolean;
   reviewShowAngles: boolean;
+  // v0.130.0 (the owner: "we should be building these as settings in coaching settings to allow us to fine tune"):
+  // how Leena coaches, read live by the modules through lib/coach/tuning.ts (or, for the side bend arm, the form).
+  quietCorrectionSeconds: number;
+  shakeGapSeconds: number;
+  holdCountFinishSeconds: number;
+  stuckExplainOn: boolean;
+  stuckTriedSeconds: number;
+  notStartedSeconds: number;
+  explainEverySeconds: number;
+  explainSayMax: number;
+  stallReleaseSeconds: number;
+  greetingMaxWords: number;
+  armOverLine: number;
+  armOverFloor: number;
 };
 
 export type SettingDef = {
   key: keyof CoachSettings;
-  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
+  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
   label: string;
   help: string;
   kind: "number" | "boolean" | "choice";
@@ -161,6 +175,18 @@ export const COACH_DEFAULTS: CoachSettings = {
   therapyVideoRetention: "90",
   reviewShowSkeleton: true,
   reviewShowAngles: true,
+  quietCorrectionSeconds: 15,
+  shakeGapSeconds: 4,
+  holdCountFinishSeconds: 1.5,
+  stuckExplainOn: true,
+  stuckTriedSeconds: 10,
+  notStartedSeconds: 45,
+  explainEverySeconds: 30,
+  explainSayMax: 2,
+  stallReleaseSeconds: 15,
+  greetingMaxWords: 30,
+  armOverLine: 0.55,
+  armOverFloor: 0.4,
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
@@ -234,6 +260,31 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "During a rep, the other arm may rise this far above its resting place; more fails the rep as \"keep the other arm still\". Clinic default: the physio can change it for each patient when assigning a protocol." },
   { key: "restSettleSeconds", group: "Other arm", kind: "number", min: 1, max: 10, step: 0.5, unit: "s", label: "Resting place settles over",
     help: "How quickly the app re-learns where the other arm rests between reps. Slower ignores camera glitches better." },
+  // v0.130.0: how Leena coaches (lib/coach/tuning.ts). Defaults are the values each was tuned to on real runs.
+  { key: "quietCorrectionSeconds", group: "How Leena coaches", kind: "number", min: 0, max: 60, step: 1, unit: "s", label: "Don't repeat a correction for",
+    help: "When the same fault comes back this soon after Leena named it (\"out to the side\", \"other arm\"), she shakes her head instead of saying it again. 0: she always says it. Run A-E8A38423: 15 s turned 13 of 34 spoken corrections into a head shake." },
+  { key: "shakeGapSeconds", group: "How Leena coaches", kind: "number", min: 1, max: 15, step: 0.5, unit: "s", label: "Head shakes at most every",
+    help: "The shortest gap between two head shakes without words, so she doesn't shake her head non-stop." },
+  { key: "holdCountFinishSeconds", group: "How Leena coaches", kind: "number", min: 0, max: 3, step: 0.5, unit: "s", label: "Let the hold count finish for",
+    help: "After a counted rep, the countdown may finish its last number for this long before the praise. The browser voice queues each number, so \"1\" often starts just as the hold ends. 0: the count stops the moment the rep is counted." },
+  { key: "stuckExplainOn", group: "How Leena coaches", kind: "boolean", label: "Explain when she can't get an exercise going",
+    help: "When something keeps the reps from counting while the patient is trying (placing, calibration, her own talking, not seeing them), Leena says why and what she needs, and it is recorded in the setup report." },
+  { key: "stuckTriedSeconds", group: "How Leena coaches", kind: "number", min: 5, max: 60, step: 1, unit: "s", label: "Explain after the patient has tried for",
+    help: "How long the patient tries while the reps are held before Leena explains why she isn't counting." },
+  { key: "notStartedSeconds", group: "How Leena coaches", kind: "number", min: 20, max: 180, step: 5, unit: "s", label: "Nothing counted yet: say so after",
+    help: "The reps are open but nothing has been counted or missed yet: after this long she says so and asks for one slowly." },
+  { key: "explainEverySeconds", group: "How Leena coaches", kind: "number", min: 10, max: 120, step: 5, unit: "s", label: "One explanation at most every",
+    help: "The shortest gap between two explanations (the most basic reason is explained first)." },
+  { key: "explainSayMax", group: "How Leena coaches", kind: "number", min: 0, max: 5, step: 1, label: "Say each explanation at most (times per exercise)",
+    help: "After this, an explanation is only recorded, not said. 0: never said, only recorded." },
+  { key: "stallReleaseSeconds", group: "How Leena coaches", kind: "number", min: 5, max: 60, step: 1, unit: "s", label: "Let a guess go after",
+    help: "When only a guess holds a trying patient (not sure who the patient is, waiting for the limb at rest, the set-up check), it is let go for the rest of the exercise after this long. Safety holds are never let go." },
+  { key: "greetingMaxWords", group: "How Leena coaches", kind: "number", min: 15, max: 50, step: 1, unit: "words", label: "Opening greeting at most",
+    help: "The AI's greeting after \"Good evening\" is said only if it is this short (and asks no question); otherwise a fixed line is said." },
+  { key: "armOverLine", group: "How Leena coaches", kind: "number", min: 0.3, max: 0.9, step: 0.05, label: "Side bends: how far over the head",
+    help: "With \"Arm not up and over the head\" ticked, the reaching hand must be this far above the nose, in torso lengths. Full reaches in our recordings sit 0.6-0.9; a hand by the ear 0.07-0.5." },
+  { key: "armOverFloor", group: "How Leena coaches", kind: "number", min: 0.3, max: 0.9, step: 0.05, label: "Side bends: Leena may ease that to",
+    help: "When the hand keeps dipping under the line, Leena may lower it, never under this. Set it equal to the line above to never ease." },
   { key: "stallSeconds", group: "Coaching cues", kind: "number", min: 0.5, max: 5, step: 0.5, unit: "s", label: "\"A little higher\" after",
     help: "How long the arm must stop short of the target before the coach asks for a little more." },
   { key: "showSessionDetails", group: "Session screen", kind: "boolean", label: "Show the details under the coach and camera",
@@ -294,6 +345,7 @@ export function resolveCoachSettings(saved: unknown): CoachSettings {
   if (out.guideOrbitNearDeg > out.guideOrbitFarDeg) out.guideOrbitNearDeg = out.guideOrbitFarDeg;
   out.awayCountdownSeconds = Math.max(out.awayCountdownSeconds, out.awayPauseSeconds + 1);
   out.awayEndSeconds = Math.max(out.awayEndSeconds, out.awayCountdownSeconds + 5);
+  if (out.armOverFloor > out.armOverLine) out.armOverFloor = out.armOverLine;
   return out;
 }
 
