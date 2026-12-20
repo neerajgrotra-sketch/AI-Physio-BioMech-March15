@@ -160,3 +160,13 @@ describe("Leena's summary for the patient (v0.64.0)", () => {
     expect(v.done[1].summary).toBeNull();
   });
 });
+
+describe("v0.137.0: a protocol closed for not being finished in time", () => {
+  it("leaves the to-do list and shows as not finished in time in the history", () => {
+    const closed = s("x", "completed", { pause_reason: "closed_unfinished", progress: { done: [0], total: 2, updated_at: "2026-12-02T10:00:00Z" }, repeats_allowed: false });
+    const v = buildPortal([closed], [r("r1", "x", "2026-12-02T10:00:00Z", 80)], new Date("2026-12-10T10:00:00Z"));
+    expect(v.waiting).toEqual([]);
+    expect(v.done[0]).toMatchObject({ ended: "closed" });
+    expect(v.done[0].status).toMatch(/^Not finished in time · 0 of 2 exercises done/);
+  });
+});

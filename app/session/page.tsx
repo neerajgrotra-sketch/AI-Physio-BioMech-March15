@@ -16,6 +16,7 @@ import { cappedTarget, ceilingFor, cleanPrecautions, isActive, precautionLine, t
 import type { PastSession } from '@/lib/patient/history';
 import { isScript, type CaptureInfo } from '@/lib/library/captureScripts';
 import { resolveCoachSettings } from '@/lib/coach/coachSettings';
+import { closeOverdue } from '@/lib/session/closeOverdue';
 import { getServiceClient } from '@/lib/supabase/serviceClient';
 import { compileBrief, type BriefInput } from '@/lib/brief/brief';
 import { readReview, reviewFacts } from '@/lib/coach/planReview';
@@ -201,6 +202,10 @@ export default async function SessionPage({ searchParams }: PageProps) {
     const { data: cs } = await supabase.from('coach_settings').select('settings').eq('clinic_id', clinicId).maybeSingle();
     coachSettings = (cs as { settings?: unknown } | null)?.settings ?? null;
   }
+  // v0.137.0: started but not finished within the clinic's days: closed now (lib/session/closeOverdue.ts), so it isn't
+  // continued; opened again it is a repeat (if the physio allows) like any closed protocol.
+  if (!(data as { capture_subject_id?: string | null }).capture_subject_id)
+    await closeOverdue(supabase, [data as unknown as { id: string; status: string; pause_reason?: string | null; progress?: { updated_at?: unknown } | null }], resolveCoachSettings(coachSettings).closeUnfinishedDays);
 
   // ── A capture ("Record new", migration 20261204000000_capture_mode.sql): the person by code, the script ──
   const cap = data as { capture_subject_id?: string | null; capture_script?: string | null; capture_posture?: string | null };

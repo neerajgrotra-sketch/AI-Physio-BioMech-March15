@@ -111,3 +111,12 @@ describe("the portal offers finished sessions again", () => {
     expect(v.repeatable.map((x) => x.id)).toEqual(["d", "c", "b"]);
   });
 });
+
+describe("v0.137.0: a protocol closed for not being finished in time", () => {
+  it("counts as closed: a fresh start is a repeat when allowed, else a clear reason", async () => {
+    const { repeatState } = await import("@/lib/session/repeats");
+    const s = { status: "completed", pause_reason: "closed_unfinished", progress: { done: [0], total: 4 } };
+    expect(repeatState(s, { allowed: true, limit: null }, 0)).toMatchObject({ finished: true, may: true });
+    expect(repeatState(s, { allowed: false, limit: null }, 0).why).toMatch(/wasn't finished in time/);
+  });
+});

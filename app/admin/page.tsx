@@ -7,6 +7,7 @@
 // Patient profile → View Results (completed session drill-down)
 
 import { doneCount, isToDo, outcomeOf, totalCount } from "@/lib/session/outcome";
+import { closeOverdue } from "@/lib/session/closeOverdue";
 import PortalPanel, { PortalLink, notifyPatient } from "@/components/admin/PortalPanel";
 import CareTeamPanel from "@/components/admin/CareTeamPanel";
 import VideoConsentPanel from "@/components/admin/VideoConsentPanel";
@@ -1514,6 +1515,7 @@ function PCard({ title, action, children, tone }: { title?: string; action?: Rea
 
 function sessionStatus(s: PrescribedSession): { label: string; color: string } {
   if (outcomeOf(s) === "finished_early") return { label: "Finished early", color: C.orange };
+  if (outcomeOf(s) === "closed_unfinished") return { label: "Not finished in time", color: C.orange };
   if (s.status === "completed") return { label: "Completed", color: C.green };
   if (s.status === "pending") return { label: "Not started", color: C.blue };
   if (s.status === "paused") return { label: "Paused", color: C.orange };
@@ -1625,9 +1627,12 @@ function PatientProfilePanel({ patient, prescriptions, templates, onClose, onEdi
         {s.status === "completed" && s.pause_reason === "closed_by_physio" && (
           <div style={{ fontSize: 12, color: C.textMuted }}>Marked completed by the physio{s.progress ? ` · ${s.progress.done.length} of ${s.progress.total} exercise${s.progress.total !== 1 ? "s" : ""} done` : " · not started"}</div>
         )}
+        {outcomeOf(s) === "closed_unfinished" && (
+          <div style={{ fontSize: 12, color: C.textMuted }}>Closed by itself: not finished in time{s.progress ? ` · ${doneCount(s.progress)} of ${total} exercise${total !== 1 ? "s" : ""} done` : ""}{s.progress?.updated_at ? ` · last activity ${formatDateTime(s.progress.updated_at)}` : ""}</div>
+        )}
         {outcomeOf(s) === "finished_early" && (
           <div style={{ fontSize: 12, color: C.textMuted }}>
-            The patient chose Finish now · {doneCount(s.progress)} of {total} exercise{total !== 1 ? "s" : ""} done{s.progress?.updated_at ? ` · ${formatDateTime(s.progress.updated_at)}` : ""}{compact ? "" : " · they can continue it for 7 days, or start it again; Mark completed closes it"}
+            The patient chose Finish now · {doneCount(s.progress)} of {total} exercise{total !== 1 ? "s" : ""} done{s.progress?.updated_at ? ` · ${formatDateTime(s.progress.updated_at)}` : ""}{compact ? "" : " · they can continue it until it closes itself (Coach Lab, Patient portal), or start it again; Mark completed closes it now"}
           </div>
         )}
         {(s.status === "paused" || s.status === "in_progress") && s.progress && (
@@ -2937,10 +2942,14 @@ function AdminShell() {
   const showToast = useCallback((msg: string, ok = true) => { setToast({ msg, ok }); setTimeout(() => setToast(null), 3500); }, []);
 
   const loadShared = useCallback(async () => {
-    const [{ data: sess }, { data: tmpl }] = await Promise.all([
+    const [{ data: sess }, { data: tmpl }, { data: csRow }] = await Promise.all([
       supabase.from("sessions").select(`*, session_blocks(sequence_order, session_block_exercises(sequence_order, reps_override, hold_ms_override, exercise_templates(display_name, slug, default_reps, default_hold_ms))), prescription_exercises(sequence_order, reps_override, hold_ms_override, exercise_templates(display_name, slug, default_reps, default_hold_ms))`).order("created_at", { ascending: false }),
       supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective, camera_position))").order("title"),
+      supabase.from("coach_settings").select("settings").maybeSingle(),
     ]);
+    // v0.137.0: protocols started but not finished within the clinic's days close themselves (lib/session/closeOverdue.ts).
+    if (sess) await closeOverdue(supabase, sess as { id: string; status: string; pause_reason?: string | null }[],
+      resolveCoachSettings((csRow as { settings?: unknown } | null)?.settings ?? null).closeUnfinishedDays);
     if (sess) setAllPrescriptions(sess.map((s: Record<string, unknown>) => {
       const blocks = (s.session_blocks as Record<string, unknown>[]) ?? [];
       const blockExercises = blocks.flatMap((b: Record<string, unknown>) => ((b.session_block_exercises as Record<string, unknown>[]) ?? [])).sort((a, b) => (a.sequence_order as number) - (b.sequence_order as number));

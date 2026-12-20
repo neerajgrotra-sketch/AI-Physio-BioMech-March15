@@ -153,7 +153,8 @@ export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: D
       const st = repeatState(s, cleanRepeat(s.repeats_allowed ?? true, s.repeat_limit ?? null), roundsToday(runs, now, tz));
       if (!st.may || !lastRun.has(s.id)) return null;
       const left = st.leftAfter === null ? "" : ` · ${st.leftAfter + 1} more time${st.leftAfter + 1 === 1 ? "" : "s"} today`;
-      return { id: s.id, title: s.title ?? "Session", label: `You've finished this one. Do it again if you'd like${left}`, minutes: s.estimated_duration_mins, at: lastRun.get(s.id)! };
+      const lead = outcomeOf(s) === "closed_unfinished" ? "This one closed before it was finished. Start it again if you'd like" : "You've finished this one. Do it again if you'd like";
+      return { id: s.id, title: s.title ?? "Session", label: `${lead}${left}`, minutes: s.estimated_duration_mins, at: lastRun.get(s.id)! };
     })
     .filter((x): x is Repeatable & { at: number } => !!x)
     .sort((a, b) => b.at - a.at)
@@ -172,9 +173,10 @@ export function buildPortal(sessions: SessionRow[], results: ResultRow[], now: D
     const notDone = s ? s.exercises.filter((n) => !reached.has(n)) : [];
     // Each result is one run (a session can be run again): it ended early when it didn't reach every exercise.
     const exercisesDone = s ? ex.filter((e) => e.planned > 0 && e.reps >= e.planned).length : null;
-    const ended: Done["ended"] = !s || notDone.length === 0 ? "complete" : outcomeOf(s) === "closed_by_physio" ? "closed" : "early";
+    const how = s ? outcomeOf(s) : null;
+    const ended: Done["ended"] = !s || notDone.length === 0 ? "complete" : how === "closed_by_physio" || how === "closed_unfinished" ? "closed" : "early";
     const status = ended === "complete" ? "Completed"
-      : `${ended === "closed" ? "Closed by your physio" : "Finished early"}${total ? ` · ${exercisesDone} of ${total} exercise${total === 1 ? "" : "s"} done` : ""}${reps === 0 ? " · no reps counted" : ""}`;
+      : `${ended === "closed" ? (how === "closed_unfinished" ? "Not finished in time" : "Closed by your physio") : "Finished early"}${total ? ` · ${exercisesDone} of ${total} exercise${total === 1 ? "" : "s"} done` : ""}${reps === 0 ? " · no reps counted" : ""}`;
     return {
       id: r.id,
       title: s?.title ?? "Session",
