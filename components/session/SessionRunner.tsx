@@ -136,6 +136,7 @@ import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSessi
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
 import { COACH, COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor, setCoach } from "@/lib/coach/leena";
+import { Nudger } from "@/lib/coach/nudge";
 import { cameraWords, fallbackGreeting, greetingOk, greetingPrompt, openingPoint } from "@/lib/coach/opening";
 import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog, resetVariety, setVoiceGender } from "@/lib/voice/voice";
 import { allVariantLines } from "@/lib/voice/lineVariants";
@@ -753,6 +754,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const demoGateRef = useRef({ lastRun: 0, lastReps: 0, quietSince: 0, released: false });
   // v0.30.0 (the owner's request): Leena's "no, no" on a wrong move, and her celebration when a set is done.
   const noStartRef = useRef(-1e9);
+  /** v0.129.0 (lib/coach/nudge.ts): the head shake goes with the words, and a fault named a moment ago gets a shake alone. */
+  const nudgeRef = useRef({ ex: -1, n: new Nudger() });
   const cheerStartRef = useRef(-1e9);
   const cheeredForRef = useRef<string | null>(null);
   // v0.31.0 (the owner: "we should not be calibrating and scanning before every exercise"): each body group is
@@ -3170,7 +3173,14 @@ The app does not record pain or symptoms: never state that pain was or was not r
       const cut = sv.stale(moment);
       if (cut) voice.stopOwn([cut.source], cut.why);
       const out = sv.step(moment);
-      for (const e of sv.takeEvents()) writeDebugLog(e.what === "said" ? "info" : "warning", "SET", setEventLine(e));
+      for (const e of sv.takeEvents()) {
+        writeDebugLog(e.what === "said" ? "info" : "warning", "SET", setEventLine(e));
+        // v0.129.0: a wrong move's correction, as it is said: she shakes her head and wags a hand with it (v0.30.0).
+        if (e.what === "said" && nudgeRef.current.n.shakeOnSaid(e.tag, { now: Date.now(), phase: moment.phase, countedAt: sv.countedAt() })) {
+          noStartRef.current = performance.now();
+          writeDebugLog("info", "GESTURE", `Shook her head with "${e.text}"`);
+        }
+      }
       if (out) {
         const l = out.line;
         if (out.stop) voice.stopOwn(out.stop, "the next attempt's hold");
@@ -4310,9 +4320,16 @@ The app does not record pain or symptoms: never state that pain was or was not r
           const src = k === "wrongArm" || k === "wrongWay" || k === "plane" ? "correction" : "coach";
           // v0.108.3: a wrong-arm (or wrong-way) correction is over once the wrong limb is no longer moving.
           const over = k === "wrongArm" || k === "wrongWay" ? (m: { wrongLimb?: boolean }) => m.wrongLimb === false : undefined;
-          sayInSet({ ...repCueOf(k), text: line, source: src, tag: k ?? undefined, over }, { source: src, text: line });
-          // A wrong move: Leena shakes her head and wags a hand ("no, no") while she says it (v0.30.0).
-          if (k === "wrongArm" || k === "wrongWay" || k === "plane" || k === "straight" || k === "both") noStartRef.current = performance.now();
+          // v0.129.0 (lib/coach/nudge.ts): the same fault again soon after she named it: a head shake alone, no words.
+          const nd = nudgeRef.current;
+          const exNow = sessionQueue.getActiveQueueIndex();
+          if (nd.ex !== exNow) { nd.ex = exNow; nd.n.reset(); }
+          const how = nd.n.decide(k ?? "", { now: Date.now(), phase: ghostPhaseInfRef.current ?? "ready", countedAt: setVoiceRef.current.countedAt() });
+          if (how === "say") sayInSet({ ...repCueOf(k), text: line, source: src, tag: k ?? undefined, over }, { source: src, text: line });
+          else if (how === "shake") {
+            noStartRef.current = performance.now();
+            writeDebugLog("info", "GESTURE", `Shook her head, no words (${k}: said a moment ago): "${line}"`);
+          }
         }
 
         // The guide narrates its demonstration (lib/coaching/demoNarrator.ts),
