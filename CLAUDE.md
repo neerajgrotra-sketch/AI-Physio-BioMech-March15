@@ -3228,3 +3228,16 @@ bends, patient struggle to meet the exercise and leena could not make adjustment
   in practice; said out loud ("That's a good reach…", `armEaseLine`) and logged as an adaptation (BEND). The run before's
   hand-by-the-ear reaches sat about 0.5 too: the first ones are still missed and coached, and the later ones may count
   after her eased line. Not when the clinic allows no easing (easeFloorPct 100). The form's `bendOverMin` holds it.
+
+## v0.129.0 — head shakes that match her words, and fewer words (run A-E8A38423, 20 Dec)
+
+The owner: "Leena observes that something is wrong, shakes her head which is good … how did she correct. Felt
+mismatched. She does not have to speak all the time as it can get annoying."
+- The run's 43 head shakes, matched to her voice on the recordings' tracks: 31 with the words, 6 with nothing said (the
+  shake started when the rep coach ASKED for a correction, and the set voice then dropped it), 6 with other words (the
+  hold's count, "Let's go again"), some while the patient was holding the rep right. Corrections were said 34 times,
+  "Reach your left arm up and over your head" 9 times in one side bend.
+- lib/coach/nudge.ts `Nudger`: the shake starts when the set voice SAYS the correction (`shakeOnSaid`); never while the
+  patient is holding, nor within 1.5 s of a counted rep; the same fault again within 15 s of naming it (`QUIET_MS`) gets
+  a head shake alone, no words (at most every 4 s); a fault she hasn't named yet is said. On the run: 21 corrections
+  said, 13 a shake alone. Every shake is logged (GESTURE: with which words, or none and why).
