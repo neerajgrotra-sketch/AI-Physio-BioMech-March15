@@ -3276,3 +3276,17 @@ mismatched. She does not have to speak all the time as it can get annoying."
   them as "shows in the next live session". The replay loads only when "Try" is pressed.
 - E.g. on run A-E8A38423's side bend: never easing the arm (floor = line) "eased 3 → 2"; a line of 0.45 "missed: hold
   1 → 2; missed: form 2 → 1; eased 3 → 2".
+
+## v0.133.0 — struggle numbers are Coach Lab settings
+
+- The owner, after asking how Leena handles a struggle: make its numbers settings (the v0.130 direction). A new Coach
+  Lab group "When a patient struggles": when a lift counts as a struggle (`struggleStallSeconds`, 2.5), reps counted at
+  their limit per exercise (`struggleMaxEases`, 2; 0 = always a breather), the breather (`struggleBreatherSeconds`, 12),
+  fewer reps after (`struggleFewerAfter`, 3) and by at most (`struggleMaxFewer`, 2; 0 = never), move on after
+  (`struggleMoveOnAfter`, 4, kept ≥ the fewer count). Defaults are the old numbers.
+- They change counting, so they travel in each exercise's form settings (lib/interpreter/formSettings.ts
+  `struggleStallMs` … `struggleMoveOnAfter`, optional; recordings keep them) and lib/coaching/struggle.ts reads them
+  through `tuneOf` (unset: the built-in constants, so older recordings replay as they ran). SessionRunner's breather,
+  logs and physio notes use the exercise's numbers.
+- "Try on recordings" now shows the struggle rule (lib/testing/preview.ts: counted at their limit, breathers, fewer reps,
+  moved on). The breather's length isn't in the replay (it doesn't pause the reps), so it is listed as live-only.

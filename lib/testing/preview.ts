@@ -20,8 +20,17 @@ import type { Recording } from "@/lib/testing/recording";
 import { FORM_KEYS, changedKeys } from "@/lib/testing/previewKeys";
 export { changedKeys, VOICE_ONLY } from "@/lib/testing/previewKeys";
 
-export type Outcome = { reps: number; misses: Record<string, number>; eases: number; explains: number; letGo: number };
+export type Outcome = {
+  reps: number; misses: Record<string, number>; eases: number; explains: number; letGo: number;
+  /** v0.133.0: the struggle rule (lib/coaching/struggle.ts): reps counted at their limit, breathers, fewer reps, moved on. */
+  atLimit: number; breathers: number; fewer: number; movedOn: number;
+};
 export type PreviewRow = { slug: string; label: string; before: Outcome; after: Outcome; changed: boolean };
+
+function struggleCounts(evs: Array<{ kind: string }>) {
+  const n = (k: string) => evs.filter((e) => e.kind === k).length;
+  return { atLimit: n("ease"), breathers: n("breather"), fewer: n("fewer"), movedOn: n("move_on") };
+}
 
 function outcome(r: ReturnType<typeof replayRecording>): Outcome {
   const misses: Record<string, number> = {};
@@ -32,6 +41,7 @@ function outcome(r: ReturnType<typeof replayRecording>): Outcome {
     eases: (r.bends ?? []).filter((b: { kind: string }) => b.kind === "ease" || b.kind === "armEase").length,
     explains: (r.explains ?? []).length,
     letGo: (r.stalls ?? []).filter((s: { action?: string }) => s.action === "released").length,
+    ...struggleCounts(r.struggles ?? []),
   };
 }
 
@@ -66,5 +76,9 @@ export function diffWords(r: PreviewRow): string {
   if (r.before.eases !== r.after.eases) out.push(`eased ${r.before.eases} → ${r.after.eases}`);
   if (r.before.explains !== r.after.explains) out.push(`explained ${r.before.explains} → ${r.after.explains}`);
   if (r.before.letGo !== r.after.letGo) out.push(`guesses let go ${r.before.letGo} → ${r.after.letGo}`);
+  if (r.before.atLimit !== r.after.atLimit) out.push(`counted at their limit ${r.before.atLimit} → ${r.after.atLimit}`);
+  if (r.before.breathers !== r.after.breathers) out.push(`breathers ${r.before.breathers} → ${r.after.breathers}`);
+  if (r.before.fewer !== r.after.fewer) out.push(r.after.fewer ? "fewer reps asked" : "no fewer reps asked");
+  if (r.before.movedOn !== r.after.movedOn) out.push(r.after.movedOn ? "moved on early" : "not moved on early");
   return out.join("; ") || "no change";
 }
