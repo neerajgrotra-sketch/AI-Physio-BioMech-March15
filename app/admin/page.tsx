@@ -32,6 +32,7 @@ import { allVariantLines } from "@/lib/voice/lineVariants";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import CoachScoreboard from "@/components/admin/CoachScoreboard";
 import { CoachingSpecPanel } from "@/components/admin/library/CoachingSpecPanel";
+import CoachPreview from "@/components/admin/CoachPreview";
 import type { TemplateRow } from "@/components/admin/library/TemplatesView";
 import { specStatusOf, specsByKey, type SpecRow } from "@/lib/coach/specStatus";
 import { ExerciseTemplate, CoachingStrings } from "@/lib/supabase/types";
@@ -2433,6 +2434,8 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
             <Btn small variant="primary" onClick={() => { const l = ALL_SAMPLES[Math.floor(Math.random() * ALL_SAMPLES.length)]; setLastSample(l); speak(l); }}>🎲 Something else</Btn>
           </div>
           {lastSample && <div style={{ fontSize: 12, color: C.textMuted }}>“{lastSample}”</div>}
+          {/* v0.132.0: what the unsaved changes would have done on recent recordings (step 3 of 3). */}
+          <CoachPreview saved={saved} draft={settings} />
         </div>
 
         {/* Settings */}
