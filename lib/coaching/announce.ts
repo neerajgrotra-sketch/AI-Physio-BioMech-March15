@@ -11,8 +11,9 @@
 //   3. the proper name:  what the physio calls it ("left shoulder abduction")
 //   4. how:              one plain sentence for the movement and side
 //   5. the dose:         the hold and how many times
-// e.g. "Let's start with exercise 1 of 12: Left Arm Out, that's left shoulder abduction. Lift your left arm straight
-// out to the side, up to shoulder height. Hold it 3 seconds, then lower it slowly. 6 times."
+// e.g. "Exercise 1 of 12: Left Arm Out, that's shoulder abduction. Left arm out to the side, to shoulder height. Six
+// times, holding for 3 seconds." v0.142.0 (docs/SESSION_SPEC.md R7, 12 s or less; the owner's decisions): shorter,
+// the dose in one sentence, and the proper name only the first time the patient does the exercise (`firstTime`).
 // The physio's note and today's aim may follow (introText.ts introLine). Coach Lab `announceOn` (on) can hand the
 // intro back to the AI. Pure; tested by announce.test.ts.
 // ============================================================
@@ -30,21 +31,23 @@ const PROPER: Record<string, (side: Side) => string> = {
   sit_to_stand: () => "sit-to-stand",
 };
 
-/** One plain sentence: how to do it. */
+/** v0.142.0 (docs/SESSION_SPEC.md R7: the announcement in 12 s or less; the old one ran about 14 s): the physio's
+ *  name without the side (the simple name already says it). */
+const PROPER_SHORT: Record<string, string> = {
+  shoulder_flexion: "shoulder flexion", shoulder_abduction: "shoulder abduction", knee_extension: "knee extension",
+  standing_side_bend: "lateral flexion", sit_to_stand: "sit-to-stand",
+};
+
+const Cap = (s: Side) => (s === "left" ? "Left" : s === "right" ? "Right" : "Your");
+
+/** One short sentence: how to do it (v0.142.0: trimmed for R7). */
 const HOW: Record<string, (side: Side) => string> = {
-  shoulder_flexion: (s) => s === "both"
-    ? "Lift both arms straight up in front of you, as high as is comfortable."
-    : `Lift your ${s ?? ""} arm straight up in front of you, as high as is comfortable.`.replace("  ", " "),
-  shoulder_abduction: (s) => s === "both"
-    ? "Lift both arms straight out to the sides, up to shoulder height."
-    : `Lift your ${s ?? ""} arm straight out to the side, up to shoulder height.`.replace("  ", " "),
-  knee_extension: (s) => s === "both"
-    ? "Sitting, straighten both knees until your legs are straight out in front of you."
-    : `Sitting, straighten your ${s ?? ""} knee until your leg is straight out in front of you.`.replace("  ", " "),
-  standing_side_bend: (s) => s === "alternating"
-    ? "Standing tall, slide one hand down the side of your leg and bend sideways, then the other side."
-    : `Standing tall, slide your ${s === "left" ? "left" : "right"} hand down the side of your leg and bend to the ${s === "left" ? "left" : "right"}.`,
-  sit_to_stand: () => "Lean forward and stand up from the chair, then sit back down slowly.",
+  shoulder_flexion: (s) => s === "both" ? "Both arms up in front, as high as is comfortable." : `${Cap(s)} arm up in front, as high as is comfortable.`,
+  shoulder_abduction: (s) => s === "both" ? "Both arms out to the sides, to shoulder height." : `${Cap(s)} arm out to the side, to shoulder height.`,
+  knee_extension: (s) => s === "both" ? "Sitting, straighten both knees all the way." : `Sitting, straighten your ${s === "left" || s === "right" ? `${s} ` : ""}knee all the way.`,
+  standing_side_bend: (s) => s === "alternating" ? "Stand tall, bend to one side, then the other."
+    : `Stand tall, slide your ${s === "left" ? "left" : "right"} hand down your leg.`,
+  sit_to_stand: () => "Stand up from the chair, then sit back down slowly.",
 };
 
 const NUM = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
@@ -59,6 +62,9 @@ export type Announce = {
   total: number;
   repTarget: number;
   holdMs?: number;
+  /** v0.142.0 (the owner's decision): the proper name is said only the first time the patient does this exercise
+   *  (no earlier session with it). Unknown: said. */
+  firstTime?: boolean;
 };
 
 /** The proper name, or null for an exercise the rule doesn't know. */
@@ -70,17 +76,23 @@ export function properName(slug: string, side: Side): string | null {
 export function announceLine(a: Announce): string {
   // Only a real side is named ("center" and the like are not).
   a = { ...a, side: a.side === "right" || a.side === "left" || a.side === "both" || a.side === "alternating" ? a.side : null };
+  // v0.142.0 (the whole-start replay: "Side Bend Left and Right" was told to slide the left hand): an alternating
+  // exercise is alternating whatever side the prescription carries.
+  if (/alternat/i.test(a.slug)) a = { ...a, side: "alternating" };
   const n = a.index + 1;
-  const where = a.total <= 1 ? "Here's our exercise" : n === 1 ? `Let's start with exercise 1 of ${a.total}`
-    : n === a.total ? `Last one, exercise ${n} of ${a.total}` : `Now exercise ${n} of ${a.total}`;
+  const where = a.total <= 1 ? "Here's our exercise" : n === 1 ? `Exercise 1 of ${a.total}`
+    : n === a.total ? `Last one, exercise ${n} of ${a.total}` : `Next, exercise ${n} of ${a.total}`;
   const name = a.name.trim();
-  const proper = properName(a.slug, a.side);
+  const m = movementOf(a.slug);
+  const proper = a.firstTime !== false && m ? PROPER_SHORT[m] ?? null : null;
   // Only when it adds something: "Sit to Stand" is already its proper name.
   const sameName = proper && proper.replace(/[^a-z]/gi, "").toLowerCase() === name.replace(/[^a-z]/gi, "").toLowerCase();
-  const m = movementOf(a.slug);
   const how = m && HOW[m] ? HOW[m](a.side) : null;
   const secs = a.holdMs ? Math.round(a.holdMs / 1000) : 0;
-  const hold = secs >= 1 ? ` Hold it ${secs} ${secs === 1 ? "second" : "seconds"}, then come back slowly.` : "";
-  const times = a.repTarget > 0 ? ` ${(NUM[a.repTarget] ?? String(a.repTarget)).replace(/^./, (c) => c.toUpperCase())} ${a.repTarget === 1 ? "time" : "times"}.` : "";
-  return `${where}: ${name}${proper && !sameName ? `, that's ${proper}` : ""}.${how ? ` ${how}` : ""}${hold}${times}`;
+  const count = (NUM[a.repTarget] ?? String(a.repTarget)).replace(/^./, (c) => c.toUpperCase());
+  // The dose in one sentence (one fewer for the voice to start): "Six times, holding for 3 seconds."
+  const dose = a.repTarget > 0
+    ? ` ${count} ${a.repTarget === 1 ? "time" : "times"}${secs >= 1 ? `, holding for ${secs} ${secs === 1 ? "second" : "seconds"}` : ""}.`
+    : secs >= 1 ? ` Hold for ${secs} ${secs === 1 ? "second" : "seconds"}.` : "";
+  return `${where}: ${name}${proper && !sameName ? `, that's ${proper}` : ""}.${how ? ` ${how}` : ""}${dose}`;
 }

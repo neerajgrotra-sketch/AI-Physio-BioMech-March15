@@ -101,7 +101,8 @@ describe("the set-up check", () => {
   });
 
   it("hands cut off at the top: one fix, then carries on with it noted for the physio", () => {
-    const g = goal();
+    // v0.142.0: a fix after the sweep needs FIX_ROOM_MS left, so this one runs with a longer limit than the 30 s default.
+    const g = goal({ tune: { budgetMs: 45000 } });
     const r = simulate([g], PATIENT, { scan: sweeper(g, { up: UP_CUT }) });
     expect(heard(r)).toEqual(["setup_look", "setup_sweep", "setup_fix_cut_top", "setup_sweep", "setup_done"]);
     expect(said(r, "setup_fix_cut_top")).toBe(FIX_LINES.cut_top);
@@ -135,11 +136,19 @@ describe("the set-up check", () => {
     expect(g.report(end(r)).passed).toBe(true);
   });
 
-  it("the time limit runs from the body check, not the wait for the room's look", () => {
-    const g = goal({ tune: { budgetMs: 12000, sweep: false }, lookExpected: true });
+  it("a wait for the room's look still leaves time for the body check", () => {
+    const g = goal({ tune: { budgetMs: 30000, sweep: false }, lookExpected: true });
     simulate([g], PATIENT, { scan: (t) => ({ frame: frame({}, 1), lighting: LIGHT, lookBusy: t < 9000 }) });
     expect(g.report(0).outOfTime).toBe(false);
     expect(g.caveats()).toEqual([]);
+  });
+
+  it("v0.142.0 (R13): the whole check, the room's look and the closing line included, ends within its time limit", () => {
+    const g = goal({ tune: { budgetMs: 30000 }, lookExpected: true });
+    const r = simulate([g], PATIENT, { scan: (t) => ({ frame: null, lighting: LIGHT, lookBusy: t < 9000 }), maxMs: 60000 });
+    expect(g.done()).toBe(true);
+    expect(g.report(end(r)).outOfTime).toBe(true);
+    expect(end(r)).toBeLessThanOrEqual(30000);
   });
 
   it("clothing that blends in: every point found, but faintly, in good light", () => {
@@ -160,7 +169,7 @@ describe("the set-up check", () => {
   });
 
   it("points that leap off the arms during the sweep: a plain wall and more light, then noted", () => {
-    const g = goal({ tune: { retries: 1 } });
+    const g = goal({ tune: { retries: 1, budgetMs: 45000 } });
     const smooth = sweeper(g);
     // Every few frames the right wrist flickers to the picture's far corner (the tracker on the background), and back.
     let n = 0;
@@ -204,6 +213,13 @@ describe("the set-up check", () => {
     const look = r.events.find((e) => e.event === "started" && e.kind === "setup_look")!;
     expect(look.t).toBeGreaterThanOrEqual(1500);
     expect(look.t).toBeLessThan(2500);
+  });
+
+  it("v0.142.0 (R13): no fix is asked without time left to act on it; the physio is told instead", () => {
+    const g = goal({ tune: { budgetMs: 15000, sweep: false } });
+    const r = simulate([g], PATIENT, { scan: () => ({ frame: frame({}, 0.6), lighting: LIGHT }) });
+    expect(heard(r).some((k) => k.startsWith("setup_fix"))).toBe(false);
+    expect(g.caveats()).toEqual(["clothing"]);
   });
 
   it("never keeps the patient: out of time it ends with what is left", () => {

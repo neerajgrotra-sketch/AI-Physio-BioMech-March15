@@ -58,7 +58,9 @@ export const ENV_WAIT_MS = 10000;    // waiting for the AI look at the room befo
 export const ENV_START_MS = 1500;    // an expected look not sent by then (its own limits): the body goes ahead
 export const SETTLE_MS = 1500;       // after out wide, the sweep ends by this long even if the arms stay up
 export const LIFT = 0.08;
-export const CLOSE_WAIT_MS = 12000;  // the closing and fix lines wait this long for the line being said (a long sweep line)
+export const CLOSE_WAIT_MS = 12000;
+export const FIX_ROOM_MS = 13000;     // a fix's line, FIX_MS to act on it, and a look again
+export const CLOSE_RESERVE_MS = 6500; // of the time limit, kept for the line still playing and the closing line after it  // the closing and fix lines wait this long for the line being said (a long sweep line)
 export const LIGHT_SCORE = 0.8;      // the points' mean confidence under which the light is worth a fix            // a foot (or heel) lifted: the ankle this far up, in shin lengths
 
 export type SetupCheckTune = {
@@ -145,7 +147,6 @@ export class SetupCheckGoal implements Goal {
   private phase: Phase = "env";
   private remarks: string[] = [];
   private lookSeen = false;
-  private bodyAt: number | null = null;
   private track: TrackCheck | null = null;
   private feetBase: { left: number; right: number; shin: number } | null = null;
   private lifted = { left: false, right: false };
@@ -188,9 +189,10 @@ export class SetupCheckGoal implements Goal {
     const move: CoachMove = { holdReps: true, caption: this.caption() };
     const events: MoveEvent[] = [];
     this.startedAt ??= s.t;
-    // Out of time: end with what is left. The budget runs from the body check, not the wait for the room's look.
-    if (this.phase !== "env" && this.bodyAt === null) this.bodyAt = s.t;
-    if (this.phase !== "done" && this.phase !== "closing" && this.bodyAt !== null && s.t - this.bodyAt >= this.tune.budgetMs) {
+    // Out of time: end with what is left. v0.142.0 (docs/SESSION_SPEC.md R13: the whole check in 30 s or less; the replay
+    // measured up to 37 s): the budget is the whole check as the patient lives it, from its start (the wait for the room's
+    // look included) to the end of its closing line, which is given CLOSE_RESERVE_MS of it.
+    if (this.phase !== "done" && this.phase !== "closing" && s.t - this.startedAt >= this.tune.budgetMs - CLOSE_RESERVE_MS) {
       this.outOfTime = true;
       this.close(s.t, move);
     }
@@ -296,7 +298,10 @@ export class SetupCheckGoal implements Goal {
     this.lastProblems = problems;
     const fixable = problems.filter((p) => FIX_LINES[p]);
     for (const p of problems) if (!this.found.includes(p)) this.found.push(p);
-    if (fixable.length && this.tries < this.tune.retries) {
+    // v0.142.0 (R13; the replay: "Step back a little…" asked with 4 s left, then "I'll do my best", and the check ran
+    // over): a fix is asked only with time left to act on it and look again (FIX_ROOM_MS); else the physio is told.
+    const room = this.startedAt === null ? Infinity : this.startedAt + this.tune.budgetMs - CLOSE_RESERVE_MS - t;
+    if (fixable.length && this.tries < this.tune.retries && room >= FIX_ROOM_MS) {
       this.tries++;
       this.phase = "fix"; this.stepAt = t;
       // v0.141.0 (the whole-start replay): it waits for the line being said, as the others do (it was dropped after 5 s).
@@ -380,7 +385,9 @@ export class SetupCheckGoal implements Goal {
 
   /** The problems still there at the end (the last try's), for the physio. */
   caveats(): SetupProblem[] {
-    if (this.phase === "env" || this.phase === "ask_look" || (this.phase === "look" && !this.results.length)) return this.outOfTime ? ["not_seen"] : [];
+    // v0.142.0: out of time before the body was looked at is "not seen" whatever phase it ended in (it read as passed).
+    if (this.phase === "env" || this.phase === "ask_look" || (this.phase === "look" && !this.results.length)
+      || (this.outOfTime && !this.results.length)) return this.outOfTime ? ["not_seen"] : [];
     return this.lastProblems.filter((p) => (p !== "no_sweep" && p !== "no_legs") || this.sweeps);
   }
 
