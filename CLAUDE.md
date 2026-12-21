@@ -3474,3 +3474,17 @@ mismatched. She does not have to speak all the time as it can get annoying."
   R1, R3, R9, R14-R16 not checked by the replay yet.
 - Decisions that become settings (not built yet): rest between exercises per protocol, the returning-patient start
   time per patient, form tips per Coach Lab.
+
+## v0.142.0: the announcement and the set-up check within the spec (R7, R13)
+
+- R7 (announcement 12 s or less): `announceLine` (lib/coaching/announce.ts) is shorter: "Exercise 1 of 12: Left Arm Out,
+  that's shoulder abduction. Left arm out to the side, to shoulder height. Six times, holding for 3 seconds." The
+  proper name (`PROPER_SHORT`) is said only the first time the patient does the exercise (`firstTime`, from
+  `patientHistory`; the owner's decision); the dose is one sentence; slugs with "alternat" are always both sides.
+  announce.test.ts checks every known exercise fits in ANNOUNCE_MAX_MS with the replay's voice model.
+- R13 (set-up check 30 s or less): the time limit now runs from the check's start (the wait for the room's look
+  included), keeping CLOSE_RESERVE_MS (6.5 s) for the line still playing and the closing line; a fix is asked only with
+  FIX_ROOM_MS (13 s) left to act on it, else it is noted for the physio. So with the 30 s default a problem found by
+  the sweep is usually noted, not fixed. caveats() says "not_seen" when time ran out before any look.
+- Replay: R7 103/103 (was 10), R13 103/103 (was 98); both marked met. R13's 5 s for a returning patient comes with
+  step 2 (the baseline).

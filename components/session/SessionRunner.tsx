@@ -1246,6 +1246,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const handleExerciseCompleteRef = useRef<() => void>(() => {});
   // v0.23.0: what the coach remembers from earlier sessions (streak, last and best per exercise).
   const patientHistory = useMemo(() => buildHistory(pastSessions ?? []), [pastSessions]);
+  const patientHistoryRef = useRef(patientHistory);
+  patientHistoryRef.current = patientHistory;
   const pbSaidRef = useRef<Set<string>>(new Set()); // "that's your best yet" once per exercise
   const repPeakRef = useRef<number | null>(null); // highest angle in the rep under way (for misses)
   // v0.48.0: whether the rep under way went past the precaution's ceiling, and how high (reset when it is recorded).
@@ -1793,6 +1795,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         slug: prescription.id ?? "", name: sessionQueue.getActiveQueue()[qiA]?.displayName ?? prescription.name,
         side: prescription.side ?? null, index: qiA, total: queueLenRef.current,
         repTarget: prescription.repTarget, holdMs: prescription.hold?.durationMs ?? 0,
+        // v0.142.0: the proper name only the first time (no earlier session with this exercise).
+        firstTime: (patientHistoryRef.current.exercises[prescription.id ?? ""]?.times ?? 0) === 0,
       }) : null;
       if (announce) writeDebugLog("info", "COACHING", `Exercise announcement: "${announce}"`);
       coachingBrain.onExerciseStarted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs, announce });
