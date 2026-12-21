@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  armMemory, bodyMatches, briefFromMemory, cleanMemory, fallbackRefs, fresh, MemoryRecorder, memoryLines, rememberLine,
+  armMemory, bodyMatches, briefFromMemory, cleanMemory, fallbackRefs, fresh, knownScene, MemoryRecorder, memoryLines, rememberLine,
   roomFrom, stationKey, MEMORY_DAYS,
 } from "./setupMemory";
 import type { BodyReading } from "@/lib/session/setupWatch";
@@ -84,5 +84,29 @@ describe("SetupWatch.latest (v0.102.0)", () => {
     const v = new SetupWatch();
     for (let t = 0; t <= 1300; t += 100) v.update({ t, present: true, placed: true, atRest: false, calm: false, body: body() });
     expect(v.latest()).toBeNull();
+  });
+});
+
+describe("the set-up check kept for next time (v0.143.0, docs/SESSION_SPEC.md R13)", () => {
+  const at = "2026-12-20T10:00:00.000Z";
+  it("a pass with nothing left: next time the check at that position is quiet, compared with this body", () => {
+    const r = new MemoryRecorder();
+    r.station("seated", body(), at);
+    r.checked("seated", { passed: true, caveats: [], quiet: false });
+    const mem = cleanMemory(JSON.parse(JSON.stringify(r.take(at))));
+    expect(knownScene(mem, "seated#2")).toEqual({ body: body(), at });
+  });
+  it("a check that left something for the physio, or none at all: the full check", () => {
+    const r = new MemoryRecorder();
+    r.station("seated", body(), at);
+    r.station("standing", body({ posture: "standing" }), at);
+    r.checked("seated", { passed: false, caveats: ["dark"], quiet: false });
+    const mem = r.take(at);
+    expect(knownScene(mem, "seated")).toBeNull();
+    expect(knownScene(mem, "standing")).toBeNull();
+    expect(knownScene(null, "seated")).toBeNull();
+  });
+  it("older memories without a check still load", () => {
+    expect(cleanMemory({ v: 1, at, arms: [], stations: [{ station: "seated", body: body(), at }], room: null })?.stations[0].check).toBeUndefined();
   });
 });

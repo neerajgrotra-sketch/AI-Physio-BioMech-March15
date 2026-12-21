@@ -3488,3 +3488,21 @@ mismatched. She does not have to speak all the time as it can get annoying."
   the sweep is usually noted, not fixed. caveats() says "not_seen" when time ran out before any look.
 - Replay: R7 103/103 (was 10), R13 103/103 (was 98); both marked met. R13's 5 s for a returning patient comes with
   step 2 (the baseline).
+
+## v0.143.0: step 2, a returning patient in the same scene is checked quietly (R13, R1)
+
+- The set-up memory (lib/setup/setupMemory.ts) now keeps each position's set-up check result with its body
+  (`StationMemory.check`, `MemoryRecorder.checked`, written by SessionRunner's `noteSetupCheck`). `knownScene` gives
+  last session's body at a position where that check passed with nothing left for the physio.
+- SetupCheckGoal's `known` option (SessionRunner passes `knownScene(lastSetup, station)` when the Coach Lab's
+  `setupQuietOn`, default on): phase `quiet` says nothing, looks for QUIET_MS (2.5 s) as the full check's look does
+  (points seen, light, feet), and compares the body with last time's (`differences`: size, facing, posture). The same:
+  done, no line (`report().quiet`). Different, a problem, a room remark from the AI look, or no steady body by
+  QUIET_MAX_MS: CHANGED_LINE ("Things look a little different today. Let me check I can see you properly.") and the
+  full check, within the same time limit (`report().changed` says why).
+- The replay plays each first start again as a returning patient (`StartOptions.returning`: "same" uses the body as
+  placed in that recording, "changed" the same body further away; the announcement drops the proper name). Checks: a
+  quiet check 5 s or less (`setup_check_long`, R13), placed to reps open 8 s or less (`slow_return`, R1's app part).
+  33 of 38 first starts are quiet (one had points not seen; four recordings end first), opening about 3 s after
+  placing. R1 itself (camera on to reps open, 20 s) is checked live: the recordings are first sessions, where placing
+  took 8-115 s.

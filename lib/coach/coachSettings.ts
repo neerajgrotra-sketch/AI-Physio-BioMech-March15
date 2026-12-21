@@ -130,6 +130,9 @@ export type CoachSettings = {
   setupClothingScore: number;
   setupRetries: number;
   setupBudgetSeconds: number;
+  /** v0.143.0 (docs/SESSION_SPEC.md R13): a returning patient at the same position as last time, where last time's
+   * check passed, is checked quietly (nothing said) and only gets the full check if something has changed. */
+  setupQuietOn: boolean;
   /** The clinic's own instructions for the AI look at the set-up (app/api/coach/look), added to its prompt. */
   setupLookNotes: string;
   /** v0.140.0: each exercise starts with the fixed announcement (lib/coaching/announce.ts). */
@@ -238,6 +241,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   setupClothingScore: 0.7,
   setupRetries: 1,
   setupBudgetSeconds: 30,
+  setupQuietOn: true,
   setupLookNotes: "",
   announceOn: true,
 };
@@ -380,6 +384,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "How many times Leena asks for a fix and checks again. After that she carries on with the problem noted." },
   { key: "setupBudgetSeconds", group: "Set-up check", kind: "number", min: 10, max: 90, step: 5, unit: "s", label: "The check takes at most",
     help: "However it is going, the check ends by then and the exercise starts, with what is left noted for the physio." },
+  { key: "setupQuietOn", group: "Set-up check", kind: "boolean", label: "Returning patients: a quiet check when nothing has changed",
+    help: "When last session's check passed at the same position and the patient sits or stands the same way (the same size in the picture, facing the camera the same way, the same posture), Leena checks in about 3 seconds without saying anything and goes straight to the exercise. If anything is different, or the light or the picture isn't good enough, she says \"Things look a little different today\" and does the full check." },
   { key: "setupLookNotes", group: "Set-up check", kind: "text", maxLength: 600, label: "What Leena's AI look should also check",
     help: "Your clinic's own instructions, added to what the AI look at the set-up checks (when \"Leena looks at the set-up\" is on), for example \"Patients after hip surgery must use a chair with arms\". It already checks the space around them, the camera, the light, the clothing, the furniture and others in view. It only advises; the measurements decide." },
   { key: "stallSeconds", group: "Coaching cues", kind: "number", min: 0.5, max: 5, step: 0.5, unit: "s", label: "\"A little higher\" after",

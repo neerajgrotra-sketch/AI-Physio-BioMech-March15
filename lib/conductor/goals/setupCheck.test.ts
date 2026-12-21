@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Frame } from "@/lib/session/scanQuality";
+import { readBody } from "@/lib/session/setupWatch";
 import { COOPERATIVE, simulate, type PatientScript, type SimResult } from "../simulator";
-import { CAVEAT_LINE, DONE_LINE, FIX_LINES, LEGS_SEATED_LINE, LEGS_STANDING_LINE, LOOK_LINE, SWEEP_LINE, SetupCheckGoal, type SetupCheckOptions } from "./setupCheck";
+import { CAVEAT_LINE, CHANGED_LINE, DONE_LINE, QUIET_MAX_MS, FIX_LINES, LEGS_SEATED_LINE, LEGS_STANDING_LINE, LOOK_LINE, SWEEP_LINE, SetupCheckGoal, type SetupCheckOptions } from "./setupCheck";
 
 // The set-up check (v0.138.0): can the camera measure this patient here? Played with the real voice.
 type P = { x: number; y: number; score?: number };
@@ -238,5 +239,60 @@ describe("the set-up check", () => {
     simulate([{ id: g.id, priority: g.priority, done: () => g.done(), outcome: () => g.outcome(),
       step: (s) => { const m = g.step(s); holds.push(!!m.holdReps); return m; } }], PATIENT, { scan: sweeper(g) });
     expect(holds.every(Boolean)).toBe(true);
+  });
+
+  // v0.143.0 (step 2, docs/SESSION_SPEC.md R13: a returning patient in the same scene is checked silently, 5 s or less).
+  describe("a returning patient at the same position as last time", () => {
+    const LAST = { body: readBody({ personDetected: true, ...STILL } as never, "seated", true)!, at: "2026-12-20T10:00:00Z" };
+    const quiet = (o: Partial<SetupCheckOptions> = {}) => goal({ known: LAST, lookExpected: true, ...o });
+
+    it("the same: nothing said, done within 5 s, and the report says so", () => {
+      const g = quiet();
+      const r = simulate([g], PATIENT, { scan: () => ({ frame: STILL, lighting: LIGHT, lookBusy: true }) });
+      expect(heard(r)).toEqual([]);
+      expect(g.done()).toBe(true);
+      const rep = g.report(end(r));
+      expect(rep).toMatchObject({ passed: true, quiet: true, changed: null });
+      expect(end(r)).toBeLessThanOrEqual(5000);
+      expect(g.outcome()).toMatch(/same as last time/);
+    });
+
+    it("closer to the camera than last time: \"Things look a little different today\", then the full check", () => {
+      const big = frame(Object.fromEntries(Object.entries(BODY).map(([k, p]) => [k, { x: 0.5 + (p.x - 0.5) * 1.4, y: 0.32 + (p.y - 0.32) * 1.4 }])));
+      const g = quiet();
+      const sw = sweeper(g, {});
+      const r = simulate([g], PATIENT, { scan: (t) => (g.stage === "sweep" ? sw(t) : { frame: big, lighting: LIGHT }) });
+      expect(heard(r)[0]).toBe("setup_look");
+      expect(said(r, "setup_look")).toBe(CHANGED_LINE);
+      const rep = g.report(end(r));
+      expect(rep.quiet).toBe(false);
+      expect(rep.changed).toMatch(/closer/);
+      expect(end(r)).toBeLessThanOrEqual(30000);
+    });
+
+    it("the same body but too dark today: the full check, with its fix", () => {
+      const dim = frame({}, 0.6);
+      const g = quiet({ tune: { sweep: false } });
+      const r = simulate([g], PATIENT, { scan: () => ({ frame: dim, lighting: { brightness: 30, contrast: 10, glare: 0 } }) });
+      expect(said(r, "setup_look")).toBe(CHANGED_LINE);
+      expect(g.report(end(r)).changed).toMatch(/dark/);
+    });
+
+    it("no steady reading of the body: the full check by QUIET_MAX_MS", () => {
+      const g = quiet({ tune: { sweep: false } });
+      const r = simulate([g], PATIENT, { scan: () => ({ frame: null, lighting: LIGHT }) });
+      const first = r.events.find((e) => e.event === "started" && e.kind === "setup_look");
+      expect(first?.text).toBe(CHANGED_LINE);
+      expect(first!.t).toBeLessThanOrEqual(QUIET_MAX_MS + 1000);
+      expect(g.report(end(r)).changed).toMatch(/no steady reading/);
+    });
+
+    it("the AI look has something to say about the room: it is said, then the full check", () => {
+      const g = quiet({ tune: { sweep: false } });
+      expect(g.remark("There's a rug by your feet; mind you don't trip.")).toBe(true);
+      const r = simulate([g], PATIENT, { scan: () => ({ frame: STILL, lighting: LIGHT }) });
+      expect(heard(r).slice(0, 2)).toEqual(["setup_room", "setup_look"]);
+      expect(g.report(end(r)).quiet).toBe(false);
+    });
   });
 });

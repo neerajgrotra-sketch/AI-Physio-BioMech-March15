@@ -26,8 +26,8 @@ export type SpecRule = {
 };
 
 export const SPEC_RULES: SpecRule[] = [
-  { id: "R1", says: "Returning patient, same room: camera on to reps open", target: "20 s or less (per-patient setting)", check: "not_yet", status: "not_met",
-    note: "Every session runs the full set-up check today (step 2: the baseline from last session)." },
+  { id: "R1", says: "Returning patient, same room: camera on to reps open", target: "20 s or less (per-patient setting)", check: "live", status: "not_met",
+    note: "v0.143.0: the same position as last time is checked quietly; the replay, played as a returning patient, opens the reps about 3 s after placing on every recording (slow_return, at most 8 s). How long placing takes a returning patient needs live sessions (the recordings are first sessions)." },
   { id: "R2", says: "New patient: placed to reps open", target: "60 s or less", check: "replay", status: "met" },
   { id: "R3", says: "Between exercises: last rep of one to reps open on the next", target: "15 s or less", check: "live", status: "not_met",
     note: "The replay plays one exercise at a time; measured from live logs." },
@@ -43,7 +43,7 @@ export const SPEC_RULES: SpecRule[] = [
   { id: "R11", says: "A light or clothing warning only when tracking is affected", target: "always", check: "replay", status: "met" },
   { id: "R12", says: "Numbers said as one phrase, never split", target: "always", check: "replay", status: "met" },
   { id: "R13", says: "Set-up check length", target: "30 s or less new, 5 s or less returning", check: "replay", status: "met",
-    note: "v0.142.0: the limit covers the whole check (the wait for the room's look included), with time kept for the closing line, and a fix is asked only with time left to act on it; it ran up to 37 s. The returning patient's 5 s comes with step 2 (the baseline)." },
+    note: "v0.142.0: the limit covers the whole check (the wait for the room's look included), with time kept for the closing line, and a fix is asked only with time left to act on it; it ran up to 37 s. v0.143.0: a returning patient in the same scene is checked quietly in 2.5 s (the replay, played as a returning patient: every recording)." },
   { id: "R14", says: "Pain or a fall: every other line stops and the safety question is asked", target: "within 1 s", check: "not_yet", status: "not_met",
     note: "Needs a replay of a pain or fall moment." },
   { id: "R15", says: "Words per exercise outside the announcement and count", target: "40 words or fewer for 6 reps", check: "not_yet", status: "not_met" },
@@ -62,6 +62,7 @@ export const CHECK_RULE: Record<string, string> = {
   light_false_alarm: "R11",
   number_split: "R12",
   setup_check_long: "R13",
+  slow_return: "R1",
 };
 
 export const ruleOf = (check: string): string => CHECK_RULE[check] ?? "other";

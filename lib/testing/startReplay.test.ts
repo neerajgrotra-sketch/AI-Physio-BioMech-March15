@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { loadRecording } from "./loadRecording";
 import { replayStart, startCheck, transcript, type StartReplay } from "./startReplay";
 import { scanKeyOf } from "@/lib/session/scanPlan";
-import { FIX_LINES } from "@/lib/conductor/goals/setupCheck";
+import { CHANGED_LINE, FIX_LINES } from "@/lib/conductor/goals/setupCheck";
 import { CHECK_RULE, SPEC_RULES, ruleOf, specRule } from "./specRules";
 
 // v0.141.0: the whole start of each exercise replayed from the saved recordings (lib/testing/startReplay.ts) and judged
@@ -55,12 +55,44 @@ describe.skipIf(!files.length)("the whole start over the saved recordings", () =
     expect(breaking.map((x) => `${ruleOf(x.rule)} ${x.rule}@${(x.t / 1000).toFixed(1)}s ${x.what}`)).toEqual([]);
   }, 60000);
 
+  // v0.143.0 (step 2): each first start again as a returning patient. "same": last session's body is this one, so the
+  // check is quiet (R13: 5 s) and the reps open soon after placing (R1's part); "changed": they sit closer today, so
+  // "Things look a little different today" and the full check (R13: 30 s).
+  const firsts = files.filter((f) => runs.get(f));
+  let quiet = 0;
+  it.each(firsts)("returning: %s", (f) => {
+    const rec = loadRecording(join(DIR, f));
+    for (const how of ["same", "changed"] as const) {
+      const r = replayStart(rec, { returning: how });
+      if (OUT) writeFileSync(join(OUT, f.replace(".json.gz", `.returning-${how}.txt`)), transcript(r));
+      judged++;
+      for (const x of r.faults) {
+        const id = ruleOf(x.rule);
+        if (!byRule.has(id)) byRule.set(id, new Set());
+        byRule.get(id)!.add(`${f} (${how})`);
+      }
+      const breaking = r.faults.filter((x) => x.rule === "slow_return" || specRule(ruleOf(x.rule))?.status !== "not_met");
+      expect(breaking.map((x) => `${how}: ${ruleOf(x.rule)} ${x.rule}@${(x.t / 1000).toFixed(1)}s ${x.what}`)).toEqual([]);
+      const lines = r.timeline.events.filter((e) => e.kind === "say" && e.source === "system").map((e) => (e as { text: string }).text);
+      if (how === "same" && r.quiet) { quiet++; expect(lines, "nothing said in a quiet check").toEqual([]); }
+      if (how === "changed" && r.start.some((e) => e.kind === "check_open")) {
+        expect(r.quiet).toBe(false);
+        expect(lines[0]).toBe(CHANGED_LINE);
+      }
+    }
+  }, 120000);
+
+  it("a returning patient in the same scene is checked quietly on most recordings", () => {
+    console.log(`\nreturning, same scene: ${quiet} of ${firsts.length} first starts checked quietly`);
+    expect(quiet).toBeGreaterThanOrEqual(Math.ceil(firsts.length * 0.8));
+  });
+
   it("the spec's ratchet: a rule not met yet that passes everywhere is marked met", () => {
     const rows = SPEC_RULES.map((r) => {
       const n = byRule.get(r.id)?.size ?? 0;
       return `${r.id.padEnd(4)} ${r.status.padEnd(8)} ${r.check.padEnd(8)} ${r.check === "replay" ? `${judged - n}/${judged} pass` : "-"}  ${r.says}`;
     });
-    console.log(`\nSession spec (docs/SESSION_SPEC.md) over ${judged} recorded starts:\n${rows.join("\n")}`);
+    console.log(`\nSession spec (docs/SESSION_SPEC.md) over ${judged} replayed starts (new and returning):\n${rows.join("\n")}`);
     const nowMet = SPEC_RULES.filter((r) => r.check === "replay" && r.status === "not_met" && !byRule.has(r.id)).map((r) => r.id);
     expect(nowMet, "these rules now pass on every recording: mark them met in specRules.ts").toEqual([]);
   });
