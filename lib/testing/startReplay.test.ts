@@ -5,6 +5,7 @@ import { loadRecording } from "./loadRecording";
 import { replayStart, startCheck, transcript, type StartReplay } from "./startReplay";
 import { scanKeyOf } from "@/lib/session/scanPlan";
 import { FIX_LINES } from "@/lib/conductor/goals/setupCheck";
+import { CHECK_RULE, SPEC_RULES, ruleOf, specRule } from "./specRules";
 
 // v0.141.0: the whole start of each exercise replayed from the saved recordings (lib/testing/startReplay.ts) and judged
 // by the session check's rules and the start's own. Recordings are never committed (lib/testing/recordings/README.md);
@@ -34,14 +35,42 @@ function checkRuns(): Map<string, boolean> {
 }
 const runs = checkRuns();
 
+// docs/SESSION_SPEC.md: each recording's faults, by the spec rule they break (specRules.ts). A rule marked met (and any
+// general fault) fails the recording; a rule not met yet is counted, and the ratchet below keeps the statuses honest.
+const byRule = new Map<string, Set<string>>();
+let judged = 0;
+
 describe.skipIf(!files.length)("the whole start over the saved recordings", () => {
   if (OUT) mkdirSync(OUT, { recursive: true });
   it.each(files)("%s", (f) => {
     const r = replayStart(loadRecording(join(DIR, f)), { setupCheck: runs.get(f) ?? true });
     if (OUT) writeFileSync(join(OUT, f.replace(".json.gz", ".txt")), transcript(r));
-    // A patient who never comes into place (or leaves before the reps open) has no start to judge.
-    expect(r.faults.map((x) => `${x.rule}@${(x.t / 1000).toFixed(1)}s ${x.what}`)).toEqual([]);
+    judged++;
+    for (const x of r.faults) {
+      const id = ruleOf(x.rule);
+      if (!byRule.has(id)) byRule.set(id, new Set());
+      byRule.get(id)!.add(f);
+    }
+    const breaking = r.faults.filter((x) => specRule(ruleOf(x.rule))?.status !== "not_met");
+    expect(breaking.map((x) => `${ruleOf(x.rule)} ${x.rule}@${(x.t / 1000).toFixed(1)}s ${x.what}`)).toEqual([]);
   }, 60000);
+
+  it("the spec's ratchet: a rule not met yet that passes everywhere is marked met", () => {
+    const rows = SPEC_RULES.map((r) => {
+      const n = byRule.get(r.id)?.size ?? 0;
+      return `${r.id.padEnd(4)} ${r.status.padEnd(8)} ${r.check.padEnd(8)} ${r.check === "replay" ? `${judged - n}/${judged} pass` : "-"}  ${r.says}`;
+    });
+    console.log(`\nSession spec (docs/SESSION_SPEC.md) over ${judged} recorded starts:\n${rows.join("\n")}`);
+    const nowMet = SPEC_RULES.filter((r) => r.check === "replay" && r.status === "not_met" && !byRule.has(r.id)).map((r) => r.id);
+    expect(nowMet, "these rules now pass on every recording: mark them met in specRules.ts").toEqual([]);
+  });
+});
+
+describe("the spec's rules in code", () => {
+  it("every check maps to a rule in the list, and the ids are R1 to R16", () => {
+    expect(SPEC_RULES.map((r) => r.id)).toEqual(Array.from({ length: 16 }, (_, i) => `R${i + 1}`));
+    for (const id of Object.values(CHECK_RULE)) expect(specRule(id), id).toBeTruthy();
+  });
 });
 
 // The start's rules on made-up timelines: each one fires on what it is for, and only then.
@@ -88,6 +117,13 @@ describe("the start's rules", () => {
     const at = (score: number) => [{ t: 4000, frame: { landmarks: Object.fromEntries(POINTS.map((k) => [k, { x: 0.5, y: 0.5, score }])) } }];
     expect(rules(r, at(0.95))).toEqual(["light_false_alarm"]);
     expect(rules(r, at(0.4))).toEqual([]);
+  });
+  it("a long announcement (R7) and a long set-up check (R13)", () => {
+    const r = base();
+    r.start.push({ t: 1000, kind: "check_open" }, { t: 40000, kind: "check_done", outcome: "all set", caveats: [] });
+    r.timeline.events.push({ t: 41000, kind: "say", source: "intro", text: "Let's start with exercise 1 of 3: Arm Up." },
+      { t: 55000, kind: "end", source: "intro", text: "Let's start with exercise 1 of 3: Arm Up." });
+    expect(rules(r)).toEqual(expect.arrayContaining(["announcement_long", "setup_check_long"]));
   });
   it("back after a short absence, a number split in two, a slow start, a line talked over", () => {
     const r = base();

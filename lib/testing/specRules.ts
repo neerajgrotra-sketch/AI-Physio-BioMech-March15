@@ -1,0 +1,68 @@
+// ============================================================
+// lib/testing/specRules.ts — the session spec's rules, in code (docs/SESSION_SPEC.md)
+// ============================================================
+// The owner and the physio agreed what a good session is (docs/SESSION_SPEC.md, "Measurable rules"). This is that
+// list, one entry per rule: what it says, its target, how it is checked, and whether the app meets it today. The
+// whole-start replay's checks (startReplay.ts `startCheck`) and the session check's (sessionCheck.ts `check`) are
+// tagged with the rule they test (`CHECK_RULE`).
+//
+// The status is a ratchet (startReplay.test.ts): a rule marked "met" must never fail on any saved recording, and a
+// rule marked "not_met" that stops failing everywhere must be marked "met" (so it can't quietly slip back).
+// "live" and "not_yet" rules are not judged by the replay. Keep this list and the doc in step.
+// ============================================================
+
+export type RuleStatus = "met" | "not_met";
+export type RuleCheck = "replay" | "live" | "not_yet";
+
+export type SpecRule = {
+  id: string;
+  says: string;
+  target: string;
+  /** replay: the whole-start replay judges it; live: only a live session shows it; not_yet: no check exists yet. */
+  check: RuleCheck;
+  status: RuleStatus;
+  /** Why not met, or what would make it checkable. */
+  note?: string;
+};
+
+export const SPEC_RULES: SpecRule[] = [
+  { id: "R1", says: "Returning patient, same room: camera on to reps open", target: "20 s or less (per-patient setting)", check: "not_yet", status: "not_met",
+    note: "Every session runs the full set-up check today (step 2: the baseline from last session)." },
+  { id: "R2", says: "New patient: placed to reps open", target: "60 s or less", check: "replay", status: "met" },
+  { id: "R3", says: "Between exercises: last rep of one to reps open on the next", target: "15 s or less", check: "live", status: "not_met",
+    note: "The replay plays one exercise at a time; measured from live logs." },
+  { id: "R4", says: "Only one line at a time; a line is cut only by safety or the patient starting", target: "always", check: "replay", status: "met" },
+  { id: "R5", says: "No \"All set\" or \"Perfect\" within 4 s of a fix line", target: "always", check: "replay", status: "met" },
+  { id: "R6", says: "Every exercise announced before its reps open", target: "always", check: "replay", status: "met" },
+  { id: "R7", says: "The announcement is short", target: "12 s or less spoken", check: "replay", status: "not_met",
+    note: "The full announcement runs about 14 s in the browser voice; it needs trimming." },
+  { id: "R8", says: "During a hold only the count; the last number heard just before the hold ends", target: "0 to 0.5 s before", check: "replay", status: "met" },
+  { id: "R9", says: "No tip while lifting or holding; tips only between reps", target: "a setting, default 1 per 3 reps", check: "not_yet", status: "not_met",
+    note: "Tips come from the coaching brain, which the replay does not run yet." },
+  { id: "R10", says: "\"Welcome back\" only after a real absence, once the set is under way", target: "20 s or more out of view", check: "replay", status: "met" },
+  { id: "R11", says: "A light or clothing warning only when tracking is affected", target: "always", check: "replay", status: "met" },
+  { id: "R12", says: "Numbers said as one phrase, never split", target: "always", check: "replay", status: "met" },
+  { id: "R13", says: "Set-up check length", target: "30 s or less new, 5 s or less returning", check: "replay", status: "not_met",
+    note: "Up to 37 s in 5 of 103 recorded starts: the 30 s budget runs from the body check, after the wait for the room's look, and the closing line comes after it. The returning-patient half waits for step 2." },
+  { id: "R14", says: "Pain or a fall: every other line stops and the safety question is asked", target: "within 1 s", check: "not_yet", status: "not_met",
+    note: "Needs a replay of a pain or fall moment." },
+  { id: "R15", says: "Words per exercise outside the announcement and count", target: "40 words or fewer for 6 reps", check: "not_yet", status: "not_met" },
+  { id: "R16", says: "End-of-session summary", target: "20 s or less spoken", check: "not_yet", status: "not_met" },
+];
+
+/** Each check (a fault's `rule`) and the spec rule it tests. A check not listed here is a general fault ("other"). */
+export const CHECK_RULE: Record<string, string> = {
+  slow_start: "R2",
+  talked_over: "R4", instructions_collide: "R4", placed_over_instruction: "R4",
+  contradiction: "R5", placed_line_during_check: "R5",
+  no_announcement: "R6", reps_before_announcement: "R6", rep_before_announcement: "R6", announced_twice: "R6",
+  announcement_long: "R7",
+  count_after_hold: "R8",
+  back_after_short_absence: "R10", greeting_mid_session: "R10",
+  light_false_alarm: "R11",
+  number_split: "R12",
+  setup_check_long: "R13",
+};
+
+export const ruleOf = (check: string): string => CHECK_RULE[check] ?? "other";
+export const specRule = (id: string): SpecRule | undefined => SPEC_RULES.find((r) => r.id === id);
