@@ -29,8 +29,16 @@ export function countdownBeats(text: string): string[] | null {
  *  asked that much early (`lagMs`, the voice's own measured delay, at most LAG_MAX_MS), so it is HEARD on its second
  *  and "1" falls on the hold's end. */
 export const LAG_MAX_MS = 600;
-/** When beat k is asked for, in ms after the line is handed to the voice. */
-export const beatAt = (k: number, lagMs = 0) => (k === 0 ? 0 : Math.max(0, k * COUNT_BEAT_MS - Math.min(LAG_MAX_MS, Math.max(0, lagMs))));
+/** v0.141.0 (the whole-start replay: "1" aimed at the hold's very end was heard after it in 11 of 96 starts, the
+ *  voice's delay varying by ±0.2 s around the average): with the count's length `n`, the numbers are spaced a little
+ *  closer so the last is heard END_LEAD_MS before the hold ends, never after it. */
+export const END_LEAD_MS = 300;
+/** When beat k is asked for, in ms after the line is handed to the voice (`n`: how many numbers the count has). */
+export const beatAt = (k: number, lagMs = 0, n?: number) => {
+  if (k === 0) return 0;
+  const step = n ? COUNT_BEAT_MS - END_LEAD_MS / n : COUNT_BEAT_MS;
+  return Math.max(0, Math.round(k * step) - Math.min(LAG_MAX_MS, Math.max(0, lagMs)));
+};
 /** The voice's start delay, kept as a running average of the last few words (`seen` a new measurement). */
 export function nextLag(lag: number | null, seen: number): number {
   const s = Math.min(1500, Math.max(0, seen));

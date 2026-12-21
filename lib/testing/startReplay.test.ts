@@ -1,0 +1,103 @@
+import { describe, it, expect } from "vitest";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { loadRecording } from "./loadRecording";
+import { replayStart, startCheck, transcript, type StartReplay } from "./startReplay";
+import { scanKeyOf } from "@/lib/session/scanPlan";
+import { FIX_LINES } from "@/lib/conductor/goals/setupCheck";
+
+// v0.141.0: the whole start of each exercise replayed from the saved recordings (lib/testing/startReplay.ts) and judged
+// by the session check's rules and the start's own. Recordings are never committed (lib/testing/recordings/README.md);
+// with none, the recordings part is skipped. START_TRANSCRIPTS=<folder> writes each replay's transcript there (keep
+// them out of the repository: they come from real sessions).
+const DIR = join(__dirname, "recordings");
+const files = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith(".json.gz")).sort() : [];
+const OUT = process.env.START_TRANSCRIPTS;
+
+/** The set-up check runs once per position in a session (scanKeyOf): on a session's first recording ("-0-", "-0b-"…,
+ *  each a fresh start) and on the first of each new position after it. */
+function checkRuns(): Map<string, boolean> {
+  const seen = new Map<string, Set<string>>();
+  const out = new Map<string, boolean>();
+  for (const f of files) {
+    const m = f.match(/^(A-[0-9A-F]+)-(\d+)([a-z]?)-(.+)\.json\.gz$/);
+    if (!m) { out.set(f, true); continue; }
+    const [, sid, idx, again, slug] = m;
+    const key = scanKeyOf(slug) ?? slug;
+    if (idx === "0") { out.set(f, true); seen.set(`${sid}${again}`, new Set([key])); continue; }
+    const s = seen.get(`${sid}${again}`) ?? seen.get(sid) ?? new Set<string>();
+    out.set(f, !s.has(key));
+    s.add(key);
+    seen.set(sid, s);
+  }
+  return out;
+}
+const runs = checkRuns();
+
+describe.skipIf(!files.length)("the whole start over the saved recordings", () => {
+  if (OUT) mkdirSync(OUT, { recursive: true });
+  it.each(files)("%s", (f) => {
+    const r = replayStart(loadRecording(join(DIR, f)), { setupCheck: runs.get(f) ?? true });
+    if (OUT) writeFileSync(join(OUT, f.replace(".json.gz", ".txt")), transcript(r));
+    // A patient who never comes into place (or leaves before the reps open) has no start to judge.
+    expect(r.faults.map((x) => `${x.rule}@${(x.t / 1000).toFixed(1)}s ${x.what}`)).toEqual([]);
+  }, 60000);
+});
+
+// The start's rules on made-up timelines: each one fires on what it is for, and only then.
+const base = (): StartReplay => ({
+  timeline: { app: "test", events: [{ t: 0, kind: "camera" }, { t: 1000, kind: "placed" }] },
+  start: [], faults: [], reps: 0, placedAt: 1000, openedAt: null, firstRepAt: null, log: [],
+});
+const rules = (r: StartReplay, frames: Parameters<typeof startCheck>[1] = []) => startCheck(r, frames).map((x) => x.rule);
+const POINTS = ["left_shoulder", "right_shoulder", "left_elbow", "right_elbow", "left_wrist", "right_wrist", "left_hip", "right_hip"];
+
+describe("the start's rules", () => {
+  it("the reps open (or a rep counts) before the exercise is announced", () => {
+    const r = base();
+    r.openedAt = 5000; r.firstRepAt = 8000;
+    r.timeline.events.push({ t: 5000, kind: "reps", open: true, why: "x" }, { t: 8000, kind: "rep", n: 1 });
+    expect(rules(r)).toEqual(expect.arrayContaining(["no_announcement", "rep_before_announcement"]));
+    r.timeline.events.splice(2, 0, { t: 4900, kind: "say", source: "intro", text: "Let's start with exercise 1 of 3: Arm Up." });
+    expect(rules(r)).toEqual([]);
+  });
+  it("the count heard after the hold has ended", () => {
+    const r = base();
+    r.start.push({ t: 10000, kind: "hold", ms: 3000 }, { t: 10300, kind: "beat", word: "Hold" }, { t: 11000, kind: "beat", word: "3" },
+      { t: 12000, kind: "beat", word: "2" }, { t: 13000, kind: "hold_end", done: true }, { t: 13400, kind: "beat", word: "1" });
+    expect(rules(r)).toEqual(["count_after_hold"]);
+    (r.start[5] as { t: number }).t = 12800;
+    r.start.sort((a, b) => a.t - b.t);
+    expect(rules(r)).toEqual([]);
+  });
+  it("the demonstration during the set-up check", () => {
+    const r = base();
+    r.start.push({ t: 1000, kind: "check_open" }, { t: 5000, kind: "demo" }, { t: 20000, kind: "check_done", outcome: "all set", caveats: [] });
+    expect(rules(r)).toEqual(["demo_during_check"]);
+  });
+  it("all set and a fix said together, and the opening's Perfect during the check", () => {
+    const r = base();
+    r.start.push({ t: 1000, kind: "check_open" });
+    r.timeline.events.push({ t: 3000, kind: "say", source: "system", text: "All set, I can see you well." },
+      { t: 5000, kind: "say", source: "system", text: FIX_LINES.cut_top }, { t: 9000, kind: "say", source: "position", text: "Perfect, I can see you clearly." });
+    expect(rules(r)).toEqual(expect.arrayContaining(["contradiction", "placed_line_during_check"]));
+  });
+  it("a light warning while every point is seen clearly, and not when they are not", () => {
+    const r = base();
+    r.timeline.events.push({ t: 5000, kind: "say", source: "system", text: FIX_LINES.backlight });
+    const at = (score: number) => [{ t: 4000, frame: { landmarks: Object.fromEntries(POINTS.map((k) => [k, { x: 0.5, y: 0.5, score }])) } }];
+    expect(rules(r, at(0.95))).toEqual(["light_false_alarm"]);
+    expect(rules(r, at(0.4))).toEqual([]);
+  });
+  it("back after a short absence, a number split in two, a slow start, a line talked over", () => {
+    const r = base();
+    r.start.push({ t: 30000, kind: "back", awayMs: 3500 });
+    r.timeline.events.push({ t: 2000, kind: "say", source: "position", text: "Please sit about 2.5 metres from the camera." },
+      { t: 3000, kind: "cut", source: "intro", text: "Let's start", by: "correction" });
+    r.openedAt = 70000;
+    r.timeline.events.push({ t: 1500, kind: "say", source: "intro", text: "Let's start." });
+    const got = rules(r);
+    expect(got).toEqual(expect.arrayContaining(["back_after_short_absence", "slow_start", "talked_over"]));
+    expect(got).not.toContain("number_split"); // "2.5" stays one sentence (v0.140.0's forSpeech)
+  });
+});

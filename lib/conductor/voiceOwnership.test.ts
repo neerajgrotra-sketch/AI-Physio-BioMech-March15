@@ -33,6 +33,7 @@ const VOICE_CALLS: Record<string, { n: number; why: string }> = {
   "lib/voice/voice.ts": { n: 1, why: "a comment" },
   "lib/conductor/simulator.ts": { n: 1, why: "the session simulator (tests)" },
   "lib/testing/openingSession.ts": { n: 1, why: "the opening replay (tests)" },
+  "lib/testing/startReplay.ts": { n: 1, why: "the whole-start replay (tests)" },
 };
 /** Only the voice itself, and the Coach Lab's samples in the admin, use the browser's speech. */
 const SPEECH = new Set(["lib/voice/voice.ts", "app/admin/page.tsx"]);

@@ -1,0 +1,385 @@
+// ============================================================
+// lib/testing/startReplay.ts — the whole start of an exercise, replayed from a recording (v0.141.0)
+// ============================================================
+// The owner (run A-C6F01AAD): fixes kept breaking other parts of the start, and the faults were found in live tests.
+// This plays a recording's frames, on one clock, through everything that runs at the start of an exercise in the live
+// session (components/session/SessionRunner.tsx), as it is wired there:
+//   - placement (placeFrame, the positioning tracker);
+//   - the set-up check (lib/conductor/goals/setupCheck.ts) in the conductor, opened when they are first placed, with
+//     the AI look at the room out for LOOK_BUSY_MS (no remark: the look itself is not replayed);
+//   - the opening (lib/conductor/goals/opening.ts) in external mode, told the check is running;
+//   - the exercise announcement (lib/coaching/announce.ts) said when the opening asks for the intro;
+//   - the guide's demonstration, held while the check runs (its start is noted);
+//   - the rep machine (lib/testing/replay.ts), held until the reps open;
+//   - the hold's count, beat by beat as lib/voice/voice.ts `sayBeats` times it (`beatAt`, `nextLag`);
+//   - "they've come back" after an absence (lib/session/backWatch.ts).
+// Every line goes through the real voice director with a voice like the browser's: each sentence starts after a
+// delay (VOICE_LAG_MS, 115-575 ms as measured in run A-C6F01AAD) and is said at CPS characters a second.
+//
+// Out comes a transcript (what was said and when, what happened) and the faults `startCheck` finds in it, on top of
+// the session check's own (sessionCheck.ts). What the patient did is what they did live: it cannot say how they would
+// have reacted to different words, and it cannot judge how natural it sounds. No Node imports.
+// ============================================================
+
+import { decodeFrames, type Recording } from "./recording";
+import { replay, replayRecording } from "./replay";
+import { check, type Fault, type TEvent, type Timeline } from "./sessionCheck";
+import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
+import { positionSetupFor, PositionTracker } from "@/lib/positioning/positionCoach";
+import { placeFrame } from "@/lib/conductor/placement";
+import { SessionFlow } from "@/lib/conductor/flow";
+import { Conductor } from "@/lib/conductor/conductor";
+import { OpeningGoal } from "@/lib/conductor/goals/opening";
+import { SetupCheckGoal, FIX_LINES, LIGHT_SCORE, SEEN, type SetupCheckTune } from "@/lib/conductor/goals/setupCheck";
+import { SCAN } from "@/lib/conductor/goals/scan";
+import type { CoachLine } from "@/lib/conductor/move";
+import { EMPTY_SAMPLE, type SessionState } from "@/lib/conductor/state";
+import { makeForm } from "@/lib/interpreter/formSettings";
+import { SpeechDirector, type VoiceEngine } from "@/lib/voice/director";
+import { forSpeech, speechChunks } from "@/lib/voice/forSpeech";
+import { beatAt, nextLag } from "@/lib/voice/countdown";
+import { announceLine } from "@/lib/coaching/announce";
+import { BackWatch } from "@/lib/session/backWatch";
+import { scanGroupOf } from "@/lib/session/scanPlan";
+
+/** The browser voice: characters a second, and its start delay for each sentence (low, high). */
+export const CPS = 14;
+export const VOICE_LAG_MS: [number, number] = [115, 575];
+/** One spoken count word ("Hold", "3"…) lasts about this long. */
+export const BEAT_WORD_MS = 450;
+/** The AI look at the room is out this long after they are placed (it is sent on the next frame). */
+export const LOOK_BUSY_MS = 4000;
+/** As SessionRunner's STARTED_MS: the measured joint past the start line this long = they have started. */
+export const STARTED_MS = 500;
+/** Placed to the reps open: longer than this is a slow start (the check's own 30 s, the words, the announcement). */
+export const START_BUDGET_MS = 60000;
+/** A beat heard this long after the hold has ended is a count running on after the rep. */
+export const BEAT_SLACK_MS = 250;
+
+export type StartEvent =
+  | { t: number; kind: "check_open" }
+  | { t: number; kind: "check_done"; outcome: string; caveats: string[] }
+  | { t: number; kind: "announce"; text: string }
+  | { t: number; kind: "demo" }
+  | { t: number; kind: "hold"; ms: number }
+  | { t: number; kind: "hold_end"; done: boolean }
+  | { t: number; kind: "beat"; word: string }
+  | { t: number; kind: "back"; awayMs: number };
+
+export type StartReplay = {
+  timeline: Timeline;
+  start: StartEvent[];
+  faults: Fault[];
+  reps: number;
+  placedAt: number | null;
+  openedAt: number | null;
+  firstRepAt: number | null;
+  log: string[];
+};
+
+export type StartOptions = {
+  /** Where this exercise is in the session (0-based) and how many there are (the announcement's "1 of 12"). */
+  index?: number; total?: number;
+  /** The set-up check's settings (the Coach Lab's), and whether it runs here at all (once per position). */
+  tune?: Partial<SetupCheckTune>; setupCheck?: boolean;
+  /** The picture's lighting, as SessionRunner samples it (recordings keep no pixels: none by default). */
+  lighting?: { brightness: number; contrast: number; glare?: number } | null;
+  cps?: number; seed?: number;
+};
+
+/** A small fixed random stream (the voice's delays), so a replay is the same every time. */
+function lcg(seed: number) {
+  let x = (seed >>> 0) || 1;
+  return () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 2 ** 32; };
+}
+
+/** The browser's voice, roughly: sentence by sentence, each after its own start delay. */
+class BrowserishVoice implements VoiceEngine {
+  private timers: { at: number; fn: () => void }[] = [];
+  constructor(private clock: () => number, private cps: number, private lag: () => number) {}
+  speak(text: string, onEnd: () => void, onStart?: () => void) {
+    let at = this.clock();
+    speechChunks(forSpeech(text)).forEach((c, i) => {
+      at += this.lag();
+      if (i === 0) this.timers.push({ at, fn: () => onStart?.() });
+      at += Math.max(300, (c.length / this.cps) * 1000);
+    });
+    this.timers.push({ at, fn: onEnd });
+  }
+  cancel() { this.timers = []; }
+  run(t: number) {
+    const due = this.timers.filter((x) => x.at <= t);
+    this.timers = this.timers.filter((x) => x.at > t);
+    due.sort((a, b) => a.at - b.at).forEach((x) => x.fn());
+  }
+}
+
+export function replayStart(rec: Recording, o: StartOptions = {}): StartReplay {
+  const d = decodeFrames(rec);
+  const p = rec.prescription;
+  const t0 = d[0]?.frame.timestamp ?? 0;
+  const slug = p.id ?? "";
+  const rnd = lcg(o.seed ?? (rec.startedAt % 100000) + rec.index);
+  const lagNow = () => VOICE_LAG_MS[0] + rnd() * (VOICE_LAG_MS[1] - VOICE_LAG_MS[0]);
+
+  // Pass 1: the measured joint, frame by frame (has the movement started?).
+  const metric: (number | null)[] = d.map(() => null);
+  replayRecording(rec, { onFrame: (i, _f, ctx) => { metric[i] = ctx.metric; } });
+
+  // Pass 2: placement, the set-up check, the opening, the announcement and the voice.
+  const own = positionSetupFor(p);
+  const flow = new SessionFlow();
+  flow.setPhase?.("placing" as never);
+  const tracker = new PositionTracker();
+  let t = 0;
+  const clock = () => t;
+  const engine = new BrowserishVoice(clock, o.cps ?? CPS, lagNow);
+  const events: TEvent[] = [{ t: 0, kind: "camera" }];
+  const start: StartEvent[] = [];
+  const log: string[] = [];
+  const voice = new SpeechDirector(engine, clock, (event, source, text, why) => {
+    if (event === "said") events.push({ t, kind: "say", source, text });
+    else if (event === "ended") events.push({ t, kind: "end", source, text });
+    else if (event === "cut") events.push({ t, kind: "cut", source, text, by: why ?? "" });
+    else if (event === "dropped") events.push({ t, kind: "drop", source, text, why: why ?? "" });
+  });
+  voice.setStage("exercise");
+  const conductor = new Conductor((w) => log.push(`${(t / 1000).toFixed(1)} ${w}`));
+  const opening = new OpeningGoal({ external: true, confirm: true, reentry: false, openWithIntro: true, announce: true });
+  const group = scanGroupOf(slug);
+  let check_: SetupCheckGoal | null = null, checkOpened = false;
+  let placedAt: number | null = null, openedAt: number | null = null;
+  let placedNow = false, startedSince: number | null = null, demoAt: number | null = null, demoSaid = false;
+  const hold: boolean[] = [], positioned: boolean[] = [];
+  const say = (line: CoachLine, stillWanted?: () => boolean) => {
+    if (line.source === "intro") events.push({ t, kind: "intro" });
+    voice.say({ source: line.source, text: line.text, key: line.key, interrupt: line.urgent, cutOwn: line.urgent, maxWaitMs: line.maxWaitMs, stillWanted });
+  };
+  let lastVoiceTick = -Infinity;
+
+  d.forEach((x, i) => {
+    t = x.frame.timestamp - t0;
+    engine.run(t);
+    if (t - lastVoiceTick >= 100) { voice.tick(); lastVoiceTick = t; }
+    const frame = x.frame.personDetected ? x.frame : null;
+    const { tracked } = placeFrame(flow, tracker, frame, own, p.id, t);
+    const locked = tracked.state === "locked";
+    if (locked !== placedNow) {
+      placedNow = locked;
+      events.push(locked ? { t, kind: "placed" } : { t, kind: "unplaced", why: tracked.issue?.id ?? tracked.state });
+    }
+    if (locked) placedAt ??= t;
+    // The set-up check, once, when first placed (SessionRunner's effect on prerequisiteResult).
+    if (o.setupCheck !== false && group && locked && !checkOpened) {
+      checkOpened = true;
+      const f = extractMovementFeatures(x.frame);
+      check_ = new SetupCheckGoal({
+        group, why: `placed, ${slug} (replay)`, feet: group === "lower", standing: f.posture === "standing",
+        lookExpected: true, tune: o.tune,
+      });
+      conductor.open(check_);
+      start.push({ t, kind: "check_open" });
+      events.push({ t, kind: "calibration", done: false });
+    }
+    if (check_ && conductor.current === SCAN) {
+      const move = conductor.tick({
+        t, voice: { busy: voice.busy() }, held: false, arm: { metric: metric[i], sample: EMPTY_SAMPLE }, placed: locked,
+        scan: { frame: frame as never, lighting: o.lighting ?? null, lookBusy: placedAt !== null && t - placedAt < LOOK_BUSY_MS },
+      } as SessionState);
+      for (const ev of move?.events ?? []) if (ev.kind === "setup_log") log.push(`${(t / 1000).toFixed(1)} ${ev.tag} ${ev.text}`);
+      if (move?.say) say(move.say, conductor.stillValid(move.say));
+    }
+    const checking = conductor.has(SCAN);
+    if (check_ && !checking && !start.some((e) => e.kind === "check_done")) {
+      start.push({ t, kind: "check_done", outcome: check_.outcome(), caveats: check_.caveats() });
+      events.push({ t, kind: "calibration", done: true });
+    }
+    // Has the movement started (SessionRunner's startedNow, without the guide's phase)?
+    const m = metric[i];
+    if (typeof m === "number" && m > p.startThreshold) startedSince ??= t; else startedSince = null;
+    if (!opening.done()) {
+      const move = opening.step({
+        t, voice: { busy: voice.busy() }, arm: { metric: null, sample: EMPTY_SAMPLE }, held: false,
+        opening: { placed: locked, calibrating: checking, setupCheck: !!check_, introSaying: voice.saying("intro"),
+          started: startedSince !== null && t - startedSince >= STARTED_MS },
+      } as SessionState);
+      for (const e of move.events ?? []) {
+        if (e.kind === "setup_log") log.push(`${(t / 1000).toFixed(1)} OPENING ${e.text}`);
+        else if (e.kind === "opening_intro") {
+          const text = announceLine({ slug, name: p.name, side: p.side ?? null, index: o.index ?? rec.index, total: o.total ?? Math.max(1, rec.index + 1),
+            repTarget: p.repTarget, holdMs: p.hold?.durationMs ?? 0 });
+          start.push({ t, kind: "announce", text });
+          say({ text, source: "intro", kind: "intro" } as CoachLine);
+          demoAt = t; // the guide's demonstration starts with the intro
+        } else if (e.kind === "opening_started") voice.stopOwn(["wrapup", "celebrate", "guide"], "they have started the movement");
+      }
+      if (move.say) say(move.say);
+    }
+    // The demonstration is held while the check runs (SessionRunner: ghostReadyStart kept at now).
+    if (demoAt !== null && checking) demoAt = t;
+    if (demoAt !== null && !demoSaid && !checking) { demoSaid = true; start.push({ t: demoAt, kind: "demo" }); }
+    const open = opening.done() && !checking;
+    if (open && openedAt === null) { openedAt = t; events.push({ t, kind: "reps", open: true, why: "opening done" }); }
+    hold.push(!open || !locked); // placement lost: the reps wait (the session's re-entry)
+    positioned.push(locked);
+  });
+
+  // Pass 3: the rep machine, held until the reps opened.
+  const prescription = { ...p, form: makeForm(rec.settings) };
+  let opened = false;
+  const out = replay(prescription, d.map((x) => x.frame), {
+    positioned: (i) => positioned[i], repHold: (i) => hold[i], world3d: (i) => d[i].world3d,
+    // As openingSession.ts: once the reps have opened, a hold (placement lost) drops the rep in progress.
+    frozen: (i) => { if (!hold[i]) opened = true; return d[i].frozen || (opened && hold[i]); },
+  });
+  let n = 0;
+  let firstRepAt: number | null = null;
+  for (const e of out.events) if (e.kind === "rep") { events.push({ t: e.t - t0, kind: "rep", n: ++n }); firstRepAt ??= e.t - t0; }
+
+  // The hold's count, as sayBeats says it: "Hold" at once, beat k asked at beatAt(k, lag), each heard after its delay.
+  const holdMs = p.hold?.durationMs ?? 0;
+  const secs = Math.floor(holdMs / 1000);
+  let lag: number | null = null;
+  let holdFrom: number | null = null;
+  const doneAt = out.events.filter((e) => e.kind === "hold").map((e) => e.t - t0);
+  out.coach.forEach((c, i) => {
+    const ti = d[i].frame.timestamp - t0;
+    const holding = c.held !== null && !hold[i];
+    if (holding && holdFrom === null) {
+      holdFrom = ti;
+      start.push({ t: ti, kind: "hold", ms: holdMs });
+      if (secs >= 2) {
+        const words = ["Hold", ...Array.from({ length: Math.min(secs, 5) }, (_, k) => String(Math.min(secs, 5) - k))];
+        let free = ti;
+        const l0 = lagNow();
+        const heard0 = ti + l0;
+        lag = nextLag(lag, l0);
+        start.push({ t: heard0, kind: "beat", word: words[0] });
+        free = heard0 + BEAT_WORD_MS;
+        for (let k = 1; k < words.length; k++) {
+          const asked = ti + beatAt(k, lag, words.length - 1);
+          const lk = lagNow();
+          const heard = Math.max(asked + lk, free);
+          if (heard === asked + lk) lag = nextLag(lag, lk);
+          start.push({ t: heard, kind: "beat", word: words[k] });
+          free = heard + BEAT_WORD_MS;
+        }
+      }
+    } else if (!holding && holdFrom !== null) {
+      const done = doneAt.some((x) => x >= holdFrom! && x <= ti);
+      start.push({ t: ti, kind: "hold_end", done });
+      // A broken hold's count is stopped (the voice is cut): its beats still to come are not heard.
+      if (!done) for (let k = start.length - 1; k >= 0; k--) { const e = start[k]; if (e.kind === "beat" && e.t > ti) start.splice(k, 1); }
+      holdFrom = null;
+    }
+  });
+
+  // Coming back after being out of the picture, once the set is under way.
+  const back = new BackWatch();
+  let goneAt: number | null = null;
+  d.forEach((x, i) => {
+    const ti = x.frame.timestamp - t0;
+    const present = x.frame.personDetected;
+    if (!present) goneAt ??= ti;
+    const reps = out.coach[i]?.reps ?? 0;
+    if (back.update(ti, present, reps)) start.push({ t: ti, kind: "back", awayMs: ti - (goneAt ?? ti) });
+    if (present) goneAt = null;
+  });
+
+  events.sort((a, b) => a.t - b.t);
+  start.sort((a, b) => a.t - b.t);
+  const timeline: Timeline = { events, app: "start replay" };
+  const r: StartReplay = { timeline, start, faults: [], reps: out.repCount, placedAt, openedAt, firstRepAt, log };
+  r.faults = [...check(timeline), ...startCheck(r, d.map((x) => ({ t: x.frame.timestamp - t0, frame: x.frame.personDetected ? x.frame : null })))]
+    .sort((a, b) => a.t - b.t);
+  return r;
+}
+
+const POSITIVE = /\b(all set|perfect|i can see you (well|clearly)|that's better)\b/i;
+const FIXES = new Set(Object.values(FIX_LINES));
+const LIGHT_LINES = new Set([FIX_LINES.dark, FIX_LINES.backlight]);
+const KEY_POINTS = ["left_shoulder", "right_shoulder", "left_elbow", "right_elbow", "left_wrist", "right_wrist", "left_hip", "right_hip"];
+
+/** The start's own rules, on top of the session check's. */
+export function startCheck(r: StartReplay, frames: { t: number; frame: { landmarks: Record<string, { x: number; y: number; score?: number }> } | null }[] = []): Fault[] {
+  const f: Fault[] = [];
+  const ev = r.timeline.events;
+  const says = ev.filter((e): e is Extract<TEvent, { kind: "say" }> => e.kind === "say");
+  const checkOpen = r.start.find((e) => e.kind === "check_open")?.t ?? null;
+  const checkDone = r.start.find((e) => e.kind === "check_done")?.t ?? null;
+  const during = (t: number) => checkOpen !== null && t >= checkOpen && (checkDone === null || t < checkDone);
+
+  // 1. Talking over: a line cut by anything but the patient starting, the session moving on or an urgent safety line.
+  for (const e of ev) if (e.kind === "cut" && !/started the movement|session ended|stage|paused|placed again/i.test(e.by)) {
+    f.push({ t: e.t, rule: "talked_over", what: `"${e.text.slice(0, 60)}" cut (${e.by})` });
+  }
+  // 2. Contradictions: "All set / Perfect" and a fix line for the same moment, within 4 s either way; the opening's
+  //    "Perfect" during the check.
+  for (const a of says) {
+    if (!POSITIVE.test(a.text)) continue;
+    const near = says.find((b) => b !== a && FIXES.has(b.text) && Math.abs(b.t - a.t) <= 4000);
+    if (near) f.push({ t: a.t, rule: "contradiction", what: `"${a.text}" and "${near.text}"` });
+    if (a.source !== "system" && during(a.t)) f.push({ t: a.t, rule: "placed_line_during_check", what: `[${a.source}] "${a.text}"` });
+  }
+  // 3. The announcement: said, once, and before the reps open or count.
+  const ann = says.filter((s) => s.source === "intro");
+  const firstAnn = ann[0]?.t ?? null;
+  if (r.openedAt !== null && firstAnn === null) f.push({ t: r.openedAt, rule: "no_announcement", what: "the reps opened and the exercise was never announced" });
+  if (r.openedAt !== null && firstAnn !== null && r.openedAt < firstAnn) f.push({ t: r.openedAt, rule: "reps_before_announcement", what: `reps open at ${(r.openedAt / 1000).toFixed(1)} s, announced at ${(firstAnn / 1000).toFixed(1)} s` });
+  if (r.firstRepAt !== null && (firstAnn === null || r.firstRepAt < firstAnn)) f.push({ t: r.firstRepAt, rule: "rep_before_announcement", what: "a rep counted before the exercise was announced" });
+  if (ann.length > 1) f.push({ t: ann[1].t, rule: "announced_twice", what: `${ann.length} announcements` });
+  // 4. The demonstration never runs during the check.
+  for (const e of r.start) if (e.kind === "demo" && during(e.t)) f.push({ t: e.t, rule: "demo_during_check", what: "the guide's demonstration started while the set-up check ran" });
+  // 5. The count: no number heard after the hold has ended.
+  let lastHold: { from: number } | null = null;
+  for (const e of r.start) {
+    if (e.kind === "hold") lastHold = { from: e.t };
+    if (e.kind === "hold_end" && lastHold && e.done) {
+      const beats = r.start.filter((b) => b.kind === "beat" && b.t >= lastHold!.from && b.t < e.t + 5000 && !r.start.some((h) => h.kind === "hold" && h.t > lastHold!.from && h.t <= b.t));
+      const late = beats.filter((b) => b.t > e.t + BEAT_SLACK_MS);
+      if (late.length) f.push({ t: late[0].t, rule: "count_after_hold", what: `"${late.map((b) => (b as { word: string }).word).join(" ")}" heard ${((late.at(-1)!.t - e.t) / 1000).toFixed(1)} s after the hold ended` });
+      lastHold = null;
+    }
+  }
+  // 6. A light warning while every point is seen clearly.
+  for (const s of says) {
+    if (!LIGHT_LINES.has(s.text)) continue;
+    const near = frames.filter((x) => x.t <= s.t && x.t >= s.t - 3000 && x.frame);
+    const scores = near.flatMap((x) => KEY_POINTS.map((k) => x.frame!.landmarks[k]?.score ?? 0));
+    const mean = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+    if (scores.length && mean >= LIGHT_SCORE && scores.every((v) => v >= SEEN)) f.push({ t: s.t, rule: "light_false_alarm", what: `"${s.text}" with every point seen (mean ${mean.toFixed(2)})` });
+  }
+  // 7. "Back" only after a real absence (the session's BackWatch).
+  for (const e of r.start) if (e.kind === "back" && e.awayMs < 20000) f.push({ t: e.t, rule: "back_after_short_absence", what: `away ${(e.awayMs / 1000).toFixed(1)} s` });
+  // 8. A number split across two spoken sentences ("2." then "5 feet").
+  for (const s of says) {
+    const c = speechChunks(forSpeech(s.text));
+    for (let k = 1; k < c.length; k++) if (/\d[.!?]?\s*$/.test(c[k - 1]) && /^\s*\d/.test(c[k])) f.push({ t: s.t, rule: "number_split", what: `"${c[k - 1].slice(-12)}" | "${c[k].slice(0, 12)}"` });
+  }
+  // 9. Placed to the reps open within the start's budget.
+  if (r.placedAt !== null && r.openedAt !== null && r.openedAt - r.placedAt > START_BUDGET_MS) {
+    f.push({ t: r.openedAt, rule: "slow_start", what: `placed to reps open ${((r.openedAt - r.placedAt) / 1000).toFixed(1)} s (budget ${START_BUDGET_MS / 1000} s)` });
+  }
+  return f;
+}
+
+/** The transcript in words: what was said and what happened, with the faults where they fall. */
+export function transcript(r: StartReplay): string {
+  type Row = { t: number; w: string };
+  const rows: Row[] = [];
+  for (const e of r.timeline.events) {
+    const w = e.kind === "say" ? `[${e.source}] ${e.text}` : e.kind === "cut" ? `  (cut by ${e.by}: "${e.text.slice(0, 40)}")`
+      : e.kind === "drop" ? `  (dropped ${e.why}: "${e.text.slice(0, 40)}")` : e.kind === "rep" ? `REP ${e.n}` : e.kind === "reps" ? (e.open ? "reps open" : `reps held: ${e.why}`)
+      : e.kind === "placed" ? "PLACED" : e.kind === "unplaced" ? `NOT PLACED (${e.why})` : e.kind === "camera" ? "camera on" : null;
+    if (w) rows.push({ t: e.t, w });
+  }
+  for (const e of r.start) {
+    const w = e.kind === "check_open" ? "set-up check starts" : e.kind === "check_done" ? `set-up check done: ${e.outcome}`
+      : e.kind === "demo" ? "guide's demonstration starts" : e.kind === "hold" ? `hold starts (${e.ms / 1000} s)` : e.kind === "hold_end" ? (e.done ? "hold done" : "hold broken")
+      : e.kind === "beat" ? `  ♪ ${e.word}` : e.kind === "back" ? `back in view after ${(e.awayMs / 1000).toFixed(1)} s` : null;
+    if (w) rows.push({ t: e.t, w });
+  }
+  for (const x of r.faults) rows.push({ t: x.t, w: `  ✗ ${x.rule}: ${x.what}` });
+  rows.sort((a, b) => a.t - b.t);
+  return rows.map((x) => `${(x.t / 1000).toFixed(1).padStart(6)} s  ${x.w}`).join("\n");
+}

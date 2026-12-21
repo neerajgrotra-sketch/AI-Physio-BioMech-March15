@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { beatAt, countdownBeats, countdownLine, nextLag, LAG_MAX_MS } from "./countdown";
+import { beatAt, countdownBeats, countdownLine, nextLag, END_LEAD_MS, LAG_MAX_MS } from "./countdown";
 import { giveUpAfter, GIVE_UP_MS, MAX_WAIT_MS } from "./naturalEngine";
 
 describe("v0.23.3 voice fixes", () => {
@@ -53,8 +53,9 @@ describe("v0.123.1 the countdown keeps time (run A-C6F01AAD: only \"3\" or \"2\"
     expect(beatAt(3)).toBe(3000);
     expect(spoken[1].at - t0).toBeLessThanOrEqual(1200);
     expect(spoken[2].at - t0).toBeLessThanOrEqual(2200);
-    expect(spoken[3].at - t0).toBeGreaterThanOrEqual(3000);
-    expect(spoken[3].at - t0).toBeLessThanOrEqual(3200);
+    // v0.141.0: "1" asked END_LEAD_MS before the hold's end (here the voice starts at once, so heard then too).
+    expect(spoken[3].at - t0).toBeGreaterThanOrEqual(3000 - END_LEAD_MS);
+    expect(spoken[3].at - t0).toBeLessThan(3000);
     expect(ended).toBeGreaterThan(0);
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -66,6 +67,12 @@ describe("v0.140.0: each number heard on its second (run A-C6F01AAD: the count r
     expect(beatAt(0, 350)).toBe(0);
     expect(beatAt(3, 350)).toBe(2650); // asked at 2.65 s, heard at about 3 s: the hold's end
     expect(beatAt(1, 5000)).toBe(1000 - LAG_MAX_MS);
+  });
+  it("v0.141.0: with the count's length, the last number is heard END_LEAD_MS before the hold's end", () => {
+    // A 3 s hold: "3", "2", "1" asked so that, after a 350 ms delay, "1" is heard at 2.7 s.
+    expect(beatAt(3, 350, 3) + 350).toBe(3000 - END_LEAD_MS);
+    expect(beatAt(1, 350, 3) + 350).toBe(900);
+    expect(beatAt(2, 0, 2)).toBe(2000 - END_LEAD_MS);
   });
   it("the delay is a running average, kept sane", () => {
     expect(nextLag(null, 400)).toBe(400);
