@@ -19,3 +19,10 @@ describe("speechChunks (v0.118.0, run A-22AEC991: the browser voice went quiet o
     expect(c.join(" ").replace(/\s+/g, " ")).toBe(t);
   });
 });
+
+describe("v0.140.0: never split at a decimal point", () => {
+  it("2.5 metres stays in one piece", () => {
+    const parts = speechChunks("Sit facing the screen, about 2.5 metres back. Keep your head in the picture.", 60);
+    expect(parts.some((p) => p.includes("2.5 metres"))).toBe(true);
+  });
+});

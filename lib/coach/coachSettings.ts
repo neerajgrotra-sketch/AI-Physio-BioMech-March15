@@ -132,6 +132,8 @@ export type CoachSettings = {
   setupBudgetSeconds: number;
   /** The clinic's own instructions for the AI look at the set-up (app/api/coach/look), added to its prompt. */
   setupLookNotes: string;
+  /** v0.140.0: each exercise starts with the fixed announcement (lib/coaching/announce.ts). */
+  announceOn: boolean;
 };
 
 export type SettingDef = {
@@ -237,6 +239,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   setupRetries: 1,
   setupBudgetSeconds: 30,
   setupLookNotes: "",
+  announceOn: true,
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
@@ -262,6 +265,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "When the patient is placed for an exercise (the 3-second resting check for arm exercises), a glowing beam sweeps over their body on the camera and the joints light up, ending on \"Scan complete\" with a soft chime. A look only; it changes nothing measured." },
   { key: "reachCheckOn", group: "Before the exercise", kind: "boolean", label: "Range check before the first rep",
     help: "Before each arm's first forward raise, the patient lifts the arm as high as is comfortable and holds it, once. It records today's comfortable range for the physio and places the hand circle correctly from the first rep. Not a rep; skipped when continuing a paused session." },
+  { key: "announceOn", group: "Before the exercise", kind: "boolean", label: "Announce each exercise the same way",
+    help: "Before each exercise's reps (after the set-up check), Leena always says, in this order: which exercise of how many (\"Let's start with exercise 1 of 12\", \"Now exercise 2 of 12\", \"Last one\"), its simple name and its proper name (\"Left Arm Out, that's left shoulder abduction\"), how to do it in one sentence, the hold and how many times; then the physio's note or today's aim. Off: the AI writes the intro, as before." },
   { key: "recordSessions", group: "Before the exercise", kind: "boolean", label: "Record sessions for testing",
     help: "Saves the body points the camera tracked (no pictures or video) for each exercise, so the team can replay a real session to check a fix before it reaches patients." },
   { key: "showHandTarget", group: "On the camera", kind: "boolean", label: "Show where the hand should reach",

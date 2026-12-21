@@ -115,3 +115,12 @@ describe("v0.104.1 (run A-22AEC991)", () => {
     expect(makeSetupPlan({ stations: st, mobility: { standing: "cannot" }, memory: null, standOffer: "soft" }).offersStanding).toBe(false);
   });
 });
+
+describe("v0.140.0: distances the browser voice says in one go (run A-C6F01AAD)", () => {
+  it("halves in words, no decimal point", () => {
+    expect(distanceWords(2.5)).toBe("2 and a half metres (about 8 feet)");
+    expect(distanceWords(1.5)).toBe("1 and a half metres (about 5 feet)");
+    expect(distanceWords(2)).toBe("2 metres (about 7 feet)");
+    expect(distanceWords(1)).toBe("1 metre (about 3 feet)");
+  });
+});

@@ -57,7 +57,8 @@ export const FEET_SHARE = 0.7;       // the ankles seen in this share of the loo
 export const ENV_WAIT_MS = 10000;    // waiting for the AI look at the room before the body (its own limit is 12 s)
 export const ENV_START_MS = 1500;    // an expected look not sent by then (its own limits): the body goes ahead
 export const SETTLE_MS = 1500;       // after out wide, the sweep ends by this long even if the arms stay up
-export const LIFT = 0.08;            // a foot (or heel) lifted: the ankle this far up, in shin lengths
+export const LIFT = 0.08;
+export const LIGHT_SCORE = 0.8;      // the points' mean confidence under which the light is worth a fix            // a foot (or heel) lifted: the ankle this far up, in shin lengths
 
 export type SetupCheckTune = {
   /** The arm sweep (positions with arm exercises). */
@@ -143,6 +144,7 @@ export class SetupCheckGoal implements Goal {
   private phase: Phase = "env";
   private remarks: string[] = [];
   private lookSeen = false;
+  private bodyAt: number | null = null;
   private track: TrackCheck | null = null;
   private feetBase: { left: number; right: number; shin: number } | null = null;
   private lifted = { left: false, right: false };
@@ -185,8 +187,9 @@ export class SetupCheckGoal implements Goal {
     const move: CoachMove = { holdReps: true, caption: this.caption() };
     const events: MoveEvent[] = [];
     this.startedAt ??= s.t;
-    // Out of time: end with what is left.
-    if (this.phase !== "done" && this.phase !== "closing" && s.t - this.startedAt >= this.tune.budgetMs) {
+    // Out of time: end with what is left. The budget runs from the body check, not the wait for the room's look.
+    if (this.phase !== "env" && this.bodyAt === null) this.bodyAt = s.t;
+    if (this.phase !== "done" && this.phase !== "closing" && this.bodyAt !== null && s.t - this.bodyAt >= this.tune.budgetMs) {
       this.outOfTime = true;
       this.close(s.t, move);
     }
@@ -309,11 +312,15 @@ export class SetupCheckGoal implements Goal {
 
   private lookProblems(sum: ScanSummary): SetupProblem[] {
     const out: SetupProblem[] = [];
-    if (this.tune.light && sum.lighting === "dark") out.push("dark");
+    // v0.140.0 (run A-C6F01AAD: every point seen at full confidence, in a kitchen with a white wall, and she asked them
+    // to close the curtains, then ran out of time): the light is a problem only when it costs the points. Measured
+    // points decide; brightness alone never does.
+    const pointsSuffer = sum.visibility !== "good" || sum.meanScore < LIGHT_SCORE;
+    if (this.tune.light && sum.lighting === "dark" && pointsSuffer) out.push("dark");
     // Bright behind them: the whole picture too bright, or a share of it blown out (a window: run A-635414C9's 6-11%).
     const glare = this.glare.length ? [...this.glare].sort((a, b) => a - b)[Math.floor(this.glare.length / 2)] : 0;
-    if (this.tune.light && (sum.lighting === "bright" || glare >= GLARE_SHARE)) out.push("backlight");
-    if (sum.visibility === "poor" && !out.includes("dark")) out.push("not_seen");
+    if (this.tune.light && pointsSuffer && (sum.lighting === "bright" || glare >= GLARE_SHARE)) out.push("backlight");
+    if (sum.visibility === "poor" && !out.includes("dark") && !out.includes("backlight")) out.push("not_seen");
     else if (this.tune.clothing && sum.lighting === "good" && sum.seenPct >= 60 && sum.meanScore < this.tune.clothingScore) out.push("clothing");
     if (this.tune.feet && this.o.feet && this.ankles.n > 0 && this.ankles.seen / this.ankles.n < FEET_SHARE) out.push("feet");
     return out;

@@ -15,7 +15,8 @@ export function forSpeech(text: string): string {
  * than that is split at a comma or a space).
  */
 export function speechChunks(text: string, max = 160): string[] {
-  const sentences = text.match(/[^.!?]+(?:[.!?]+["')\]]*|$)\s*/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
+  // A sentence ends at . ! ? followed by a space or the end: never at a decimal point ("2.5 metres", v0.140.0).
+  const sentences = text.match(/(?:[^.!?]|[.!?](?=\S))+(?:[.!?]+["')\]]*|$)\s*/g)?.map((s) => s.trim()).filter(Boolean) ?? [];
   const out: string[] = [];
   const push = (s: string) => {
     let rest = s;

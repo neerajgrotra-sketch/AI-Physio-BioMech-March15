@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { beatAt, countdownBeats, countdownLine } from "./countdown";
+import { beatAt, countdownBeats, countdownLine, nextLag, LAG_MAX_MS } from "./countdown";
 import { giveUpAfter, GIVE_UP_MS, MAX_WAIT_MS } from "./naturalEngine";
 
 describe("v0.23.3 voice fixes", () => {
@@ -58,5 +58,18 @@ describe("v0.123.1 the countdown keeps time (run A-C6F01AAD: only \"3\" or \"2\"
     expect(ended).toBeGreaterThan(0);
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("v0.140.0: each number heard on its second (run A-C6F01AAD: the count ran past the rep's end)", () => {
+  it("each beat after the first is asked early by the voice's own start delay", () => {
+    expect(beatAt(0, 350)).toBe(0);
+    expect(beatAt(3, 350)).toBe(2650); // asked at 2.65 s, heard at about 3 s: the hold's end
+    expect(beatAt(1, 5000)).toBe(1000 - LAG_MAX_MS);
+  });
+  it("the delay is a running average, kept sane", () => {
+    expect(nextLag(null, 400)).toBe(400);
+    expect(nextLag(400, 100)).toBe(310);
+    expect(nextLag(400, 99999)).toBe(730);
   });
 });

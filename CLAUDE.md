@@ -3406,3 +3406,30 @@ mismatched. She does not have to speak all the time as it can get annoying."
   left the patient's body (trackCheck.test.ts pins < 4% and > 12% when the recordings are present).
 - The arm sweep now ends once the arms are back down (or 1.5 s after out wide), so a hand cut off at full stretch counts.
 - The SETUP CHECK log line carries the tracking findings.
+
+## v0.140.0 — run A-C6F01AAD's fixes, and the rule for starting every exercise
+
+- The owner (run A-C6F01AAD): "still says 2 then 5 feet separately … calibration was a mess … she did not even say
+  exercise is starting or what exercise … out of camera and she said welcome back lovely to see you again … the rep is
+  already done and she is still counting 3 2 1"; then: "after calibration and prior to start of any exercise coach
+  should tell that now we are starting this exercise and explain the exercise and use the proper name and simple name
+  … this needs to be a well defined rule".
+- The exercise announcement (lib/coaching/announce.ts `announceLine`, Coach Lab `announceOn`, on): every exercise's
+  intro, after its set-up check, is "Let's start with exercise 1 of 12 / Now exercise N of 12 / Last one…: <simple
+  name>, that's <proper name>. <how, one sentence>. Hold it N seconds, then come back slowly. N times.", then the
+  physio's note or today's aim; built by the rule, never by the AI (useCoachingBrain `introAnnounce` replaces the AI's
+  intro text). Logged as "Exercise announcement".
+- The set-up check: the light is a problem only when it costs the points (visibility not good, or mean confidence under
+  LIGHT_SCORE 0.8): a white kitchen wall blown out with every point at full confidence had her asking to close the
+  curtains, then she ran out of time. The 30 s runs from the body check, not the wait for the room's look.
+- The opening's "Perfect, I can see you clearly." is left out when the set-up check runs (`opening.setupCheck`): it was
+  said, then "Let me check I can see you properly".
+- The guide's demonstration waits for the set-up check (its clock held while `scanHeld()`): "Watch me first" was dropped
+  under the check and "And slowly down." came out alone afterwards. It now follows the announcement.
+- "Back after away" for the brain only after BACK_AFTER_MS (20 s) out of view: 3.5 s out gave "Welcome back! Lovely to
+  see you again."
+- The hold count: the browser voice starts a word 115-575 ms after it is asked, so "1" was heard after the rep had
+  counted and the line ran to 4.4 s. Each number is now asked early by the voice's measured delay (`lagMs`, a running
+  average, `nextLag`; countdown.ts `beatAt(k, lag)`), timed once "Hold" is heard, so "1" is heard as the hold ends.
+- "2.5 metres" is said "2 and a half metres" (setupPlan `distanceWords`), and the browser voice's sentence chunks
+  (forSpeech `speechChunks`) never split at a decimal point: "about 2." and "5 metres (about 8 feet)" were said apart.

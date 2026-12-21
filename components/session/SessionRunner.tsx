@@ -52,6 +52,7 @@ import { REST_FIRST_LINE, REST_FIRST_SAY_MS, SCAN_STILL_AGAIN_LINE, SCAN_STILL_L
 import { SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lightingOf, scanLine, type ScanSummary } from "@/lib/session/scanQuality";
 import { SCAN, ScanGoal } from "@/lib/conductor/goals/scan";
 import { PROBLEM_WORDS, SetupCheckGoal } from "@/lib/conductor/goals/setupCheck";
+import { announceLine } from "@/lib/coaching/announce";
 import { StartBudget, type HoldKind } from "@/lib/conductor/startBudget";
 import { FALL, FALL_LINES, FallGoal } from "@/lib/conductor/goals/fall";
 import { STOP, STOP_LINES, STOP_TELL_LINE, StopGoal, type StopChoice } from "@/lib/conductor/goals/stop";
@@ -639,6 +640,9 @@ type RepCycleEntry = {
 
 /** v0.31.0: the camera picture's brightness and contrast, from a tiny copy of the current frame (for the scan's log). */
 let lightCanvas: HTMLCanvasElement | null = null;
+/** v0.140.0: away at least this long before "they have just come back" is a moment for Leena to remark on. */
+const BACK_AFTER_MS = 20000;
+
 function sampleLighting(v: HTMLVideoElement | null): { brightness: number; contrast: number; glare: number } | null {
   try {
     if (!v || !v.videoWidth || typeof document === "undefined") return null;
@@ -1240,6 +1244,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const brainActiveAtRef = useRef<number | null>(null);  // the patient moving or Leena speaking, last seen
   const brainBackAtRef = useRef<number | null>(null);    // came back into view mid-exercise
   const brainPresentRef = useRef(true);
+  const brainGoneAtRef = useRef(0);
   const handleExerciseCompleteRef = useRef<() => void>(() => {});
   // v0.23.0: what the coach remembers from earlier sessions (streak, last and best per exercise).
   const patientHistory = useMemo(() => buildHistory(pastSessions ?? []), [pastSessions]);
@@ -1783,7 +1788,16 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         planTrackRef.current.start(sessionQueue.getActiveQueueIndex?.() ?? 0, prescription.id ?? "", prescription.name, prescription.brief.plan, prescription.brief.spec ?? null, nowMs);
         writeDebugLog("info", "PLAN-AI", `Working to the plan: "${prescription.brief.plan.aim}"`);
       }
-      coachingBrain.onExerciseStarted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
+      // v0.140.0 (the owner: "a well defined rule"): the intro is the fixed announcement (lib/coaching/announce.ts):
+      // which exercise of how many, its simple and proper names, how to do it, the hold and the reps.
+      const qiA = sessionQueue.getActiveQueueIndex?.() ?? 0;
+      const announce = coachRef.current.announceOn ? announceLine({
+        slug: prescription.id ?? "", name: sessionQueue.getActiveQueue()[qiA]?.displayName ?? prescription.name,
+        side: prescription.side ?? null, index: qiA, total: queueLenRef.current,
+        repTarget: prescription.repTarget, holdMs: prescription.hold?.durationMs ?? 0,
+      }) : null;
+      if (announce) writeDebugLog("info", "COACHING", `Exercise announcement: "${announce}"`);
+      coachingBrain.onExerciseStarted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs, announce });
     },
           feedFrame: (params: { phase: string; repCount: number; holdElapsedMs: number | null; holdRequiredMs: number | null; primaryIssue: string; armElevation?: number | null; nowMs: number; }) => {
       const prescription = sessionQueue.getActivePrescription();
@@ -3364,7 +3378,10 @@ The app does not record pain or symptoms: never state that pain was or was not r
         {
           const ph = ghostPhaseInfRef.current;
           const present = presenceRef.current.present && awayKindRef.current === "present";
-          if (present && !brainPresentRef.current && ghostRepCountRef.current > 0) brainBackAtRef.current = snapNow;
+          // v0.140.0 (run A-C6F01AAD: out of the picture 3.5 s, then "Welcome back! Lovely to see you again"): "back" is
+          // only after a real absence (BACK_AFTER_MS); a step out and in again is nothing to remark on.
+          if (!present && brainPresentRef.current) brainGoneAtRef.current = snapNow;
+          if (present && !brainPresentRef.current && ghostRepCountRef.current > 0 && snapNow - brainGoneAtRef.current >= BACK_AFTER_MS) brainBackAtRef.current = snapNow;
           brainPresentRef.current = present;
           const quiet = !voice.speaking() && !voice.busy();
           if (ph !== "ready" || !quiet || stage !== "exercise") brainActiveAtRef.current = snapNow;
@@ -4283,6 +4300,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
             opening: {
               placed: coachable && framingIntelligence.prerequisiteResultRef.current.allMet,
               calibrating: reachRef.current !== null || reachDue() || scanHeld() || stationScanDue(),
+              setupCheck: coachRef.current.setupCheckOn && (scanGoalRef.current instanceof SetupCheckGoal || stationScanDue()),
               introSaying: voice.saying("intro"),
               started: startedNow(snapNow),
             },
@@ -4422,6 +4440,9 @@ The app does not record pain or symptoms: never state that pain was or was not r
         // reps, which "And again" covers).
         if (guidePhase(ghostSlugRef.current, ghostPhaseInfRef.current, ghostActiveMetricRef.current, ghostPrescriptionRef.current?.startThreshold) === "ready") {
           const reps = ghostRepCountRef.current;
+          // v0.140.0 (run A-C6F01AAD): the guide waits for the set-up check (or a range check) to end: its "Watch me
+          // first" was dropped under the check's lines and "And slowly down." came out on its own after it.
+          if (scanHeld() || reachRef.current) { ghostReadyStartRef.current = performance.now(); demoGateRef.current.released = false; demoGateRef.current.quietSince = performance.now(); }
           // Don't re-demonstrate while the patient is moving (e.g. trying the
           // wrong arm): hold the demo clock at the start of its wait. It used
           // to re-demonstrate every ~14 s regardless, talking over corrections.

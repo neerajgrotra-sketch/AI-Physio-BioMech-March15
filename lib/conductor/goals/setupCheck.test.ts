@@ -118,13 +118,28 @@ describe("the set-up check", () => {
     expect(FIX_LINES.cut_left).toMatch(/right hand.*your left/);
   });
 
-  it("dark, and bright light behind them", () => {
+  it("dark, and bright light behind them, when it costs the points", () => {
+    const faint = frame({}, 0.7);
     const dark = goal({ tune: { retries: 0, sweep: false } });
-    simulate([dark], PATIENT, { scan: () => ({ frame: STILL, lighting: { brightness: 30, contrast: 20, glare: 0 } }) });
+    simulate([dark], PATIENT, { scan: () => ({ frame: faint, lighting: { brightness: 30, contrast: 20, glare: 0 } }) });
     expect(dark.caveats()).toContain("dark");
     const back = goal({ tune: { retries: 0, sweep: false } });
-    simulate([back], PATIENT, { scan: () => ({ frame: STILL, lighting: { brightness: 140, contrast: 60, glare: 0.09 } }) });
+    simulate([back], PATIENT, { scan: () => ({ frame: faint, lighting: { brightness: 140, contrast: 60, glare: 0.09 } }) });
     expect(back.caveats()).toEqual(["backlight"]);
+  });
+
+  it("run A-C6F01AAD: a white wall blown out, but every point seen clearly: nothing to fix", () => {
+    const g = goal({ tune: { sweep: false } });
+    const r = simulate([g], PATIENT, { scan: () => ({ frame: frame({}, 1), lighting: { brightness: 160, contrast: 80, glare: 0.09 } }) });
+    expect(heard(r)).toEqual(["setup_look", "setup_done"]);
+    expect(g.report(end(r)).passed).toBe(true);
+  });
+
+  it("the time limit runs from the body check, not the wait for the room's look", () => {
+    const g = goal({ tune: { budgetMs: 12000, sweep: false }, lookExpected: true });
+    simulate([g], PATIENT, { scan: (t) => ({ frame: frame({}, 1), lighting: LIGHT, lookBusy: t < 9000 }) });
+    expect(g.report(0).outOfTime).toBe(false);
+    expect(g.caveats()).toEqual([]);
   });
 
   it("clothing that blends in: every point found, but faintly, in good light", () => {
