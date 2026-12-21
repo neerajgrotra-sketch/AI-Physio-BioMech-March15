@@ -91,10 +91,18 @@ export type OpeningOptions = {
    * the intro when the patient starts the movement.
    */
   openWithIntro?: boolean;
+  /**
+   * v0.141.0 (the owner's rule, v0.140.0: every exercise is announced before it starts; the whole-start replay found
+   * 41 of 96 starts where the patient was already moving, and the intro was skipped): a patient who starts early
+   * still hears the announcement. The intro is asked for (if it has not been) as the reps open.
+   */
+  announce?: boolean;
 };
 
 /** External intro: quiet this long (after at least INTRO_MIN_MS) = the intro has been said. */
 export const INTRO_SETTLE_MS = 600;
+/** v0.141.0: a patient who starts early waits at most this long for the announcement to start before the reps open. */
+export const ANNOUNCE_WAIT_MS = 4000;
 export const INTRO_MIN_MS = 1200;
 export const INTRO_MAX_MS = 25000;
 /** External calibration: after it, the voice quiet this long before the intro (its closing line said). */
@@ -120,6 +128,9 @@ export class OpeningGoal implements Goal {
   /** External mode: since when the voice has been quiet (null: speaking). */
   private quietSince: number | null = null;
   private introAsked = false;
+  /** v0.141.0: the intro has been heard (started being said), and when an early start was first seen. */
+  private introHeard = false;
+  private earlyAt: number | null = null;
   private log: MoveEvent[] = [];
   readonly timeline: { t: number; step: OpeningStep }[] = [];
 
@@ -168,6 +179,7 @@ export class OpeningGoal implements Goal {
     if (this.finished) { move.holdReps = false; return move; }
     const inp = s.setup;
     const ext = !!this.o.external;
+    if (s.opening?.introSaying) this.introHeard = true;
     const quiet = !s.voice.busy;
     if (quiet) this.quietSince ??= t; else this.quietSince = null;
     const quietFor = this.quietSince === null ? 0 : t - this.quietSince;
@@ -197,11 +209,30 @@ export class OpeningGoal implements Goal {
     // wait for the wrap-up or the intro: the reps open now, and the screen stops what is still being said.
     if (ext && this.o.openWithIntro && s.opening?.started && !s.opening?.calibrating
       && (this.step_ === "talk" || this.step_ === "intro")) {
+      // v0.141.0: with `announce`, the reps wait for the announcement to start being heard (at most ANNOUNCE_WAIT_MS):
+      // the words still going stop, the intro is asked for now, and the intro step opens the reps as it is said.
+      if (this.o.announce && (this.o.intro ?? !this.o.reentry) && !this.introHeard) {
+        if (this.earlyAt === null) {
+          this.earlyAt = t;
+          this.log.push({ kind: "opening_started" });
+          this.note("the patient started early: the reps open once the exercise is announced");
+          if (this.step_ === "talk") this.go("intro", t);
+        }
+        if (t - this.earlyAt < ANNOUNCE_WAIT_MS) {
+          // fall through to the intro step (it asks for the intro and opens the reps as it is said)
+        } else {
+          this.finish(t, "reps open: the patient started, the announcement did not start in time");
+          move.holdReps = false;
+          move.events = [...this.log];
+          return move;
+        }
+      } else {
       this.log.push({ kind: "opening_started" });
       this.finish(t, "reps open: the patient started the movement");
       move.holdReps = false;
       move.events = [...this.log];
       return move;
+      }
     }
 
     switch (ext && (this.step_ === "find" || this.step_ === "place") ? "_" : this.step_) {

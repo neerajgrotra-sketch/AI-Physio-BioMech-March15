@@ -171,7 +171,7 @@ function sayBeats(beats: string[], text: string, onEnd: () => void, onStart?: ()
   const plan = () => {
     if (planned || done) return; planned = true;
     const lag = lagMs ?? 350;
-    beatWait!.at.push(...beats.slice(1).map((_, i) => window.setTimeout(() => say(i + 1), Math.max(0, t0 + beatAt(i + 1, lag) - nowMs()))));
+    beatWait!.at.push(...beats.slice(1).map((_, i) => window.setTimeout(() => say(i + 1), Math.max(0, t0 + beatAt(i + 1, lag, beats.length - 1) - nowMs()))));
   };
   beatWait = { at: [window.setTimeout(plan, LAG_MAX_MS)], end };
   say(0);

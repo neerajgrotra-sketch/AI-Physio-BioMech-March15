@@ -53,6 +53,7 @@ import { SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lighting
 import { SCAN, ScanGoal } from "@/lib/conductor/goals/scan";
 import { PROBLEM_WORDS, SetupCheckGoal } from "@/lib/conductor/goals/setupCheck";
 import { announceLine } from "@/lib/coaching/announce";
+import { BackWatch } from "@/lib/session/backWatch";
 import { StartBudget, type HoldKind } from "@/lib/conductor/startBudget";
 import { FALL, FALL_LINES, FallGoal } from "@/lib/conductor/goals/fall";
 import { STOP, STOP_LINES, STOP_TELL_LINE, StopGoal, type StopChoice } from "@/lib/conductor/goals/stop";
@@ -640,8 +641,6 @@ type RepCycleEntry = {
 
 /** v0.31.0: the camera picture's brightness and contrast, from a tiny copy of the current frame (for the scan's log). */
 let lightCanvas: HTMLCanvasElement | null = null;
-/** v0.140.0: away at least this long before "they have just come back" is a moment for Leena to remark on. */
-const BACK_AFTER_MS = 20000;
 
 function sampleLighting(v: HTMLVideoElement | null): { brightness: number; contrast: number; glare: number } | null {
   try {
@@ -1243,8 +1242,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const brainRef = useRef(new BrainGate());
   const brainActiveAtRef = useRef<number | null>(null);  // the patient moving or Leena speaking, last seen
   const brainBackAtRef = useRef<number | null>(null);    // came back into view mid-exercise
-  const brainPresentRef = useRef(true);
-  const brainGoneAtRef = useRef(0);
+  const backWatchRef = useRef(new BackWatch());
   const handleExerciseCompleteRef = useRef<() => void>(() => {});
   // v0.23.0: what the coach remembers from earlier sessions (streak, last and best per exercise).
   const patientHistory = useMemo(() => buildHistory(pastSessions ?? []), [pastSessions]);
@@ -1988,7 +1986,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       // Back from a pause (v0.104.3's resume): placed again, "That's better", and the exercise isn't introduced again.
       const reentry = resumingRef.current;
       resumingRef.current = false;
-      openingRef.current = new OpeningGoal({ external: true, confirm, reentry, openWithIntro: true });
+      openingRef.current = new OpeningGoal({ external: true, confirm, reentry, openWithIntro: true, announce: coachRef.current.announceOn });
       introAskedRef.current = false;
       startedSinceRef.current = null;
       pendingIntroRef.current = false;
@@ -3380,9 +3378,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
           const present = presenceRef.current.present && awayKindRef.current === "present";
           // v0.140.0 (run A-C6F01AAD: out of the picture 3.5 s, then "Welcome back! Lovely to see you again"): "back" is
           // only after a real absence (BACK_AFTER_MS); a step out and in again is nothing to remark on.
-          if (!present && brainPresentRef.current) brainGoneAtRef.current = snapNow;
-          if (present && !brainPresentRef.current && ghostRepCountRef.current > 0 && snapNow - brainGoneAtRef.current >= BACK_AFTER_MS) brainBackAtRef.current = snapNow;
-          brainPresentRef.current = present;
+          // v0.141.0: the rule is lib/session/backWatch.ts (the whole-start replay runs the same one).
+          if (backWatchRef.current.update(snapNow, present, ghostRepCountRef.current)) brainBackAtRef.current = snapNow;
           const quiet = !voice.speaking() && !voice.busy();
           if (ph !== "ready" || !quiet || stage !== "exercise") brainActiveAtRef.current = snapNow;
           // v0.52.0 (S3 step 4): and only when no situation above the coaching moments is in charge (the Playbook): a
@@ -4317,9 +4314,11 @@ The app does not record pain or symptoms: never state that pain was or was not r
             } else if (e.kind === "opening_started") {
               // v0.109.1: they started before (or while) the intro: stop the words still going, and an intro not yet
               // asked for is asked (the coaching starts afresh for this exercise) but never said.
-              voice.stopOwn(["wrapup", "intro", "celebrate", "guide"], "they have started the movement");
+              // v0.141.0: with the announcement on, it is never stopped: the opening has just asked for it if it had not.
+              const ann = coachRef.current.announceOn;
+              voice.stopOwn(ann ? ["wrapup", "celebrate", "guide"] : ["wrapup", "intro", "celebrate", "guide"], "they have started the movement");
               writeDebugLog("info", "OPENING", "The patient started the movement: reps open, the words still going stopped");
-              if (!introAskedRef.current) {
+              if (!introAskedRef.current && !ann) {
                 introSkipUntilRef.current = Date.now() + 15000;
                 coachingCallbacksRef.current.onExerciseStarted(Date.now());
               }
@@ -4343,7 +4342,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           voice.stopOwn(["intro"], "they had already started");
           introSkipUntilRef.current = 0;
           writeDebugLog("info", "OPENING", "Intro not said: the patient had already started");
-        } else if (voice.saying("intro") && !(openingRef.current && !openingRef.current.done())
+        } else if (!coachRef.current.announceOn && voice.saying("intro") && !(openingRef.current && !openingRef.current.done())
           && guidePhase(ghostSlugRef.current, ghostPhaseInfRef.current, ghostActiveMetricRef.current, ghostPrescriptionRef.current?.startThreshold) !== "ready") {
           voice.stopOwn(["intro"], "they have started the movement");
           writeDebugLog("info", "OPENING", "Intro stopped: the patient started the movement");

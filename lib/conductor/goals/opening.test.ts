@@ -4,7 +4,7 @@ import type { TrackedPosition } from "@/lib/positioning/positionCoach";
 import { ReachCheck } from "@/lib/session/reachCheck";
 import { COOPERATIVE, simulate, type SimResult } from "../simulator";
 import type { SetupInput } from "./setup";
-import { INTRO_WAIT_MS, OpeningGoal, PLACED_LINE, RESUME_LATE_MS, RESUME_LINE } from "./opening";
+import { ANNOUNCE_WAIT_MS, INTRO_WAIT_MS, OpeningGoal, PLACED_LINE, RESUME_LATE_MS, RESUME_LINE } from "./opening";
 
 // docs/OPENING.md step 2: the opening has one owner. Played with the real voice director on the simulator's clock.
 
@@ -186,6 +186,29 @@ describe("v0.109.1: the patient may start while the coach talks (run A-AF4BADA2)
     const m = g.step(st(100, true, { started: true }));
     expect(g.done()).toBe(true);
     expect(m.events?.map((e) => e.kind).filter((k) => k.startsWith("opening_"))).toEqual(["opening_started", "opening_open"]);
+  });
+  it("v0.141.0, with the announcement: starting early still gets the announcement, and the reps open as it is heard", () => {
+    const g = new OpeningGoal({ external: true, confirm: false, openWithIntro: true, announce: true });
+    g.step(st(0, true));
+    const m = g.step(st(100, true, { started: true }));
+    expect(g.done()).toBe(false);
+    expect(m.events?.map((e) => e.kind)).toContain("opening_started");
+    const kinds: string[] = (m.events ?? []).map((e) => e.kind);
+    let t = 100;
+    for (; t < 1000 && !kinds.includes("opening_intro"); t += 50) kinds.push(...(g.step(st(t, true, { started: true })).events ?? []).map((e) => e.kind));
+    expect(kinds).toContain("opening_intro");
+    expect(g.done()).toBe(false);
+    const o = g.step(st(t + 50, true, { started: true, introSaying: true }));
+    expect(g.done()).toBe(true);
+    expect(o.holdReps).toBe(false);
+  });
+  it("v0.141.0: an announcement that never starts holds the reps at most ANNOUNCE_WAIT_MS", () => {
+    const g = new OpeningGoal({ external: true, confirm: false, openWithIntro: true, announce: true });
+    g.step(st(0, true));
+    let t = 100;
+    for (; t < 100 + ANNOUNCE_WAIT_MS + 200 && !g.done(); t += 50) g.step(st(t, true, { started: true }));
+    expect(g.done()).toBe(true);
+    expect(t).toBeGreaterThanOrEqual(100 + ANNOUNCE_WAIT_MS);
   });
   it("never during a calibration", () => {
     const g = new OpeningGoal({ external: true, confirm: false, openWithIntro: true });

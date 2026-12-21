@@ -3433,3 +3433,29 @@ mismatched. She does not have to speak all the time as it can get annoying."
   average, `nextLag`; countdown.ts `beatAt(k, lag)`), timed once "Hold" is heard, so "1" is heard as the hold ends.
 - "2.5 metres" is said "2 and a half metres" (setupPlan `distanceWords`), and the browser voice's sentence chunks
   (forSpeech `speechChunks`) never split at a decimal point: "about 2." and "5 metres (about 8 feet)" were said apart.
+
+## v0.141.0 — the whole-start replay, and what it found
+
+- The owner: "it is getting annoying that no meaningful progress is being made" (fixes broke other parts of the start,
+  and the faults were found in live tests). lib/testing/startReplay.ts `replayStart` plays a recording's frames, on
+  one clock, through what runs at an exercise's start in the session: placement, the set-up check (opened when first
+  placed, once per position; the AI look out LOOK_BUSY_MS), the opening (external, `announce`), the announcement, the
+  guide's demonstration (held while the check runs), the rep machine (held until the reps open, and while placement is
+  lost), the hold count beat by beat as `sayBeats` times it, and "back" (lib/session/backWatch.ts, moved out of
+  SessionRunner so both use it). Every line goes through the real voice director with a browser-like voice (each
+  sentence after a 115-575 ms delay, CPS 14). `transcript` writes it out; `startCheck` judges it on top of the session
+  check: talked_over, contradiction, placed_line_during_check, no_announcement / reps_before_announcement /
+  rep_before_announcement / announced_twice, demo_during_check, count_after_hold, light_false_alarm,
+  back_after_short_absence, number_split, slow_start (placed to reps open over START_BUDGET_MS).
+- startReplay.test.ts runs every saved recording (skipped without them; recordings and transcripts are never committed:
+  `START_TRANSCRIPTS=<folder>` writes them, lib/testing/transcripts/ is ignored) and the rules on made-up timelines.
+  On v0.140.0 it failed 41 of 96 starts (no announcement) and 11 (count after the hold); it passes all of them now.
+- What it found, fixed: (1) a patient already moving when the opening reached the intro never heard the announcement
+  (v0.109.1's shortcut skipped it). With `announceOn`, the opening's `announce` asks for it and holds the reps until it
+  is heard (at most ANNOUNCE_WAIT_MS 4 s), and the screen no longer stops the announcement when they move. (2) The
+  count's "1", aimed at the hold's very end, was heard after it whenever the voice's delay ran above its average: the
+  numbers are now spaced so the last is heard END_LEAD_MS (300 ms) before the end (`beatAt(k, lag, n)`). (3) The set-up
+  check's "All set" and fix lines waited only 5 s behind the sweep's long line and were dropped: they wait
+  CLOSE_WAIT_MS (12 s).
+- Limits: the patient does what they did live (old recordings never do the sweep, so the check runs to its time limit);
+  it cannot judge how natural it sounds; the voice is a model of the browser's.

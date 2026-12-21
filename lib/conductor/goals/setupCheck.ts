@@ -58,6 +58,7 @@ export const ENV_WAIT_MS = 10000;    // waiting for the AI look at the room befo
 export const ENV_START_MS = 1500;    // an expected look not sent by then (its own limits): the body goes ahead
 export const SETTLE_MS = 1500;       // after out wide, the sweep ends by this long even if the arms stay up
 export const LIFT = 0.08;
+export const CLOSE_WAIT_MS = 12000;  // the closing and fix lines wait this long for the line being said (a long sweep line)
 export const LIGHT_SCORE = 0.8;      // the points' mean confidence under which the light is worth a fix            // a foot (or heel) lifted: the ankle this far up, in shin lengths
 
 export type SetupCheckTune = {
@@ -298,7 +299,8 @@ export class SetupCheckGoal implements Goal {
     if (fixable.length && this.tries < this.tune.retries) {
       this.tries++;
       this.phase = "fix"; this.stepAt = t;
-      move.say = { text: FIX_LINES[fixable[0]], source: "system", kind: `setup_fix_${fixable[0]}` };
+      // v0.141.0 (the whole-start replay): it waits for the line being said, as the others do (it was dropped after 5 s).
+      move.say = { text: FIX_LINES[fixable[0]], source: "system", kind: `setup_fix_${fixable[0]}`, maxWaitMs: CLOSE_WAIT_MS };
       return;
     }
     if (part === "look" && this.sweeps) { this.phase = "ask_sweep"; return; }
@@ -307,7 +309,8 @@ export class SetupCheckGoal implements Goal {
 
   private close(t: number, move: CoachMove) {
     this.phase = "closing"; this.finishedAt = t;
-    move.say = { text: this.caveats().length ? CAVEAT_LINE : DONE_LINE, source: "system", kind: "setup_done" };
+    // v0.141.0 (the whole-start replay: "All set" dropped behind the sweep's own line, the check ended in silence).
+    move.say = { text: this.caveats().length ? CAVEAT_LINE : DONE_LINE, source: "system", kind: "setup_done", maxWaitMs: CLOSE_WAIT_MS };
   }
 
   private lookProblems(sum: ScanSummary): SetupProblem[] {
