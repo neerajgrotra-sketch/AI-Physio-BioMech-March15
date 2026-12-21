@@ -118,10 +118,15 @@ const withLive = (prompt: string) => {
 let introNote: string | null = null;
 // v0.48.0 (S2): and what the physio asked her to watch for.
 let introWatch: string | null = null;
+// v0.140.0: the fixed announcement (lib/coaching/announce.ts) said in place of the AI's intro.
+let introAnnounce: string | null = null;
 
 function speakMessage(text: string, source: VoiceSource = "ai") {
   // v0.104.2: no greeting in the intro (the session is under way), and nothing said twice.
-  if (source === "intro") { text = introLine(text, introNote ? noteLine(introNote) : null, introWatch); introNote = null; introWatch = null; }
+  if (source === "intro") {
+    text = introLine(introAnnounce ?? text, introNote ? noteLine(introNote) : null, introWatch);
+    introNote = null; introWatch = null; introAnnounce = null;
+  }
   // v0.108.0: during a set the conductor picks (lib/conductor/setVoice.ts); the intro and the last rep's celebration are
   // the opening's and the session's own.
   const kind: SetKind | null = source === "rep" ? "praise" : source === "ai" ? "remark" : source === "wrapup" ? "wrapup" : null;
@@ -923,8 +928,11 @@ export function useCoachingBrain() {
     patientProfile: PatientProfile;
     exerciseContext: ExerciseSessionContext;
     nowMs: number;
+    /** v0.140.0: the fixed announcement, said in place of the AI's intro. */
+    announce?: string | null;
   }) => {
     reset();
+    introAnnounce = params.announce ?? null;
     repCountAtLastCompletionRef.current = 0;
     exerciseStartedAtMsRef.current = params.nowMs;
     introNote = params.prescription.brief?.note ?? null;

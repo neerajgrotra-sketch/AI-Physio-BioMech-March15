@@ -26,7 +26,7 @@ export function setVoiceGender(g: Gender) { gender = g; }
 export function voiceGender(): Gender { return gender; }
 
 import { forSpeech, speechChunks } from "./forSpeech";
-import { countdownBeats, beatAt } from "./countdown";
+import { countdownBeats, beatAt, nextLag, LAG_MAX_MS } from "./countdown";
 export { forSpeech };
 
 // ── Leena's mouth (v0.29.0, lib/voice/lipSync.ts) ─────────────────────────────
@@ -126,6 +126,9 @@ if (typeof window !== "undefined" && window.speechSynthesis) {
   });
 }
 let speakToken = 0;
+/** v0.140.0: how long the browser voice takes from being asked to starting a word (ms), measured as it speaks. */
+let lagMs: number | null = null;
+const nowMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 /** A countdown's beats still to start (cancel ends it at once). */
 let beatWait: { at: number[]; end: () => void } | null = null;
@@ -147,7 +150,11 @@ function sayBeats(beats: string[], text: string, onEnd: () => void, onStart?: ()
     const u = new SpeechSynthesisUtterance(beats[k]);
     u.rate = rate; u.pitch = 1; u.volume = 1;
     if (v) u.voice = v;
+    const askedAt = nowMs();
+    if (k > 0) u.onstart = () => { if (!window.speechSynthesis.pending) lagMs = nextLag(lagMs, nowMs() - askedAt); };
     if (k === 0) u.onstart = () => {
+      lagMs = nextLag(lagMs, nowMs() - askedAt);
+      plan();
       audible = true; analysing = false;
       const at = typeof performance !== "undefined" ? performance.now() : Date.now();
       saying = { text, pos: () => (((typeof performance !== "undefined" ? performance.now() : Date.now()) - at) / 1000) * 15 * rate };
@@ -157,7 +164,16 @@ function sayBeats(beats: string[], text: string, onEnd: () => void, onStart?: ()
     current = u;
     window.speechSynthesis.speak(u);
   };
-  beatWait = { at: beats.slice(1).map((_, i) => window.setTimeout(() => say(i + 1), beatAt(i + 1))), end };
+  // The numbers are timed once "Hold" is heard (its delay measured just then), from when the line was handed over;
+  // if the browser never says it started, from the last known delay after LAG_MAX_MS.
+  const t0 = nowMs();
+  let planned = false;
+  const plan = () => {
+    if (planned || done) return; planned = true;
+    const lag = lagMs ?? 350;
+    beatWait!.at.push(...beats.slice(1).map((_, i) => window.setTimeout(() => say(i + 1), Math.max(0, t0 + beatAt(i + 1, lag) - nowMs()))));
+  };
+  beatWait = { at: [window.setTimeout(plan, LAG_MAX_MS)], end };
   say(0);
 }
 
@@ -210,7 +226,9 @@ const browserEngine: VoiceEngine = {
           sayChunk(k + 1);
         } else end();
       };
+      const askedAt = nowMs();
       if (k === 0) u.onstart = () => {
+        lagMs = nextLag(lagMs, nowMs() - askedAt);
         audible = true; analysing = false;
         started.at = typeof performance !== "undefined" ? performance.now() : Date.now();
         saying = { text, pos: () => (wordsSeen ? reached * (text.length / Math.max(1, full.length))

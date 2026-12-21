@@ -109,7 +109,7 @@ describe("the opening goal (docs/OPENING.md)", () => {
 });
 
 describe("the opening goal in the live session (external: the screen places, calibrates and writes the intro)", () => {
-  const run = (o: ConstructorParameters<typeof OpeningGoal>[0], opening: (t: number) => { placed: boolean; calibrating: boolean }, intro?: (t: number, v: { say: (r: { source: "intro"; text: string }) => void }) => void) => {
+  const run = (o: ConstructorParameters<typeof OpeningGoal>[0], opening: (t: number) => { placed: boolean; calibrating: boolean; setupCheck?: boolean }, intro?: (t: number, v: { say: (r: { source: "intro"; text: string }) => void }) => void) => {
     const goal = new OpeningGoal({ external: true, ...o });
     let introAt: number | null = null;
     const r = simulate([goal], COOPERATIVE, {
@@ -129,6 +129,12 @@ describe("the opening goal in the live session (external: the screen places, cal
     expect(asked.length).toBe(1);
     expect(asked[0]).toBeGreaterThanOrEqual(15000);
     expect(opened!).toBeGreaterThan(asked[0]);
+  });
+
+  it("v0.140.0: with the set-up check, no Perfect (the check says how well she sees them)", () => {
+    const { r, asked } = run({}, (t) => ({ placed: t >= 2000, calibrating: t >= 2000 && t < 15000, setupCheck: true }));
+    expect(at(r, PLACED_LINE)).toBeNull();
+    expect(asked.length).toBe(1);
   });
 
   it("a later exercise kept in place: no Perfect; a placement lost before the reps open: That's better", () => {

@@ -55,6 +55,9 @@ export type OpeningInput = {
   placed?: boolean;
   /** `external` mode: a quick check or the station's scan is due or running (the screen runs them). */
   calibrating?: boolean;
+  /** v0.140.0: the set-up check runs (or is due) for this position: it says how well she can see them, so the
+   *  opening's "Perfect, I can see you clearly." is left out (run A-C6F01AAD: said, then "Let me check I can see you"). */
+  setupCheck?: boolean;
   /** `external` mode: the exercise intro is being said now (v0.109.1, with `openWithIntro`). */
   introSaying?: boolean;
   /** `external` mode: the patient has started the exercise's movement (the measured joint past the start line, steady). */
@@ -222,6 +225,10 @@ export class OpeningGoal implements Goal {
         if (!this.confirmSaid && this.reentered && t - this.stepAt > RESUME_LATE_MS) {
           this.confirmSaid = true;
           this.note(`not said (late, ${((t - this.stepAt) / 1000).toFixed(1)} s after placed): "${RESUME_LINE}"`);
+        }
+        if (!this.confirmSaid && !this.reentered && s.opening?.setupCheck) {
+          this.confirmSaid = true;
+          this.note(`not said (the set-up check says it): "${PLACED_LINE}"`);
         }
         if (!this.confirmSaid && quiet) {
           this.confirmSaid = true;

@@ -69,7 +69,11 @@ const TAN20 = Math.tan((20 * Math.PI) / 180);
 /** v0.108.3 (the owner: "when Leena says 2 meters back can she also say feet?"): metres and feet, in words. */
 export function distanceWords(m: number): string {
   const feet = Math.round(m * 3.28084);
-  return `${m} ${m === 1 ? "metre" : "metres"} (about ${feet} feet)`;
+  // v0.140.0 (run A-C6F01AAD, the owner: "still says 2, then 5 feet separately"): "2.5" was split at its point by the
+  // browser voice's sentence chunks ("about 2." then "5 metres…"). Halves in words.
+  const whole = Math.floor(m), half = m - whole >= 0.25;
+  const n = half ? (whole === 0 ? "half a" : `${whole} and a half`) : String(whole || m);
+  return `${n} ${m === 1 ? "metre" : "metres"} (about ${feet} feet)`;
 }
 
 /** About how far back to be, rounded to half a metre (between 1 and 3.5). */

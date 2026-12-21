@@ -23,5 +23,16 @@ export function countdownBeats(text: string): string[] | null {
   if (!m) return null;
   return ["Hold", ...m[2].split("… ")];
 }
-/** When beat k starts, in ms after the line is handed to the voice. */
-export const beatAt = (k: number) => k * COUNT_BEAT_MS;
+/** v0.140.0 (run A-C6F01AAD, the owner: "the rep is already done and she is still counting 3 2 1"): the browser
+ *  voice starts each word about a third of a second after it is asked (115-575 ms in that run), so "1", asked at 3 s,
+ *  was heard at about 3.4 s, after the rep had counted, and the count ran on to 4.4 s. Each beat after the first is
+ *  asked that much early (`lagMs`, the voice's own measured delay, at most LAG_MAX_MS), so it is HEARD on its second
+ *  and "1" falls on the hold's end. */
+export const LAG_MAX_MS = 600;
+/** When beat k is asked for, in ms after the line is handed to the voice. */
+export const beatAt = (k: number, lagMs = 0) => (k === 0 ? 0 : Math.max(0, k * COUNT_BEAT_MS - Math.min(LAG_MAX_MS, Math.max(0, lagMs))));
+/** The voice's start delay, kept as a running average of the last few words (`seen` a new measurement). */
+export function nextLag(lag: number | null, seen: number): number {
+  const s = Math.min(1500, Math.max(0, seen));
+  return lag === null ? s : Math.round(lag * 0.7 + s * 0.3);
+}
