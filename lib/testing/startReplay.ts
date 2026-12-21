@@ -55,6 +55,10 @@ export const STARTED_MS = 500;
 export const START_BUDGET_MS = 60000;
 /** A beat heard this long after the hold has ended is a count running on after the rep. */
 export const BEAT_SLACK_MS = 250;
+/** docs/SESSION_SPEC.md R7: the announcement, as spoken, at most this long. */
+export const ANNOUNCE_MAX_MS = 12000;
+/** R13: a new patient's set-up check at most this long. */
+export const SETUP_MAX_MS = 30000;
 
 export type StartEvent =
   | { t: number; kind: "check_open" }
@@ -359,6 +363,17 @@ export function startCheck(r: StartReplay, frames: { t: number; frame: { landmar
   // 9. Placed to the reps open within the start's budget.
   if (r.placedAt !== null && r.openedAt !== null && r.openedAt - r.placedAt > START_BUDGET_MS) {
     f.push({ t: r.openedAt, rule: "slow_start", what: `placed to reps open ${((r.openedAt - r.placedAt) / 1000).toFixed(1)} s (budget ${START_BUDGET_MS / 1000} s)` });
+  }
+  // 10. The announcement is short (docs/SESSION_SPEC.md R7): from its start to its end, as spoken.
+  const first = ann[0];
+  if (first) {
+    const stop = ev.find((e) => (e.kind === "end" || e.kind === "cut") && e.source === "intro" && e.t >= first.t);
+    const ms = (stop?.t ?? first.t) - first.t;
+    if (ms > ANNOUNCE_MAX_MS) f.push({ t: first.t, rule: "announcement_long", what: `announcement spoken over ${(ms / 1000).toFixed(1)} s (at most ${ANNOUNCE_MAX_MS / 1000} s)` });
+  }
+  // 11. The set-up check's length (R13): from its start to its end.
+  if (checkOpen !== null && checkDone !== null && checkDone - checkOpen > SETUP_MAX_MS) {
+    f.push({ t: checkDone, rule: "setup_check_long", what: `set-up check took ${((checkDone - checkOpen) / 1000).toFixed(1)} s (at most ${SETUP_MAX_MS / 1000} s)` });
   }
   return f;
 }

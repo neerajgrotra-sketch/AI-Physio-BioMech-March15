@@ -3459,3 +3459,18 @@ mismatched. She does not have to speak all the time as it can get annoying."
   CLOSE_WAIT_MS (12 s).
 - Limits: the patient does what they did live (old recordings never do the sweep, so the check runs to its time limit);
   it cannot judge how natural it sounds; the voice is a model of the browser's.
+
+## The session spec (docs/SESSION_SPEC.md), checked in code
+
+- The owner agreed what a good session is (docs/SESSION_SPEC.md: principles, brain or reflex, rules R1-R16, the
+  decisions on the open questions, example scripts). Build against it: a change that affects what the patient hears
+  is judged by its rules, and a new complaint becomes a new rule there.
+- lib/testing/specRules.ts holds the rules in code (`SPEC_RULES`: target, how checked, met or not today) and maps each
+  replay or session check to its rule (`CHECK_RULE`). startReplay.test.ts is a ratchet: a met rule failing on any
+  recording fails the test; a not-met rule that passes on every recording must be marked met. It prints the rule
+  table on each run. New checks: `announcement_long` (R7, 12 s) and `setup_check_long` (R13, 30 s).
+- Status when written (103 recorded starts): R2, R4-R6, R8, R10-R12 met; R7 not met (10 of 103 pass: the
+  announcement runs about 14 s); R13 not met (98 of 103: up to 37 s with the room's look and the closing line);
+  R1, R3, R9, R14-R16 not checked by the replay yet.
+- Decisions that become settings (not built yet): rest between exercises per protocol, the returning-patient start
+  time per patient, form tips per Coach Lab.
