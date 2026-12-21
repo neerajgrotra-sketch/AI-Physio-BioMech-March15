@@ -44,7 +44,9 @@ export type ArmMemory = {
   elbow: number | null;
   at: string;
 };
-export type StationMemory = { station: string; body: BodyReading; at: string };
+/** v0.143.0 (docs/SESSION_SPEC.md R13): the set-up check at this station: passed with nothing left for the physio. */
+export type StationCheck = { passed: boolean; caveats: string[]; quiet: boolean };
+export type StationMemory = { station: string; body: BodyReading; at: string; check?: StationCheck };
 export type RoomMemory = Pick<Space, "room" | "seating" | "clear_space" | "lighting" | "camera_height" | "camera_distance" | "camera_tilt" | "body_in_view"> & {
   issues: string[];
   at: string;
@@ -90,8 +92,13 @@ export function cleanMemory(v: unknown): SetupMemory | null {
     const b = (x.body ?? {}) as Record<string, unknown>;
     const shoulderW = num(b.shoulderW, 0.01, 2);
     if (!station || !when || shoulderW === null) continue;
+    const c = (x.check ?? null) as Record<string, unknown> | null;
+    const check: StationCheck | undefined = c && typeof c.passed === "boolean" ? {
+      passed: c.passed, quiet: c.quiet === true,
+      caveats: (Array.isArray(c.caveats) ? c.caveats : []).map((k) => str(k, 30)).filter((k): k is string => !!k).slice(0, 12),
+    } : undefined;
     stations.set(station, {
-      station, at: when,
+      station, at: when, ...(check ? { check } : {}),
       body: {
         torso: num(b.torso, 0.01, 2), shoulderW, facing: num(b.facing, 0, 5),
         posture: b.posture === "seated" || b.posture === "standing" ? b.posture : null, armShare: num(b.armShare, 0, 5),
@@ -132,6 +139,7 @@ export class MemoryRecorder {
   private arms = new Map<string, ArmMemory>();
   private stations = new Map<string, StationMemory>();
   private room: RoomMemory | null = null;
+  private checks = new Map<string, StationCheck>();
 
   arm(m: ArmMemory) { this.arms.set(`${m.side}:${m.kind}`, m); }
   station(station: string | null, body: BodyReading | null, at: string) {
@@ -139,9 +147,12 @@ export class MemoryRecorder {
     this.stations.set(station, { station, body, at });
   }
   look(room: RoomMemory | null) { if (room) this.room = room; }
+  /** v0.143.0: the set-up check's result at a station (kept with the station's body; the last one counts). */
+  checked(station: string | null, check: StationCheck) { if (station) this.checks.set(station, check); }
   /** null when nothing was learned (a run that never got placed). */
   take(at: string): SetupMemory | null {
-    return cleanMemory({ v: 1, at, arms: [...this.arms.values()], stations: [...this.stations.values()], room: this.room });
+    const stations = [...this.stations.values()].map((s) => (this.checks.has(s.station) ? { ...s, check: this.checks.get(s.station) } : s));
+    return cleanMemory({ v: 1, at, arms: [...this.arms.values()], stations, room: this.room });
   }
 }
 
@@ -172,6 +183,15 @@ export function bodyMatches(mem: SetupMemory | null, station: string | null | un
   if (!body) return { ok: false, why: "no steady reading of the body yet" };
   const d = differences(s.body, body, true);
   return d.length ? { ok: false, why: `changed since last time: ${d.join(", ")}` } : { ok: true, why: "the same as last time" };
+}
+
+/** v0.143.0 (docs/SESSION_SPEC.md R13, "a returning patient in the same scene is checked silently"): the body to
+ *  compare with at this station, when last session's set-up check passed there with nothing left for the physio.
+ *  The check then runs quietly (lib/conductor/goals/setupCheck.ts `known`); a different scene gets the full check. */
+export function knownScene(mem: SetupMemory | null, station: string | null | undefined): { body: BodyReading; at: string } | null {
+  const key = stationKey(station);
+  const s = key ? mem?.stations.find((x) => x.station === key) : null;
+  return s?.check?.passed && !s.check.caveats.length ? { body: s.body, at: s.at } : null;
 }
 
 /** The first check can be the brief one: the arm was learned last time and the body matches. */

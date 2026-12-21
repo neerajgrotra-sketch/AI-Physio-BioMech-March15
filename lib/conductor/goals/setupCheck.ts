@@ -32,6 +32,13 @@
 //   track  through the arm sweep or the leg lift, lib/session/trackCheck.ts checks the points stay on the body (no bone
 //          stretched past a real one, left and right not swapped, no point leaping across the picture); if not, the
 //          fix is a plain wall behind them and more light.
+// v0.143.0 (step 2, docs/SESSION_SPEC.md R13: "a returning patient in the same scene is checked silently", 5 s or
+// less; R1: a returning patient exercising within 20 s):
+//   quiet  with `known` (last session's body at this position, where its check passed: lib/setup/setupMemory.ts
+//          `knownScene`), nothing is said: QUIET_MS of frames, the same look as above (every point seen, the light,
+//          the feet) and the body against last time's (size, facing, posture: setupWatch `differences`). The same:
+//          done, no line. Not the same, a problem, or no steady body by QUIET_MAX_MS: "Things look a little different
+//          today. Let me check I can see you properly." and the full check from the look, in the same time limit.
 // Safety (space, a chair on wheels, a walker) is the AI look's (lib/vision), with the clinic's own instructions (Coach
 // Lab `setupLookNotes`). The resting position is taken silently by the rep loop as before.
 // Same shape as ScanGoal (id SCAN, `summaries`, `timeUp`, the scan events), so the screen runs it in the scan's slot.
@@ -46,6 +53,7 @@ import type { ScanGroup } from "@/lib/session/scanPlan";
 import { SCAN } from "./scan";
 import { GLARE_SHARE } from "./setup";
 import { TrackCheck, type Limb } from "@/lib/session/trackCheck";
+import { differences, readBody, type BodyReading } from "@/lib/session/setupWatch";
 
 export const LOOK_MS = 2500;
 export const SWEEP_MAX_MS = 14000;   // the sweep's time to happen once asked (said, then done)
@@ -61,6 +69,9 @@ export const LIFT = 0.08;
 export const CLOSE_WAIT_MS = 12000;
 export const FIX_ROOM_MS = 13000;     // a fix's line, FIX_MS to act on it, and a look again
 export const CLOSE_RESERVE_MS = 6500; // of the time limit, kept for the line still playing and the closing line after it  // the closing and fix lines wait this long for the line being said (a long sweep line)
+export const QUIET_MS = 2500;        // the quiet check's look (a returning patient, the same position as last time)
+export const QUIET_MAX_MS = 5000;    // no steady reading of the body by then: the full check
+export const QUIET_READINGS = 5;     // body readings the quiet check needs
 export const LIGHT_SCORE = 0.8;      // the points' mean confidence under which the light is worth a fix            // a foot (or heel) lifted: the ankle this far up, in shin lengths
 
 export type SetupCheckTune = {
@@ -95,6 +106,8 @@ export const LEGS_AGAIN_LINE = "Once more, please: one foot, then the other.";
 export const DONE_LINE = "All set, I can see you well.";
 export const CAVEAT_LINE = "Thank you. I'll do my best with what I can see.";
 export const AGAIN_LINE = "Thank you. Let me check again.";
+/** v0.143.0: a returning patient whose scene is not the same as last time (docs/SESSION_SPEC.md, example scripts). */
+export const CHANGED_LINE = "Things look a little different today. Let me check I can see you properly.";
 /** One fix per problem: what to do, in the patient's words (their left and right). */
 export const FIX_LINES: Record<SetupProblem, string> = {
   not_seen: "I can't quite see all of you. Move back a little, so I can see you from your head to your hips, and your hands.",
@@ -130,13 +143,17 @@ export type SetupCheckOptions = {
   standing?: boolean;
   /** An AI look at the room is expected now (the look is on): wait for it before the body. */
   lookExpected?: boolean;
+  /** v0.143.0: last session's body at this position, where its check passed: the check runs quietly. */
+  known?: { body: BodyReading; at: string } | null;
   tune?: Partial<SetupCheckTune>;
 };
 
-type Phase = "env" | "ask_look" | "look" | "ask_sweep" | "sweep" | "fix" | "closing" | "done";
+type Phase = "quiet" | "env" | "ask_look" | "look" | "ask_sweep" | "sweep" | "fix" | "closing" | "done";
 type Part = "look" | "sweep";
 
-export type SetupCheckReport = { passed: boolean; problems: SetupProblem[]; caveats: SetupProblem[]; tries: number; ms: number; outOfTime: boolean };
+export type SetupCheckReport = { passed: boolean; problems: SetupProblem[]; caveats: SetupProblem[]; tries: number; ms: number; outOfTime: boolean;
+  /** v0.143.0: checked quietly (the same as last time), and why a known scene got the full check instead. */
+  quiet: boolean; changed: string | null };
 
 const ARM_POINTS = ["left_wrist", "right_wrist", "left_elbow", "right_elbow"];
 
@@ -164,10 +181,14 @@ export class SetupCheckGoal implements Goal {
   private outOfTime = false;
   private lastProblems: SetupProblem[] = [];
   private finishedAt = 0;
+  private bodies: BodyReading[] = [];
+  private quietPassed = false;
+  private changedWhy: string | null = null;
 
   constructor(readonly o: SetupCheckOptions) {
     this.tune = { ...SETUP_CHECK_DEFAULTS, ...o.tune };
     this.q = new ScanQuality(o.group, o.why, o.aspect);
+    if (o.known) { this.phase = "quiet"; this.stepAt = -1; }
   }
 
   get summaries(): ScanSummary[] { return this.results; }
@@ -180,7 +201,7 @@ export class SetupCheckGoal implements Goal {
 
   /** Something about the room to say first (the AI look's remark). Taken only before the body is checked. */
   remark(text: string): boolean {
-    if ((this.phase !== "env" && this.phase !== "ask_look") || this.tries || !text.trim()) return false;
+    if ((this.phase !== "quiet" && this.phase !== "env" && this.phase !== "ask_look") || this.tries || !text.trim()) return false;
     if (!this.remarks.includes(text)) this.remarks.push(text);
     return true;
   }
@@ -197,13 +218,52 @@ export class SetupCheckGoal implements Goal {
       this.close(s.t, move);
     }
     switch (this.phase) {
+      case "quiet": {
+        if (this.stepAt < 0) { this.stepAt = s.t; events.push({ kind: "scan_start", ms: QUIET_MS, why: `${this.o.why}, quiet` }); }
+        const f = s.scan?.frame ?? null;
+        this.q.addFrame(f);
+        this.q.addLighting(s.scan?.lighting ?? null);
+        if (s.scan?.lighting?.glare !== undefined) this.glare.push(s.scan.lighting.glare);
+        if (f) {
+          this.ankles.n++;
+          if (["left_ankle", "right_ankle"].some((k) => inPicture(f, k))) this.ankles.seen++;
+          this.noteFeet(f);
+          const b = readBody({ personDetected: true, ...f } as never, this.o.standing ? "standing" : this.o.known!.body.posture, true);
+          if (b) this.bodies.push(b);
+        }
+        const ms = s.t - this.stepAt;
+        if (ms < QUIET_MS || (this.bodies.length < QUIET_READINGS && ms < QUIET_MAX_MS)) break;
+        const sum = this.q.summary();
+        const problems = this.lookProblems(sum);
+        const diffs = this.bodies.length >= QUIET_READINGS ? differences(this.o.known!.body, middle(this.bodies)) : null;
+        // A room remark from the AI look (safety, space) is always said: the full check, which says it first.
+        this.changedWhy = this.remarks.length ? "the room look has something to say"
+          : !diffs ? "no steady reading of the body" : diffs.length ? `changed since last time: ${diffs.join(", ")}`
+          : problems.length ? `today: ${problems.map((p) => PROBLEM_WORDS[p]).join(", ")}` : null;
+        events.push({ kind: "scan_end", summary: sum, next: this.changedWhy ? "retry" : "done" });
+        if (!this.changedWhy) {
+          this.results.push(sum);
+          this.quietPassed = true;
+          this.phase = "done";
+          break;
+        }
+        this.phase = "ask_look";
+        this.q = new ScanQuality(this.o.group, this.o.why, this.o.aspect);
+        this.ankles = { seen: 0, n: 0 };
+        this.glare = [];
+        if (s.held) break;
+      }
+      // falls through
       case "env": {
         // The room first: wait for the AI look that is still out, then say its remark (one at a time, voice quiet).
-        const waited = s.t - this.startedAt;
-        if (s.scan?.lookBusy) this.lookSeen = true;
-        const waiting = this.o.lookExpected && waited < ENV_WAIT_MS && (s.scan?.lookBusy || (!this.lookSeen && waited < ENV_START_MS));
-        if (waiting) break;
-        this.phase = "ask_look";
+        // (From the quiet check, the phase is already ask_look: the look has had its time.)
+        if (this.phase === "env") {
+          const waited = s.t - this.startedAt;
+          if (s.scan?.lookBusy) this.lookSeen = true;
+          const waiting = this.o.lookExpected && waited < ENV_WAIT_MS && (s.scan?.lookBusy || (!this.lookSeen && waited < ENV_START_MS));
+          if (waiting) break;
+          this.phase = "ask_look";
+        }
       }
       // falls through
       case "ask_look": {
@@ -214,7 +274,7 @@ export class SetupCheckGoal implements Goal {
           break;
         }
         this.askedAt = s.t; this.phase = "look"; this.stepAt = -1;
-        move.say = this.line(this.tries ? AGAIN_LINE : LOOK_LINE, "setup_look", ["look"]);
+        move.say = this.line(this.tries ? AGAIN_LINE : this.changedWhy ? CHANGED_LINE : LOOK_LINE, "setup_look", ["look"]);
         break;
       }
       case "look": {
@@ -386,14 +446,15 @@ export class SetupCheckGoal implements Goal {
   /** The problems still there at the end (the last try's), for the physio. */
   caveats(): SetupProblem[] {
     // v0.142.0: out of time before the body was looked at is "not seen" whatever phase it ended in (it read as passed).
-    if (this.phase === "env" || this.phase === "ask_look" || (this.phase === "look" && !this.results.length)
+    if (this.phase === "quiet" || this.phase === "env" || this.phase === "ask_look" || (this.phase === "look" && !this.results.length)
       || (this.outOfTime && !this.results.length)) return this.outOfTime ? ["not_seen"] : [];
     return this.lastProblems.filter((p) => (p !== "no_sweep" && p !== "no_legs") || this.sweeps);
   }
 
   report(t: number): SetupCheckReport {
     const caveats = this.caveats();
-    return { passed: !caveats.length, problems: [...this.found], caveats, tries: this.tries, ms: this.startedAt === null ? 0 : t - this.startedAt, outOfTime: this.outOfTime };
+    return { passed: !caveats.length, problems: [...this.found], caveats, tries: this.tries, ms: this.startedAt === null ? 0 : t - this.startedAt, outOfTime: this.outOfTime,
+      quiet: this.quietPassed, changed: this.changedWhy };
   }
 
   done(): boolean { return this.phase === "done"; }
@@ -408,11 +469,13 @@ export class SetupCheckGoal implements Goal {
 
   outcome(): string {
     const c = this.caveats();
-    return `${c.length ? `done with ${c.map((p) => PROBLEM_WORDS[p]).join(", ")}` : "all set"}${this.tries ? ` (${this.tries} fix${this.tries > 1 ? "es" : ""} asked)` : ""}${this.outOfTime ? ", out of time" : ""}`;
+    if (this.quietPassed) return "all set, the same as last time (checked quietly)";
+    return `${this.changedWhy ? `not the same as last time (${this.changedWhy}): ` : ""}${c.length ? `done with ${c.map((p) => PROBLEM_WORDS[p]).join(", ")}` : "all set"}${this.tries ? ` (${this.tries} fix${this.tries > 1 ? "es" : ""} asked)` : ""}${this.outOfTime ? ", out of time" : ""}`;
   }
 
   caption(): string {
-    return this.phase === "env" ? "Checking your space"
+    return this.phase === "quiet" ? "Checking I can see you"
+      : this.phase === "env" ? "Checking your space"
       : this.phase === "sweep" || this.phase === "ask_sweep" ? (this.limb === "legs" ? "Lift one foot, then the other" : "Reach up high, then out wide")
       : this.phase === "fix" ? "Let's fix that, then check again" : "Checking I can see you";
   }
@@ -421,6 +484,11 @@ export class SetupCheckGoal implements Goal {
     // Not urgent: it waits for a line being said to end (run A-76586AA2: set-up lines cut each other), up to 8 s.
     return { text, source: "system", kind, maxWaitMs: 8000, validWhile: () => phases.includes(this.phase) };
   }
+}
+
+/** The middle reading (by size): one odd frame doesn't decide. */
+function middle(list: BodyReading[]): BodyReading {
+  return [...list].sort((a, b) => (a.torso ?? a.shoulderW) - (b.torso ?? b.shoulderW))[Math.floor(list.length / 2)];
 }
 
 const inPicture = (f: NonNullable<Frame>, k: string) => {

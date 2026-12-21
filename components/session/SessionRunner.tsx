@@ -38,7 +38,7 @@ import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { movementOf, ruleFor, reachOf } from "@/lib/exercises/rulebook";
 import { ScanPlan, planFor, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
-import { MemoryRecorder, briefFromMemory, fallbackRefs, memoryLines, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
+import { MemoryRecorder, briefFromMemory, fallbackRefs, knownScene, memoryLines, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
 import { makeSetupPlan, setupPlanLines, stationsOf } from "@/lib/setup/setupPlan";
 import { StuckWatch, stuckMove, kindOfKey, stuckLine, stuckCheckOpen, CAUSE_WORDS } from "@/lib/setup/stuck";
 import { VisionWatch, sayFor, contradicts, noteLine, lookText, poseAgrees, poseLine, type IssueKind, type LookRecord, type LookTrigger } from "@/lib/vision/look";
@@ -889,8 +889,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const r = g.report(Date.now());
     writeDebugLog(r.passed ? "success" : "warning", "SETUP CHECK", `${g.outcome()} in ${(r.ms / 1000).toFixed(1)} s`,
       g.trackNotes.length ? `tracking: ${g.trackNotes.join(" · ")}` : undefined);
-    if (r.passed && !r.problems.length) return;
     const p = sessionQueue.getActivePrescription();
+    // v0.143.0: kept for next time: a pass with nothing left lets a returning patient be checked quietly here.
+    if (!capture) memoryRef.current.checked(stationKey(p?.station), { passed: r.passed, caveats: r.caveats, quiet: r.quiet });
+    if (r.passed && !r.problems.length) return;
     const qi = sessionQueue.getActiveQueueIndex();
     const note = r.passed ? `fixed: ${r.problems.map((k) => PROBLEM_WORDS[k]).join(", ")}` : r.caveats.map((k) => PROBLEM_WORDS[k]).join(", ");
     brainRef.current.adaptations.push({ at: new Date().toISOString(), exercise: p?.id ?? "", index: ledgerRef.current.current?.index ?? qi,
@@ -2033,6 +2035,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         standing: framingIntelligence.chosenPosture() === "standing" || /stand/i.test(key),
         // v0.139.0: the room first: the AI look at the placed patient is sent on the next frame (lookBusy, remark).
         lookExpected: visionOn(),
+        // v0.143.0 (docs/SESSION_SPEC.md R13): the same position as last time, where its check passed: checked quietly.
+        known: coach.setupQuietOn && !capture ? knownScene(lastSetup, p.station) : null,
         tune: { sweep: coach.setupSweepOn, legs: coach.setupLegsOn, tracking: coach.setupTrackingOn, feet: coach.setupFeetOn, light: coach.setupLightOn, clothing: coach.setupClothingOn,
           clothingScore: coach.setupClothingScore, retries: coach.setupRetries, budgetMs: coach.setupBudgetSeconds * 1000 },
       });

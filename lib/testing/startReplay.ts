@@ -40,6 +40,7 @@ import { forSpeech, speechChunks } from "@/lib/voice/forSpeech";
 import { beatAt, nextLag } from "@/lib/voice/countdown";
 import { announceLine } from "@/lib/coaching/announce";
 import { BackWatch } from "@/lib/session/backWatch";
+import { readBody, type BodyReading } from "@/lib/session/setupWatch";
 import { scanGroupOf } from "@/lib/session/scanPlan";
 
 /** The browser voice: characters a second, and its start delay for each sentence (low, high). */
@@ -59,6 +60,11 @@ export const BEAT_SLACK_MS = 250;
 export const ANNOUNCE_MAX_MS = 12000;
 /** R13: a new patient's set-up check at most this long. */
 export const SETUP_MAX_MS = 30000;
+/** R13: a returning patient in the same scene, checked quietly, at most this long. */
+export const SETUP_RETURNING_MAX_MS = 5000;
+/** R1, the app's part: a returning patient at the same position, from placed to the reps open. (R1 itself runs from the
+ *  camera on: how long placing takes is the patient's, and the recordings are of first sessions, so it is checked live.) */
+export const RETURN_PLACED_MS = 8000;
 
 export type StartEvent =
   | { t: number; kind: "check_open" }
@@ -79,6 +85,9 @@ export type StartReplay = {
   openedAt: number | null;
   firstRepAt: number | null;
   log: string[];
+  /** v0.143.0: played as a returning patient (StartOptions.returning), and whether the check was quiet. */
+  returning?: "same" | "changed";
+  quiet?: boolean;
 };
 
 export type StartOptions = {
@@ -89,6 +98,10 @@ export type StartOptions = {
   /** The picture's lighting, as SessionRunner samples it (recordings keep no pixels: none by default). */
   lighting?: { brightness: number; contrast: number; glare?: number } | null;
   cps?: number; seed?: number;
+  /** v0.143.0 (step 2, R1 and R13): play it as a returning patient. "same": last session's body at this position is
+   *  the one in this recording as placed (the same scene by construction), and its check passed; "changed": that body
+   *  but further from the camera (they sit closer today). The announcement is not their first (no proper name). */
+  returning?: "same" | "changed";
 };
 
 /** A small fixed random stream (the voice's delays), so a replay is the same every time. */
@@ -179,7 +192,7 @@ export function replayStart(rec: Recording, o: StartOptions = {}): StartReplay {
       const f = extractMovementFeatures(x.frame);
       check_ = new SetupCheckGoal({
         group, why: `placed, ${slug} (replay)`, feet: group === "lower", standing: f.posture === "standing",
-        lookExpected: true, tune: o.tune,
+        lookExpected: true, tune: o.tune, known: o.returning ? lastTime(d, i, f.posture, o.returning) : null,
       });
       conductor.open(check_);
       start.push({ t, kind: "check_open" });
@@ -211,7 +224,7 @@ export function replayStart(rec: Recording, o: StartOptions = {}): StartReplay {
         if (e.kind === "setup_log") log.push(`${(t / 1000).toFixed(1)} OPENING ${e.text}`);
         else if (e.kind === "opening_intro") {
           const text = announceLine({ slug, name: p.name, side: p.side ?? null, index: o.index ?? rec.index, total: o.total ?? Math.max(1, rec.index + 1),
-            repTarget: p.repTarget, holdMs: p.hold?.durationMs ?? 0 });
+            repTarget: p.repTarget, holdMs: p.hold?.durationMs ?? 0, firstTime: !o.returning });
           start.push({ t, kind: "announce", text });
           say({ text, source: "intro", kind: "intro" } as CoachLine);
           demoAt = t; // the guide's demonstration starts with the intro
@@ -293,10 +306,24 @@ export function replayStart(rec: Recording, o: StartOptions = {}): StartReplay {
   events.sort((a, b) => a.t - b.t);
   start.sort((a, b) => a.t - b.t);
   const timeline: Timeline = { events, app: "start replay" };
-  const r: StartReplay = { timeline, start, faults: [], reps: out.repCount, placedAt, openedAt, firstRepAt, log };
+  const r: StartReplay = { timeline, start, faults: [], reps: out.repCount, placedAt, openedAt, firstRepAt, log,
+    ...(o.returning ? { returning: o.returning, quiet: !!(check_ as SetupCheckGoal | null)?.report(t).quiet } : {}) };
   r.faults = [...check(timeline), ...startCheck(r, d.map((x) => ({ t: x.frame.timestamp - t0, frame: x.frame.personDetected ? x.frame : null })))]
     .sort((a, b) => a.t - b.t);
   return r;
+}
+
+/** Last session's body at this position, for a returning replay: the body as placed here (the next 2.5 s of frames,
+ *  the middle reading), or for "changed" the same body further away (they sit closer to the camera today). */
+function lastTime(d: ReturnType<typeof decodeFrames>, i: number, posture: string | null | undefined, how: "same" | "changed") {
+  const from = d[i].frame.timestamp;
+  const list = d.slice(i).filter((x) => x.frame.timestamp - from <= 2500)
+    .map((x) => readBody(x.frame as never, posture, true)).filter((b): b is BodyReading => !!b)
+    .sort((a, b) => (a.torso ?? a.shoulderW) - (b.torso ?? b.shoulderW));
+  const body = list[Math.floor(list.length / 2)];
+  if (!body) return null;
+  const k = how === "changed" ? 0.7 : 1;
+  return { body: { ...body, shoulderW: body.shoulderW * k, torso: body.torso === null ? null : body.torso * k }, at: "last session" };
 }
 
 const POSITIVE = /\b(all set|perfect|i can see you (well|clearly)|that's better)\b/i;
@@ -372,8 +399,14 @@ export function startCheck(r: StartReplay, frames: { t: number; frame: { landmar
     if (ms > ANNOUNCE_MAX_MS) f.push({ t: first.t, rule: "announcement_long", what: `announcement spoken over ${(ms / 1000).toFixed(1)} s (at most ${ANNOUNCE_MAX_MS / 1000} s)` });
   }
   // 11. The set-up check's length (R13): from its start to its end.
-  if (checkOpen !== null && checkDone !== null && checkDone - checkOpen > SETUP_MAX_MS) {
-    f.push({ t: checkDone, rule: "setup_check_long", what: `set-up check took ${((checkDone - checkOpen) / 1000).toFixed(1)} s (at most ${SETUP_MAX_MS / 1000} s)` });
+  //     A returning patient in the same scene, checked quietly: 5 s or less.
+  const checkMax = r.quiet ? SETUP_RETURNING_MAX_MS : SETUP_MAX_MS;
+  if (checkOpen !== null && checkDone !== null && checkDone - checkOpen > checkMax) {
+    f.push({ t: checkDone, rule: "setup_check_long", what: `set-up check took ${((checkDone - checkOpen) / 1000).toFixed(1)} s (at most ${checkMax / 1000} s${r.quiet ? ", checked quietly" : ""})` });
+  }
+  // 12. A returning patient at the same position, checked quietly (R1, the app's part): placed to the reps open.
+  if (r.returning === "same" && r.quiet && r.placedAt !== null && r.openedAt !== null && r.openedAt - r.placedAt > RETURN_PLACED_MS) {
+    f.push({ t: r.openedAt, rule: "slow_return", what: `returning patient: placed to reps open ${((r.openedAt - r.placedAt) / 1000).toFixed(1)} s (at most ${RETURN_PLACED_MS / 1000} s)` });
   }
   return f;
 }
