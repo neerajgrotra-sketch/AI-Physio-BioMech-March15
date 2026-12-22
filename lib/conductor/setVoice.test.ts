@@ -342,6 +342,15 @@ describe("v0.128.0 (run A-E8A38423, the owner: \"still said 3, 2 but one was mis
     expect(v.stale(m(3600, "lowering", { voiceBusy: false }))).toBeNull(); // "1" said, the voice quiet
     expect(v.step(m(3633, "lowering", { voiceBusy: false }))?.line.text).toBe("Well done.");
   });
+  it("v0.147.0: the rep's line is stopped when the next lift starts", () => {
+    const v = new SetVoice();
+    v.attemptEnded(3000, true);
+    v.propose({ kind: "praise", text: "Down." }, 3000);
+    expect(v.step(m(3033, "lowering", { voiceBusy: false }))?.line.text).toBe("Down.");
+    expect(v.stale(m(3500, "lowering", { voiceBusy: true }))).toBeNull();
+    expect(v.stale(m(3600, "ready", { voiceBusy: true }))).toBeNull();
+    expect(v.stale(m(4800, "lifting", { voiceBusy: true }))?.why).toBe("the next lift started");
+  });
   it("a missed rep's count is still cut at once", () => {
     const v = new SetVoice();
     v.propose({ kind: "hold", text: "Hold… 3… 2… 1." }, 0);

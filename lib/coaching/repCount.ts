@@ -30,10 +30,45 @@ export type RepCount = {
   target: number;
   /** A really good rep (clearly higher than any before it in the set). */
   good?: boolean;
+  /** v0.147.0: say the rep's number (Coach Lab repCountOn); off (the default), words only (`repWordsLine`). */
+  numbers?: boolean;
+  /** v0.147.0: the rep ended with a hold (the line then starts "And down."). */
+  held?: boolean;
 };
 
+/** v0.147.0: what is said when a hold ends: one word, as the browser voice takes about 2 s over any line and the next
+ *  lift starts about 2 s after the hold (the run on 2026-12-22: "One." still being said as the arm rose again). */
+export const DOWN = "Down.";
+export const DONE = "Well done.";
+/** The hold's own words may carry more (it has 3 s of quiet) from this long. */
+export const HOLD_WORDS_MS = 3000;
+
+/** v0.147.0 (the owner, after the run on 2026-12-22: "it says hold, then instead of 3, 2, 1 just says 1… and sometimes
+ *  you hear 1 while the next rep has started"): the rep's number straight after "Hold." sounded like a countdown missing
+ *  3 and 2. Without numbers, a rep that ends with a hold gets "Down." (the last one "Down. Well done."); one without a
+ *  hold gets praise every 2 or 3 reps, "Last one." and "Well done.", else nothing (empty string). The count is on screen. */
+export function repWordsLine({ n, target, good = false, held = false }: RepCount): string {
+  if (held) return n >= target ? `${DOWN} ${DONE}` : DOWN;
+  if (n >= target) return DONE;
+  if (n === target - 1) return "Last one.";
+  if (good) return `${GREAT}.`;
+  if (praiseDue(n)) return `${PRAISE[(Math.floor(n / 5) * 2 + (n % 5 === 4 ? 1 : 0)) % PRAISE.length]}.`;
+  return "";
+}
+
+/** v0.147.0: the words at the start of a hold (rep `n` of `target`), when the rep isn't numbered: "Hold.", and in a hold
+ *  of HOLD_WORDS_MS or more, "Last one, hold." on the last rep and "Good, hold." every 2 or 3 reps. */
+export function holdWords(n: number, target: number, holdMs: number): string {
+  if (holdMs < HOLD_WORDS_MS) return "Hold.";
+  if (n >= target && target > 1) return "Last one, hold.";
+  if (praiseDue(n)) return `${PRAISE[(Math.floor(n / 5) * 2 + (n % 5 === 4 ? 1 : 0)) % PRAISE.length]}, hold.`;
+  return "Hold.";
+}
+
 /** The line after a counted rep: at most three words. */
-export function repCountLine({ n, target, good = false }: RepCount): string {
+export function repCountLine(c: RepCount): string {
+  if (c.numbers === false) return repWordsLine(c);
+  const { n, target, good = false } = c;
   const num = numberWord(n);
   if (n >= target) return `${cap(num)}, well done.`;
   if (n === target - 1) return `${cap(num)}, last one.`;

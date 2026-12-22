@@ -1685,7 +1685,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       const goodRep = isGoodRep(peakMetric ?? repPeakRef.current, (ledgerRef.current.current?.reps ?? []).filter((r) => r.ok).map((r) => r.peak),
         prescription.targetThreshold >= prescription.startThreshold);
       coachingBrain.onRepCompleted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs,
-        count: coachRef.current.repCountOn ? { good: goodRep } : null });
+        // v0.147.0: always the short line; the number only with repCountOn (off by default: it sounded like a countdown).
+        count: { good: goodRep, numbers: coachRef.current.repCountOn, held: !!prescription.hold?.required && (prescription.hold?.durationMs ?? 0) > 0 } });
       // v0.88.0: a rep counted at the patient's limit gets its own praise (lib/coaching/struggle.ts).
       const sw = inferenceLoop.struggle();
       if (sw?.easedPending) {
@@ -1782,7 +1783,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       if (!prescription || !exerciseCtx) return;
       recordHoldStarted(holdRequiredMs, nowMs);
       coachingBrain.onHoldStarted({ prescription, patientProfile, exerciseContext: exerciseCtx, holdRequiredMs, nowMs,
-        numbers: coachRef.current.holdNumbersOn });
+        numbers: coachRef.current.holdNumbersOn, words: !coachRef.current.repCountOn });
     },
     onExerciseStarted: (nowMs: number) => {
       // v0.104.3 (run A-84145236): resuming restarts the rep loop, which fired the intro again on every resume.

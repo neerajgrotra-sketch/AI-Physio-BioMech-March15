@@ -3547,3 +3547,19 @@ mismatched. She does not have to speak all the time as it can get annoying."
   position's first start with one: the sweep asked and never cut without a fix, "All set" only with nothing left
   (24 of 30 all set, about 26 s). The replay models the word-only hold (`holdNumbers`).
 - Not fixed here: the opening greeting ran 44 s; "And again" after every rep.
+
+## v0.147.0: no rep numbers (the owner, after the run on 2026-12-22)
+
+- "It says hold, then instead of 3, 2, 1 just says 1 … and sometimes you hear 1 while the other rep has started": the
+  rep count (v0.144.0) right after "Hold." sounded like a broken countdown, and the browser voice (about 2 s for even
+  "One.") was still saying it as the next lift began (in the log: "One." ended at 120.1 s, the arm rising again then).
+  The owner chose no rep numbers.
+- repCount.ts: `repWordsLine` ("Down." as a hold ends, the last rep "Down. Well done."; a rep without a hold gets praise
+  every 2 or 3, "Last one.", "Well done.", else nothing) and `holdWords` (the hold's 3 s of quiet carry the rest: "Good,
+  hold." every 2 or 3 reps, "Last one, hold."; holds under HOLD_WORDS_MS just "Hold."). Coach Lab `repCountOn` (now
+  off by default) brings the numbers back. The screen shows the count; a silent rep's panel says "n of m".
+- setVoice.ts: the next lift ("lifting") stops a rep line still playing (spec R4 allows a cut by the patient starting).
+- The replay: each rep's line (`repline`, its length from `shortLineMs`: 1.2 s plus the words at CPS, fitted to the
+  run) and each lift (`lift`); a line the lift beats is dropped, one still playing is cut. New spec rule R17
+  (`rep_line_late`: more than 0.5 s into the next lift) is met on every recording. Over the 103 recordings, 67 of 393
+  rep lines are cut by the next lift (109 with numbers).
