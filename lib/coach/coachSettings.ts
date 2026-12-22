@@ -254,7 +254,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   setupQuietOn: true,
   setupLookNotes: "",
   announceOn: true,
-  repCountOn: true,
+  repCountOn: false,
   holdNumbersOn: false,
 };
 
@@ -286,7 +286,7 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
   { key: "holdNumbersOn", group: "Coaching cues", kind: "boolean", label: "Count the hold in numbers",
     help: "On: \"Hold… 3… 2… 1.\" through each hold. Off (the default): just \"Hold.\" when the hold starts, so the rep's own number after it (\"Good, two.\") is the only number the patient hears. The browser voice is often too slow to finish the count inside a short hold, and then the two sets of numbers run into each other." },
   { key: "repCountOn", group: "Coaching cues", kind: "boolean", label: "Say the rep number after each rep",
-    help: "After each counted rep Leena says its number, at most three words: \"One.\" \"Good, two.\" \"Three.\" \"Four, two more.\" \"Five, last one.\" \"Six, well done.\" Praise comes with the number every 2 or 3 reps, or after a rep clearly higher than the ones before it. Off: the old short praise without the number (\"Good form on the first one\", \"Halfway there\", \"One more\")." },
+    help: "On: the rep's number after each rep (\"One.\" \"Good, two.\" \"Five, last one.\"). Off (the default since v0.147.0): no numbers; \"And down.\" when a hold ends, praise every two or three reps, and \"Two more.\", \"Last one.\", \"Well done.\" near the end. The count stays on screen. Heard straight after \"Hold.\", the number sounded like a countdown missing 3 and 2." },
   { key: "recordSessions", group: "Before the exercise", kind: "boolean", label: "Record sessions for testing",
     help: "Saves the body points the camera tracked (no pictures or video) for each exercise, so the team can replay a real session to check a fix before it reaches patients." },
   { key: "showHandTarget", group: "On the camera", kind: "boolean", label: "Show where the hand should reach",

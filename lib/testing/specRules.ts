@@ -49,6 +49,8 @@ export const SPEC_RULES: SpecRule[] = [
     note: "Needs a replay of a pain or fall moment." },
   { id: "R15", says: "Words per exercise outside the announcement and count", target: "40 words or fewer for 6 reps", check: "not_yet", status: "not_met" },
   { id: "R16", says: "End-of-session summary", target: "20 s or less spoken", check: "not_yet", status: "not_met" },
+  { id: "R17", says: "The rep's line is over before the next lift starts; no rep numbers by default", target: "at most 0.5 s into the next lift", check: "replay", status: "met",
+    note: "v0.147.0 (the owner, after the run on 2026-12-22: the rep's number after \"Hold.\" sounded like a broken countdown, and was still being said as the next lift began): no numbers; \"Down.\" as a hold ends, the praise and \"Last one\" in the hold's own words; the next lift stops a rep line still playing. The replay models the browser voice's measured length of short lines (about 1.2 s plus the words)." },
 ];
 
 /** Each check (a fault's `rule`) and the spec rule it tests. A check not listed here is a general fault ("other"). */
@@ -64,6 +66,7 @@ export const CHECK_RULE: Record<string, string> = {
   number_split: "R12",
   setup_check_long: "R13",
   slow_return: "R1",
+  rep_line_late: "R17",
 };
 
 export const ruleOf = (check: string): string => CHECK_RULE[check] ?? "other";

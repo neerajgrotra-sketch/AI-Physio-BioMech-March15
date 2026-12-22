@@ -21,6 +21,7 @@
 // have reacted to different words, and it cannot judge how natural it sounds. No Node imports.
 // ============================================================
 
+import { repCountLine } from "@/lib/coaching/repCount";
 import { decodeFrames, type Recording } from "./recording";
 import { replay, replayRecording } from "./replay";
 import { check, type Fault, type TEvent, type Timeline } from "./sessionCheck";
@@ -47,6 +48,14 @@ import { scanGroupOf } from "@/lib/session/scanPlan";
 export const CPS = 14;
 // v0.146.0: measured in the run on 2026-12-22 (the browser voice all session: sound after 157-869 ms); it was 115-575.
 export const VOICE_LAG_MS: [number, number] = [150, 900];
+/** v0.147.0: how long the browser voice takes over a short line: a fixed part plus its characters at CPS. Fitted to the
+ *  run on 2026-12-22 ("Hold." 2.0 s, "Good, two." 2.0 s, "Four, two more." 2.3 s, "Five, last one." 2.5 s). */
+/** A rep line may run this far into the next lift (its last syllable as the arm starts to move). */
+export const REPLINE_SLACK_MS = 500;
+/** How soon a line stops once cut (the browser voice's cancel). */
+export const CUT_MS = 200;
+export const SHORT_LINE_FIXED_MS = 1200;
+export const shortLineMs = (text: string) => SHORT_LINE_FIXED_MS + (text.length / CPS) * 1000;
 /** One spoken count word ("Hold", "3"…) lasts about this long. */
 export const BEAT_WORD_MS = 450;
 /** The AI look at the room is out this long after they are placed (it is sent on the next frame). */
@@ -75,6 +84,8 @@ export type StartEvent =
   | { t: number; kind: "hold"; ms: number }
   | { t: number; kind: "hold_end"; done: boolean }
   | { t: number; kind: "beat"; word: string }
+  | { t: number; kind: "repline"; end: number; text: string; n: number; cut: boolean; at: number }
+  | { t: number; kind: "lift" }
   | { t: number; kind: "back"; awayMs: number };
 
 export type StartReplay = {
@@ -108,6 +119,8 @@ export type StartOptions = {
   sweep?: boolean;
   /** v0.146.0: the hold counted in numbers (Coach Lab holdNumbersOn); by default just "Hold.". */
   holdNumbers?: boolean;
+  /** v0.147.0: the rep's number said after each rep (Coach Lab repCountOn); by default words only. */
+  repNumbers?: boolean;
 };
 
 /** A small fixed random stream (the voice's delays), so a replay is the same every time. */
@@ -264,6 +277,32 @@ export function replayStart(rec: Recording, o: StartOptions = {}): StartReplay {
   let n = 0;
   let firstRepAt: number | null = null;
   for (const e of out.events) if (e.kind === "rep") { events.push({ t: e.t - t0, kind: "rep", n: ++n }); firstRepAt ??= e.t - t0; }
+  // v0.147.0: the line after each rep (repCount.ts), heard after the voice's delay, and when each next lift starts.
+  {
+    const held = !!p.hold?.required && (p.hold?.durationMs ?? 0) > 0;
+    let k = 0;
+    for (const e of out.events) {
+      if (e.kind !== "rep") continue;
+      k++;
+      const text = repCountLine({ n: k, target: p.repTarget, numbers: !!o.repNumbers, held });
+      if (!text) continue;
+      const heard = e.t - t0 + lagNow();
+      start.push({ t: heard, kind: "repline", end: heard + shortLineMs(text), text, n: k, cut: false, at: e.t - t0 });
+    }
+    let prev = "ready";
+    out.coach.forEach((c, i) => {
+      const resting = c.phase === "ready" || c.phase === "complete";
+      if (!resting && (prev === "ready" || prev === "complete") && !hold[i]) start.push({ t: d[i].frame.timestamp - t0, kind: "lift" });
+      prev = c.phase;
+    });
+    // As setVoice.ts: the next lift starting stops a rep line still being said (after the voice's cancel, CUT_MS).
+    for (const e of start) {
+      if (e.kind !== "repline") continue;
+      // (A lift before the line is heard drops it unsaid, as setVoice drops a waiting rep line when the lift starts.)
+      const lift = start.find((x) => x.kind === "lift" && x.t > e.at);
+      if (lift && lift.t < e.end && e.n < p.repTarget) { e.end = lift.t < e.t ? lift.t : lift.t + CUT_MS; e.cut = true; }
+    }
+  }
 
   // The hold's count, as sayBeats says it: "Hold" at once, beat k asked at beatAt(k, lag), each heard after its delay.
   const holdMs = p.hold?.durationMs ?? 0;
@@ -405,6 +444,15 @@ export function startCheck(r: StartReplay, frames: { t: number; frame: { landmar
       const late = beats.filter((b) => b.t > e.t + BEAT_SLACK_MS);
       if (late.length) f.push({ t: late[0].t, rule: "count_after_hold", what: `"${late.map((b) => (b as { word: string }).word).join(" ")}" heard ${((late.at(-1)!.t - e.t) / 1000).toFixed(1)} s after the hold ended` });
       lastHold = null;
+    }
+  }
+  // 5b. v0.147.0 (R17): the rep's line is over before the next lift starts (the run on 2026-12-22: "One." still being said
+  //     as the next rep began).
+  for (const e of r.start) {
+    if (e.kind !== "repline") continue;
+    const lift = r.start.find((x) => x.kind === "lift" && x.t > e.at);
+    if (lift && e.end > lift.t + REPLINE_SLACK_MS) {
+      f.push({ t: lift.t, rule: "rep_line_late", what: `"${e.text}" (rep ${e.n}) still being said ${((e.end - lift.t) / 1000).toFixed(1)} s into the next lift` });
     }
   }
   // 6. A light warning while every point is seen clearly.

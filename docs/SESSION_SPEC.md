@@ -60,7 +60,7 @@ Which are met today, and how each is checked, is kept in `lib/testing/specRules.
 ## Decisions
 
 - **Rep count:** the number every rep; praise with it every 2 or 3 reps or after a really good one; "Two more" and
-  "Last one" near the end; never more than 3 words.
+  "Last one" near the end; never more than 3 words. (Changed on 2026-12-22: no numbers by default; see "During the set".)
 - **Proper name:** said only the first time a patient does that exercise.
 - **Demonstration:** new exercises only (the first time, or after a few weeks away).
 - **Struggling:** one tip, then an easier target, then fewer reps, then a breather, then move on; each step logged.
@@ -87,8 +87,11 @@ Examples of tone and length, not text to read out (lines said by a reflex are sa
 - **Announcement:** "Exercise 1 of 6: Left Arm Out, that's shoulder abduction. Arm out to the side, up to shoulder
   height. Hold for 3, then slowly down. Six times." Later "Now exercise 2 of 6…", the last "Last one, exercise 6 of 6…".
 - **During the set:** silence while lifting; "Hold." at the top (changed on 2026-12-22: the numbered count, "Hold… 3… 2…
-  1.", ran into the rep's number with the browser voice; it is a Coach Lab setting); after each rep its number, at most three
-  words: "One." "Good, two." "Three." "Four, two more." "Five, last one." "Six, well done." (lib/coaching/repCount.ts).
+  1.", ran into the rep's number with the browser voice; it is a Coach Lab setting); no rep numbers (changed on
+  2026-12-22, the owner: the number after "Hold." sounded like a countdown missing 3 and 2, and was still being said as
+  the next lift began): "Down." as each hold ends; the praise and the last one in the hold's own words ("Good, hold."
+  every 2 or 3 reps, "Last one, hold."); the last rep "Down. Well done."; the count on screen. The next lift stops a rep
+  line still playing (lib/coaching/repCount.ts). Numbers are a Coach Lab setting.
 - **Between exercises:** a silent rest (the protocol's length); a position change only when needed; the next
   announcement.
 - **End:** "That's all 6 done. You did 34 of 36 reps, and your left arm went a little higher than last time. Well

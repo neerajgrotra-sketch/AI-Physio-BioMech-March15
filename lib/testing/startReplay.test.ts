@@ -133,8 +133,8 @@ describe.skipIf(!files.length)("the whole start over the saved recordings", () =
 });
 
 describe("the spec's rules in code", () => {
-  it("every check maps to a rule in the list, and the ids are R1 to R16", () => {
-    expect(SPEC_RULES.map((r) => r.id)).toEqual(Array.from({ length: 16 }, (_, i) => `R${i + 1}`));
+  it("every check maps to a rule in the list, and the ids are R1 to R17", () => {
+    expect(SPEC_RULES.map((r) => r.id)).toEqual(Array.from({ length: 17 }, (_, i) => `R${i + 1}`));
     for (const id of Object.values(CHECK_RULE)) expect(specRule(id), id).toBeTruthy();
   });
 });
@@ -163,6 +163,13 @@ describe("the start's rules", () => {
     expect(rules(r)).toEqual(["count_after_hold"]);
     (r.start[5] as { t: number }).t = 12800;
     r.start.sort((a, b) => a.t - b.t);
+    expect(rules(r)).toEqual([]);
+  });
+  it("v0.147.0 (R17): the rep's line still being said well into the next lift", () => {
+    const r = base();
+    r.start.push({ t: 10000, kind: "repline", end: 12100, text: "Down.", n: 1, cut: false, at: 9500 }, { t: 11200, kind: "lift" });
+    expect(rules(r)).toEqual(["rep_line_late"]);
+    (r.start[0] as { end: number }).end = 11400; // cut as the lift started
     expect(rules(r)).toEqual([]);
   });
   it("the demonstration during the set-up check", () => {

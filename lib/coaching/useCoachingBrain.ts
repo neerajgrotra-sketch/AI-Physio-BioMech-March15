@@ -37,7 +37,7 @@
 // ============================================================
 
 import { missWords, ruleFor, sideForMetric } from "@/lib/exercises/rulebook";
-import { repCountLine } from "@/lib/coaching/repCount";
+import { holdWords, repCountLine } from "@/lib/coaching/repCount";
 import { armUpLine, leanOf } from "@/lib/exercises/bendArm";
 import { COACH_NAME } from "@/lib/coach/leena";
 import { noteLine } from "@/lib/brief/brief";
@@ -796,7 +796,7 @@ export function useCoachingBrain() {
     exerciseContext: ExerciseSessionContext;
     nowMs: number;
     /** v0.144.0 (docs/SESSION_SPEC.md, rep count): say the count (lib/coaching/repCount.ts); `good` a really good rep. */
-    count?: { good: boolean } | null;
+    count?: { good: boolean; numbers?: boolean; held?: boolean } | null;
   }) => {
     lastRepCompletedAtMsRef.current = params.nowMs;
     hesitationFiredRef.current = false;
@@ -813,7 +813,7 @@ export function useCoachingBrain() {
     // Win 1: full array rotation instead of always index 0.
     // Win 2: no API call — deterministic cue IS the coaching response.
     const immediateCue = params.count
-      ? repCountLine({ n: completedRepNumber + 1, target: repTarget, good: params.count.good })
+      ? repCountLine({ n: completedRepNumber + 1, target: repTarget, ...params.count })
       : getImmediateRepCue(
       completedRepNumber,
       repTarget,
@@ -823,10 +823,12 @@ export function useCoachingBrain() {
     );
 
     const setAtMs = params.nowMs;
-    recordMessage({ source: "deterministic", trigger: "rep_completed", text: immediateCue, tone: "encouraging", nowMs: setAtMs });
+    // v0.147.0: a words-only rep with nothing to say (no hold, no praise due) is silent; the screen still shows the count.
+    const shown = immediateCue || `${completedRepNumber + 1} of ${repTarget}`;
+    recordMessage({ source: "deterministic", trigger: "rep_completed", text: shown, tone: "encouraging", nowMs: setAtMs });
 
     setPanelState({
-      message: immediateCue,
+      message: shown,
       tone: "encouraging",
       isThinking: false,
       source: "deterministic",
@@ -847,7 +849,8 @@ export function useCoachingBrain() {
       const ride = !last && note && Date.now() - note.at <= NOTE_FRESH_MS && note.text.split(/\s+/).length <= 10 ? ` ${note.text}` : "";
       if (ride) pendingNoteRef.current = null;
       // The last rep is a celebration, said even as the session ends.
-      speakMessage(immediateCue + ride, last ? "celebrate" : "rep");
+      const line = (immediateCue + ride).trim();
+      if (line) speakMessage(line, last ? "celebrate" : "rep");
     }
 
     repCountAtLastCompletionRef.current = completedRepNumber;
@@ -888,6 +891,8 @@ export function useCoachingBrain() {
     nowMs: number;
     /** v0.146.0: the hold counted in numbers ("Hold… 3… 2… 1."); false: just "Hold." (the rep count is the number). */
     numbers?: boolean;
+    /** v0.147.0: the rep isn't numbered: the hold's words carry the praise and "Last one" (repCount.ts holdWords). */
+    words?: boolean;
   }) => {
     // Hold cues are DETERMINISTIC — no API call.
     // Win 1: rotates through holdVariants from DB coaching_strings.hold array
@@ -923,7 +928,8 @@ export function useCoachingBrain() {
         if (params.numbers === false) {
           if (params.nowMs - lastHoldSaidRef.current >= HOLD_RESAY_MS) {
             lastHoldSaidRef.current = params.nowMs;
-            sayInSet({ kind: "hold", text: HOLD_WORD, tag: "hold" }, { source: "hold", text: HOLD_WORD, interrupt: true });
+            const words = params.words ? holdWords(params.exerciseContext.repCount + 1, params.prescription.repTarget, holdMs) : HOLD_WORD;
+            sayInSet({ kind: "hold", text: words, tag: "hold" }, { source: "hold", text: words, interrupt: true });
           }
         } else if (secs >= 2) {
           // v0.23.3 (run A-1B0CD2D1): ONE line, paced by the voice itself. Separate numbers each took ~1.2 s to

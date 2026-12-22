@@ -233,6 +233,9 @@ export class SetVoice {
       else p.overSince = null;
     }
     if (!why && p.kind === "correction" && !p.whileHeld && s.phase === "holding") why = "they are doing it right: the hold started";
+    // v0.147.0 (the run on 2026-12-22: the rep's line was still being said as the next lift began): the patient starting
+    // the next rep stops the last rep's line (spec R4: a line is cut by the patient starting).
+    if (!why && p.kind === "praise" && p.attempt === this.attempt && s.phase === "lifting") why = "the next lift started";
     // v0.120.0 (run A-635414C9: the browser's voice takes 4.2 s for "Hold… 2… 1.", the hold 2 s): the count went on past
     // the counted rep, and the praise waited behind it and expired, six times ("That's your best yet!" among them). The
     // attempt it counted for is over: it stops, and the praise is said.

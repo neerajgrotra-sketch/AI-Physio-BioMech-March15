@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isGoodRep, numberWord, repCountLine } from "./repCount";
+import { holdWords, isGoodRep, numberWord, repCountLine, repWordsLine } from "./repCount";
 
 // docs/SESSION_SPEC.md, decisions: the number every rep, praise every 2 or 3 reps or after a really good one, "two more"
 // and "last one" near the end, never more than three words.
@@ -45,5 +45,25 @@ describe("the rep count (v0.144.0)", () => {
     expect(isGoodRep(100, [], true)).toBe(false);
     expect(isGoodRep(20, [30, 28], false)).toBe(true);
     expect(isGoodRep(null, [30], true)).toBe(false);
+  });
+
+  describe("v0.147.0: no numbers (the default)", () => {
+    const words = (target: number, held: boolean) =>
+      Array.from({ length: target }, (_, i) => repCountLine({ n: i + 1, target, numbers: false, held }));
+    it("a rep with a hold: one word as it ends, the last one well done", () => {
+      expect(words(6, true)).toEqual(["Down.", "Down.", "Down.", "Down.", "Down.", "Down. Well done."]);
+    });
+    it("the hold's own words carry the praise and the last one, in a 3 s hold", () => {
+      expect([1, 2, 3, 4, 5, 6].map((n) => holdWords(n, 6, 3000))).toEqual(["Hold.", "Good, hold.", "Hold.", "Lovely, hold.", "Hold.", "Last one, hold."]);
+      expect([1, 2, 6].map((n) => holdWords(n, 6, 2000))).toEqual(["Hold.", "Hold.", "Hold."]);
+    });
+    it("no hold: silent unless there is something to say", () => {
+      expect(words(6, false)).toEqual(["", "Good.", "", "Lovely.", "Last one.", "Well done."]);
+      expect(repWordsLine({ n: 3, target: 10, good: true })).toBe("Great.");
+    });
+    it("never a number", () => {
+      for (const l of [...words(20, true), ...words(20, false), ...Array.from({ length: 20 }, (_, i) => holdWords(i + 1, 20, 3000))])
+        expect(l.replace(/Last one/, "")).not.toMatch(/\d|\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/i);
+    });
   });
 });
