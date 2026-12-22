@@ -72,6 +72,8 @@ export type SetupView = {
   outline: Posture | null;
   /** The posture they are in once placed (null while running). */
   choice: Posture | null;
+  /** v0.148.0: the choice was seen (the legs, a look), not assumed. */
+  choiceSeen?: boolean;
 };
 
 type Lm = { x: number; y: number; score?: number } | undefined;
@@ -98,6 +100,7 @@ export class SetupGoal implements Goal {
   view: SetupView = { stage: "finding", issue: null, failure: fail("set-up: finding the patient"), outline: null, choice: null };
   readonly stage: SetupStage = "finding";
   choice: Posture | null = null;
+  choiceSeen = false;
   /** The one reading of the posture: the legs, the hips once known, Leena's look. Never assumed. */
   readonly watch = new PostureWatch(1500, false, false);
   private fit = new FitCoach();
@@ -183,6 +186,8 @@ export class SetupGoal implements Goal {
     if (inp.tracked.state === "locked") {
       this.finished = true;
       this.choice = p ?? (inp.want === "either" ? "seated" : inp.want);
+      // v0.148.0: whether the posture was seen, or only assumed (nothing below the hips in the picture).
+      this.choiceSeen = !!p;
       log(`placed: the exercise can be measured from here (${p ?? "posture not read"}) after ${((t - this.startedAt) / 1000).toFixed(1)} s`);
       this.invite?.decide(this.choice, t);
       // Placed before the standing line was said: say it now, once, and carry on (never waited for).
@@ -198,7 +203,7 @@ export class SetupGoal implements Goal {
     this.view = {
       stage: "finding", issue: close || trackedClose ? closeIssue : null,
       failure: this.finished ? null : fail(`set-up: finding${issue ? ` (${issue.id})` : ""}`),
-      outline: inp.want !== "either" ? inp.want : p, choice: this.choice,
+      outline: inp.want !== "either" ? inp.want : p, choice: this.choice, choiceSeen: this.choiceSeen,
     };
     return move;
   }

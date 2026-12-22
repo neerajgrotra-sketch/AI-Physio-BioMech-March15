@@ -3563,3 +3563,14 @@ mismatched. She does not have to speak all the time as it can get annoying."
   run) and each lift (`lift`); a line the lift beats is dropped, one still playing is cut. New spec rule R17
   (`rep_line_late`: more than 0.5 s into the next lift) is met on every recording. Over the 103 recordings, 67 of 393
   rep lines are cut by the next lift (109 with numbers).
+
+## v0.148.0: Leena sits only when she has seen them sitting (the run on 2026-12-22)
+
+- The patient stood all session while Leena's figure sat: framed head to hips, the set-up couldn't read the posture and
+  took "seated" as the default for exercises done either way (setup.ts), and her figure followed that choice. Now
+  `coachSits` (useFramingIntelligence.ts): what is seen (the legs, or any of Leena's looks), then a posture the exercise
+  requires, then the patient's answer, then a choice the set-up saw (`choiceSeen`); nothing known, she stands.
+- Every look reports a posture; `postureSeen` takes it as seen (logged POSTURE), not only the stand question's look.
+- "Sit back a little, so I can see your right hand." (said to a patient standing) is "Move back a little, …".
+- The End button, the end dialog's choices and the stop button are logged (SESSION): the last two runs ended as
+  "Finish now" with nothing in the log to say how.

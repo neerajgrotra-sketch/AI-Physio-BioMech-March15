@@ -188,7 +188,8 @@ export function armLostLine(sides: ("right" | "left")[], why: ArmLost["why"] = "
   // back before it ended. Seen by the camera, this is nearly always leaning in towards the screen.
   const hands = sides.length > 1 ? "both hands" : `your ${sides[0]} hand`;
   return {
-    say: `Sit back a little, so I can see ${hands}.`,
+    // v0.148.0 (the run on 2026-12-22: said to a patient standing up): words for either posture.
+    say: `Move back a little, so I can see ${hands}.`,
     retry: `A little further back, so I can see ${hands}.`,
   };
 }

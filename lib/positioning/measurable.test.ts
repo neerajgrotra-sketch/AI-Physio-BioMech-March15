@@ -134,7 +134,7 @@ describe("once placed, the exercise must stay measurable (v0.104.1, run A-22AEC9
     delete b.right_wrist;
     expect(armLost(at(b), FLEX_R)).toMatchObject({ sides: ["right"], why: "unseen" });
     expect(armLost(at(place(seatedFront(), 1.6, 640, 300)), FLEX_R)).toMatchObject({ why: "room" });
-    expect(armLostLine(["left"], "unseen").say).toBe("Sit back a little, so I can see your left hand.");
+    expect(armLostLine(["left"], "unseen").say).toBe("Move back a little, so I can see your left hand.");
     expect(armLostLine(["left"], "room").say).not.toMatch(/\d/);
   });
 
