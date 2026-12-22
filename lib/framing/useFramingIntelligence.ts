@@ -144,6 +144,15 @@ function estimateCoverageFromFrame(
 
 type DebugLogger = (level: string, category: string, message: string, detail?: string) => void;
 
+/** v0.148.0: does Leena's figure sit? What is seen, then a posture the exercise requires, then the patient's answer,
+ *  then a choice the set-up saw; not known, no (she stands: the patient in the run on 2026-12-22 stood all session
+ *  while she sat on an assumed "seated"). Pure; tested by coachSits.test.ts. */
+export function coachSits(seen: Posture | null, required: string | null | undefined, answered: Posture | null, setupSaw: Posture | null): boolean {
+  if (seen) return seen === "seated";
+  if (required === "seated" || required === "standing") return required === "seated";
+  return (answered ?? setupSaw) === "seated";
+}
+
 export function useFramingIntelligence(patientProfile: PatientProfile, debugLogger?: DebugLogger, flowIn?: SessionFlow,
   conductorIn?: Conductor) {
   // The session's one picture of where it is (lib/conductor/flow.ts): placement, for which set-up, checked for which
@@ -494,10 +503,13 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
         ? silhouetteFor(outlineSetup(setup, goalNow ? goalNow.view.outline : (invite?.state === "done" ? invite.choice : legsRef.current.get())))
         : null,
       looking: false,
-      coachSeated: goalNow ? (goalNow.view.choice ?? goalNow.view.outline) === "seated"
-        : invite ? invite.choice === "seated"
-        // v0.42.3 (the owner: she sat down although she had not seen him sitting): only once the legs show it.
-        : legsRef.current.get() === "seated",
+      // v0.148.0 (the run on 2026-12-22: she sat all session beside a patient standing up; the set-up had taken
+      // "seated" as the default with nothing below the hips in view): what is seen first (the legs, or Leena's look),
+      // then a posture the exercise requires, then the patient's answer, then a choice the set-up saw. Never a default:
+      // not known, she stands.
+      coachSeated: coachSits(legsRef.current.get(), setup.posture,
+        invite?.state === "done" ? invite.choice : null,
+        goalNow?.view.choiceSeen ? goalNow.view.choice : null),
       raise,
       faces: setup.view === "side" && setup.side === "right" ? "left" : "right",
       setupLine: setupInstruction(setup),
@@ -657,6 +669,14 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   }, []);
   /** v0.93.1: whether the stand question is waiting for a look (the screen takes the picture and calls postureHint). */
   const postureLookWanted = useCallback(() => postureLookRef.current, []);
+  /** v0.148.0: a posture any look saw (every look reports one): taken as seen, so Leena's figure and the posture
+   *  follow it until the legs show otherwise. */
+  const postureSeen = useCallback((p: Posture | null, why: string) => {
+    if (!p) return;
+    const was = legsRef.current.get();
+    legsRef.current.set(p);
+    if (was !== p) debugLog("POSTURE", `seen ${p} (Leena's look, ${why})${was ? `; was ${was}` : ""}`);
+  }, []);
   /** v0.93.1: what the look saw (null: no answer or unclear). */
   const postureHint = useCallback((p: Posture | null) => {
     postureLookRef.current = false;
@@ -682,6 +702,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     configureStandInvite,
     postureLookWanted,
     postureHint,
+    postureSeen,
     setPlan,
     tapSit,
     takePosture,

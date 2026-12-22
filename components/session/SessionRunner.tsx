@@ -2509,6 +2509,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     } catch (e) { err = e instanceof Error ? e.message : String(e); }
     vw.done();
     answerPosture(v?.pose?.posture ?? null);
+    // v0.148.0: every look says whether they sit or stand; Leena's figure and the posture follow it.
+    framingIntelligence.postureSeen(v?.pose?.posture === "seated" || v?.pose?.posture === "standing" ? v.pose.posture : null, trig.why);
     if (!v) {
       writeDebugLog("warning", "VISION", `No answer (${err ?? "no report"}, ${Date.now() - t0} ms)`);
       if (fallback && !flowRef.current.over) voice.say({ source: "system", text: fallback });
@@ -5304,7 +5306,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
                   background: "rgba(240,180,41,0.12)", color: "#ffcc80", border: "1px solid rgba(240,180,41,0.3)", fontSize: 13, fontWeight: 700,
                 }}>Pause</button>
               )}
-              <button onClick={() => setEndDialog(true)} style={{
+              <button onClick={() => { writeDebugLog("info", "SESSION", "End tapped: the end dialog opened"); setEndDialog(true); }} style={{
                 height: 36, padding: "0 16px", borderRadius: 18, cursor: "pointer",
                 background: "rgba(255,255,255,0.06)", color: "#EEF2FF", border: "1px solid rgba(255,255,255,0.1)", fontSize: 13, fontWeight: 700,
               }}>End session</button>
@@ -6323,7 +6325,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: selectorCollapsed ? 0 : 14, flexWrap: "wrap", gap: 10 }}>
           <div style={{ fontSize: 11, color: "#7cc6ff", textTransform: "uppercase", letterSpacing: 0.8, fontWeight: 700 }}>Session Selector</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button onClick={() => endSession(true)} disabled={inferenceLoop.engineStatus !== "running"} style={{
+            <button onClick={() => { writeDebugLog("info", "SESSION", "Stop button tapped"); endSession(true); }} disabled={inferenceLoop.engineStatus !== "running"} style={{
               background: "rgba(124,198,255,0.1)", color: "#7cc6ff", padding: "7px 14px",
               borderRadius: 8, border: "1px solid rgba(124,198,255,0.2)", cursor: "pointer", fontSize: 13
             }}>End</button>
@@ -6614,20 +6616,20 @@ The app does not record pain or symptoms: never state that pain was or was not r
               {doneIdx.length < fullQueue.length ? " You can save and finish the rest later today." : ""}
             </div>
             {doneIdx.length < fullQueue.length && (
-              <button onClick={() => endSession(true, { status: "paused", reason: "ended" })} style={{
+              <button onClick={() => { writeDebugLog("info", "SESSION", "End dialog: Finish later tapped"); endSession(true, { status: "paused", reason: "ended" }); }} style={{
                 background: "#3FB950", color: "#08240F", border: "none", borderRadius: 14, padding: "16px 20px", fontSize: 20, fontWeight: 800, cursor: "pointer", textAlign: "left",
               }}>
                 Save and finish later
                 <div style={{ fontSize: 14, fontWeight: 600, marginTop: 2 }}>Open your link again today to carry on.</div>
               </button>
             )}
-            <button onClick={() => endSession(true, { status: "completed" })} style={{
+            <button onClick={() => { writeDebugLog("info", "SESSION", "End dialog: Finish now tapped"); endSession(true, { status: "completed" }); }} style={{
               background: "rgba(255,255,255,0.06)", color: "#EEF2FF", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 14, padding: "14px 20px", fontSize: 18, fontWeight: 700, cursor: "pointer", textAlign: "left",
             }}>
               Finish now
               <div style={{ fontSize: 14, fontWeight: 500, color: "#AEB8D6", marginTop: 2 }}>Anything not done is recorded as not done.</div>
             </button>
-            <button onClick={() => setEndDialog(false)} style={{
+            <button onClick={() => { writeDebugLog("info", "SESSION", "End dialog: carried on"); setEndDialog(false); }} style={{
               background: "transparent", color: "#AEB8D6", border: "none", padding: 8, fontSize: 16, cursor: "pointer",
             }}>
               Keep going
