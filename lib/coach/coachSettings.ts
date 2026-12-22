@@ -44,6 +44,10 @@ export type CoachSettings = {
   voiceRate: number;
   naturalVoice: boolean;
   demoNarrationOn: boolean;
+  /** v0.145.0 (docs/SESSION_SPEC.md): the guide's first demonstration only for an exercise new to the patient, or
+   * not done for `demoAwayDays` (lib/coaching/demoRule.ts). */
+  demoNewOnlyOn: boolean;
+  demoAwayDays: number;
   /** v0.44.0: Leena's brain decides what to do at calm moments (lib/brain). */
   brainOn: boolean;
   /** v0.56.0: Leena's look: a few still pictures of the set-up (face pixelated, never stored) go to the AI (lib/vision). */
@@ -179,6 +183,8 @@ export const COACH_DEFAULTS: CoachSettings = {
   voiceRate: 0.95,
   naturalVoice: true,
   demoNarrationOn: true,
+  demoNewOnlyOn: true,
+  demoAwayDays: 21,
   brainOn: true,
   visionOn: true,
   multiPerson: true,
@@ -302,6 +308,10 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "A side bend is a reach: leaning to the right, the left arm goes up and over the head, and the other way round. On, the hold only runs while that arm's hand is above its shoulder; a lean without the arm up isn't counted, and Leena says \"Reach your left arm up and over your head as you lean.\" Off: only the lean is judged. Stricter for one patient's exercise: tick \"Arm not up and over the head\" in its Watch for list on Assign Protocol (ticked by default for new side bends), and the hand must be over the head." },
   { key: "easeFloorPct", group: "Coaching cues", kind: "number", min: 75, max: 100, step: 5, unit: "%", label: "Leena may lower a target to no less than",
     help: "When a patient keeps stopping just short, Leena may lower the target a little for the rest of that exercise: her AI (at most a fifth of the way back to the start, once per exercise) side bends that stop close, and a rep counted at a struggling patient's limit (for knees, measured from a knee bent at 90°). This is the lowest she may go, as a share of the target. 100% = she never lowers a target; near misses are simply recorded as missed. Every change she makes is listed on the session result. Fewer reps or a shorter hold are separate (her AI only)." },
+  { key: "demoNewOnlyOn", group: "Voice", kind: "boolean", label: "Demonstrate only exercises that are new to the patient",
+    help: "Before the first rep, the guide shows the movement only the first time the patient does an exercise, or when they haven't done it for a while (below). A patient who knows it starts straight after the announcement. If they don't start, the guide still shows it after a pause, and Leena can still demonstrate again when they struggle. Off: the guide demonstrates every exercise first, every session." },
+  { key: "demoAwayDays", group: "Voice", kind: "number", min: 7, max: 90, step: 7, unit: "days", label: "Demonstrate again after this long away",
+    help: "An exercise the patient hasn't done for this long counts as new again, and is demonstrated first." },
   { key: "demoNarrationOn", group: "Voice", kind: "boolean", label: "Talk through the demonstration",
     help: "\"Watch me first… up to here… and slowly down… your turn.\"" },
   { key: "sidewaysAllowanceDeg", group: "Holding at the target", kind: "number", min: 45, max: 90, step: 5, unit: "°", label: "Arm may drift out to the side by",

@@ -74,6 +74,7 @@ import { stuckRecord, type Explain } from "@/lib/session/stuckExplain";
 import type { SessionState } from "@/lib/conductor/state";
 import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
+import { demoDue } from "@/lib/coaching/demoRule";
 import { getEffectiveActiveMetricValue, pathSidewaysNow, abdFrontNow, planeLimitFor } from "@/lib/interpreter/movementInterpreter";
 import { makeForm, formOf, repLines, linesWords, type ArmRefs, type RepLines } from "@/lib/interpreter/formSettings";
 import { isGoodRep } from "@/lib/coaching/repCount";
@@ -1251,6 +1252,22 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const patientHistory = useMemo(() => buildHistory(pastSessions ?? []), [pastSessions]);
   const patientHistoryRef = useRef(patientHistory);
   patientHistoryRef.current = patientHistory;
+  // v0.145.0 (docs/SESSION_SPEC.md, demonstration: new exercises only): an exercise the patient knows skips the guide's
+  // first showing. Its clock starts as if that showing were done (`demoLead`): the guide waits at rest with them, and
+  // still shows it after a long pause or when Leena demonstrates again. Decided once per exercise and logged.
+  const demoSkipRef = useRef<{ ex: number; skip: boolean }>({ ex: -1, skip: false });
+  const demoLead = (): number => {
+    if (ghostRepCountRef.current !== 0) return 0;
+    const ex = sessionQueue.getActiveQueueIndex();
+    if (demoSkipRef.current.ex !== ex) {
+      const id = sessionQueue.getActivePrescription()?.id ?? "";
+      const c = coachRef.current;
+      const d = c.demoNewOnlyOn && !capture ? demoDue(patientHistoryRef.current.exercises[id], new Date(), c.demoAwayDays) : { show: true, why: "shown to everyone (Coach Lab)" };
+      demoSkipRef.current = { ex, skip: !d.show };
+      writeDebugLog("info", "DEMO", `${id}: ${d.show ? "demonstrated first" : "no first demonstration"} (${d.why})`);
+    }
+    return demoSkipRef.current.skip ? DEMO_CYCLE_S : 0;
+  };
   const pbSaidRef = useRef<Set<string>>(new Set()); // "that's your best yet" once per exercise
   const repPeakRef = useRef<number | null>(null); // highest angle in the rep under way (for misses)
   // v0.48.0: whether the rep under way went past the precaution's ceiling, and how high (reset when it is recorded).
@@ -4461,7 +4478,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           // to re-demonstrate every ~14 s regardless, talking over corrections.
           {
             const lead = (reps === 0 ? 0 : BETWEEN_REPS_REST_S) + DEMO_CYCLE_S;
-            const s0 = (performance.now() - ghostReadyStartRef.current) / 1000;
+            const s0 = (performance.now() - ghostReadyStartRef.current) / 1000 + demoLead();
             const recentlyActive = snapNow - repCoachRef.current.lastActivityMs < 3000;
             const firstShowing = s0 < lead;
             if ((recentlyActive && !firstShowing) || repCoachRef.current.wrongArmNow || repCoachRef.current.wrongWayNow) {
@@ -4481,7 +4498,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
             if (!gate.released && nowP - gate.quietSince >= DEMO_QUIET_MS) gate.released = true;
             if (reps === 0 && s0 < 0.5 && !gate.released) ghostReadyStartRef.current = nowP;
           }
-          const sinceReady = (performance.now() - ghostReadyStartRef.current) / 1000;
+          const sinceReady = (performance.now() - ghostReadyStartRef.current) / 1000 + demoLead();
           const clock = demoClock(reps === 0 ? sinceReady : sinceReady - BETWEEN_REPS_REST_S);
           const narrate = clock && (reps === 0 || clock.cycle >= 1) ? clock : null;
           narratorRef.current.setMovement(ruleFor(ghostSlugRef.current)?.coach ?? "forward", p?.side === "both", sd);
@@ -4615,7 +4632,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
       const holdRem    = ghostHoldRemRef.current;
       const holdTotal  = ghostHoldMsRef.current > 0 ? ghostHoldMsRef.current : 5000;
       const repsDone   = ghostRepCountRef.current;
-      const readyElapsedS = (now - ghostReadyStartRef.current) / 1000;
+      const readyElapsedS = (now - ghostReadyStartRef.current) / 1000 + demoLead();
 
       let anim = computeGhostAnim({
         infPhase, holdRemainingMs: holdRem, holdTotalMs: holdTotal,
@@ -4731,7 +4748,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
         // The guide's viewing angle: side on at the start of a demonstration,
         // turning to three-quarter (55°) as it raises the arm; facing the
         // patient (25°) to show "in front of you" when they go out to the side.
-        const sinceReady = (now - ghostReadyStartRef.current) / 1000;
+        const sinceReady = (now - ghostReadyStartRef.current) / 1000 + demoLead();
         const clockNow = infPhase === "ready" ? demoClock(repsDone === 0 ? sinceReady : sinceReady - BETWEEN_REPS_REST_S) : null;
         // The rest of the time it walks slowly round the patient, from
         // three-quarter (62°) to nearly facing them (18°) and back over

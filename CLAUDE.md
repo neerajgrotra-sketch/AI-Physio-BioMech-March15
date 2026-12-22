@@ -3517,3 +3517,14 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - SessionRunner passes `count` to `coachingBrain.onRepCompleted` when the Coach Lab's `repCountOn` (default on); off,
   the old `getImmediateRepCue` lines ("Good form on the first one", "Halfway there", "One more"). The exercise's own
   `successVariants` are not used with the count (they can run past three words). An AI note can still ride on it.
+
+## v0.145.0: the demonstration for new exercises only (docs/SESSION_SPEC.md, decisions)
+
+- lib/coaching/demoRule.ts `demoDue(history, now, awayDays)`: shown the first time the patient does an exercise, or
+  after `demoAwayDays` (Coach Lab, default 21) away; else not, with the reason (logged as DEMO once per exercise).
+- SessionRunner's `demoLead()` gives the guide's clock a DEMO_CYCLE_S head start before the first rep of a familiar
+  exercise (the four places that read `ghostReadyStartRef` for the guide: the narration, the "recently active" hold,
+  the figure's animation and its viewing angle). So the figure waits at rest and says nothing, and its existing repeat
+  after a long pause (and the brain's "demonstrate again") still shows it to a patient who doesn't start.
+- Coach Lab `demoNewOnlyOn` (default on): off, every exercise is demonstrated first, as before.
+- The replay's returning starts have no demonstration (startReplay.test.ts checks it).
