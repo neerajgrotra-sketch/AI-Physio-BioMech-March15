@@ -143,6 +143,8 @@ export type CoachSettings = {
   announceOn: boolean;
   /** v0.144.0 (docs/SESSION_SPEC.md, rep count): after each rep, its number (lib/coaching/repCount.ts). */
   repCountOn: boolean;
+  /** v0.146.0: the hold counted in numbers ("Hold… 3… 2… 1."); off (default), just "Hold.". */
+  holdNumbersOn: boolean;
 };
 
 export type SettingDef = {
@@ -253,6 +255,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   setupLookNotes: "",
   announceOn: true,
   repCountOn: true,
+  holdNumbersOn: false,
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
@@ -280,6 +283,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "Before each arm's first forward raise, the patient lifts the arm as high as is comfortable and holds it, once. It records today's comfortable range for the physio and places the hand circle correctly from the first rep. Not a rep; skipped when continuing a paused session." },
   { key: "announceOn", group: "Before the exercise", kind: "boolean", label: "Announce each exercise the same way",
     help: "Before each exercise's reps (after the set-up check), Leena always says, in this order: which exercise of how many (\"Exercise 1 of 12\", \"Next, exercise 2 of 12\", \"Last one, exercise 12 of 12\"), its simple name, and its proper name the first time the patient does it (\"Left Arm Out, that's shoulder abduction\"), how to do it in one sentence, then how many times and the hold in one sentence; then the physio's note or today's aim. Off: the AI writes the intro, as before." },
+  { key: "holdNumbersOn", group: "Coaching cues", kind: "boolean", label: "Count the hold in numbers",
+    help: "On: \"Hold… 3… 2… 1.\" through each hold. Off (the default): just \"Hold.\" when the hold starts, so the rep's own number after it (\"Good, two.\") is the only number the patient hears. The browser voice is often too slow to finish the count inside a short hold, and then the two sets of numbers run into each other." },
   { key: "repCountOn", group: "Coaching cues", kind: "boolean", label: "Say the rep number after each rep",
     help: "After each counted rep Leena says its number, at most three words: \"One.\" \"Good, two.\" \"Three.\" \"Four, two more.\" \"Five, last one.\" \"Six, well done.\" Praise comes with the number every 2 or 3 reps, or after a rep clearly higher than the ones before it. Off: the old short praise without the number (\"Good form on the first one\", \"Halfway there\", \"One more\")." },
   { key: "recordSessions", group: "Before the exercise", kind: "boolean", label: "Record sessions for testing",

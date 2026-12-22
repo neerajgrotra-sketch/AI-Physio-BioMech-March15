@@ -17,7 +17,7 @@ describe("the start budget (v0.99.0, docs/LEENA.md Part 7 A2)", () => {
     expect(r.map((x) => x.h)).toEqual(["scan"]);
     expect(r[0].t).toBeGreaterThanOrEqual(HOLD_LIMIT_MS.scan);
     expect(r[0].t).toBeLessThan(HOLD_LIMIT_MS.scan + 100);
-    expect(b.releaseLine("scan")).toMatch(/Released the body scan after 30\.\d s \(its 30 s ran out\)/);
+    expect(b.releaseLine("scan")).toMatch(new RegExp(`Released the body scan after ${HOLD_LIMIT_MS.scan / 1000}\\.\\d s \\(its ${HOLD_LIMIT_MS.scan / 1000} s ran out\\)`));
   });
 
   it("keeps reporting a released hold that is still active (the release didn't take)", () => {

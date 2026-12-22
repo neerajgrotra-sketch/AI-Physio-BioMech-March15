@@ -14,7 +14,9 @@ export type HoldKind = "calibration" | "scan" | "after_calibration";
 /** How long each hold may keep an exercise from starting, counted only while placed and safe. */
 export const HOLD_LIMIT_MS: Record<HoldKind, number> = {
   calibration: 90_000,       // explain, demonstrate, rest step, a lift and one more try, a second arm briefly
-  scan: 30_000,              // ask, scan, "keep still", one more try after a poor scan
+  // v0.146.0: the set-up check's own limit (30 s) now runs from its first line, after a silent wait of up to 10 s for
+  // the room's look: this safety net sits above both, so it never cuts the sweep or the closing line.
+  scan: 45_000,              // ask, scan, "keep still", one more try after a poor scan
   after_calibration: 45_000, // the closing line (20 s at most) and the intro (25 s at most)
 };
 /** All holds together, per exercise. */

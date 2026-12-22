@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadRecording } from "./loadRecording";
 import { replayStart, startCheck, transcript, type StartReplay } from "./startReplay";
-import { scanKeyOf } from "@/lib/session/scanPlan";
-import { CHANGED_LINE, FIX_LINES } from "@/lib/conductor/goals/setupCheck";
+import { scanGroupOf, scanKeyOf } from "@/lib/session/scanPlan";
+import { CHANGED_LINE, DONE_LINE, FIX_LINES, SWEEP_LINE } from "@/lib/conductor/goals/setupCheck";
 import { CHECK_RULE, SPEC_RULES, ruleOf, specRule } from "./specRules";
 
 // v0.141.0: the whole start of each exercise replayed from the saved recordings (lib/testing/startReplay.ts) and judged
@@ -82,6 +82,39 @@ describe.skipIf(!files.length)("the whole start over the saved recordings", () =
       }
     }
   }, 120000);
+
+  // v0.146.0 (the run on 2026-12-22: the sweep cut off by the time limit, then "All set" with the arms still up; the
+  // recordings never do the sweep, so this went unseen): each first start again with a patient who sweeps when asked.
+  let allSet = 0, sweepRuns = 0;
+  const armFirsts = firsts.filter((f) => scanGroupOf(f.match(/^A-[0-9A-F]+-\d+[a-z]?-(.+)\.json\.gz$/)?.[1] ?? "") === "upper");
+  it.each(armFirsts)("sweeping: %s", (f) => {
+    const r = replayStart(loadRecording(join(DIR, f)), { setupCheck: true, sweep: true });
+    if (OUT) writeFileSync(join(OUT, f.replace(".json.gz", ".sweep.txt")), transcript(r));
+    judged++;
+    for (const x of r.faults) {
+      const id = ruleOf(x.rule);
+      if (!byRule.has(id)) byRule.set(id, new Set());
+      byRule.get(id)!.add(`${f} (sweep)`);
+    }
+    const breaking = r.faults.filter((x) => specRule(ruleOf(x.rule))?.status !== "not_met");
+    expect(breaking.map((x) => `sweep: ${ruleOf(x.rule)} ${x.rule}@${(x.t / 1000).toFixed(1)}s ${x.what}`)).toEqual([]);
+    const done = r.start.find((e) => e.kind === "check_done");
+    if (!done || done.kind !== "check_done") return; // the recording ended first
+    sweepRuns++;
+    const lines = r.timeline.events.filter((e) => e.kind === "say" && e.source === "system").map((e) => (e as { text: string }).text);
+    const sweepAt = lines.findIndex((l) => l === SWEEP_LINE);
+    // Without a fix first, the sweep is asked for and gets its time (never "out of time"); "All set" only when it was seen.
+    if (!/fix/.test(done.outcome)) {
+      expect(sweepAt, "the sweep is asked for").toBeGreaterThanOrEqual(0);
+      expect(done.outcome).not.toMatch(/out of time/);
+    }
+    if (lines.includes(DONE_LINE)) { allSet++; expect(done.caveats).toEqual([]); }
+  }, 120000);
+
+  it("a patient who sweeps is all set on most recordings", () => {
+    console.log(`\nsweeping: ${allSet} of ${sweepRuns} checks all set`);
+    expect(allSet).toBeGreaterThanOrEqual(Math.ceil(sweepRuns * 0.8));
+  });
 
   it("a returning patient in the same scene is checked quietly on most recordings", () => {
     console.log(`\nreturning, same scene: ${quiet} of ${firsts.length} first starts checked quietly`);

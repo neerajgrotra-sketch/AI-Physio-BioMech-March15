@@ -167,6 +167,11 @@ const FALLBACK_SUCCESS_CUES = [
   "Good rep.",
 ];
 
+/** v0.146.0: the hold's word when it isn't counted in numbers, and how soon after one it may be said again (a hold that
+ *  restarts within this, the tracking flickering, says nothing more). */
+export const HOLD_WORD = "Hold.";
+export const HOLD_RESAY_MS = 4000;
+
 const FALLBACK_HOLD_CUES = [
   "Hold it there.",
   "Hold there.",
@@ -275,6 +280,7 @@ export function useCoachingBrain() {
   // the next rep's praise, instead of being dropped.
   const pendingNoteRef = useRef<{ text: string; at: number } | null>(null);
   const lastRepFailedRef = useRef(false);
+  const lastHoldSaidRef = useRef(0); // v0.146.0: when the hold word was last said
   const readySinceRef = useRef<number | null>(null);
 
   // Phase tracking for clearing
@@ -794,6 +800,7 @@ export function useCoachingBrain() {
   }) => {
     lastRepCompletedAtMsRef.current = params.nowMs;
     hesitationFiredRef.current = false;
+    lastHoldSaidRef.current = 0; // the next attempt's hold is a new one
 
     const completedRepNumber = params.exerciseContext.repCount;
     const repTarget = params.prescription.repTarget;
@@ -879,6 +886,8 @@ export function useCoachingBrain() {
     exerciseContext: ExerciseSessionContext;
     holdRequiredMs: number;
     nowMs: number;
+    /** v0.146.0: the hold counted in numbers ("Hold… 3… 2… 1."); false: just "Hold." (the rep count is the number). */
+    numbers?: boolean;
   }) => {
     // Hold cues are DETERMINISTIC — no API call.
     // Win 1: rotates through holdVariants from DB coaching_strings.hold array
@@ -908,7 +917,15 @@ export function useCoachingBrain() {
         // only "1" was ever heard. Now "Hold. 3" (or just "3" once they have the rhythm), then "2", "1".
         const holdMs = params.holdRequiredMs;
         const secs = Math.floor(holdMs / 1000);
-        if (secs >= 2) {
+        // v0.146.0 (run on 2026-12-22: the browser voice's count ran 1.5 s past every hold, was cut before "1", and the
+        // rep's own number came straight after: "Hold… 3… 2…" then "One."): by default the hold is the word alone and
+        // the rep count (lib/coaching/repCount.ts) is the only number. Said once per attempt (HOLD_RESAY_MS).
+        if (params.numbers === false) {
+          if (params.nowMs - lastHoldSaidRef.current >= HOLD_RESAY_MS) {
+            lastHoldSaidRef.current = params.nowMs;
+            sayInSet({ kind: "hold", text: HOLD_WORD, tag: "hold" }, { source: "hold", text: HOLD_WORD, interrupt: true });
+          }
+        } else if (secs >= 2) {
           // v0.23.3 (run A-1B0CD2D1): ONE line, paced by the voice itself. Separate numbers each took ~1.2 s to
           // play and queued behind one another, so in a 2 s hold the "1" was dropped or cut every time.
           const text = countdownLine(secs, !knowsIt);

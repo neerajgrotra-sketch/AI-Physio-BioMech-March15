@@ -53,6 +53,10 @@ export const HOME_MS = 3000;    // where the patient usually is: an average over
 export const ASK_AFTER_MS = 10000;    // unsure this long: ask the patient to raise a hand
 export const CONFIRM_GIVE_MS = 20000; // placed with others in view and no hand raised: carry on with the pick
 export const CHECK_MAX_MS = 1500;     // a return that can't be checked (no 3D) is taken after at most this
+/** v0.146.0 (run on 2026-12-22, A-C6F01AAD: both arms up after the set-up check's sweep, the lock flickered between 1,
+ *  2 and 3 people every few frames; each flicker dropped the hold and it began again six times in 8 s, its count said
+ *  each time): unsure only this long or more pauses the reps (useInferenceLoop). A flicker leaves the rep alone. */
+export const UNSURE_GRACE_MS = 1000;
 
 /** One person's body: the shoulders' middle (picture fractions) and a size (picture heights). */
 export type Body = { x: number; y: number; size: number };

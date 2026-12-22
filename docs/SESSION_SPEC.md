@@ -45,7 +45,7 @@ every check below.
 | R5 | No "All set" or "Perfect" within 4 s of a line asking to fix something | Always |
 | R6 | Every exercise announced (number of total, name, how, hold, reps) before its reps open | Always |
 | R7 | The announcement is short | 12 s or less spoken |
-| R8 | During a hold only the count is said; the last number is heard just before the hold ends | 0 to 0.5 s before |
+| R8 | During a hold only "Hold." is said (or, with the Coach Lab's numbered count, the count, its last number heard just before the hold ends) | nothing heard after the hold ends |
 | R9 | No tip while lifting or holding; tips only between reps | A Coach Lab setting, default 1 per 3 reps |
 | R10 | "Welcome back" only after a real absence, once the set is under way | 20 s or more out of view |
 | R11 | A light or clothing warning only when tracking is actually affected | Always |
@@ -86,7 +86,8 @@ Examples of tone and length, not text to read out (lines said by a reflex are sa
   properly."
 - **Announcement:** "Exercise 1 of 6: Left Arm Out, that's shoulder abduction. Arm out to the side, up to shoulder
   height. Hold for 3, then slowly down. Six times." Later "Now exercise 2 of 6…", the last "Last one, exercise 6 of 6…".
-- **During the set:** silence while lifting; "Hold… 3… 2… 1." at the top; after each rep its number, at most three
+- **During the set:** silence while lifting; "Hold." at the top (changed on 2026-12-22: the numbered count, "Hold… 3… 2…
+  1.", ran into the rep's number with the browser voice; it is a Coach Lab setting); after each rep its number, at most three
   words: "One." "Good, two." "Three." "Four, two more." "Five, last one." "Six, well done." (lib/coaching/repCount.ts).
 - **Between exercises:** a silent rest (the protocol's length); a position change only when needed; the next
   announcement.

@@ -32,7 +32,7 @@ import { voice } from "@/lib/voice/voice";
 
 import { createPoseSource } from "@/lib/pose/createPoseDetector";
 import type { PoseSource } from "@/lib/pose/multiPoseDetector";
-import { PersonLock, lockLine, type LockState, type AskWhy } from "@/lib/people/personLock";
+import { PersonLock, lockLine, UNSURE_GRACE_MS, type LockState, type AskWhy } from "@/lib/people/personLock";
 import { SeeWatch, neededForSlug, type SeeEvent, type SeeTune } from "@/lib/session/seeWatch";
 import { StallWatch, healthLine, type HoldReason, type StallEvent } from "@/lib/session/stallWatch";
 import { StuckExplainer, type Explain } from "@/lib/session/stuckExplain";
@@ -527,7 +527,8 @@ export function useInferenceLoop() {
             if (lock.events.includes("chosen")) pr.chosenAt = nowMs;
             if (lock.events.length) peopleLogRef.current.push(lockLine(lock));
             if (peopleLogRef.current.length > 50) peopleLogRef.current.splice(0, peopleLogRef.current.length - 50);
-            const peopleUnsure = lock.state === "unsure";
+            // v0.146.0: only a lasting doubt pauses the reps (UNSURE_GRACE_MS); a flicker of it leaves the rep alone.
+            const peopleUnsure = lock.state === "unsure" && nowMs - pr.since >= UNSURE_GRACE_MS;
             const pose = lock.index === null ? null : poses[lock.index] ?? null;
             othersRef.current = poses.filter((_, i) => i !== lock.index).map((p) => normalizePoseFrame(p, vw, vh).landmarks);
             const kp3 = (pose as { keypoints3D?: V3[] } | null)?.keypoints3D;

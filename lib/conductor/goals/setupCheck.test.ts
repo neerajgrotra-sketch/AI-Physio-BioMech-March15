@@ -88,7 +88,8 @@ describe("the set-up check", () => {
   it("leg positions: the feet must be in the picture, then a foot lift", () => {
     const noFeet = frame({ left_ankle: { y: 1.02 }, right_ankle: { y: 1.03 } });
     let feet = false;
-    const g = goal({ group: "lower", feet: true });
+    // v0.146.0: a fix, then the leg lift, needs more than the 30 s default (see "no time left for the movement").
+    const g = goal({ group: "lower", feet: true, tune: { budgetMs: 45000 } });
     const lift = lifter(g);
     const r = simulate([g], PATIENT, { scan: (t) => {
       if (g.stage === "fix") feet = true;
@@ -144,12 +145,39 @@ describe("the set-up check", () => {
     expect(g.caveats()).toEqual([]);
   });
 
-  it("v0.142.0 (R13): the whole check, the room's look and the closing line included, ends within its time limit", () => {
+  it("v0.146.0 (R13): from its first line to the end of its last, within its time limit; the wait for the room's look before it is silent", () => {
     const g = goal({ tune: { budgetMs: 30000 }, lookExpected: true });
     const r = simulate([g], PATIENT, { scan: (t) => ({ frame: null, lighting: LIGHT, lookBusy: t < 9000 }), maxMs: 60000 });
     expect(g.done()).toBe(true);
-    expect(g.report(end(r)).outOfTime).toBe(true);
-    expect(end(r)).toBeLessThanOrEqual(30000);
+    const first = r.events.find((e) => e.event === "started")!.t;
+    expect(first).toBeGreaterThanOrEqual(9000);
+    expect(end(r) - first).toBeLessThanOrEqual(30000);
+    expect(g.caveats()).toContain("not_seen");
+  });
+
+  it("v0.146.0 (run on 2026-12-22): a slow room look and a slow voice still leave the sweep its time, and it is judged", () => {
+    const g = goal({ tune: { budgetMs: 30000 }, lookExpected: true });
+    const sw = sweeper(g);
+    const r = simulate([g], PATIENT, { scan: (t) => ({ ...sw(t), lookBusy: t < 5200 }), maxMs: 60000 });
+    expect(heard(r)).toEqual(["setup_look", "setup_sweep", "setup_done"]);
+    expect(said(r, "setup_done")).toBe(DONE_LINE);
+    expect(g.report(end(r)).outOfTime).toBe(false);
+  });
+
+  it("v0.146.0: a sweep asked for and not seen is never \"All set\"; no time left for it, it is left out and noted", () => {
+    // Asked, and the patient never reaches up: noted.
+    const g = goal();
+    const r = simulate([g], PATIENT, { scan: () => ({ frame: STILL, lighting: LIGHT }) });
+    expect(heard(r)).toEqual(["setup_look", "setup_sweep", "setup_done"]);
+    expect(said(r, "setup_done")).toBe(CAVEAT_LINE);
+    expect(g.caveats()).toEqual(["no_sweep"]);
+    // A fix first, in a 30 s limit: no time left for the sweep, so it isn't asked for, and that is noted too.
+    let ok = false;
+    const h = goal();
+    const r2 = simulate([h], PATIENT, { scan: () => { if (h.stage === "fix") ok = true; return { frame: ok ? STILL : frame({ left_ankle: {}, nose: { score: 0.1 }, left_wrist: { score: 0.1 }, right_wrist: { score: 0.1 }, left_elbow: { score: 0.1 }, right_elbow: { score: 0.1 } }), lighting: LIGHT }; } });
+    expect(heard(r2)).not.toContain("setup_sweep");
+    expect(said(r2, "setup_done")).toBe(CAVEAT_LINE);
+    expect(h.caveats()).toContain("no_sweep");
   });
 
   it("clothing that blends in: every point found, but faintly, in good light", () => {
