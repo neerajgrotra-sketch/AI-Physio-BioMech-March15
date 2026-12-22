@@ -37,6 +37,7 @@
 // ============================================================
 
 import { missWords, ruleFor, sideForMetric } from "@/lib/exercises/rulebook";
+import { repCountLine } from "@/lib/coaching/repCount";
 import { armUpLine, leanOf } from "@/lib/exercises/bendArm";
 import { COACH_NAME } from "@/lib/coach/leena";
 import { noteLine } from "@/lib/brief/brief";
@@ -788,6 +789,8 @@ export function useCoachingBrain() {
     patientProfile: PatientProfile;
     exerciseContext: ExerciseSessionContext;
     nowMs: number;
+    /** v0.144.0 (docs/SESSION_SPEC.md, rep count): say the count (lib/coaching/repCount.ts); `good` a really good rep. */
+    count?: { good: boolean } | null;
   }) => {
     lastRepCompletedAtMsRef.current = params.nowMs;
     hesitationFiredRef.current = false;
@@ -802,7 +805,9 @@ export function useCoachingBrain() {
     // Uses DB success_rotating variants for per-exercise variation.
     // Win 1: full array rotation instead of always index 0.
     // Win 2: no API call — deterministic cue IS the coaching response.
-    const immediateCue = getImmediateRepCue(
+    const immediateCue = params.count
+      ? repCountLine({ n: completedRepNumber + 1, target: repTarget, good: params.count.good })
+      : getImmediateRepCue(
       completedRepNumber,
       repTarget,
       failedReps,

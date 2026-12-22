@@ -137,6 +137,8 @@ export type CoachSettings = {
   setupLookNotes: string;
   /** v0.140.0: each exercise starts with the fixed announcement (lib/coaching/announce.ts). */
   announceOn: boolean;
+  /** v0.144.0 (docs/SESSION_SPEC.md, rep count): after each rep, its number (lib/coaching/repCount.ts). */
+  repCountOn: boolean;
 };
 
 export type SettingDef = {
@@ -244,6 +246,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   setupQuietOn: true,
   setupLookNotes: "",
   announceOn: true,
+  repCountOn: true,
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
@@ -270,7 +273,9 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
   { key: "reachCheckOn", group: "Before the exercise", kind: "boolean", label: "Range check before the first rep",
     help: "Before each arm's first forward raise, the patient lifts the arm as high as is comfortable and holds it, once. It records today's comfortable range for the physio and places the hand circle correctly from the first rep. Not a rep; skipped when continuing a paused session." },
   { key: "announceOn", group: "Before the exercise", kind: "boolean", label: "Announce each exercise the same way",
-    help: "Before each exercise's reps (after the set-up check), Leena always says, in this order: which exercise of how many (\"Let's start with exercise 1 of 12\", \"Now exercise 2 of 12\", \"Last one\"), its simple name and its proper name (\"Left Arm Out, that's left shoulder abduction\"), how to do it in one sentence, the hold and how many times; then the physio's note or today's aim. Off: the AI writes the intro, as before." },
+    help: "Before each exercise's reps (after the set-up check), Leena always says, in this order: which exercise of how many (\"Exercise 1 of 12\", \"Next, exercise 2 of 12\", \"Last one, exercise 12 of 12\"), its simple name, and its proper name the first time the patient does it (\"Left Arm Out, that's shoulder abduction\"), how to do it in one sentence, then how many times and the hold in one sentence; then the physio's note or today's aim. Off: the AI writes the intro, as before." },
+  { key: "repCountOn", group: "Coaching cues", kind: "boolean", label: "Say the rep number after each rep",
+    help: "After each counted rep Leena says its number, at most three words: \"One.\" \"Good, two.\" \"Three.\" \"Four, two more.\" \"Five, last one.\" \"Six, well done.\" Praise comes with the number every 2 or 3 reps, or after a rep clearly higher than the ones before it. Off: the old short praise without the number (\"Good form on the first one\", \"Halfway there\", \"One more\")." },
   { key: "recordSessions", group: "Before the exercise", kind: "boolean", label: "Record sessions for testing",
     help: "Saves the body points the camera tracked (no pictures or video) for each exercise, so the team can replay a real session to check a fix before it reaches patients." },
   { key: "showHandTarget", group: "On the camera", kind: "boolean", label: "Show where the hand should reach",

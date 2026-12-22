@@ -3506,3 +3506,14 @@ mismatched. She does not have to speak all the time as it can get annoying."
   33 of 38 first starts are quiet (one had points not seen; four recordings end first), opening about 3 s after
   placing. R1 itself (camera on to reps open, 20 s) is checked live: the recordings are first sessions, where placing
   took 8-115 s.
+
+## v0.144.0: the rep count (docs/SESSION_SPEC.md, decisions)
+
+- After each counted rep Leena says its number, at most three words (lib/coaching/repCount.ts `repCountLine`): for six,
+  "One." "Good, two." "Three." "Four, two more." "Five, last one." "Six, well done." Praise (Good, Lovely, Nice in turn)
+  falls every 2 or 3 reps (`praiseDue`: 2, 4, 7, 9…) or on a really good rep ("Great, three.": `isGoodRep`, at least
+  GOOD_MARGIN_DEG past every earlier counted rep in the set, in the exercise's direction). Near the end "two more" and
+  "last one" take praise's place. Numbers up to twenty are words.
+- SessionRunner passes `count` to `coachingBrain.onRepCompleted` when the Coach Lab's `repCountOn` (default on); off,
+  the old `getImmediateRepCue` lines ("Good form on the first one", "Halfway there", "One more"). The exercise's own
+  `successVariants` are not used with the count (they can run past three words). An AI note can still ride on it.
