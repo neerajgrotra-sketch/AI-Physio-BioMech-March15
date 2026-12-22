@@ -74,6 +74,7 @@ describe.skipIf(!files.length)("the whole start over the saved recordings", () =
       const breaking = r.faults.filter((x) => x.rule === "slow_return" || specRule(ruleOf(x.rule))?.status !== "not_met");
       expect(breaking.map((x) => `${how}: ${ruleOf(x.rule)} ${x.rule}@${(x.t / 1000).toFixed(1)}s ${x.what}`)).toEqual([]);
       const lines = r.timeline.events.filter((e) => e.kind === "say" && e.source === "system").map((e) => (e as { text: string }).text);
+      expect(r.start.some((e) => e.kind === "demo"), "no first demonstration for an exercise they know").toBe(false);
       if (how === "same" && r.quiet) { quiet++; expect(lines, "nothing said in a quiet check").toEqual([]); }
       if (how === "changed" && r.start.some((e) => e.kind === "check_open")) {
         expect(r.quiet).toBe(false);

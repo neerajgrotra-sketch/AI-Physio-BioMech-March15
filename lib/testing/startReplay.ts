@@ -227,7 +227,8 @@ export function replayStart(rec: Recording, o: StartOptions = {}): StartReplay {
             repTarget: p.repTarget, holdMs: p.hold?.durationMs ?? 0, firstTime: !o.returning });
           start.push({ t, kind: "announce", text });
           say({ text, source: "intro", kind: "intro" } as CoachLine);
-          demoAt = t; // the guide's demonstration starts with the intro
+          // The guide's demonstration starts with the intro; v0.145.0: not for a returning patient (they know it).
+          if (!o.returning) demoAt = t;
         } else if (e.kind === "opening_started") voice.stopOwn(["wrapup", "celebrate", "guide"], "they have started the movement");
       }
       if (move.say) say(move.say);
