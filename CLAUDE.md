@@ -3528,3 +3528,22 @@ mismatched. She does not have to speak all the time as it can get annoying."
   after a long pause (and the brain's "demonstrate again") still shows it to a patient who doesn't start.
 - Coach Lab `demoNewOnlyOn` (default on): off, every exercise is demonstrated first, as before.
 - The replay's returning starts have no demonstration (startReplay.test.ts checks it).
+
+## v0.146.0: fixes from the run on 2026-12-22 (A-C6F01AAD, v0.144.0: "worse than it has ever been")
+
+- The set-up check (setupCheck.ts): v0.142.0's time limit ran from the check's start, so the wait for the room's look
+  (5 s) and the look's line (6 s) left the sweep 2 s after its line, then "All set" with the arms still up. Now the
+  limit runs from the check's first line (`spokeAt`; the silent wait has its own ENV_WAIT_MS), the sweep is asked only
+  with SWEEP_ROOM_MS left and is never cut once asked, and a movement part not seen (`swept` false) is a caveat
+  (no_sweep / no_legs), never "All set". With the 30 s default, a fix leaves no time for the sweep: it is noted.
+  The start's safety net for it (startBudget.ts HOLD_LIMIT_MS.scan) is 45 s, above the wait and the check together.
+- The arms left up made the person lock flicker (1, 2, 3 people), and each flicker dropped the hold: six restarts in
+  8 s, each saying the count. A doubt now pauses the reps only after UNSURE_GRACE_MS (1 s, personLock.ts).
+- The hold is "Hold." alone by default (Coach Lab `holdNumbersOn` off; HOLD_WORD, said once per attempt within
+  HOLD_RESAY_MS): the browser voice's "Hold… 3… 2… 1." ran 1.5 s past every hold, was cut before "1", and the rep's
+  number followed ("…2…" "One."). The rep count is the only number.
+- The replay: the voice's delay is the run's measured 150-900 ms (was 115-575); R13 is measured from the first line;
+  `sweep: true` adds a patient who sweeps when asked (`sweepPose`, smooth), and startReplay.test.ts checks each arm
+  position's first start with one: the sweep asked and never cut without a fix, "All set" only with nothing left
+  (24 of 30 all set, about 26 s). The replay models the word-only hold (`holdNumbers`).
+- Not fixed here: the opening greeting ran 44 s; "And again" after every rep.

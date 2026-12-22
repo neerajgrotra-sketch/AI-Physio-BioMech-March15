@@ -68,7 +68,9 @@ export const SETTLE_MS = 1500;       // after out wide, the sweep ends by this l
 export const LIFT = 0.08;
 export const CLOSE_WAIT_MS = 12000;
 export const FIX_ROOM_MS = 13000;     // a fix's line, FIX_MS to act on it, and a look again
-export const CLOSE_RESERVE_MS = 6500; // of the time limit, kept for the line still playing and the closing line after it  // the closing and fix lines wait this long for the line being said (a long sweep line)
+export const CLOSE_RESERVE_MS = 6500;
+/** v0.146.0: the sweep is asked only with this long left (its line, then the reach), and once asked it has it. */
+export const SWEEP_ROOM_MS = SWEEP_MAX_MS; // of the time limit, kept for the line still playing and the closing line after it  // the closing and fix lines wait this long for the line being said (a long sweep line)
 export const QUIET_MS = 2500;        // the quiet check's look (a returning patient, the same position as last time)
 export const QUIET_MAX_MS = 5000;    // no steady reading of the body by then: the full check
 export const QUIET_READINGS = 5;     // body readings the quiet check needs
@@ -181,6 +183,9 @@ export class SetupCheckGoal implements Goal {
   private outOfTime = false;
   private lastProblems: SetupProblem[] = [];
   private finishedAt = 0;
+  /** v0.146.0: when the check first spoke (the time limit runs from here), and whether the movement part was judged. */
+  private spokeAt: number | null = null;
+  private swept = false;
   private bodies: BodyReading[] = [];
   private quietPassed = false;
   private changedWhy: string | null = null;
@@ -213,7 +218,13 @@ export class SetupCheckGoal implements Goal {
     // Out of time: end with what is left. v0.142.0 (docs/SESSION_SPEC.md R13: the whole check in 30 s or less; the replay
     // measured up to 37 s): the budget is the whole check as the patient lives it, from its start (the wait for the room's
     // look included) to the end of its closing line, which is given CLOSE_RESERVE_MS of it.
-    if (this.phase !== "done" && this.phase !== "closing" && s.t - this.startedAt >= this.tune.budgetMs - CLOSE_RESERVE_MS) {
+    // v0.146.0 (run on 2026-12-22, A-C6F01AAD: the wait for the room's look and the look's own line used 14 s of it, the
+    // sweep was asked with 9 s left and cut 2 s after its line ended, then "All set" with the arms still up): it runs
+    // from the check's first line (the wait for the look is silent and has its own limit, ENV_WAIT_MS), and a sweep that
+    // has been asked is never cut (it was only asked with SWEEP_ROOM_MS left).
+    const used = this.spokeAt === null ? 0 : s.t - this.spokeAt;
+    if (this.phase !== "done" && this.phase !== "closing" && this.phase !== "ask_sweep" && this.phase !== "sweep"
+      && used >= this.tune.budgetMs - CLOSE_RESERVE_MS) {
       this.outOfTime = true;
       this.close(s.t, move);
     }
@@ -334,6 +345,7 @@ export class SetupCheckGoal implements Goal {
           const problems: SetupProblem[] = this.sweep.cut ? [this.sweep.cut]
             : v && !v.ok ? [legs ? "tracking_legs" : "tracking_arms"]
             : back ? [] : [legs ? "no_legs" : "no_sweep"];
+          this.swept = true;
           this.after("sweep", problems, s.t, move);
         }
         break;
@@ -348,6 +360,7 @@ export class SetupCheckGoal implements Goal {
         break;
       }
     }
+    if (move.say && this.spokeAt === null) this.spokeAt = s.t;
     if (events.length) move.events = events;
     return move;
   }
@@ -360,7 +373,7 @@ export class SetupCheckGoal implements Goal {
     for (const p of problems) if (!this.found.includes(p)) this.found.push(p);
     // v0.142.0 (R13; the replay: "Step back a little…" asked with 4 s left, then "I'll do my best", and the check ran
     // over): a fix is asked only with time left to act on it and look again (FIX_ROOM_MS); else the physio is told.
-    const room = this.startedAt === null ? Infinity : this.startedAt + this.tune.budgetMs - CLOSE_RESERVE_MS - t;
+    const room = this.spokeAt === null ? Infinity : this.spokeAt + this.tune.budgetMs - CLOSE_RESERVE_MS - t;
     if (fixable.length && this.tries < this.tune.retries && room >= FIX_ROOM_MS) {
       this.tries++;
       this.phase = "fix"; this.stepAt = t;
@@ -368,7 +381,8 @@ export class SetupCheckGoal implements Goal {
       move.say = { text: FIX_LINES[fixable[0]], source: "system", kind: `setup_fix_${fixable[0]}`, maxWaitMs: CLOSE_WAIT_MS };
       return;
     }
-    if (part === "look" && this.sweeps) { this.phase = "ask_sweep"; return; }
+    // v0.146.0: the sweep only with time for it to finish; else it is left out and noted for the physio.
+    if (part === "look" && this.sweeps && room >= SWEEP_ROOM_MS) { this.phase = "ask_sweep"; return; }
     this.close(t, move);
   }
 
@@ -448,7 +462,11 @@ export class SetupCheckGoal implements Goal {
     // v0.142.0: out of time before the body was looked at is "not seen" whatever phase it ended in (it read as passed).
     if (this.phase === "quiet" || this.phase === "env" || this.phase === "ask_look" || (this.phase === "look" && !this.results.length)
       || (this.outOfTime && !this.results.length)) return this.outOfTime ? ["not_seen"] : [];
-    return this.lastProblems.filter((p) => (p !== "no_sweep" && p !== "no_legs") || this.sweeps);
+    const left = this.lastProblems.filter((p) => (p !== "no_sweep" && p !== "no_legs") || this.sweeps);
+    // v0.146.0: the movement part never seen (left out for time, or the time ran out first) is never "All set".
+    const none: SetupProblem = this.limb === "legs" ? "no_legs" : "no_sweep";
+    if (this.sweeps && !this.swept && !this.quietPassed && !left.includes(none)) left.push(none);
+    return left;
   }
 
   report(t: number): SetupCheckReport {

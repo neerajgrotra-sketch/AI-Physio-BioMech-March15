@@ -45,7 +45,8 @@ import { scanGroupOf } from "@/lib/session/scanPlan";
 
 /** The browser voice: characters a second, and its start delay for each sentence (low, high). */
 export const CPS = 14;
-export const VOICE_LAG_MS: [number, number] = [115, 575];
+// v0.146.0: measured in the run on 2026-12-22 (the browser voice all session: sound after 157-869 ms); it was 115-575.
+export const VOICE_LAG_MS: [number, number] = [150, 900];
 /** One spoken count word ("Hold", "3"…) lasts about this long. */
 export const BEAT_WORD_MS = 450;
 /** The AI look at the room is out this long after they are placed (it is sent on the next frame). */
@@ -102,6 +103,11 @@ export type StartOptions = {
    *  the one in this recording as placed (the same scene by construction), and its check passed; "changed": that body
    *  but further from the camera (they sit closer today). The announcement is not their first (no proper name). */
   returning?: "same" | "changed";
+  /** v0.146.0: the patient does the set-up check's arm sweep when asked (the recordings are older than the sweep, so
+   *  nobody in them reaches up): once the ask has been said, their arms go up, out wide and down (`sweepPose`). */
+  sweep?: boolean;
+  /** v0.146.0: the hold counted in numbers (Coach Lab holdNumbersOn); by default just "Hold.". */
+  holdNumbers?: boolean;
 };
 
 /** A small fixed random stream (the voice's delays), so a replay is the same every time. */
@@ -164,7 +170,7 @@ export function replayStart(rec: Recording, o: StartOptions = {}): StartReplay {
   const conductor = new Conductor((w) => log.push(`${(t / 1000).toFixed(1)} ${w}`));
   const opening = new OpeningGoal({ external: true, confirm: true, reentry: false, openWithIntro: true, announce: true });
   const group = scanGroupOf(slug);
-  let check_: SetupCheckGoal | null = null, checkOpened = false;
+  let check_: SetupCheckGoal | null = null, checkOpened = false, sweepFrom: number | null = null;
   let placedAt: number | null = null, openedAt: number | null = null;
   let placedNow = false, startedSince: number | null = null, demoAt: number | null = null, demoSaid = false;
   const hold: boolean[] = [], positioned: boolean[] = [];
@@ -199,9 +205,14 @@ export function replayStart(rec: Recording, o: StartOptions = {}): StartReplay {
       events.push({ t, kind: "calibration", done: false });
     }
     if (check_ && conductor.current === SCAN) {
+      let seen = frame;
+      if (o.sweep && frame && check_.stage === "sweep") {
+        if (!voice.busy()) sweepFrom ??= t;
+        if (sweepFrom !== null) seen = sweepPose(frame, t - sweepFrom);
+      } else sweepFrom = null;
       const move = conductor.tick({
         t, voice: { busy: voice.busy() }, held: false, arm: { metric: metric[i], sample: EMPTY_SAMPLE }, placed: locked,
-        scan: { frame: frame as never, lighting: o.lighting ?? null, lookBusy: placedAt !== null && t - placedAt < LOOK_BUSY_MS },
+        scan: { frame: seen as never, lighting: o.lighting ?? null, lookBusy: placedAt !== null && t - placedAt < LOOK_BUSY_MS },
       } as SessionState);
       for (const ev of move?.events ?? []) if (ev.kind === "setup_log") log.push(`${(t / 1000).toFixed(1)} ${ev.tag} ${ev.text}`);
       if (move?.say) say(move.say, conductor.stillValid(move.say));
@@ -267,7 +278,7 @@ export function replayStart(rec: Recording, o: StartOptions = {}): StartReplay {
       holdFrom = ti;
       start.push({ t: ti, kind: "hold", ms: holdMs });
       if (secs >= 2) {
-        const words = ["Hold", ...Array.from({ length: Math.min(secs, 5) }, (_, k) => String(Math.min(secs, 5) - k))];
+        const words = o.holdNumbers ? ["Hold", ...Array.from({ length: Math.min(secs, 5) }, (_, k) => String(Math.min(secs, 5) - k))] : ["Hold"];
         let free = ti;
         const l0 = lagNow();
         const heard0 = ti + l0;
@@ -325,6 +336,29 @@ function lastTime(d: ReturnType<typeof decodeFrames>, i: number, posture: string
   if (!body) return null;
   const k = how === "changed" ? 0.7 : 1;
   return { body: { ...body, shoulderW: body.shoulderW * k, torso: body.torso === null ? null : body.torso * k }, at: "last session" };
+}
+
+/** The recorded frame with the arms moved smoothly as in a sweep `ms` after starting: up high (by 2 s), out wide (by
+ *  3.2 s), back down (by 4.8 s). Smooth, as a real body moves: the tracking check counts leaps. */
+export function sweepPose<F extends { landmarks: Record<string, { x: number; y: number; score?: number } | undefined> }>(f: F, ms: number): F {
+  const L = f.landmarks, ls = L.left_shoulder, rs = L.right_shoulder;
+  if (!ls || !rs || ms <= 1000 || ms >= 4800) return f;
+  const sw = Math.abs(ls.x - rs.x) || 0.1, top = Math.min(ls.y, rs.y), mid = (ls.x + rs.x) / 2;
+  const clamp = (v: number) => Math.min(0.97, Math.max(0.03, v));
+  const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+  const out = { ...L };
+  for (const side of ["left", "right"] as const) {
+    const sh = side === "left" ? ls : rs, dir = Math.sign(sh.x - mid) || (side === "left" ? 1 : -1);
+    for (const [part, reach] of [["wrist", 1.6], ["elbow", 0.8]] as const) {
+      const key = `${side}_${part}`, rest = L[key] ?? { x: sh.x, y: sh.y + sw * reach };
+      const up = { x: clamp(sh.x + dir * sw * 0.15), y: clamp(top - sw * reach) };
+      const wide = { x: clamp(sh.x + dir * sw * reach), y: sh.y };
+      const p = ms < 2000 ? lerp(rest, up, (ms - 1000) / 1000) : ms < 2500 ? up : ms < 3200 ? lerp(up, wide, (ms - 2500) / 700)
+        : ms < 4000 ? wide : lerp(wide, rest, (ms - 4000) / 800);
+      out[key] = { ...p, score: L[key]?.score ?? 0.9 };
+    }
+  }
+  return { ...f, landmarks: out };
 }
 
 const POSITIVE = /\b(all set|perfect|i can see you (well|clearly)|that's better)\b/i;
@@ -399,11 +433,13 @@ export function startCheck(r: StartReplay, frames: { t: number; frame: { landmar
     const ms = (stop?.t ?? first.t) - first.t;
     if (ms > ANNOUNCE_MAX_MS) f.push({ t: first.t, rule: "announcement_long", what: `announcement spoken over ${(ms / 1000).toFixed(1)} s (at most ${ANNOUNCE_MAX_MS / 1000} s)` });
   }
-  // 11. The set-up check's length (R13): from its start to its end.
+  // 11. The set-up check's length (R13): v0.146.0, from its first line (the wait for the room's look before it is silent,
+  //     with its own limit) to its end.
   //     A returning patient in the same scene, checked quietly: 5 s or less.
   const checkMax = r.quiet ? SETUP_RETURNING_MAX_MS : SETUP_MAX_MS;
-  if (checkOpen !== null && checkDone !== null && checkDone - checkOpen > checkMax) {
-    f.push({ t: checkDone, rule: "setup_check_long", what: `set-up check took ${((checkDone - checkOpen) / 1000).toFixed(1)} s (at most ${checkMax / 1000} s${r.quiet ? ", checked quietly" : ""})` });
+  const spoke = checkOpen === null ? null : says.find((x) => x.source === "system" && x.t >= checkOpen && (checkDone === null || x.t <= checkDone))?.t ?? checkOpen;
+  if (spoke !== null && checkDone !== null && checkDone - spoke > checkMax) {
+    f.push({ t: checkDone, rule: "setup_check_long", what: `set-up check took ${((checkDone - spoke) / 1000).toFixed(1)} s from its first line (at most ${checkMax / 1000} s${r.quiet ? ", checked quietly" : ""})` });
   }
   // 12. A returning patient at the same position, checked quietly (R1, the app's part): placed to the reps open.
   if (r.returning === "same" && r.quiet && r.placedAt !== null && r.openedAt !== null && r.openedAt - r.placedAt > RETURN_PLACED_MS) {

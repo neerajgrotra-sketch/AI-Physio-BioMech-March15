@@ -1781,7 +1781,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       setRepCycleLog([...repCycleLogRef.current]);
       if (!prescription || !exerciseCtx) return;
       recordHoldStarted(holdRequiredMs, nowMs);
-      coachingBrain.onHoldStarted({ prescription, patientProfile, exerciseContext: exerciseCtx, holdRequiredMs, nowMs });
+      coachingBrain.onHoldStarted({ prescription, patientProfile, exerciseContext: exerciseCtx, holdRequiredMs, nowMs,
+        numbers: coachRef.current.holdNumbersOn });
     },
     onExerciseStarted: (nowMs: number) => {
       // v0.104.3 (run A-84145236): resuming restarts the rep loop, which fired the intro again on every resume.
