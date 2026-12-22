@@ -86,8 +86,8 @@ Examples of tone and length, not text to read out (lines said by a reflex are sa
   properly."
 - **Announcement:** "Exercise 1 of 6: Left Arm Out, that's shoulder abduction. Arm out to the side, up to shoulder
   height. Hold for 3, then slowly down. Six times." Later "Now exercise 2 of 6…", the last "Last one, exercise 6 of 6…".
-- **During the set:** silence while lifting; "Hold… 3… 2… 1." at the top; "Four." / "Good, five." after reps;
-  "Last one."; "Well done, that's 6."
+- **During the set:** silence while lifting; "Hold… 3… 2… 1." at the top; after each rep its number, at most three
+  words: "One." "Good, two." "Three." "Four, two more." "Five, last one." "Six, well done." (lib/coaching/repCount.ts).
 - **Between exercises:** a silent rest (the protocol's length); a position change only when needed; the next
   announcement.
 - **End:** "That's all 6 done. You did 34 of 36 reps, and your left arm went a little higher than last time. Well

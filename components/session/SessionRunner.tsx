@@ -76,6 +76,7 @@ import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { getEffectiveActiveMetricValue, pathSidewaysNow, abdFrontNow, planeLimitFor } from "@/lib/interpreter/movementInterpreter";
 import { makeForm, formOf, repLines, linesWords, type ArmRefs, type RepLines } from "@/lib/interpreter/formSettings";
+import { isGoodRep } from "@/lib/coaching/repCount";
 import { pathLimit } from "@/lib/interpreter/liftPath";
 import { oppositeOf, reachSampleOf } from "@/lib/session/reachSample";
 import { checkFrom, checkLines, type CalibrationCheck, type CheckLook } from "@/lib/session/calibrationRecord";
@@ -1662,7 +1663,12 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       // state stays accurate, but the brain gets the value it was designed for.
       writeDebugLog("info", "COACHING", "Calling coachingBrain.onRepCompleted");
       setVoiceRef.current.attemptEnded(Date.now(), true);
-      coachingBrain.onRepCompleted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs });
+      // v0.144.0 (docs/SESSION_SPEC.md, rep count): the number, with praise every 2 or 3 reps or after a rep clearly
+      // higher than any before it in the set (lib/coaching/repCount.ts).
+      const goodRep = isGoodRep(peakMetric ?? repPeakRef.current, (ledgerRef.current.current?.reps ?? []).filter((r) => r.ok).map((r) => r.peak),
+        prescription.targetThreshold >= prescription.startThreshold);
+      coachingBrain.onRepCompleted({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs,
+        count: coachRef.current.repCountOn ? { good: goodRep } : null });
       // v0.88.0: a rep counted at the patient's limit gets its own praise (lib/coaching/struggle.ts).
       const sw = inferenceLoop.struggle();
       if (sw?.easedPending) {
