@@ -145,6 +145,10 @@ export type CoachSettings = {
   repCountOn: boolean;
   /** v0.146.0: the hold counted in numbers ("Hold… 3… 2… 1."); off (default), just "Hold.". */
   holdNumbersOn: boolean;
+  /** v0.150.0: calibration needs the whole body in the picture, head to feet, every measurement point seen. */
+  fullBodyOn: boolean;
+  /** v0.150.0: tries at the calibration's movement check before Leena says what she can't measure. */
+  calibTries: number;
 };
 
 export type SettingDef = {
@@ -256,6 +260,8 @@ export const COACH_DEFAULTS: CoachSettings = {
   announceOn: true,
   repCountOn: false,
   holdNumbersOn: false,
+  fullBodyOn: true,
+  calibTries: 3,
 };
 
 export const COACH_SETTING_DEFS: SettingDef[] = [
@@ -283,6 +289,10 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "Before each arm's first forward raise, the patient lifts the arm as high as is comfortable and holds it, once. It records today's comfortable range for the physio and places the hand circle correctly from the first rep. Not a rep; skipped when continuing a paused session." },
   { key: "announceOn", group: "Before the exercise", kind: "boolean", label: "Announce each exercise the same way",
     help: "Before each exercise's reps (after the set-up check), Leena always says, in this order: which exercise of how many (\"Exercise 1 of 12\", \"Next, exercise 2 of 12\", \"Last one, exercise 12 of 12\"), its simple name, and its proper name the first time the patient does it (\"Left Arm Out, that's shoulder abduction\"), how to do it in one sentence, then how many times and the hold in one sentence; then the physio's note or today's aim. Off: the AI writes the intro, as before." },
+  { key: "fullBodyOn", group: "Set-up check", kind: "boolean", label: "Whole body in the picture",
+    help: "On (the default): the patient is placed only once the camera sees them from head to feet, sitting or standing as the exercise needs, with every measurement point clear (head, hips, knees, feet, and the other arm). Off: only the points the exercise measures." },
+  { key: "calibTries", group: "Set-up check", kind: "number", min: 1, max: 5, step: 1, label: "Tries at the movement check",
+    help: "How many times Leena asks the patient to raise their arms (or straighten a leg) again after a hand or foot left the picture, before she says plainly what she can't measure and carries on." },
   { key: "holdNumbersOn", group: "Coaching cues", kind: "boolean", label: "Count the hold in numbers",
     help: "On: \"Hold… 3… 2… 1.\" through each hold. Off (the default): just \"Hold.\" when the hold starts, so the rep's own number after it (\"Good, two.\") is the only number the patient hears. The browser voice is often too slow to finish the count inside a short hold, and then the two sets of numbers run into each other." },
   { key: "repCountOn", group: "Coaching cues", kind: "boolean", label: "Say the rep number after each rep",

@@ -199,7 +199,8 @@ export function needLine(missing: PointGroup[]): { say: string; retry: string } 
   const w = missing.map((g) => POINT_WORDS[g]);
   const list = w.length <= 1 ? w.join("") : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`;
   return {
-    say: `I need to see ${list} in the picture for this exercise. Move back a little, or tilt the camera, until I can.`,
-    retry: `I still need to see ${list}.`,
+    // v0.150.0: short, the part first ("I can't see your feet. …").
+    say: `I can't see ${list}. Move back a little, or tilt the camera, until I can.`,
+    retry: `I still can't see ${list}.`,
   };
 }

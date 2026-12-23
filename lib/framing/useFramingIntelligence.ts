@@ -19,7 +19,7 @@ import { SETUP, SetupGoal, type SetupView } from "@/lib/conductor/goals/setup";
 
 import { FramingMonitor } from "@/lib/framing/framingMonitor";
 import {
-  positionSetupFor, planSetup, PositionTracker, silhouetteFor, setupInstruction, HANDS_CUT_LINE, setupFamily,
+  positionSetupFor, planSetup, PositionTracker, silhouetteFor, setupInstruction, HANDS_CUT_LINE, setupFamily, CALIBRATION, bodyParts,
   type PositionSetup,
   type PositionIssue, type PositionState, type Silhouette,
 } from "@/lib/positioning/positionCoach";
@@ -50,6 +50,8 @@ export type PositionGuide = {
   setupLine: string;
   /** v0.22.0: the "I'll sit" button the patient touches with a hand (display coords), and its ring. */
   sitButton?: TapButton & { progress: number };
+  /** v0.150.0: the body-part checklist (head, hands, hips, knees, feet), green once seen. */
+  parts?: Array<{ label: string; seen: boolean }>;
   /** v0.35.0: the stand question is answered by raising a hand (lib/session/handRaise.ts): how far its ring has filled. */
   raise?: { progress: number; label: string };
   videoWidth: number;
@@ -488,6 +490,8 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
       setPrerequisiteResult(prereqResult);
     }
     const guide: PositionGuide = {
+      // v0.150.0: head, hands, hips, knees and feet light up as each is seen, while getting into position.
+      ...(CALIBRATION.fullBody && tracked.state !== "locked" ? { parts: bodyParts(liveFrameRef.current, setup.spec?.minScore ?? 0.5, setup.spec?.edge ?? 0.02) } : {}),
       state: tracked.state,
       issue: tracked.issue,
       progress: Math.round(tracked.progress * 20) / 20,

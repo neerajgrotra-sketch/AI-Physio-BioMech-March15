@@ -50,7 +50,7 @@ every check below.
 | R10 | "Welcome back" only after a real absence, once the set is under way | 20 s or more out of view |
 | R11 | A light or clothing warning only when tracking is actually affected | Always |
 | R12 | Numbers said as one phrase ("2 and a half metres"), never split | Always |
-| R13 | Set-up check length; a returning patient in the same scene is checked silently | 30 s or less new, 5 s or less returning |
+| R13 | Calibration: the screen turns green only with the whole body in view, head to feet, every measurement point seen; then one movement ("Raise both arms up high, then lower them", or one leg) that must stay in the picture, fixed and tried up to 3 times, never "All set" when it isn't; a returning patient in the same scene is checked silently | 15 s or less when nothing is wrong, 5 s or less returning; no time limit while fixing |
 | R14 | Pain or a fall: every other line stops and the safety question is asked | Within 1 s |
 | R15 | Words per exercise outside the announcement and count | 40 words or fewer for 6 reps |
 | R16 | End-of-session summary | 20 s or less spoken |

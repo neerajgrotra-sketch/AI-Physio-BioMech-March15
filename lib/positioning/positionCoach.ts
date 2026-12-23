@@ -29,7 +29,7 @@
 import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 import type { ExercisePrescription, MetricSource } from "@/lib/types/exercise";
 import type { PoseFrame } from "@/lib/types/pose";
-import { mergePositioning, type PositioningSpec } from "./positioningSpec";
+import { mergePositioning, defaultPositioning, POINT_GROUPS, type PointGroup, type PositioningSpec } from "./positioningSpec";
 
 // A landmark counts as seen for positioning at this score (stricter than
 // for measuring, so the patient is placed where tracking is solid).
@@ -90,10 +90,44 @@ const ARM_FLEXION: MetricSource[] = ["rightArmElevationDeg", "leftArmElevationDe
 const ARM_ABDUCTION: MetricSource[] = ["rightShoulderAbductionDeg", "leftShoulderAbductionDeg", "bilateralShoulderAbductionDeg"];
 const KNEE: MetricSource[] = ["rightKneeExtensionDeg", "leftKneeExtensionDeg", "bilateralKneeExtensionDeg", "kneeToHipExtensionScore"];
 
+/** v0.150.0 (the owner: "full body from head to toe including all measurement points must be visible either sitting
+ *  or standing"): the calibration's first step. On (the Coach Lab's `fullBodyOn`, set by SessionRunner), every exercise
+ *  is placed with the whole body in the picture and every measurement point seen. */
+export const CALIBRATION = { fullBody: false };
+export function setFullBody(on: boolean) { CALIBRATION.fullBody = on; }
+/** The points the whole body means: the head, both hips, knees and feet, and the arm not exercising (facing the camera;
+ *  side on, the far arm hides behind the body). */
+export function fullBodyPoints(view: string): PointGroup[] {
+  return view === "side" ? ["head", "hips", "knees", "ankles"] : ["head", "hips", "knees", "ankles", "other_arm"];
+}
+
+/** v0.150.0: the checklist on the camera while the patient gets into position: each part lights green once it is in the
+ *  picture and seen clearly (the same test as `missingPoints`: score and distance from the edge). */
+export const BODY_PARTS: Array<{ label: string; points: string[] }> = [
+  { label: "Head", points: ["nose"] },
+  { label: "Hands", points: ["left_wrist", "right_wrist"] },
+  { label: "Hips", points: ["left_hip", "right_hip"] },
+  { label: "Knees", points: ["left_knee", "right_knee"] },
+  { label: "Feet", points: ["left_ankle", "right_ankle"] },
+];
+export function bodyParts(frame: { personDetected?: boolean; landmarks?: unknown } | null, minScore = 0.5, edge = 0.02): Array<{ label: string; seen: boolean }> {
+  const lm = (frame?.personDetected ? frame.landmarks : null) as Record<string, { x: number; y: number; score?: number } | undefined> | null;
+  const inside = (k: string) => {
+    const p = lm?.[k];
+    return !!p && (p.score ?? 0) >= minScore && p.x >= edge && p.x <= 1 - edge && p.y >= edge && p.y <= 1 - edge;
+  };
+  return BODY_PARTS.map((b) => ({ label: b.label, seen: b.points.every(inside) }));
+}
+
 export function positionSetupFor(p: ExercisePrescription): PositionSetup {
   const own = { ...setupOf(p), ...(p.positioning ? { spec: p.positioning } : {}) };
   // v0.41.0: a Library capture needs the whole body, head to feet, seated or standing (cleaner data: the posture is
   // seen, not guessed from the upper body).
+  if (CALIBRATION.fullBody) {
+    const base = own.spec ?? defaultPositioning();
+    const must = fullBodyPoints(own.view);
+    return { ...own, coverage: "full_body", spec: { ...base, mustSee: POINT_GROUPS.filter((g) => base.mustSee.includes(g) || must.includes(g)) } };
+  }
   return p.wholeBody ? { ...own, coverage: "full_body" } : own;
 }
 

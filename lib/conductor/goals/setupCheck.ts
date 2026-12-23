@@ -71,6 +71,7 @@ export const FIX_ROOM_MS = 13000;     // a fix's line, FIX_MS to act on it, and 
 export const CLOSE_RESERVE_MS = 6500;
 /** v0.146.0: the sweep is asked only with this long left (its line, then the reach), and once asked it has it. */
 export const SWEEP_ROOM_MS = SWEEP_MAX_MS; // of the time limit, kept for the line still playing and the closing line after it  // the closing and fix lines wait this long for the line being said (a long sweep line)
+export const SIMPLE_FIX_MS = 4000;   // v0.150.0: after a fix's line, before asking the move again
 export const QUIET_MS = 2500;        // the quiet check's look (a returning patient, the same position as last time)
 export const QUIET_MAX_MS = 5000;    // no steady reading of the body by then: the full check
 export const QUIET_READINGS = 5;     // body readings the quiet check needs
@@ -94,8 +95,48 @@ export type SetupCheckTune = {
   retries: number;
   /** The whole check, at most (then it ends with what is left as caveats). */
   budgetMs: number;
+  /** v0.150.0 (the owner: "simplify it"): the calibration in two steps. Getting into position (the whole body in the
+   *  picture) is the placement's; this goal is then only one movement: "Raise both arms up high, then lower them" (or
+   *  one leg), checked to stay in the picture and on the body, fixed and tried again up to `retries` times, with no time
+   *  limit and no look at the room, light or clothing. Passed: "Good, I can see you clearly." Not passed after the
+   *  tries: Leena says plainly what she can't measure (LIMIT_LINES). Off: the v0.138.0 check. */
+  simple: boolean;
 };
-export const SETUP_CHECK_DEFAULTS: SetupCheckTune = { sweep: true, legs: true, tracking: true, feet: true, light: true, clothing: true, clothingScore: 0.7, retries: 1, budgetMs: 30000 };
+export const SETUP_CHECK_DEFAULTS: SetupCheckTune = { sweep: true, legs: true, tracking: true, feet: true, light: true, clothing: true, clothingScore: 0.7, retries: 1, budgetMs: 30000, simple: false };
+
+/** v0.150.0: the simple calibration's lines. */
+export const MOVE_ARMS_LINE = "Raise both arms up high, then lower them.";
+export const MOVE_LEG_SEATED_LINE = "Straighten one leg out in front of you, then lower it.";
+export const MOVE_LEG_STANDING_LINE = "Lift one heel, then put it down.";
+export const MOVE_AGAIN_ARMS_LINE = "Try again: both arms up high, then lower them.";
+export const CLEAR_LINE = "Good, I can see you clearly.";
+/** v0.150.0: the second and third asks differ (the voice drops a line said word for word again). */
+export const MOVE_TRY_PREFIX = ["Try again", "One more time", "Last try"];
+export const STILL_LINES: Partial<Record<SetupProblem, string>> = {
+  cut_top: "Your hands still went out of the top. Take one more step back.",
+  cut_left: "Your right hand still went out of the picture. A little more to your left.",
+  cut_right: "Your left hand still went out of the picture. A little more to your right.",
+  feet: "I still can't see your feet. Step back a little more.",
+  tracking_arms: "I'm still losing your arms. Move them a little more slowly.",
+  tracking_legs: "I'm still losing your legs. Move a little more slowly.",
+};
+/** v0.150.0: the move not seen at all. */
+export const NOT_MOVED_ARMS_LINE = "I didn't see your arms go up.";
+export const NOT_MOVED_LEG_LINE = "I didn't see your leg move.";
+/** v0.150.0: still not measurable after the tries: what she can't measure, said plainly (never "All set"). */
+export const LIMIT_LINES: Partial<Record<SetupProblem, string>> = {
+  cut_top: "I still can't see your hands at the top, so I'll measure your arm lifts as far up as I can see.",
+  cut_left: "I still can't see your right hand when it goes out, so I'll measure as far as I can see.",
+  cut_right: "I still can't see your left hand when it goes out, so I'll measure as far as I can see.",
+  feet: "I still can't see your feet properly, so your leg exercises may not count well.",
+  tracking_arms: "I'm still having trouble following your arms, so some lifts may not count.",
+  tracking_legs: "I'm still having trouble following your legs, so some leg exercises may not count.",
+  no_sweep: "Let's go on, and I'll watch your arms as we go.",
+  no_legs: "Let's go on, and I'll watch your legs as we go.",
+};
+export function limitLine(p: SetupProblem | undefined): string {
+  return (p && LIMIT_LINES[p]) || "Let's go on, and I'll do what I can.";
+}
 
 export type SetupProblem = "not_seen" | "dark" | "backlight" | "clothing" | "feet" | "cut_top" | "cut_left" | "cut_right" | "no_sweep" | "tracking_arms" | "tracking_legs" | "no_legs";
 
@@ -176,7 +217,7 @@ export class SetupCheckGoal implements Goal {
   private q: ScanQuality;
   private ankles = { seen: 0, n: 0 };
   private glare: number[] = [];
-  private sweep = { up: false, wide: false, wideAt: 0, down: false, cut: null as SetupProblem | null };
+  private sweep = { up: false, upAt: 0, wide: false, wideAt: 0, down: false, cut: null as SetupProblem | null };
   private results: ScanSummary[] = [];
   private found: SetupProblem[] = [];
   private tries = 0;
@@ -186,6 +227,7 @@ export class SetupCheckGoal implements Goal {
   /** v0.146.0: when the check first spoke (the time limit runs from here), and whether the movement part was judged. */
   private spokeAt: number | null = null;
   private swept = false;
+  private lastFix: SetupProblem | null = null;
   private bodies: BodyReading[] = [];
   private quietPassed = false;
   private changedWhy: string | null = null;
@@ -206,6 +248,7 @@ export class SetupCheckGoal implements Goal {
 
   /** Something about the room to say first (the AI look's remark). Taken only before the body is checked. */
   remark(text: string): boolean {
+    if (this.tune.simple) return false; // v0.150.0: no look round the room
     if ((this.phase !== "quiet" && this.phase !== "env" && this.phase !== "ask_look") || this.tries || !text.trim()) return false;
     if (!this.remarks.includes(text)) this.remarks.push(text);
     return true;
@@ -223,7 +266,7 @@ export class SetupCheckGoal implements Goal {
     // from the check's first line (the wait for the look is silent and has its own limit, ENV_WAIT_MS), and a sweep that
     // has been asked is never cut (it was only asked with SWEEP_ROOM_MS left).
     const used = this.spokeAt === null ? 0 : s.t - this.spokeAt;
-    if (this.phase !== "done" && this.phase !== "closing" && this.phase !== "ask_sweep" && this.phase !== "sweep"
+    if (!this.tune.simple && this.phase !== "done" && this.phase !== "closing" && this.phase !== "ask_sweep" && this.phase !== "sweep"
       && used >= this.tune.budgetMs - CLOSE_RESERVE_MS) {
       this.outOfTime = true;
       this.close(s.t, move);
@@ -266,6 +309,15 @@ export class SetupCheckGoal implements Goal {
       }
       // falls through
       case "env": {
+        // v0.150.0: the simple calibration: the placement saw the whole body; straight to the one movement.
+        // (From the quiet check, a changed scene: the movement too.)
+        if (this.tune.simple) {
+          if (!this.sweeps) { this.phase = "done"; this.quietPassed = true; break; }
+          this.phase = "ask_sweep";
+          if (s.held) break;
+          this.askSweep(s.t, move);
+          break;
+        }
         // The room first: wait for the AI look that is still out, then say its remark (one at a time, voice quiet).
         // (From the quiet check, the phase is already ask_look: the look has had its time.)
         if (this.phase === "env") {
@@ -320,8 +372,9 @@ export class SetupCheckGoal implements Goal {
       }
       case "ask_sweep": {
         if (s.held) break;
+        if (this.tune.simple) { this.askSweep(s.t, move); break; }
         this.askedAt = s.t; this.phase = "sweep"; this.stepAt = -1;
-        this.sweep = { up: false, wide: false, wideAt: 0, down: false, cut: null };
+        this.sweep = { up: false, upAt: 0, wide: false, wideAt: 0, down: false, cut: null };
         this.lifted = { left: false, right: false };
         this.track = this.tune.tracking && this.limb ? new TrackCheck(this.limb) : null;
         const again = this.part === "sweep" && this.tries;
@@ -337,7 +390,9 @@ export class SetupCheckGoal implements Goal {
         if (f) { if (this.limb === "legs") this.watchLegs(f); else this.watchSweep(f, s.t); }
         const legs = this.limb === "legs";
         // The arms: up and out, then back down (or SETTLE_MS after out wide): a hand cut off at full stretch still counts.
-        const back = legs ? this.lifted.left && this.lifted.right
+        const back = this.tune.simple
+          ? (legs ? this.lifted.left || this.lifted.right : this.sweep.up && (this.sweep.down || s.t - this.sweep.upAt >= SETTLE_MS))
+          : legs ? this.lifted.left && this.lifted.right
           : this.sweep.up && this.sweep.wide && (this.sweep.down || s.t - this.sweep.wideAt >= SETTLE_MS);
         if (this.sweep.cut || back || s.t - this.stepAt >= SWEEP_MAX_MS) {
           const v = this.track?.verdict() ?? null;
@@ -352,7 +407,8 @@ export class SetupCheckGoal implements Goal {
       }
       case "fix": {
         // After the fix's line: a while to fix it, placed again and the voice quiet, then that part once more.
-        if (s.t - this.stepAt >= FIX_MS && s.placed !== false && !s.voice.busy) this.phase = this.part === "look" ? "ask_look" : "ask_sweep";
+        const wait = this.tune.simple ? SIMPLE_FIX_MS : FIX_MS;
+        if (s.t - this.stepAt >= wait && s.placed !== false && !s.voice.busy) this.phase = this.part === "look" ? "ask_look" : "ask_sweep";
         break;
       }
       case "closing": {
@@ -369,6 +425,27 @@ export class SetupCheckGoal implements Goal {
   private after(part: Part, problems: SetupProblem[], t: number, move: CoachMove) {
     this.part = part;
     this.lastProblems = problems;
+    if (this.tune.simple) {
+      for (const p of problems) if (!this.found.includes(p)) this.found.push(p);
+      if (!problems.length) { this.close(t, move); return; }
+      if (this.tries < this.tune.retries) {
+        this.tries++;
+        this.phase = "fix"; this.stepAt = t;
+        const p = problems[0];
+        const legs = this.limb === "legs";
+        // The fix and "try again" in one line; the move is asked again after it (MOVE_AGAIN_*).
+        const again = this.tries > 1 && this.found.length && this.lastFix === p;
+        const text = p === "no_sweep" ? (again ? (this.tries > 2 ? "I haven't seen your arms go up yet." : "I still didn't see your arms go up.") : NOT_MOVED_ARMS_LINE)
+          : p === "no_legs" ? (again ? (this.tries > 2 ? "I haven't seen your leg move yet." : "I still didn't see your leg move.") : NOT_MOVED_LEG_LINE)
+          : again && this.tries > 2 && FIX_LINES[p] ? `Still not quite. ${FIX_LINES[p]}`
+          : (again && STILL_LINES[p]) || FIX_LINES[p] || (legs ? NOT_MOVED_LEG_LINE : NOT_MOVED_ARMS_LINE);
+        this.lastFix = p;
+        move.say = { text, source: "system", kind: `setup_fix_${p}`, maxWaitMs: CLOSE_WAIT_MS };
+        return;
+      }
+      this.close(t, move);
+      return;
+    }
     const fixable = problems.filter((p) => FIX_LINES[p]);
     for (const p of problems) if (!this.found.includes(p)) this.found.push(p);
     // v0.142.0 (R13; the replay: "Step back a little…" asked with 4 s left, then "I'll do my best", and the check ran
@@ -389,7 +466,23 @@ export class SetupCheckGoal implements Goal {
   private close(t: number, move: CoachMove) {
     this.phase = "closing"; this.finishedAt = t;
     // v0.141.0 (the whole-start replay: "All set" dropped behind the sweep's own line, the check ended in silence).
-    move.say = { text: this.caveats().length ? CAVEAT_LINE : DONE_LINE, source: "system", kind: "setup_done", maxWaitMs: CLOSE_WAIT_MS };
+    const left = this.caveats();
+    const text = this.tune.simple ? (left.length ? limitLine(left[0]) : CLEAR_LINE) : left.length ? CAVEAT_LINE : DONE_LINE;
+    move.say = { text, source: "system", kind: "setup_done", maxWaitMs: CLOSE_WAIT_MS };
+  }
+
+  /** v0.150.0: the simple calibration's one movement, asked (again after a fix). */
+  private askSweep(t: number, move: CoachMove) {
+    this.askedAt = t; this.phase = "sweep"; this.stepAt = -1;
+    this.sweep = { up: false, upAt: 0, wide: false, wideAt: 0, down: false, cut: null };
+    this.lifted = { left: false, right: false };
+    this.track = this.tune.tracking && this.limb ? new TrackCheck(this.limb) : null;
+    const legs = this.limb === "legs";
+    const pre = MOVE_TRY_PREFIX[Math.min(this.tries, MOVE_TRY_PREFIX.length) - 1];
+    const text = this.tries ? `${pre}: ${legs ? "one leg, then lower it." : "both arms up high, then lower them."}`
+      : legs ? (this.o.standing ? MOVE_LEG_STANDING_LINE : MOVE_LEG_SEATED_LINE) : MOVE_ARMS_LINE;
+    this.part = "sweep";
+    move.say = this.line(text, legs ? "setup_legs" : "setup_sweep", ["sweep"]);
   }
 
   private lookProblems(sum: ScanSummary): SetupProblem[] {
@@ -450,11 +543,13 @@ export class SetupCheckGoal implements Goal {
       if (edge && reaching && !this.sweep.cut) this.sweep.cut = edge;
     }
     const wr = ["left_wrist", "right_wrist"].map((k) => lm[k]).filter((p): p is NonNullable<typeof p> => !!p && (p.score ?? 1) >= SEEN);
-    if (wr.length === 2 && wr.every((p) => p.y < topY)) this.sweep.up = true;
+    if (!this.sweep.up && wr.length === 2 && wr.every((p) => p.y < topY)) { this.sweep.up = true; this.sweep.upAt = t; }
     if (!this.sweep.wide && wr.length === 2 && wr.every((p) => Math.abs(p.x - mid) > sw * 1.3 && p.y < Math.max(ls.y, rs.y) + sw * 0.5)) {
       this.sweep.wide = true; this.sweep.wideAt = t;
     }
     if (this.sweep.wide && wr.length === 2 && wr.every((p) => p.y > Math.max(ls.y, rs.y) + sw * 0.3 && Math.abs(p.x - mid) < sw * 1.2)) this.sweep.down = true;
+    // v0.150.0: the simple move is up and back down (no out wide): down is the hands below the shoulders again.
+    if (this.tune.simple && this.sweep.up && wr.length === 2 && wr.every((p) => p.y > Math.max(ls.y, rs.y) + sw * 0.3)) this.sweep.down = true;
   }
 
   /** The problems still there at the end (the last try's), for the physio. */
@@ -494,7 +589,9 @@ export class SetupCheckGoal implements Goal {
   caption(): string {
     return this.phase === "quiet" ? "Checking I can see you"
       : this.phase === "env" ? "Checking your space"
-      : this.phase === "sweep" || this.phase === "ask_sweep" ? (this.limb === "legs" ? "Lift one foot, then the other" : "Reach up high, then out wide")
+      : this.phase === "sweep" || this.phase === "ask_sweep"
+        ? (this.tune.simple ? (this.limb === "legs" ? "Straighten one leg, then lower it" : "Raise both arms up high, then lower them")
+          : this.limb === "legs" ? "Lift one foot, then the other" : "Reach up high, then out wide")
       : this.phase === "fix" ? "Let's fix that, then check again" : "Checking I can see you";
   }
 

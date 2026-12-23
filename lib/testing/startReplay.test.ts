@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { loadRecording } from "./loadRecording";
 import { replayStart, startCheck, transcript, type StartReplay } from "./startReplay";
 import { scanGroupOf, scanKeyOf } from "@/lib/session/scanPlan";
-import { CHANGED_LINE, DONE_LINE, FIX_LINES, SWEEP_LINE } from "@/lib/conductor/goals/setupCheck";
+import { CHANGED_LINE, CLEAR_LINE, DONE_LINE, FIX_LINES, MOVE_ARMS_LINE, SWEEP_LINE } from "@/lib/conductor/goals/setupCheck";
+import { setFullBody } from "@/lib/positioning/positionCoach";
 import { CHECK_RULE, SPEC_RULES, ruleOf, specRule } from "./specRules";
 
 // v0.141.0: the whole start of each exercise replayed from the saved recordings (lib/testing/startReplay.ts) and judged
@@ -114,6 +115,36 @@ describe.skipIf(!files.length)("the whole start over the saved recordings", () =
   it("a patient who sweeps is all set on most recordings", () => {
     console.log(`\nsweeping: ${allSet} of ${sweepRuns} checks all set`);
     expect(allSet).toBeGreaterThanOrEqual(Math.ceil(sweepRuns * 0.8));
+  });
+
+  // v0.150.0 (the owner: "simplify it"): the calibration in two steps: placed only with the whole body in the picture
+  // (head to feet, every measurement point seen), then one movement, kept in the picture, fixed and tried up to three
+  // times. Each first arm start again, with a patient who raises their arms when asked.
+  const calib = { runs: 0, placed: 0, clear: 0, secs: [] as number[] };
+  it.each(armFirsts)("calibration: %s", (f) => {
+    setFullBody(true);
+    try {
+      const r = replayStart(loadRecording(join(DIR, f)), { setupCheck: true, sweep: true, tune: { simple: true, retries: 3 } });
+      calib.runs++;
+      if (r.placedAt === null) return; // the whole body never in the picture: never placed (as it should be)
+      calib.placed++;
+      const lines = r.timeline.events.filter((e) => e.kind === "say" && e.source === "system").map((e) => (e as { text: string; t: number }));
+      const done = r.start.find((e) => e.kind === "check_done");
+      expect(lines.map((l) => l.text).join(" ")).not.toMatch(/All set|do my best|curtains|light in front/);
+      if (!done || done.kind !== "check_done") return;
+      if (lines.some((l) => l.text === CLEAR_LINE)) {
+        calib.clear++;
+        expect(done.caveats).toEqual([]);
+        const first = lines.find((l) => l.text === MOVE_ARMS_LINE);
+        if (first && !lines.some((l) => /^Try again|^One more|^Last try/.test(l.text))) calib.secs.push((done.t - first.t) / 1000);
+      }
+    } finally { setFullBody(false); }
+  }, 120000);
+
+  it("calibration: the screen turns green only with the whole body; a clean movement is through in 15 s or less", () => {
+    const max = calib.secs.length ? Math.max(...calib.secs) : 0;
+    console.log(`\ncalibration: ${calib.placed} of ${calib.runs} placed with the whole body in view; ${calib.clear} of them clear; clean movement ${max.toFixed(1)} s at most`);
+    expect(max).toBeLessThanOrEqual(15);
   });
 
   it("a returning patient in the same scene is checked quietly on most recordings", () => {

@@ -3589,3 +3589,26 @@ mismatched. She does not have to speak all the time as it can get annoying."
   `ALWAYS_SAY`). Both arms (or legs) up on a one-side exercise is named as it is held (kind "otherUp": "Just your left
   arm. Rest your right arm down.", every 5 s while it lasts); before, only the rep's failure at the hold's end spoke.
 - SessionRunner: these play over a hold (`whileHeld`, any phase for a wrong-way lift: it won't count however it ends).
+
+## v0.150.0: calibration in two steps (the owner: "simplify it and explain to me what you're proposing")
+
+- The objective (the owner): every body part the protocol needs is in the picture, and stays there and on the body as the
+  patient moves, so the exercises can be measured with confidence. Before, the screen turned green with only the first
+  exercise's joints in view (stepping back was enough), and the set-up check noticed "hands cut off at the top" and then
+  said "I'll do my best" and went on (a 30 s limit, a fix asked only with 13 s left).
+- Step 1, getting into position (`CALIBRATION.fullBody`, the Coach Lab's `fullBodyOn`, default on; positionCoach.ts):
+  every exercise is placed with the whole body, head to feet, and every measurement point seen (`fullBodyPoints`: head,
+  hips, knees, feet, and facing the camera the other arm); placement.ts's `missingPoints` holds it, and Leena names the
+  part ("I can't see your feet. Move back a little, or tilt the camera, until I can."). On the camera, a checklist
+  (`bodyParts`, `PartChips`): Head, Hands, Hips, Knees, Feet, each green once seen.
+- Step 2, one movement (setupCheck.ts `tune.simple`): "Raise both arms up high, then lower them." (a leg position:
+  "Straighten one leg out in front of you, then lower it."). A hand out of the picture, the points leaving the body, or no
+  movement: the fix in one line, then "Try again: …", up to `calibTries` (3) times, the wording changed each time (the
+  voice drops a line said word for word again: `STILL_LINES`, "Still not quite."), no time limit. Clean: "Good, I can see
+  you clearly." Not after the tries: `limitLine`, what she can't measure ("I still can't see your hands at the top, so I'll
+  measure your arm lifts as far up as I can see."). No look at the room, light or clothing; no "All set".
+- The movement is asked once per session for each limb (`calibMovedRef`): a later position only needs the whole body in
+  the picture. A returning patient in the same scene is still checked quietly.
+- The replay's calibration pass (startReplay.test.ts): only 5 of the 35 first arm starts had the whole body in view, so
+  most past set-ups (head to hips) will now be asked to step back or tilt the camera; those 5 went through clean, the
+  movement in 9.9 s at most.
