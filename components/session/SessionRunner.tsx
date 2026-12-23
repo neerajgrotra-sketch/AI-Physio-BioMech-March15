@@ -145,6 +145,7 @@ import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
 import { COACH, COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor, setCoach } from "@/lib/coach/leena";
 import { Nudger } from "@/lib/coach/nudge";
 import { applyTuning } from "@/lib/coach/tuning";
+import { setFullBody } from "@/lib/positioning/positionCoach";
 import { cameraWords, fallbackGreeting, greetingOk, greetingPrompt, openingPoint } from "@/lib/coach/opening";
 import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog, resetVariety, setVoiceGender } from "@/lib/voice/voice";
 import { allVariantLines } from "@/lib/voice/lineVariants";
@@ -742,6 +743,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   coachRef.current = coach;
   // v0.130.0: the Coach Lab's "How Leena coaches" numbers, read live by the coaching modules (lib/coach/tuning.ts).
   applyTuning(coach);
+  // v0.150.0: calibration step 1, the whole body in the picture (lib/positioning/positionCoach.ts CALIBRATION).
+  setFullBody(coach.fullBodyOn);
   useEffect(() => {
     repCoachRef.current.configure({
       stallMs: coach.stallSeconds * 1000,
@@ -2040,6 +2043,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [framingIntelligence.prerequisiteResult]);
 
+  /** v0.150.0: the limbs the calibration's movement has already checked this session. */
+  const calibMovedRef = useRef<Set<"arms" | "legs">>(new Set());
   // The body scan, once per body group (v0.31.0): when the patient is placed for the group's first exercise (arm
   // exercises: during the one quick check instead), and again after a long time away or a poor scan.
   useEffect(() => {
@@ -2063,8 +2068,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         // v0.143.0 (docs/SESSION_SPEC.md R13): the same position as last time, where its check passed: checked quietly.
         known: coach.setupQuietOn && !capture ? knownScene(lastSetup, p.station) : null,
         tune: { sweep: coach.setupSweepOn, legs: coach.setupLegsOn, tracking: coach.setupTrackingOn, feet: coach.setupFeetOn, light: coach.setupLightOn, clothing: coach.setupClothingOn,
-          clothingScore: coach.setupClothingScore, retries: coach.setupRetries, budgetMs: coach.setupBudgetSeconds * 1000 },
+          clothingScore: coach.setupClothingScore, retries: coach.fullBodyOn ? coach.calibTries : coach.setupRetries, budgetMs: coach.setupBudgetSeconds * 1000,
+          // v0.150.0: the simple calibration (whole body placed, then one movement, tried until clean). The movement is
+          // asked once per session for each limb: a later position only checks the body is in the picture (placement).
+          ...(coach.fullBodyOn ? {
+            simple: true,
+            ...(g === "upper" ? { sweep: coach.setupSweepOn && !calibMovedRef.current.has("arms") } : { legs: coach.setupLegsOn && !calibMovedRef.current.has("legs") }),
+          } : {}) },
       });
+      if (coach.fullBodyOn) calibMovedRef.current.add(g === "upper" ? "arms" : "legs");
       writeDebugLog("info", "SETUP CHECK", `started: ${key} (${g}), exercise ${sessionQueue.queueIndex + 1}`);
       conductorRef.current.open(scanGoalRef.current);
       return;

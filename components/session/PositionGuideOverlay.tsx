@@ -158,6 +158,7 @@ export default function PositionGuideOverlay({ guide, textInPanel = false, onSit
       </svg>
 
       <RaiseBadge guide={guide} onSitTap={onSitTap} />
+      <PartChips guide={guide} />
 
       {/* Direction badge (icon only) when the words are in the coach panel. */}
       {textInPanel && arrow && arrow !== "left" && arrow !== "right" && (
@@ -230,6 +231,7 @@ function LookingOverlay({ guide, onSitTap }: { guide: PositionGuide; onSitTap?: 
         {sitButtonSvg(guide, W, H, onSitTap)}
       </svg>
       <RaiseBadge guide={guide} onSitTap={onSitTap} />
+      <PartChips guide={guide} />
     </div>
   );
 }
@@ -238,6 +240,25 @@ function LookingOverlay({ guide, onSitTap }: { guide: PositionGuide; onSitTap?: 
  * v0.35.0 (the owner: the on-screen buttons tested poorly): the stand question is answered by raising a hand. A large
  * badge at the top of the camera says so, and its ring fills while a hand is held up (a click or touch fills it too).
  */
+/** v0.150.0: the body-part checklist: each part turns green once the camera sees it clearly. */
+function PartChips({ guide }: { guide: PositionGuide }) {
+  if (!guide.parts) return null;
+  return (
+    <div aria-label="Body parts in view" style={{
+      position: "absolute", left: "50%", bottom: 12, transform: "translateX(-50%)", display: "flex", gap: 6,
+      flexWrap: "wrap", justifyContent: "center", maxWidth: "94%",
+    }}>
+      {guide.parts.map((p) => (
+        <div key={p.label} style={{
+          padding: "5px 10px", borderRadius: 999, fontSize: 14, fontWeight: 700, color: "#fff",
+          background: p.seen ? "rgba(46,160,67,0.85)" : "rgba(8,17,31,0.72)",
+          border: `2px solid ${p.seen ? "#3fb950" : "#f0b429"}`,
+        }}>{p.seen ? "✓" : "○"} {p.label}</div>
+      ))}
+    </div>
+  );
+}
+
 function RaiseBadge({ guide, onSitTap }: { guide: PositionGuide; onSitTap?: () => void }) {
   if (!guide.raise) return null;
   const p = guide.raise.progress, R = 22, C = 2 * Math.PI * R;
