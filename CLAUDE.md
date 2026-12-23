@@ -3612,3 +3612,14 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - The replay's calibration pass (startReplay.test.ts): only 5 of the 35 first arm starts had the whole body in view, so
   most past set-ups (head to hips) will now be asked to step back or tilt the camera; those 5 went through clean, the
   movement in 9.9 s at most.
+
+## v0.151.0: Leena shows the movement when the patient waits (the run on 2026-12-23)
+
+- Both Arms Raise: the patient waited 90 s for Leena to show the movement; she kept saying "lift both arms" (and the
+  brain's "Let me show you once more") with her figure still. It moved only when the patient got up and walked out of
+  view. The first showing was skipped (done 6 times before, `demoDue`), so the figure waits IDLE_BEFORE_REPEAT_S (8 s) and
+  then demonstrates; but the wait is held while the patient moves, and "moves" was any change over 1.5° between frames
+  (repCoach `lastActivityMs`): the tracking's wobble with the arms at rest (18-31°, start line 38°) held it the whole time.
+- lib/coaching/demoHold.ts `demoHeldByMovement`: a movement holds the demonstration only while it is a real try (an arm at
+  DEMO_HOLD_SHARE, 85%, of the start line or past it), or a wrong arm or wrong way being corrected.
+- The brain's demonstrate_again now shows it in full even when the first showing was skipped (`demoSkipRef.skip = false`).

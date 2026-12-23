@@ -145,6 +145,7 @@ import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
 import { COACH, COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor, setCoach } from "@/lib/coach/leena";
 import { Nudger } from "@/lib/coach/nudge";
 import { applyTuning } from "@/lib/coach/tuning";
+import { demoHeldByMovement } from "@/lib/coaching/demoHold";
 import { setFullBody } from "@/lib/positioning/positionCoach";
 import { cameraWords, fallbackGreeting, greetingOk, greetingPrompt, openingPoint } from "@/lib/coach/opening";
 import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog, resetVariety, setVoiceGender } from "@/lib/voice/voice";
@@ -2443,6 +2444,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         planTrackRef.current.adapt(a, now);
         say("ai");
         // The guide shows the movement again from the start of its demonstration.
+        // v0.151.0: in full, even for an exercise whose first showing was skipped (done before): the brain's
+        // "Let me show you once more" was said with the figure still.
+        demoSkipRef.current.skip = false;
         narratorRef.current.reset();
         ghostReadyStartRef.current = performance.now() - (ghostRepCountRef.current === 0 ? 0 : BETWEEN_REPS_REST_S * 1000);
         break;
@@ -4503,7 +4507,10 @@ The app does not record pain or symptoms: never state that pain was or was not r
             const s0 = (performance.now() - ghostReadyStartRef.current) / 1000 + demoLead();
             const recentlyActive = snapNow - repCoachRef.current.lastActivityMs < 3000;
             const firstShowing = s0 < lead;
-            if ((recentlyActive && !firstShowing) || repCoachRef.current.wrongArmNow || repCoachRef.current.wrongWayNow) {
+            // v0.151.0: only a real try holds it (lib/coaching/demoHold.ts), not the tracking's wobble at rest.
+            if (demoHeldByMovement({ recentlyActive, firstShowing, metric: ghostActiveMetricRef.current,
+              startThreshold: ghostPrescriptionRef.current?.startThreshold,
+              wrongArm: repCoachRef.current.wrongArmNow, wrongWay: repCoachRef.current.wrongWayNow })) {
               ghostReadyStartRef.current = performance.now() - lead * 1000;
             }
             // v0.44.4 (run A-6853436F): the first showing waits until Leena has finished speaking (the end of the
