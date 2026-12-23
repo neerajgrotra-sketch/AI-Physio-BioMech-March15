@@ -3574,3 +3574,18 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - "Sit back a little, so I can see your right hand." (said to a patient standing) is "Move back a little, …".
 - The End button, the end dialog's choices and the stop button are logged (SESSION): the last two runs ended as
   "Finish now" with nothing in the log to say how.
+
+## v0.149.0: a wrong movement held is named, and named again (the owner, after the run on 2026-12-22)
+
+- "In the one arm raise, user lifts both arms or does wrong exercise … and keep holding it in a wrong position, leena
+  keeps waiting." In the run: Arm Out lifted in front to 170° at 215 s; the playbook had wrong_move in charge in 0.3 s,
+  the rep coach had its line ready 0.7 s later, and the nudge dropped it ("none" while holding, nudge.ts). The rep coach
+  had already marked it said (pathCued) so it never came again that lift: 11 s of silence, then the rep failed and a
+  generic tip.
+- nudge.ts: the wrong movement itself (`WRONG_MOVE_TAGS`: wrongArm, wrongWay, plane, otherUp, held) is named even in a
+  hold; a bent elbow or a lean still waits. A line the nudge holds back is `retract`ed (repCoach.ts) and may come again.
+- repCoach.ts: a wrong-way lift still held is reminded every HELD_REMIND_MS (5 s), at most HELD_REMINDERS (2) a lift,
+  shorter (`heldPathLine`: "Out to the side, please. Lower your arm and start again."), always in words (kind "held",
+  `ALWAYS_SAY`). Both arms (or legs) up on a one-side exercise is named as it is held (kind "otherUp": "Just your left
+  arm. Rest your right arm down.", every 5 s while it lasts); before, only the rep's failure at the hold's end spoke.
+- SessionRunner: these play over a hold (`whileHeld`, any phase for a wrong-way lift: it won't count however it ends).

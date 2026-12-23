@@ -71,13 +71,14 @@ describe("RepCoach", () => {
     expect(said[0][1]).toBe("Keep your arm straight.");
   });
 
-  it("a lift that went up out to the side: says so once, asks for a fresh forward lift, then waits", () => {
+  it("a lift that went up out to the side: says so, asks for a fresh forward lift; held there, a short reminder (v0.149.0)", () => {
     const c = new RepCoach();
     const said = run(c, [
       ...repeat({ phase: "lifting", metric: 90, wrongPath: true, wrongPlane: true }, 10),
       ...repeat({ phase: "top", metric: 120, wrongPath: true, wrongPlane: false }, 60),
     ]);
-    expect(said.map((s) => s[1])).toEqual(["That's out to the side. Lower your arm, and lift it forward, in front of you."]);
+    expect(said.map((s) => s[1])).toEqual(["That's out to the side. Lower your arm, and lift it forward, in front of you.",
+      "In front of you, please. Lower your arm and start again."]);
     // The next lift, forward: nothing about the side.
     const next = run(c, [...repeat({ phase: "ready", metric: 20 }, 5), ...repeat({ phase: "lifting", metric: 80 }, 10)], 7000);
     expect(next.some((s) => s[1].includes("side"))).toBe(false);
@@ -213,13 +214,14 @@ describe("RepCoach: the wrong arm", () => {
     expect(run(c, repeat({ phase: "ready", metric: 45, oppositeMetric: 52, ...right }, 40))).toEqual([]);
   });
 
-  it("both arms up is not called the wrong arm (the rep logic fails it as isolation)", () => {
+  it("both arms up is not called the wrong arm; v0.149.0: it is named as both up (\"Just your right arm\")", () => {
     const c = new RepCoach();
     const said = run(c, [
       ...repeat({ phase: "ready", metric: 20, oppositeMetric: 20, ...right }, 20),
       ...repeat({ phase: "lifting", metric: 100, oppositeMetric: 100, ...right }, 12),
     ]);
-    expect(said.map((s) => s[1]).some((t) => t.includes("your left arm"))).toBe(false);
+    expect(said.map((s) => s[1]).some((t) => t.includes("That's your left arm"))).toBe(false);
+    expect(said.map((s) => s[1])).toContain("Just your right arm. Rest your left arm down.");
   });
 });
 
