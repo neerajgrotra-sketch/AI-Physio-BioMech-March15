@@ -1,0 +1,90 @@
+# Adding an exercise: today, and the streamlined process
+
+Written 2026-12-23, after the investors asked for new exercises (boxing with alternating hands to show speed, push-ups
+against a wall) and the owner asked to "review the whole exercise creation process and streamline it".
+
+## Today
+
+The app knows five movements: forward arm raise (`shoulder_flexion`), arm out to the side (`shoulder_abduction`), knee
+straighten (`knee_extension`), sit to stand, and side bend. Each was added by hand, and each one touches:
+
+- **36 files.** Side bend, the newest, is referenced in 36 source files, from the angle it measures
+  (extractMovementFeatures.ts) through counting (movementInterpreter.ts), placement (positionCoach.ts, positioningSpec.ts),
+  the set-up check, the coach's words (announce.ts, repCoach.ts, struggle.ts), the guide figure (exampleCard.ts and seven
+  branches in SessionRunner.tsx), the review screens (angleSet.ts, clinicalDetail.ts, coachReadout.ts), the brief and
+  precautions, goals, mobility, the library, and the admin.
+- **112 checks on the exercise's name** (`startsWith("shoulder_abduction")`, `=== "sit_to_stand"`), spread over 26
+  files: 12 in sessionLedger.ts, 12 in SessionRunner.tsx, 10 in useInferenceLoop.ts. A new movement that one of them
+  misses does the wrong thing silently (the cause of several past bugs: Arm Out counted forward raises until v0.121.0).
+- **A hand-written database template** (a migration per exercise: names, reps, hold, thresholds, coaching strings,
+  camera position, coverage).
+- **A drawn guide figure**: a new branch in exampleCard.ts (644 lines) for how Leena's figure moves, and another in
+  SessionRunner for what drives it.
+- **Real recordings before it can be tested**: the replay tests run only on recorded sessions, so a new movement has
+  no test until someone has done it in front of the camera.
+
+The rulebook (lib/exercises/rulebook.ts, v0.122.0) was the start of a fix: one entry per movement saying how it is
+measured, counted and coached. Ten files read it so far; the other checks still work the movement out from its name.
+
+Every movement so far is the same kind: lift, hold, lower, counted. The investors' boxing is a new kind (speed:
+punches in a time, alternating hands), and single-leg balance would be another (held for time).
+
+## The streamlined process
+
+**One movement, one file.** `lib/exercises/movements/<name>.ts` holds everything the app needs to know about it:
+
+| Part | What it says |
+| --- | --- |
+| Names | The patient's name, the clinical name, the slugs for each side |
+| Camera | Facing or side on, seated or standing or either, what must be in view (feeds calibration step 1) |
+| Measure | A pure function from the body points to the angle (or distance) on each side |
+| Kind | `rep` (lift, hold, lower), `speed` (as many as you can in a time, alternating sides), `timed` (hold a position) |
+| Thresholds | Start, target and finish lines, hold, reps, rest: the defaults the template is made from |
+| Calibration move | What step 2 asks for ("Raise both arms up high…", "Punch forward with each hand…") |
+| Faults | How each is detected, whether it stops the rep counting, the words (the physio can edit the words) |
+| Guide figure | Leena's figure as key poses over time (rest, top, back), drawn by one shared figure, not a branch per movement |
+| Words | The announcement, the cues, the miss lines |
+| Review | What the physio's screens show and the normal ranges |
+
+**One registry.** `movementOf(slug)` returns the definition; the 112 name checks ask it instead (`def.camera.view`,
+`def.kind === "speed"`). Adding a movement is adding a file and one line to the registry.
+
+**The template from the file.** A script writes the database template (the migration) from the definition, so the
+two can't disagree.
+
+**A pretend patient for any movement.** A generator makes a body moving through the definition's key poses (clean,
+too low, wrong side, too fast, out of the picture), so every movement is tested by the replay from the day it is
+written, before any real recording. Real recordings are then added to the replay as they come.
+
+**One checklist test.** Every movement in the registry must have every part, play through the pretend patient with
+the right count, and pass the spec rules (R1-R17).
+
+## The order of work (one PR each)
+
+1. **The movement definition and registry**, with today's five movements moved onto it. The replay must give exactly
+   the same reps, misses and lines on all 103 recordings before and after.
+2. **The 112 name checks moved onto the registry**, a few files per PR, each with the replay unchanged.
+3. **One guide figure driven by key poses**, the five movements' figures redrawn from it and checked side by side.
+4. **The pretend patient** and the checklist test.
+5. **The template generated from the definition.**
+6. **New exercises, each one file plus its template:**
+   1. Wall push-up (side on, standing; elbow angle; the investors' request)
+   2. Boxing, alternating hands (facing, seated or standing; the `speed` kind: punches in 30 s, speed shown on screen; the
+      investors' request)
+   3. Mini squat (side on, standing; knee and hip angles, from sit to stand)
+   4. Heel raises (standing; ankle height, from calibration's heel lift)
+   5. Standing hip abduction, leg out to the side (facing, standing)
+   6. Seated marching, knee lifts (facing, seated)
+   7. Bicep curl (facing; elbow angle)
+   8. Single-leg balance (facing, standing; the `timed` kind)
+
+Each new exercise needs one short real session from the owner (done well, then with the common mistakes) before it is
+shown to anyone: the pretend patient proves the rules, a real body proves the tracking.
+
+**Left out for now:** neck turns, trunk rotation and shoulder rotation turn towards or away from the camera, which one
+camera measures poorly.
+
+## Shortcut for the investors
+
+If the investors need to see new exercises before steps 1-5 are done, the wall push-up and boxing can be built first
+the old way (about 30 files each), and moved onto the registry in step 2. That is faster now and slower overall.
