@@ -24,7 +24,8 @@ describe("v0.129.0 (run A-E8A38423, the owner: \"felt mismatched … she does no
 
   it("never while the patient holds the rep right, nor just after a counted rep", () => {
     const n = new Nudger();
-    expect(n.decide("plane", m(0, "holding"))).toBe("none");
+    // v0.149.0: the wrong movement itself is named even in a hold (a held wrong lift went unsaid for 11 s); finer points wait.
+    expect(n.decide("straight", m(0, "holding"))).toBe("none");
     expect(n.decide("wrongArm", m(1000, "ready", 1000 - AFTER_REP_MS + 1))).toBe("none");
     expect(n.shakeOnSaid("plane", m(2000, "holding"))).toBe(false);
     expect(n.decide("plane", m(3000))).toBe("shake");    // it was still said: no words for a while

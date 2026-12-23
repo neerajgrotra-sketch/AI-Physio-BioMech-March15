@@ -64,6 +64,10 @@ export const STALL_MS = 1500;          // no real progress for this long while l
 export const STALL_PROGRESS_DEG = 3;
 export const NEAR_TARGET_DEG = 5;      // within this of the target, don't say "higher"
 export const FORM_PERSIST_MS = 700;    // a form problem must last this long
+/** v0.149.0 (the run on 2026-12-22): a wrong movement still held this long after it was named is named again, shorter
+ *  (at most HELD_REMINDERS times a lift): she no longer waits in silence while it is held. */
+export const HELD_REMIND_MS = 5000;
+export const HELD_REMINDERS = 2;
 export const AGAIN_AFTER_MS = 2500;    // after the rep, at rest this long -> "And again." (1.5 s: always stale for a patient who goes straight on)
 // v0.16.1 (run A-30156354): "Now lower your arm slowly" used to follow every
 // rep and was heard as the arm reached rest. Now the coach looks:
@@ -87,9 +91,15 @@ export const WRONG_WAY_PERSIST_MS = 700;
 // isolation check; its history explains the v0.6.0 and v0.6.1 failures).
 export const WRONG_ARM_MAX_CALLS = 3;
 export const WRONG_ARM_BACKOFF_MS = 20000;
-const COOLDOWN_MS: Record<string, number> = { wrongWay: 4000, higher: 3500, straight: 5000, plane: 5000, better: 4000, wrongArm: 4000, slower: 20000, both: 4000 };
+const COOLDOWN_MS: Record<string, number> = { otherUp: 5000, wrongWay: 4000, higher: 3500, straight: 5000, plane: 5000, better: 4000, wrongArm: 4000, slower: 20000, both: 4000 };
 
 /** Adjustable from the Coach Lab (lib/coach/coachSettings.ts); defaults = the constants above. */
+/** v0.149.0: the reminder for a wrong-way lift still held. */
+export function heldPathLine(movement: RepCoachInput["movement"]): string {
+  return movement === "side" ? "Out to the side, please. Lower your arm and start again."
+    : "In front of you, please. Lower your arm and start again.";
+}
+
 export type RepCoachOptions = { stallMs?: number; wrongArmRiseDeg?: number; wrongArmPersistMs?: number; restTauMs?: number };
 
 /** The wrong-arm call in rotating wordings (the first is the original). Exported for preloading. */
@@ -162,6 +172,10 @@ export class RepCoach {
   private againForRep = -1;
   private planeCued = false; // "in front of you" was said during this lift
   private pathCued = false;  // "that went out to the side" was said for this lift
+  /** v0.149.0: the line just returned is about the lift's path (it won't count however it ends: safe to say over a hold). */
+  lastPath = false;
+  private reminded = 0;      // v0.149.0: reminders this lift of a wrong movement still held
+  private otherUpSince: number | null = null; // v0.149.0: both up on a one-arm exercise, since
   private pathRun = 0;       // v0.120.0: lifts in a row that went out to the side (called out)
   private wrongArmCalls = 0; // wrong-arm calls since the right arm last lifted
   private wrongArmSet = 0; // v0.120.0: wrong-arm calls in this set
@@ -249,11 +263,20 @@ export class RepCoach {
     return text;
   }
 
+  /** v0.149.0: the line just returned wasn't said (the nudge held it back): it may be returned again. */
+  retract(kind: string | null): void {
+    if (!kind) return;
+    delete this.lastSaid[kind];
+    if (kind === "held" && this.reminded > 0) this.reminded--;
+    if (kind === "plane") { this.pathCued = false; this.planeCued = false; if (this.pathRun > 0) this.pathRun--; }
+  }
+
   update(i: RepCoachInput): string | null {
     const now = i.nowMs;
     const dt = this.lastNow === null ? 0 : Math.max(0, Math.min(500, now - this.lastNow));
     this.lastNow = now;
     this.lastKind = null;
+    this.lastPath = false;
     // Any noticeable arm movement (either arm) counts as activity.
     const moved = (a: number | null | undefined, b: number | null) => a !== null && a !== undefined && b !== null && Math.abs(a - b) > 1.5;
     if (moved(i.metric, this.lastMetric) || moved(i.oppositeMetric, this.lastOpp)) this.lastActivityMs = now;
@@ -263,7 +286,7 @@ export class RepCoach {
       this.phase = i.phase;
       this.phaseSince = now;
       if (i.phase === "lifting") { this.best = null; this.wrongArmCalls = 0; }
-      if (i.phase === "ready") { this.planeCued = false; this.pathCued = false; }
+      if (i.phase === "ready") { this.planeCued = false; this.pathCued = false; this.reminded = 0; }
     }
     const active = i.phase === "lifting" || i.phase === "top" || i.phase === "holding";
 
@@ -288,8 +311,11 @@ export class RepCoach {
         if (rs.adopt !== null) this.oppRest = rs.adopt;
       }
       this.wrongArmSince = lifted && exerciseArmDown ? (this.wrongArmSince ?? now) : null;
+      // v0.149.0 (the owner: "in the one arm raise, user lifts both arms … leena keeps waiting"): both up.
+      this.otherUpSince = lifted && !exerciseArmDown && active ? (this.otherUpSince ?? now) : null;
     } else {
       this.wrongArmSince = null;
+      this.otherUpSince = null;
     }
     this.wrongArmNow = this.wrongArmSince !== null && now - this.wrongArmSince >= persist;
     if (!this.wrongArmNow) this.wrongArmEpisode = false;
@@ -311,6 +337,13 @@ export class RepCoach {
         ? `That's your ${other} leg. Rest it down and straighten your ${i.side} leg.`
         : this.wrongArmSet > 1 ? wrongArmMirrorLine(i.side as "right" | "left")
         : `That's your ${other} arm. Rest it down and lift your ${i.side} arm.`);
+    }
+
+    // v0.149.0: both arms (or legs) up on a one-side exercise: name the one that moves, as it is held, and again if
+    // it stays up (the rep would only fail at the hold's end, then a generic tip).
+    if (this.otherUpSince !== null && now - this.otherUpSince >= FORM_PERSIST_MS && this.can("otherUp", now)) {
+      const other = i.side === "right" ? "left" : "right";
+      return this.say("otherUp", now, leg ? `Just your ${i.side} leg. Rest your ${other} leg down.` : `Just your ${i.side} arm. Rest your ${other} arm down.`);
     }
 
     // A side bend leaning the other way (v0.55.1): never counts, so say so, like the wrong arm.
@@ -340,6 +373,13 @@ export class RepCoach {
     // call came 70 ms into a good lift that went on to count.
     this.pathSince = active && i.wrongPath ? (this.pathSince ?? now) : null;
     if (active && i.wrongPath) {
+      // v0.149.0: named, and still held: said again, shorter, every HELD_REMIND_MS (at most HELD_REMINDERS a lift).
+      const named = Math.max(this.lastSaid["plane"] ?? -Infinity, this.lastSaid["held"] ?? -Infinity);
+      if (this.pathCued && named > -Infinity && now - named >= HELD_REMIND_MS && this.reminded < HELD_REMINDERS) {
+        this.reminded++;
+        this.lastPath = true;
+        return this.say("held", now, heldPathLine(i.movement));
+      }
       if (!this.pathCued && now - (this.pathSince ?? now) >= FORM_PERSIST_MS) {
         this.pathCued = true;
         this.planeCued = false;
@@ -348,6 +388,7 @@ export class RepCoach {
         // it until a lift goes the right way (the brain is asked about a repeated fault).
         this.pathRun += 1;
         if (this.pathRun > 2) return null;
+        this.lastPath = true;
         if (this.pathRun === 2) return this.say("plane", now, pathAgainLine(i.movement, i.side));
         return this.say("plane", now, cueOf(i.movement, i.side, "pathFirst", "That's out to the side. Lower your arm, and lift it forward, in front of you."));
       }

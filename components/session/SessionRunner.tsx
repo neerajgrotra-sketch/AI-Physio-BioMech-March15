@@ -67,7 +67,7 @@ import { Conductor } from "@/lib/conductor/conductor";
 import { CalibrateGoal } from "@/lib/conductor/goals/calibrate";
 import { OpeningGoal, PLACED_LINE, RESUME_LINE as OPENING_RESUME_LINE } from "@/lib/conductor/goals/opening";
 import { ReentryGoal, NOBODY_LINE, NOBODY_RETRY } from "@/lib/conductor/goals/reentry";
-import { SetVoice, setEventLine, repCueOf, DEFAULT_SOURCE, type RepPhase, type SetKind } from "@/lib/conductor/setVoice";
+import { SetVoice, setEventLine, repCueOf, DEFAULT_SOURCE, ANY_PHASE, type RepPhase, type SetKind } from "@/lib/conductor/setVoice";
 import { bindSetVoice, sayInSet } from "@/lib/voice/setChannel";
 import { skipLine, retryLine, SPACE_LINE, type SeeEvent } from "@/lib/session/seeWatch";
 import { stuckRecord, type Explain } from "@/lib/session/stuckExplain";
@@ -4453,7 +4453,9 @@ The app does not record pain or symptoms: never state that pain was or was not r
         if (line && pushing) writeDebugLog("info", "STRUGGLE", `Not said (struggling): "${line}"`);
         if (line && !pushing) {
           const k = repCoachRef.current.lastKind;
-          const src = k === "wrongArm" || k === "wrongWay" || k === "plane" ? "correction" : "coach";
+          const src = k === "wrongArm" || k === "wrongWay" || k === "plane" || k === "otherUp" || k === "held" ? "correction" : "coach";
+          // v0.149.0: a wrong movement held is named over the hold (not cut by "the hold started").
+          const whileHeld = k === "plane" || k === "otherUp" || k === "held";
           // v0.108.3: a wrong-arm (or wrong-way) correction is over once the wrong limb is no longer moving.
           const over = k === "wrongArm" || k === "wrongWay" ? (m: { wrongLimb?: boolean }) => m.wrongLimb === false : undefined;
           // v0.129.0 (lib/coach/nudge.ts): the same fault again soon after she named it: a head shake alone, no words.
@@ -4461,7 +4463,11 @@ The app does not record pain or symptoms: never state that pain was or was not r
           const exNow = sessionQueue.getActiveQueueIndex();
           if (nd.ex !== exNow) { nd.ex = exNow; nd.n.reset(); }
           const how = nd.n.decide(k ?? "", { now: Date.now(), phase: ghostPhaseInfRef.current ?? "ready", countedAt: setVoiceRef.current.countedAt() });
-          if (how === "say") sayInSet({ ...repCueOf(k), text: line, source: src, tag: k ?? undefined, over }, { source: src, text: line });
+          // A lift that went the wrong way won't count however it ends: said even while the hold runs.
+          const cue = repCueOf(k);
+          if (how === "say") sayInSet({ ...cue, ...(repCoachRef.current.lastPath || k === "otherUp" ? { phases: ANY_PHASE } : {}), text: line, source: src, tag: k ?? undefined, over, whileHeld }, { source: src, text: line });
+          // v0.149.0 (the run on 2026-12-22: held back as the hold ran, it was never said for that lift): may come again.
+          else if (how === "none") repCoachRef.current.retract(k);
           else if (how === "shake") {
             noStartRef.current = performance.now();
             writeDebugLog("info", "GESTURE", `Shook her head, no words (${k}: said a moment ago): "${line}"`);

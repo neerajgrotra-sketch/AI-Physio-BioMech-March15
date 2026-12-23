@@ -269,7 +269,7 @@ export class SetVoice {
 /** The rep coach's cue kinds (lib/coaching/repCoach.ts) as set lines: what they are and the moments they are for. */
 export function repCueOf(k: string | null): { kind: SetKind; phases?: readonly RepPhase[] } {
   switch (k) {
-    case "wrongArm": case "wrongWay": return { kind: "correction" };
+    case "wrongArm": case "wrongWay": case "otherUp": case "held": return { kind: "correction" };
     // v0.108.1 (round 6: "Bring your arm in front of you" cut the count of a rep that then counted): a form fault isn't
     // said while the hold is still running inside its grace (phase holding; the rep may yet count). Once the hold
     // pauses for it the phase is top, and it is said.
