@@ -3623,3 +3623,17 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - lib/coaching/demoHold.ts `demoHeldByMovement`: a movement holds the demonstration only while it is a real try (an arm at
   DEMO_HOLD_SHARE, 85%, of the start line or past it), or a wrong arm or wrong way being corrected.
 - The brain's demonstrate_again now shows it in full even when the first showing was skipped (`demoSkipRef.skip = false`).
+
+## v0.152.0: side-on legs, and the wrong number of limbs named (the full run on 2026-12-24)
+
+- Sit to Stand (side on): "I can't see your knees and your feet" for two minutes with the patient in full view, and the
+  session ended there. v0.150.0's whole-body rule asked for both knees and both feet; side on, the far leg is hidden
+  behind the near one. `missingPoints(…, sideOn)` and `bodyParts(…, sideOn)`: side on, a pair (hips, knees, feet) is
+  seen when either of its points is (placement.ts passes `setup.view === "side"`).
+- Both-sides exercises lifted with one limb: "Lift both arms together." was proposed every time and dropped ("its
+  moment passed": a cue only in lifting and top, and the one arm was seen once the hold started). Kind "both" is now a
+  correction (setVoice `repCueOf`), in any phase, over the hold (`whileHeld`), always in words (nudge `ALWAYS_SAY`,
+  `WRONG_MOVE_TAGS`), every 4 s while it lasts.
+- One-side exercises lifted with both: "Just your left arm. Rest your right arm down." was said and then cut within a
+  second by the next attempt's "Hold." (setVoice: a correction about the last attempt stops when the next hold starts),
+  with both arms still up. A correction about a wrong movement still held (`whileHeld`) is no longer stopped.

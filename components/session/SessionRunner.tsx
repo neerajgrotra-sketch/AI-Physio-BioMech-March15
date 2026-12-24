@@ -4469,9 +4469,11 @@ The app does not record pain or symptoms: never state that pain was or was not r
         if (line && pushing) writeDebugLog("info", "STRUGGLE", `Not said (struggling): "${line}"`);
         if (line && !pushing) {
           const k = repCoachRef.current.lastKind;
-          const src = k === "wrongArm" || k === "wrongWay" || k === "plane" || k === "otherUp" || k === "held" ? "correction" : "coach";
+          // v0.152.0 (the run on 2026-12-24: "Lift both arms together." dropped every time, "its moment passed"): one limb in
+          // a both-sides exercise is a wrong movement too, named in any phase and over the hold.
+          const src = k === "wrongArm" || k === "wrongWay" || k === "plane" || k === "otherUp" || k === "held" || k === "both" ? "correction" : "coach";
           // v0.149.0: a wrong movement held is named over the hold (not cut by "the hold started").
-          const whileHeld = k === "plane" || k === "otherUp" || k === "held";
+          const whileHeld = k === "plane" || k === "otherUp" || k === "held" || k === "both";
           // v0.108.3: a wrong-arm (or wrong-way) correction is over once the wrong limb is no longer moving.
           const over = k === "wrongArm" || k === "wrongWay" ? (m: { wrongLimb?: boolean }) => m.wrongLimb === false : undefined;
           // v0.129.0 (lib/coach/nudge.ts): the same fault again soon after she named it: a head shake alone, no words.
@@ -4481,7 +4483,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           const how = nd.n.decide(k ?? "", { now: Date.now(), phase: ghostPhaseInfRef.current ?? "ready", countedAt: setVoiceRef.current.countedAt() });
           // A lift that went the wrong way won't count however it ends: said even while the hold runs.
           const cue = repCueOf(k);
-          if (how === "say") sayInSet({ ...cue, ...(repCoachRef.current.lastPath || k === "otherUp" ? { phases: ANY_PHASE } : {}), text: line, source: src, tag: k ?? undefined, over, whileHeld }, { source: src, text: line });
+          if (how === "say") sayInSet({ ...cue, ...(repCoachRef.current.lastPath || k === "otherUp" || k === "both" ? { phases: ANY_PHASE } : {}), text: line, source: src, tag: k ?? undefined, over, whileHeld }, { source: src, text: line });
           // v0.149.0 (the run on 2026-12-22: held back as the hold ran, it was never said for that lift): may come again.
           else if (how === "none") repCoachRef.current.retract(k);
           else if (how === "shake") {

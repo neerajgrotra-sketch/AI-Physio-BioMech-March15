@@ -26,10 +26,10 @@ export const AFTER_REP_MS = 1500;
 /** The rep coach's kinds that are a wrong move (she shakes her head for them). */
 export const SHAKE_TAGS: ReadonlySet<string> = new Set(["wrongArm", "wrongWay", "plane", "straight", "both", "upright", "otherUp", "held"]);
 /** v0.149.0: a wrong movement still held is always put in words (with the head shake), however soon after it was named. */
-export const ALWAYS_SAY: ReadonlySet<string> = new Set(["held", "otherUp"]);
+export const ALWAYS_SAY: ReadonlySet<string> = new Set(["held", "otherUp", "both"]);
 /** v0.149.0 (the run on 2026-12-22: the arm held in front on an Arm Out, 11 s and not a word): the wrong movement itself
  *  is named even while the hold runs; finer form points (a bent elbow, a lean) still wait for the hold to end. */
-export const WRONG_MOVE_TAGS: ReadonlySet<string> = new Set(["wrongArm", "wrongWay", "plane", "otherUp", "held"]);
+export const WRONG_MOVE_TAGS: ReadonlySet<string> = new Set(["wrongArm", "wrongWay", "plane", "otherUp", "held", "both"]);
 
 export type NudgeMoment = { now: number; phase: string; countedAt: number };
 export type Nudge = "say" | "shake" | "none";

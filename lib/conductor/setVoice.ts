@@ -209,7 +209,9 @@ export class SetVoice {
       // hold ("That's out to the side…" over a good lift), and the count waited behind it and expired. The count is about
       // now: it stops a correction from an earlier attempt.
       const p = this.playing;
-      const stop = w.kind === "hold" && s.voiceBusy && p && p.kind === "correction" && p.attempt < this.attempt ? [p.source] : undefined;
+      // v0.152.0 (the run on 2026-12-24: "Just your left arm. Rest your right arm down." cut by the next hold's word,
+      // with both arms still up): a wrong movement still held (whileHeld) is about now, and is not stopped.
+      const stop = w.kind === "hold" && s.voiceBusy && p && p.kind === "correction" && !p.whileHeld && p.attempt < this.attempt ? [p.source] : undefined;
       if (stop) this.events.push({ what: "dropped", kind: "correction", text: "(the one still playing)", why: "about the last attempt; the next one's hold started" });
       this.playing = { kind: w.kind, source: w.source ?? DEFAULT_SOURCE[w.kind], attempt: this.attempt, text: w.text, whileHeld: w.whileHeld, over: w.over, overSince: null };
       this.events.push({ what: "said", kind: w.kind, tag: w.tag, text: w.text });
@@ -269,12 +271,12 @@ export class SetVoice {
 /** The rep coach's cue kinds (lib/coaching/repCoach.ts) as set lines: what they are and the moments they are for. */
 export function repCueOf(k: string | null): { kind: SetKind; phases?: readonly RepPhase[] } {
   switch (k) {
-    case "wrongArm": case "wrongWay": case "otherUp": case "held": return { kind: "correction" };
+    case "wrongArm": case "wrongWay": case "otherUp": case "held": case "both": return { kind: "correction" };
     // v0.108.1 (round 6: "Bring your arm in front of you" cut the count of a rep that then counted): a form fault isn't
     // said while the hold is still running inside its grace (phase holding; the rep may yet count). Once the hold
     // pauses for it the phase is top, and it is said.
     case "plane": return { kind: "correction", phases: ["ready", "lifting", "top"] };
-    case "straight": case "both": case "upright": return { kind: "cue", phases: ["lifting", "top"] };
+    case "straight": case "upright": return { kind: "cue", phases: ["lifting", "top"] };
     case "better": return { kind: "cue", phases: ["lifting", "top", "holding"] };
     case "higher": return { kind: "cue", phases: ["lifting", "top"] };
     case "down": return { kind: "cue", phases: ["top", "holding", "lowering"] };

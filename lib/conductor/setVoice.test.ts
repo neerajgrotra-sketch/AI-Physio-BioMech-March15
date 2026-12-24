@@ -212,6 +212,36 @@ describe("round 6 (v0.108.1)", () => {
     expect(cut).toContain(CORR);
   });
 
+  it("v0.152.0: a wrong movement still held (whileHeld) is not stopped by the next hold", () => {
+    let now = 0;
+    const eng = new Pretend(() => now);
+    const voice = new SpeechDirector(eng, () => now);
+    voice.setStage("exercise");
+    const cut: string[] = [], heard: string[] = [], stops: string[][] = [];
+    voice.setLogger((ev, _s, text) => { if (ev === "cut") cut.push(text); if (ev === "said") heard.push(text); });
+    const v = new SetVoice();
+    const CORR = "Just your left arm. Rest your right arm down, and keep it down while you lift the left one.";
+    const phaseAt = (t: number): RepPhase => t < 1600 ? "lifting" : t < 2500 ? "lowering" : t < 3400 ? "lifting" : "holding";
+    for (now = 0; now <= 7000; now += 33) {
+      eng.run(now); voice.tick();
+      if (now === 0) v.propose({ ...repCueOf("otherUp"), text: CORR, whileHeld: true }, now);
+      if (now >= 1584 && now < 1617) v.attemptEnded(now, false);
+      if (now >= 3399 && now < 3432) v.propose({ kind: "hold", text: "Hold." }, now);
+      const out = v.step({ now, inSet: true, phase: phaseAt(now), held: false, voiceBusy: voice.busy(), exercise: 0 });
+      if (out) {
+        if (out.stop) { stops.push(out.stop); voice.stopOwn(out.stop, "the next attempt's hold"); }
+        voice.say({ source: out.line.source ?? DEFAULT_SOURCE[out.line.kind], text: out.line.text, interrupt: false, stillWanted: out.stillWanted });
+      }
+    }
+    expect(heard[0]).toBe(CORR);
+    expect(stops).toEqual([]);
+    expect(cut).not.toContain(CORR);
+  });
+
+  it("v0.152.0: one limb in a both-sides exercise is a correction, said in any phase", () => {
+    expect(repCueOf("both")).toEqual({ kind: "correction" });
+  });
+
   it("a form correction waits while the hold is still running, and goes if the rep counts", () => {
     const v = new SetVoice();
     v.propose({ ...repCueOf("plane"), text: "Bring your arm in front of you." }, 0);

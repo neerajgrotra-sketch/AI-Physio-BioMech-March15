@@ -183,7 +183,10 @@ export function landmarksOf(g: PointGroup, side?: string): string[] {
 }
 
 /** Which of the spec's extra points are not in the picture (empty: all seen). */
-export function missingPoints(frame: PoseFrame | null, spec: PositioningSpec | null | undefined, side?: string): PointGroup[] {
+/** v0.152.0 (the run on 2026-12-24: Sit to Stand side on, "I can't see your knees and your feet" for two minutes with
+ *  the patient in full view): side on, the far leg is hidden behind the near one, so a pair (hips, knees, feet) is seen
+ *  when either of its points is. */
+export function missingPoints(frame: PoseFrame | null, spec: PositioningSpec | null | undefined, side?: string, sideOn = false): PointGroup[] {
   if (!spec?.mustSee.length || !frame?.personDetected) return [];
   const lm = frame.landmarks as Record<string, { x: number; y: number; score?: number } | undefined>;
   const e = spec.edge;
@@ -191,7 +194,10 @@ export function missingPoints(frame: PoseFrame | null, spec: PositioningSpec | n
     const p = lm[k];
     return !!p && (p.score ?? 0) >= spec.minScore && p.x >= e && p.x <= 1 - e && p.y >= e && p.y <= 1 - e;
   };
-  return spec.mustSee.filter((g) => !landmarksOf(g, side).every(inside));
+  return spec.mustSee.filter((g) => {
+    const pts = landmarksOf(g, side);
+    return !(sideOn && pts.length === 2 ? pts.some(inside) : pts.every(inside));
+  });
 }
 
 /** Leena's words when an extra point is missing ("I need to see your head and your feet in the picture…"). */
