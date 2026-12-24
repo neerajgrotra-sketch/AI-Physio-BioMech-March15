@@ -177,6 +177,11 @@ function setupOf(p: ExercisePrescription): PositionSetup {
 
 // v0.22.1: 0.5 (was 0.45; run A-D72C855F read 0.46-0.48 again and again, side on in a swivel chair).
 export const SIDE_ON_BELOW = 0.5;
+/** v0.153.0: once placed, side on still holds up to this (a lean forward or a slight turn while standing up). */
+export const SIDE_ON_PLACED = 0.62;
+/** v0.153.0: facing the camera: shoulders at least this share of the torso to be placed, and this to stay placed. */
+export const FACING_TO_PLACE = 0.5;
+export const FACING_PLACED = 0.36;
 /**
  * v0.114.0 (run A-880C2AA6: seated 30-45° to the camera, placed in 2.2 s as "facing" and measured as if square on):
  * facing the camera, the nose sits over the shoulders' middle; turned, it moves off it. Turned past this many shoulder
@@ -256,7 +261,7 @@ export const ARM_MIN_TORSO = 0.9;
 export function assessPosition(
   frame: PoseFrame | null,
   setup: PositionSetup,
-  opts: { mirrored?: boolean; handsCut?: boolean } = {}
+  opts: { mirrored?: boolean; handsCut?: boolean; placed?: boolean } = {}
 ): PositionAssessment {
   const mirrored = opts.mirrored ?? true;
   // v0.45.1 (run A-F5D18BAB): the hands went out of the top of the picture during a rep (handsCut.ts). Until the
@@ -295,14 +300,22 @@ export function assessPosition(
   const towardHighX: Arrow = mirrored ? "left" : "right";
 
   // 2. Facing the right way.
+  // v0.153.0 (the run on 2026-12-24: Side Bend Right lost its placement four times in 30 s, "Turn to face the screen."
+  // while the patient leaned): the shoulders' span is their real distance, not its level part, so a lean or a tilt of the
+  // shoulders doesn't read as turning away (leaning 35° cut the level span by a fifth).
+  // (Side on is still judged by the level span, as before: the shoulders' height difference there is no lean.)
   const shoulderSpan = lSh && rSh ? Math.abs(lSh.x - rSh.x) : 0;
   const widthRatio = torso > 0 ? shoulderSpan / torso : 0; // ~0.7-0.9 facing, <0.3 side on
-  const facingFront = !!(lSh && rSh) && widthRatio > 0.5;
+  const facingRatio = torso > 0 && lSh && rSh ? dist(lSh, rSh) / torso : 0;
+  // v0.153.0 (the owner: "there has to be some forgiveness … not possible for a person to be perfectly facing straight"):
+  // once placed, every exercise allows more turn before the placement is lost than it needs to be placed.
+  const placed = !!opts.placed;
+  const facingFront = !!(lSh && rSh) && facingRatio > (placed ? FACING_PLACED : FACING_TO_PLACE);
   // v0.19.2 (run A-0FAC12A3): 0.35 asked for a near-perfect profile; seated in a swivel chair the owner
   // could not get past "Turn sideways". Side on is now under SIDE_ON_BELOW; a knee or a stand reads
   // fine from a slightly turned view.
   // "Either" keeps a gap between side on and facing (0.45-0.5): half turned can't be measured.
-  const sideOn = !(lSh && rSh) || widthRatio < (setup.view === "side" ? SIDE_ON_BELOW : 0.45);
+  const sideOn = !(lSh && rSh) || widthRatio < (setup.view === "side" ? (placed ? SIDE_ON_PLACED : SIDE_ON_BELOW) : 0.45);
 
   if (setup.view === "front" && !facingFront) {
     return { ok: false, body: null, issue: issue("face_front", "Turn to face the screen.", "Turn so your whole front faces the screen.", "turn") };
