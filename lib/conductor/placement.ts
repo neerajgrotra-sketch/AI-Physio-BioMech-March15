@@ -32,7 +32,7 @@ export function placeFrame(flow: SessionFlow, tracker: PositionTracker, frame: P
   }
   // v0.100.0: the points the clinic's positioning spec asks for beyond the floor (the head, the feet…) must be in view.
   if (assessment.ok) {
-    const miss = missingPoints(frame, setup.spec, setup.side);
+    const miss = missingPoints(frame, setup.spec, setup.side, setup.view === "side");
     if (miss.length) {
       const { say, retry } = needLine(miss);
       assessment = { ok: false, body: assessment.body, advice: assessment.advice,

@@ -110,13 +110,14 @@ export const BODY_PARTS: Array<{ label: string; points: string[] }> = [
   { label: "Knees", points: ["left_knee", "right_knee"] },
   { label: "Feet", points: ["left_ankle", "right_ankle"] },
 ];
-export function bodyParts(frame: { personDetected?: boolean; landmarks?: unknown } | null, minScore = 0.5, edge = 0.02): Array<{ label: string; seen: boolean }> {
+export function bodyParts(frame: { personDetected?: boolean; landmarks?: unknown } | null, minScore = 0.5, edge = 0.02, sideOn = false): Array<{ label: string; seen: boolean }> {
   const lm = (frame?.personDetected ? frame.landmarks : null) as Record<string, { x: number; y: number; score?: number } | undefined> | null;
   const inside = (k: string) => {
     const p = lm?.[k];
     return !!p && (p.score ?? 0) >= minScore && p.x >= edge && p.x <= 1 - edge && p.y >= edge && p.y <= 1 - edge;
   };
-  return BODY_PARTS.map((b) => ({ label: b.label, seen: b.points.every(inside) }));
+  // v0.152.0: side on, the far limb is hidden: either of a pair is enough (as missingPoints).
+  return BODY_PARTS.map((b) => ({ label: b.label, seen: sideOn && b.points.length === 2 ? b.points.some(inside) : b.points.every(inside) }));
 }
 
 export function positionSetupFor(p: ExercisePrescription): PositionSetup {
