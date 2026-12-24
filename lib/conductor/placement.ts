@@ -20,7 +20,7 @@ import { missingPoints, needLine } from "@/lib/positioning/positioningSpec";
 
 export function placeFrame(flow: SessionFlow, tracker: PositionTracker, frame: PoseFrame | null, setup: PositionSetup,
   exerciseId: string, nowMs: number): { assessment: PositionAssessment; tracked: TrackedPosition } {
-  let assessment = assessPosition(frame, setup, { mirrored: true, handsCut: flow.placement.handsCut });
+  let assessment = assessPosition(frame, setup, { mirrored: true, handsCut: flow.placement.handsCut, placed: tracker.isLocked() });
   // v0.98.0 (docs/LEENA.md Part 7): a framing complaint (too close, the head or hips out of the picture, off to one
   // side) never holds a session the camera can measure: the joints the exercise reads, and room for its movement, are
   // in view. The complaint is kept as advice. Not after the hands left the picture (that room is then required).

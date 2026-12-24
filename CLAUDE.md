@@ -3637,3 +3637,15 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - One-side exercises lifted with both: "Just your left arm. Rest your right arm down." was said and then cut within a
   second by the next attempt's "Hold." (setVoice: a correction about the last attempt stops when the next hold starts),
   with both arms still up. A correction about a wrong movement still held (`whileHeld`) is no longer stopped.
+
+## v0.153.0: forgiveness when facing the camera (the owner, after the full run on 2026-12-24)
+
+- Side Bend Right lost its placement four times in 30 s ("Turn to face the screen.") while the patient leaned. Facing
+  was judged by the shoulders' level span over the torso (over 0.5); leaning tilts the shoulders, and a 40° lean cuts
+  the level part by a quarter, so a lean read as turning away. The owner: "there has to be some forgiveness on calibration
+  applied to all the exercises as not possible for person to be perfectly facing straight".
+- positionCoach.ts: facing is judged by the shoulders' real distance (`facingRatio`), which a lean or tilt doesn't shrink
+  (side on is still judged by the level span, so side-on placement is unchanged on the replay). Once placed
+  (`assessPosition(…, { placed })`, from placement.ts `tracker.isLocked()`), every exercise has more room to turn:
+  facing holds down to FACING_PLACED (0.36, placing needs FACING_TO_PLACE 0.5), side on up to SIDE_ON_PLACED (0.62, placing
+  needs SIDE_ON_BELOW 0.5). Turned right away still loses the placement.
