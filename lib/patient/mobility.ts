@@ -16,6 +16,8 @@
 // Pure. Tested by mobility.test.ts.
 // ============================================================
 
+import { ruleFor } from "@/lib/exercises/rulebook";
+
 export type Sitting = "unsupported" | "back_support" | "wheelchair";
 export type Standing = "independent" | "with_support" | "cannot";
 export type Balance = "good" | "needs_support" | "fall_risk";
@@ -90,8 +92,8 @@ export const canStand = (m: Mobility) => m.standing !== "cannot" && m.sitting !=
  * Without a profile, the exercise template's posture stands.
  */
 /** v0.58.0: exercises whose posture follows the profile and the stand question: arm raises and side bends. */
-export const choosesPosture = (slug: string | null | undefined) =>
-  !!slug && (slug.startsWith("shoulder_") || slug.startsWith("standing_side_bend"));
+// Streamlining step 2e: the movements whose camera posture is the prescribed one (lib/exercises/movements, `camera`).
+export const choosesPosture = (slug: string | null | undefined) => ruleFor(slug)?.camera.posture === "prescribed";
 
 export function armPosture(m: Mobility, templatePosture: string | null | undefined): "seated" | "standing" | "either" {
   if (!canStand(m) || m.exercisePosture === "seated") return "seated";

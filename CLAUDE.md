@@ -3699,3 +3699,10 @@ mismatched. She does not have to speak all the time as it can get annoying."
   where it differs from the general wording (`explain`, read by `explainFailure`) and how to say the target
   (`targetLine(slug, target)`: arm height, the knee in plain words, standing up fully, the side bend's way). Compared
   with the old code for every exercise, miss and target: identical.
+- Step 2e (the inference loop, goals, portal, mobility, norms): useInferenceLoop.ts gives the debug timeline and the
+  observation buffer the counter's own angle (`output.activeMetricValue`) instead of working it out again from the
+  name (that copy read the elbow for knee straightening, the hip's height for sit to stand and nothing for side bends;
+  only the debug timeline's "metric=" showed it). Each movement's `measure` part (`angle`: arm, knee_interior, trunk or
+  posture; `restDeg`; `norms`) is read by goals.ts (`goalSlugOk`, `isKnee`), portal.ts (`reachPct`) and
+  referenceValues.ts (`movementOf`); mobility.ts `choosesPosture` reads `camera.posture === "prescribed"`. Compared
+  with the old code for every exercise: identical.

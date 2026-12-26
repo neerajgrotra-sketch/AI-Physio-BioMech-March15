@@ -863,33 +863,13 @@ export function useInferenceLoop() {
                 : null;
 
             // ------------------------------------------------
-            // ARM ELEVATION FOR OBSERVATION BUFFER
-            // Maps to the correct metric based on exercise slug.
-            // Supports both old slugs and new DB slugs.
+            // THE EXERCISE'S ANGLE, FOR THE DEBUG TIMELINE
+            // Streamlining step 2e: the counter's own value for the exercise's metric (output.activeMetricValue). It
+            // was worked out again here from the exercise's name, and for knee straightening it read the elbow
+            // angle, for sit to stand the hip's height and for side bends nothing. Only the debug timeline
+            // (lib/debug/movementTimeline.ts "metric=") and the observation buffer (which doesn't read it) take it.
             // ------------------------------------------------
-            const armElevation = (() => {
-              const id = activePrescription.id;
-              const f = smoothedFeatures;
-              // Shoulder flexion — forward raise (unchanged)
-              if (id === "right-arm-raise" || id === "shoulder_flexion_right")
-                return f.rightArmElevationDeg;
-              if (id === "left-arm-raise" || id === "shoulder_flexion_left")
-                return f.leftArmElevationDeg;
-              if (id === "both-arm-raise" || id === "shoulder_flexion_bilateral")
-                return f.bilateralArmElevationDeg;
-              // Shoulder abduction — lateral raise (new metric)
-              if (id === "shoulder_abduction_right") return f.rightShoulderAbductionDeg;
-              if (id === "shoulder_abduction_left") return f.leftShoulderAbductionDeg;
-              if (id === "shoulder_abduction_bilateral") return f.bilateralShoulderAbductionDeg;
-              // Knee extension
-              if (id === "knee_extension_right") return f.rightElbowAngleDeg;
-              if (id === "knee_extension_left") return f.leftElbowAngleDeg;
-              if (id === "knee_extension_bilateral") return f.bilateralArmElevationDeg;
-              // Sit to stand
-              if (id === "sit-to-stand" || id === "sit_to_stand")
-                return f.hipHeightNormalized != null ? f.hipHeightNormalized * 100 : null;
-              return null;
-            })();
+            const armElevation = output.activeMetricValue ?? null;
 
             // ------------------------------------------------
             // ABDUCTION MEASUREMENT DEBUG (fires every 30 frames)

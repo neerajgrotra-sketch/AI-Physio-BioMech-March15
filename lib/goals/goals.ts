@@ -13,6 +13,8 @@
 // results route (auto-achieve), the portal and the admin's goals panel.
 // ============================================================
 
+import { ruleFor } from "@/lib/exercises/rulebook";
+
 export type GoalKind = "movement" | "consistency" | "personal";
 export type GoalStage = "not_started" | "on_the_way" | "nearly" | "achieved";
 export type GoalStatus = "active" | "achieved" | "archived";
@@ -58,11 +60,14 @@ export const STAGE_WORDS: Record<GoalStage, string> = {
 const STAGE_PCT: Record<GoalStage, number> = { not_started: 0, on_the_way: 40, nearly: 75, achieved: 100 };
 
 /** Exercises a movement goal can be set for (sit to stand has no angle). */
-export const goalSlugOk = (slug: string | null | undefined): slug is string =>
-  !!slug && /^(shoulder_flexion|shoulder_abduction|knee_extension|standing_side_bend)/.test(slug);
+// Streamlining step 2e: from each movement's file (`measure.angle`): any movement measured by an angle.
+export const goalSlugOk = (slug: string | null | undefined): slug is string => {
+  const a = ruleFor(slug)?.measure.angle;
+  return !!slug && !!a && a !== "posture";
+};
 
 /** Knees are set as "within N° of straight" (CLAUDE.md, kneeThresholds): the interior angle is 180 − N. */
-export const isKnee = (slug: string | null | undefined) => !!slug && slug.startsWith("knee_extension");
+export const isKnee = (slug: string | null | undefined) => ruleFor(slug)?.measure.angle === "knee_interior";
 export const kneeTargetFromStraight = (within: number) => 180 - within;
 export const straightFromKneeTarget = (interior: number) => 180 - interior;
 

@@ -101,6 +101,16 @@ export type MovementAI = {
   targetLine: (slug: string, target: number | null) => string | null;
 };
 
+/** What kind of number the movement gives (step 2e). `angle`: an arm's elevation, a knee's interior angle (straight is
+ *  180), the trunk's lean, or a posture (sit to stand: standing up, not an angle; no movement goal, no % of target).
+ *  `restDeg`: where a rep starts from, for a % of the target (a seated knee is 90). `norms`: the published shoulder
+ *  norms it is compared with (lib/clinical/referenceValues.ts), or null. */
+export type MovementMeasure = {
+  angle: "arm" | "knee_interior" | "trunk" | "posture";
+  restDeg: number;
+  norms: "flexion" | "abduction" | null;
+};
+
 export type Rule = {
   movement: Movement;
   /** How it is counted. */
@@ -136,6 +146,8 @@ export type Rule = {
   names: MovementNames;
   /** What the AI coach is told. */
   ai: MovementAI;
+  /** What kind of number it gives. */
+  measure: MovementMeasure;
 };
 
 
