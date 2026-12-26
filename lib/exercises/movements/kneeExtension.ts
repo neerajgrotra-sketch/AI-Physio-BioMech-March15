@@ -32,4 +32,5 @@ export const kneeExtension: MovementDef = {
   misses: { failed_height: height, failed_hold: holdW, failed_balance: balance, failed_bilateral_participation: unevenLegs },
   review: { angles: { kind: "knee" }, missWords: { failed_height: "not straight enough", failed_balance: "leaned back" }, clinical: { failed_height: "incomplete knee extension (short of target)", failed_balance: "trunk extension / loss of postural control" } },
   brief: { stretch: "straight_leg", precaution: null },
+  names: { clinical: "Seated Knee Extension", region: "Knee", specKey: "knee_extension", libraryName: "Seated knee straightening", tips: { failed_height: "Try to straighten your leg a little more, if it's comfortable." }, rows: ["clean", "too_low", "hold", "pair?", "trunk_lean"] },
 };

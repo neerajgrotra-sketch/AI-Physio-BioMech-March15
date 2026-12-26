@@ -33,4 +33,5 @@ export const sideBend: MovementDef = {
   misses: { failed_height: height, failed_hold: holdW, failed_form: { from: "code", text: { right: armUpLine("right"), left: armUpLine("left") } } },
   review: { angles: { kind: "trunk" }, missWords: { failed_height: "not far enough", failed_form: "arm not up and over" }, clinical: { failed_form: "lateral flexion without the contralateral arm elevated overhead (reach component missing)" } },
   brief: { stretch: "lean", precaution: { key: "side_bend", features: ["sideBendRightDeg", "sideBendLeftDeg"] } },
+  names: { clinical: "Lateral Trunk Flexion", region: "Trunk", specKey: "side_bend", libraryName: "Side bend", tips: { failed_height: "Try to lean a little further, if it's comfortable.", failed_form: "Reach your arm up and over your head as you lean." }, rows: ["clean", "too_low", "hold"] },
 };

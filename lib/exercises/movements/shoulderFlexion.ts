@@ -46,4 +46,5 @@ export const shoulderFlexion: MovementDef = {
   },
   review: { angles: { kind: "arm", how: "forward", feature: "ArmElevationDeg" }, missWords: { failed_form: "out to the side" }, clinical: { failed_form: "deviation from the sagittal plane (abduction compensation)" } },
   brief: { stretch: "height", precaution: { key: "shoulder_flexion", features: ["rightArmElevationDeg", "leftArmElevationDeg"] } },
+  names: { clinical: "Shoulder Flexion", region: "Shoulder", specKey: "shoulder_flexion", libraryName: "Active forward arm raise", tips: { failed_form: "Lift your arm straight in front of you, not out to the side." }, rows: ["clean", "bent_elbow", "too_low", "hold", "pair", "trunk_lean", "shoulder_hitch"] },
 };

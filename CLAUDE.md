@@ -3690,3 +3690,8 @@ mismatched. She does not have to speak all the time as it can get annoying."
   ceiling reads). brief.ts (`stretchFor`, `stretchWords`, `ceilingWords`) and precautions.ts (`movementOfSlug`,
   `ceilingReading`) read it. Compared with the old code: identical for every exercise in exercise_templates; only an
   unknown name starting with "shoulder" now gets the general words instead of a height.
+- Step 2c (names, tips, coaching spec, Library rows): each movement's `names` part holds its clinical name and region
+  (clinicalNames.ts), its coaching spec key (saved, kept as `side_bend`) and Library name (coachingSpec.ts `specKeyOf`,
+  `SPEC_KEY_NAME`), the patient's tips after a miss where they differ from the general ones (patientSummary.ts `tipFor`)
+  and the Library's coverage rows (coverage.ts `rowsFor`; "pair" and "pair?" pick one_side or other_arm by side).
+  Compared with the old code: identical for every exercise in exercise_templates.

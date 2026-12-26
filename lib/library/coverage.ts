@@ -16,6 +16,7 @@
 
 import { expectedOf, type Attempt, type Fault } from "@/lib/testing/labels";
 import type { Profile } from "@/lib/library/library";
+import { ruleFor } from "@/lib/exercises/rulebook";
 
 export type Row = "clean" | Fault;
 export type ProfileCol = "normal" | "older" | "limited" | "hypermobile";
@@ -31,11 +32,9 @@ export const ROW_LABEL: Record<Row, string> = {
 /** The rows that make sense for an exercise. */
 export function rowsFor(slug: string): Row[] {
   const both = /_bilateral$/.test(slug);
-  if (slug.startsWith("shoulder_abduction")) return ["clean", "in_front", "bent_elbow", "too_low", "hold", both ? "one_side" : "other_arm", "trunk_lean", "shoulder_hitch"];
-  if (slug.startsWith("shoulder_flexion")) return ["clean", "bent_elbow", "too_low", "hold", both ? "one_side" : "other_arm", "trunk_lean", "shoulder_hitch"];
-  if (slug.startsWith("knee_extension")) return ["clean", "too_low", "hold", ...(both ? ["one_side" as Row] : []), "trunk_lean"];
-  if (slug === "sit_to_stand") return ["clean", "too_low", "hold", "trunk_lean"];
-  return ["clean", "too_low", "hold"];
+  // Streamlining step 2c: the rows are in each movement's file (lib/exercises/movements, `names.rows`).
+  const rows = ruleFor(slug)?.names.rows ?? ["clean", "too_low", "hold"];
+  return rows.flatMap((r): Row[] => r === "pair" ? [both ? "one_side" : "other_arm"] : r === "pair?" ? (both ? ["one_side"] : []) : [r as Row]);
 }
 
 /** The rows an attempt falls in: clean, or each of its faults (not reaching is "too_low", not holding "hold"). */

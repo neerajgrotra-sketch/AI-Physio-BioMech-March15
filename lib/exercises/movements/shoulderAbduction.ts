@@ -47,4 +47,5 @@ export const shoulderAbduction: MovementDef = {
   },
   review: { angles: { kind: "arm", how: "out to side", feature: "ShoulderAbductionDeg" }, missWords: { failed_form: "in front, not out to the side" }, clinical: { failed_form: "elevation in the sagittal plane rather than the coronal plane" } },
   brief: { stretch: "height", precaution: { key: "shoulder_abduction", features: ["rightShoulderAbductionDeg", "leftShoulderAbductionDeg"] } },
+  names: { clinical: "Shoulder Abduction", region: "Shoulder", specKey: "shoulder_abduction", libraryName: "Active side arm raise", tips: { failed_form: "Lift your arm out to the side, not in front of you." }, rows: ["clean", "in_front", "bent_elbow", "too_low", "hold", "pair", "trunk_lean", "shoulder_hitch"] },
 };
