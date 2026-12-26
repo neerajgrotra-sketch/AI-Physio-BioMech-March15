@@ -3679,3 +3679,8 @@ mismatched. She does not have to speak all the time as it can get annoying."
   `camera` (view, whether the physio may change it, posture, coverage, reach). movements.test.ts checks each `camera`
   against what positionCoach.ts `setupOf` really uses, for every exercise name, posture and camera choice.
 - Adding a movement starts with its file and a line in `REGISTRY`. Step 2 moves the name checks onto the registry.
+- Step 2a (the review screens): each movement's `review` part says which angles the review draws and reads
+  (`angles`), a miss's short words on the coach readout (`missWords`) and in a clinician's words (`clinical`, where
+  they differ from the general wording). angleSet.ts, coachReadout.ts and clinicalDetail.ts read it (and
+  angleSet's `workedSides` takes the side from the registry) instead of checking the exercise's name. Their output was
+  compared with the old code for every exercise name and miss: identical.

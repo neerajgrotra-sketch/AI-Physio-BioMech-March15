@@ -60,6 +60,16 @@ export type MovementCamera = {
   reach: "arm_up_forward" | "arm_up_side" | "leg_forward" | "stand_up";
 };
 
+/** What the physio's review screens show for a movement (step 2a). `angles`: the joints drawn and read (an arm's
+ *  shoulder angle by its feature, `ArmElevationDeg` or `ShoulderAbductionDeg`; both knees; the trunk's lean).
+ *  `missWords`: a miss's short words on the coach readout. `clinical`: a miss in a clinician's words, where it differs
+ *  from the general wording (lib/review/clinicalDetail.ts `reasonClinical`). */
+export type MovementReview = {
+  angles: { kind: "arm"; how: "forward" | "out to side"; feature: "ArmElevationDeg" | "ShoulderAbductionDeg" } | { kind: "knee" } | { kind: "trunk" };
+  missWords: Partial<Record<MissReason, string>>;
+  clinical: Partial<Record<MissReason, string>>;
+};
+
 export type Rule = {
   movement: Movement;
   /** How it is counted. */
@@ -87,6 +97,8 @@ export type Rule = {
   cues: Cues;
   /** The words for every miss this movement can produce. */
   misses: Partial<Record<MissReason, Words>>;
+  /** What the physio's review screens show. */
+  review: MovementReview;
 };
 
 

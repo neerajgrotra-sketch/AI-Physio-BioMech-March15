@@ -12,6 +12,7 @@
 // ============================================================
 
 import { clinicalName } from "@/lib/library/clinicalNames";
+import { ruleFor, type MissReason } from "@/lib/exercises/rulebook";
 
 /** A miss whose peak came within this of the start line barely left rest. */
 export const NEAR_START_DEG = 5;
@@ -19,23 +20,17 @@ export const NEAR_START_DEG = 5;
 type Rep = { outcome?: string; failureReason?: string | null; peakRomDeg?: number | null; lines?: { start?: number; target?: number; holdMs?: number } };
 export type DetailExercise = { slug: string | null; target_metric_degrees?: number | null; movement_timeline?: unknown };
 
-const kind = (slug: string) =>
-  slug.startsWith("shoulder_flexion") ? "flexion" : slug.startsWith("shoulder_abduction") ? "abduction"
-  : slug.startsWith("knee_extension") ? "knee" : slug.startsWith("standing_side_bend") ? "bend" : slug === "sit_to_stand" ? "stand" : "other";
-
 /** A failure reason in a clinician's words, for this exercise. */
 export function reasonClinical(reason: string, slug: string, holdMs?: number): string {
-  const k = kind(slug);
+  // Streamlining step 2a: a movement's own clinical words are in its file (lib/exercises/movements, `review.clinical`).
+  const own = ruleFor(slug)?.review.clinical[reason as MissReason];
+  if (own) return own;
   switch (reason) {
-    case "failed_form":
-      return k === "flexion" ? "deviation from the sagittal plane (abduction compensation)"
-        : k === "abduction" ? "elevation in the sagittal plane rather than the coronal plane"
-        : k === "bend" ? "lateral flexion without the contralateral arm elevated overhead (reach component missing)"
-        : "movement outside the prescribed plane";
-    case "failed_height": return k === "knee" ? "incomplete knee extension (short of target)" : "insufficient range (peak below target)";
+    case "failed_form": return "movement outside the prescribed plane";
+    case "failed_height": return "insufficient range (peak below target)";
     case "failed_hold": return `end-range hold not sustained${holdMs ? ` (${Math.round(holdMs / 100) / 10} s prescribed)` : ""}`;
     case "failed_isolation": return "loss of isolation (contralateral arm elevation)";
-    case "failed_balance": return k === "knee" || k === "stand" ? "trunk extension / loss of postural control" : "trunk lean (loss of postural control)";
+    case "failed_balance": return "trunk lean (loss of postural control)";
     case "failed_straight_arm": return "elbow flexion (long lever not maintained)";
     case "failed_bilateral_participation": return "asymmetric participation (one side did not reach range)";
     default: return reason.replace(/^failed_/, "").replace(/_/g, " ");

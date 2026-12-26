@@ -17,6 +17,10 @@
 // exercises it is the lower side, and facing the camera a forward raise's elevation comes from the elbow's drop.
 // ============================================================
 
+import { ruleFor, sideOf } from "@/lib/exercises/rulebook";
+
+const armFeature = (slug: string) => { const a = ruleFor(slug)?.review.angles; return a?.kind === "arm" ? a.feature : "ShoulderAbductionDeg"; };
+
 export type Side = "right" | "left";
 export type AngleRow = {
   key: string;
@@ -38,15 +42,20 @@ const S1: Record<Side, string> = { right: "R", left: "L" };
 
 /** The sides an exercise works ("both" for bilateral). */
 export function workedSides(slug: string): Side[] {
-  if (/bilateral|both|alternating/.test(slug) || slug === "sit_to_stand") return ["right", "left"];
+  // Streamlining step 2a: the side from the movement registry (sit to stand works both legs).
+  const side = sideOf(slug);
+  if (side === "both" || side === "alternating") return ["right", "left"];
+  if (side) return [side];
+  if (/bilateral|both|alternating/.test(slug)) return ["right", "left"];
   return /_left/.test(slug) ? ["left"] : ["right"];
 }
 
 export function angleRows(slug: string): AngleRow[] {
   const worked = workedSides(slug);
   const both: Side[] = ["right", "left"];
-  if (slug.startsWith("shoulder_flexion") || slug.startsWith("shoulder_abduction")) {
-    const how = slug.startsWith("shoulder_flexion") ? "forward" : "out to side";
+  const angles = ruleFor(slug)?.review.angles;
+  if (angles?.kind === "arm") {
+    const how = angles.how;
     const shoulders: AngleRow[] = both.map((s) => ({
       key: `${s}_shoulder`, kind: "shoulder", side: s, label: `${SIDE_WORD[s]} shoulder (${how})`, short: `${S1[s]} shoulder ${how === "forward" ? "fwd" : "side"}`,
       at: `${s}_shoulder`, from: "down", to: `${s}_elbow`, counted: worked.includes(s),
@@ -57,13 +66,13 @@ export function angleRows(slug: string): AngleRow[] {
     }));
     return [...shoulders, ...elbows];
   }
-  if (slug.startsWith("knee_extension") || slug === "sit_to_stand") {
+  if (angles?.kind === "knee") {
     return both.map((s) => ({
       key: `${s}_knee`, kind: "knee", side: s, label: `${SIDE_WORD[s]} knee`, short: `${S1[s]} knee`,
       at: `${s}_knee`, from: `${s}_hip`, to: `${s}_ankle`, counted: worked.includes(s),
     }));
   }
-  if (slug.startsWith("standing_side_bend")) {
+  if (angles?.kind === "trunk") {
     return [{ key: "trunk", kind: "trunk", side: null, label: "Trunk lean", short: "Trunk lean", at: "mid_hip", from: "up", to: "mid_shoulder", counted: true }];
   }
   return [];
@@ -85,7 +94,7 @@ export function angleValues(slug: string, f: Features | null | undefined, w3?: {
     const S = r.side === "left" ? "left" : "right", Cap = r.side === "left" ? "Left" : "Right";
     switch (r.kind) {
       case "shoulder":
-        return num(f[slug.startsWith("shoulder_flexion") ? `${S}ArmElevationDeg` : `${S}ShoulderAbductionDeg`]);
+        return num(f[`${S}${armFeature(slug)}`]);
       case "elbow":
         return num(w3?.[S]?.elbowDeg) ?? num(f[`${S}ElbowAngleDeg`]);
       case "knee":
