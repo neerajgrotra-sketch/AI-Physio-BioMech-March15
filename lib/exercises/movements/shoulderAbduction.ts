@@ -13,7 +13,7 @@ import { heightPhrase } from "@/lib/coaching/plainHeight";
 export const shoulderAbduction: MovementDef = {
   movement: "shoulder_abduction",
   kind: "rep",
-  camera: { view: "front", physioPicksView: false, posture: "prescribed", coverage: "upper_body", reach: "arm_up_side" },
+  camera: { view: "front", physioPicksView: false, posture: "prescribed", coverage: "upper_body", reach: "arm_up_side", centered: false, seatedNote: null },
   group: "upper",
   struggle: true,
   name: "Arm Out",

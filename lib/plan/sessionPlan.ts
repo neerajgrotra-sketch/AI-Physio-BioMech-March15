@@ -21,6 +21,8 @@
 // ============================================================
 
 import { canStand, STANDING_EXERCISES, type Mobility } from "@/lib/patient/mobility";
+import { ruleFor } from "@/lib/exercises/rulebook";
+import { REGISTRY } from "@/lib/exercises/movements";
 
 export type PlanSide = "left" | "right" | "both" | "center";
 export type PlanItem = { slug: string; name: string; view: "front" | "side" | "either"; side: PlanSide };
@@ -53,13 +55,14 @@ const keyOf = (it: PlanItem): string | null =>
 /** The view and side an exercise needs from its slug and the template's camera position (positionSetupFor's rules,
  *  for the admin, which has templates, not prescriptions). */
 export function planItemFor(slug: string, name: string, cameraPosition?: string | null): PlanItem {
-  const side: PlanSide = slug.endsWith("_right") ? "right" : slug.endsWith("_left") ? "left" : slug === "sit_to_stand" ? "center" : "both";
-  if (slug === "sit_to_stand" || slug.startsWith("knee_extension")) return { slug, name, view: "side", side };
-  if (slug.startsWith("shoulder_flexion")) {
-    const v = cameraPosition === "front" || cameraPosition === "either" ? cameraPosition : "side";
+  // Streamlining step 2f: from the movement's file (`camera`).
+  const cam = ruleFor(slug)?.camera;
+  const side: PlanSide = slug.endsWith("_right") ? "right" : slug.endsWith("_left") ? "left" : cam?.centered ? "center" : "both";
+  if (cam?.physioPicksView) {
+    const v = cameraPosition === "front" || cameraPosition === "either" ? cameraPosition : cam.view;
     return { slug, name, view: v, side };
   }
-  return { slug, name, view: "front", side };
+  return { slug, name, view: cam?.view ?? "front", side };
 }
 
 export function planSession(items: PlanItem[], opts: { keepOrder?: boolean; mobility?: Mobility | null } = {}): SessionPlan {
@@ -73,8 +76,10 @@ export function planSession(items: PlanItem[], opts: { keepOrder?: boolean; mobi
       conflicts.push({ index: i, slug: it.slug, text: `${it.name} is left out: the profile says the patient can't stand.` });
     }
   });
-  if (!canStand(m) && items.some((it, i) => !out.has(i) && it.slug.startsWith("standing_side_bend"))) {
-    notes.push("Side bends are done sitting tall: the profile says the patient can't stand.");
+  if (!canStand(m)) {
+    for (const d of REGISTRY) {
+      if (d.camera.seatedNote && items.some((it, i) => !out.has(i) && ruleFor(it.slug) === d)) notes.push(d.camera.seatedNote);
+    }
   }
 
   // Each item's station key; the flexible side-on ones join the nearest side-on station in the physio's order.

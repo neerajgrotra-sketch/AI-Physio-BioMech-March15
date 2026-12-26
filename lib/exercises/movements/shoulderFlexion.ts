@@ -13,7 +13,7 @@ import { heightPhrase } from "@/lib/coaching/plainHeight";
 export const shoulderFlexion: MovementDef = {
   movement: "shoulder_flexion",
   kind: "rep",
-  camera: { view: "side", physioPicksView: true, posture: "prescribed", coverage: "upper_body", reach: "arm_up_forward" },
+  camera: { view: "side", physioPicksView: true, posture: "prescribed", coverage: "upper_body", reach: "arm_up_forward", centered: false, seatedNote: null },
   group: "upper",
   struggle: true,
   name: "Arm Raise",

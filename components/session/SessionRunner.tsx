@@ -2384,7 +2384,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const p = sessionQueue.getActivePrescription();
     const ex = ledgerRef.current.current;
     if (!p || !ex) return null;
-    const noTarget = movementOf(p.id) === "sit_to_stand";
+    // Streamlining step 2f: a posture (sit to stand) has no angle target (lib/exercises/movements, `measure.angle`).
+    const noTarget = ruleFor(p.id)?.measure.angle === "posture";
     return {
       target: noTarget ? null : p.targetThreshold ?? null, start: noTarget ? null : p.startThreshold ?? null,
       repTarget: p.repTarget, holdMs: p.hold?.required ? p.hold.durationMs : 0,
