@@ -48,6 +48,7 @@ describe("the movement registry", () => {
             expect(setup.view).toBe(cam ?? d.camera.view);
             expect(setup.coverage).toBe(d.camera.coverage);
             expect(setup.reach).toBe(d.camera.reach);
+            expect(setup.side === "center").toBe(d.camera.centered);
             expect(setup.posture).toBe(d.camera.posture === "prescribed" ? posture : d.camera.posture);
           }
         }

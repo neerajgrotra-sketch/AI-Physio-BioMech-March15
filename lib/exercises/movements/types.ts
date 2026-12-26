@@ -58,6 +58,10 @@ export type MovementCamera = {
   posture: "seated" | "standing" | "prescribed";
   coverage: "upper_body" | "torso_and_hips" | "full_body";
   reach: "arm_up_forward" | "arm_up_side" | "leg_forward" | "stand_up";
+  /** Step 2f: the whole body is the one side (sit to stand: side "center", one knee drawn on the Library video). */
+  centered: boolean;
+  /** Step 2f: the session plan's note when the patient can't stand, or null (side bends are done sitting tall). */
+  seatedNote: string | null;
 };
 
 /** What the physio's review screens show for a movement (step 2a). `angles`: the joints drawn and read (an arm's

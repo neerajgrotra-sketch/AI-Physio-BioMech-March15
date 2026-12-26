@@ -11,6 +11,8 @@
 // flat and the engine works in true image proportions and, facing the camera, from the elbow's drop.
 // ============================================================
 
+import { ruleFor } from "@/lib/exercises/rulebook";
+
 export type JointSpec = {
   /** The joint the arc is drawn at ("mid_hip" = the middle of the hips). */
   at: string;
@@ -25,13 +27,16 @@ const side = (slug: string): Array<"left" | "right"> =>
   /bilateral|both/.test(slug) ? ["right", "left"] : /_left/.test(slug) ? ["left"] : ["right"];
 
 export function angleJoints(slug: string): JointSpec[] {
-  if (slug.startsWith("shoulder_flexion") || slug.startsWith("shoulder_abduction"))
+  // Streamlining step 2f: the joints from the movement's file (`review.angles`, `camera.centered`).
+  const rule = ruleFor(slug);
+  const kind = rule?.review.angles.kind;
+  if (kind === "arm")
     return side(slug).map((s) => ({ at: `${s}_shoulder`, from: "down", to: `${s}_elbow`, label: `${s} shoulder` }));
-  if (slug.startsWith("knee_extension"))
-    return side(slug).map((s) => ({ at: `${s}_knee`, from: `${s}_hip`, to: `${s}_ankle`, label: `${s} knee` }));
-  if (slug === "sit_to_stand")
+  if (kind === "knee" && rule?.camera.centered)
     return [{ at: "right_knee", from: "right_hip", to: "right_ankle", label: "knee" }];
-  if (slug.startsWith("standing_side_bend"))
+  if (kind === "knee")
+    return side(slug).map((s) => ({ at: `${s}_knee`, from: `${s}_hip`, to: `${s}_ankle`, label: `${s} knee` }));
+  if (kind === "trunk")
     return [{ at: "mid_hip", from: "up", to: "mid_shoulder", label: "side bend" }];
   return [];
 }

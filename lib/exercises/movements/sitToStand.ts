@@ -12,7 +12,7 @@ import { BOTH, height, holdW, unevenStand } from "./shared";
 export const sitToStand: MovementDef = {
   movement: "sit_to_stand",
   kind: "rep",
-  camera: { view: "side", physioPicksView: false, posture: "seated", coverage: "full_body", reach: "stand_up" },
+  camera: { view: "side", physioPicksView: false, posture: "seated", coverage: "full_body", reach: "stand_up", centered: true, seatedNote: null },
   group: "lower",
   struggle: false,
   name: "Sit to Stand",

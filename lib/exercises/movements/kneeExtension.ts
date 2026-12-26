@@ -13,7 +13,7 @@ import { targetPhrase } from "@/lib/coaching/plainHeight";
 export const kneeExtension: MovementDef = {
   movement: "knee_extension",
   kind: "rep",
-  camera: { view: "side", physioPicksView: false, posture: "seated", coverage: "torso_and_hips", reach: "leg_forward" },
+  camera: { view: "side", physioPicksView: false, posture: "seated", coverage: "torso_and_hips", reach: "leg_forward", centered: false, seatedNote: null },
   group: "lower",
   struggle: true,
   name: "Knee Straightening",

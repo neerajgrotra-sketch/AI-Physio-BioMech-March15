@@ -3706,3 +3706,10 @@ mismatched. She does not have to speak all the time as it can get annoying."
   posture; `restDeg`; `norms`) is read by goals.ts (`goalSlugOk`, `isKnee`), portal.ts (`reachPct`) and
   referenceValues.ts (`movementOf`); mobility.ts `choosesPosture` reads `camera.posture === "prescribed"`. Compared
   with the old code for every exercise: identical.
+- Step 2f (session plan, Library video, guide phase, brain limits): `camera` gained `centered` (the whole body is the
+  one side: sit to stand's "center", checked against positionSetupFor) and `seatedNote` (the plan's note when the
+  patient can't stand: side bends). sessionPlan.ts (`planItemFor`, `planSession`), videoOverlay.ts (`angleJoints`, from
+  `review.angles`), guidePhase.ts (any `reach` "stand_up") and SessionRunner's brain limits (no target for a posture)
+  read them. Compared with the old code for every exercise, camera choice and mobility: identical. Left for step 3:
+  SessionRunner's guide-figure choices; left as they are: sideBendFlow.ts (the side bend's own flow), seatedGuard.ts,
+  positioningSpec.ts, captureScripts.ts and the admin page.
