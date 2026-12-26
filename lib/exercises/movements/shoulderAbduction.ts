@@ -1,0 +1,48 @@
+// ============================================================
+// lib/exercises/movements/shoulderAbduction.ts
+// ============================================================
+// Arm Out: the arm lifted out to the side, like a wing, and held.
+// Everything the app knows about this movement lives here (docs/NEW_EXERCISE.md, step 1). It was the
+// `shoulder_abduction` entry of lib/exercises/rulebook.ts; the rulebook is now built from these files.
+// ============================================================
+
+import type { MovementDef } from "./types";
+import { ONE, ALL, BOTH, height, holdW, balance, isolation, unevenArms, straightArm } from "./shared";
+
+export const shoulderAbduction: MovementDef = {
+  movement: "shoulder_abduction",
+  kind: "rep",
+  camera: { view: "front", physioPicksView: false, posture: "prescribed", coverage: "upper_body", reach: "arm_up_side" },
+  group: "upper",
+  struggle: true,
+  name: "Arm Out",
+  slugs: { right: "shoulder_abduction_right", left: "shoulder_abduction_left", both: "shoulder_abduction_bilateral" },
+  metric: { right: "rightShoulderAbductionDeg", left: "leftShoulderAbductionDeg", both: "bilateralShoulderAbductionDeg" },
+  coach: "side",
+  calibration: { kind: "arm", reach: "side" },
+  direction: { must: "out_to_side", wrong: "in_front" },
+  faults: [
+    { id: "in_front", watch: "in_front", miss: "failed_form", sides: ALL,
+      detect: "each arm's sideways share (else plane) through 60-110° on the way up (liftPath abdVerdict; v0.121.0 judges quick lifts once past it)" },
+    { id: "other_arm", watch: "other_arm", miss: "failed_isolation", sides: ONE, detect: "the other arm's abduction past its rest + maxOppositeArmElevationDeg (30)" },
+    { id: "uneven_arms", watch: "uneven_arms", miss: "failed_bilateral_participation", sides: BOTH, detect: "one arm lagging the other (getBilateralParticipationOk)" },
+    { id: "trunk_lean", watch: "trunk_lean", miss: "failed_balance", sides: ALL, detect: "torso lean past its rest + allowance (maxTorsoLeanDeg 15); v0.135.0: at the target, the body upright (lib/interpreter/upright.ts: shoulders tilted at most uprightTiltDeg, sideways lean at most uprightLeanDeg; a form fault, the hold waits, missed as failed_balance)" },
+    { id: "short_hold", watch: "short_hold", miss: "failed_hold", sides: ALL, detect: "lowered before the hold was done" },
+    // v0.123.0 (the owner: "elbow check on"): checked by the counter, as in Arm Raise.
+    { id: "bent_elbow", watch: "bent_elbow", miss: "failed_straight_arm", sides: ALL, detect: "the elbow reads bent (rightElbowBent / leftElbowBent), after the direction" },
+    { id: "shoulder_hiking", watch: "shoulder_hiking", miss: null, sides: ALL, detect: "watched by the AI in words only" },
+    { id: "rushing", watch: "rushing", miss: null, sides: ALL, detect: "coached on the way down (repCoach slower), never a miss" },
+  ],
+  cues: {
+    pathFirst: { right: "That's in front of you. Lower your arm, and lift it out to the side.", left: "That's in front of you. Lower your arm, and lift it out to the side.", both: "That's in front of you. Lower your arms, and lift them out to the sides." },
+    pathAgain: { right: "Out to your side, like a wing, not in front.", left: "Out to your side, like a wing, not in front.", both: "Out to your sides, like wings, not in front." },
+    plane: { right: "Take your arm out to the side, not in front.", left: "Take your arm out to the side, not in front.", both: "Take your arms out to the sides, not in front." },
+    together: "Lift both arms together.",
+  },
+  misses: {
+    failed_height: height, failed_hold: holdW, failed_balance: balance, failed_isolation: isolation,
+    failed_form: { from: "code", text: { right: "Take your arm out to the side, not in front of you.", left: "Take your arm out to the side, not in front of you.", both: "Take your arms out to the sides, not in front of you." } },
+    failed_straight_arm: straightArm,
+    failed_bilateral_participation: unevenArms,
+  },
+};

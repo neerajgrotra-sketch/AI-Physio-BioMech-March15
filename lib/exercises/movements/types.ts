@@ -1,0 +1,94 @@
+// ============================================================
+// lib/exercises/movements/types.ts
+// ============================================================
+// What a movement definition says (docs/NEW_EXERCISE.md, step 1). Moved from lib/exercises/rulebook.ts,
+// with the movement's kind and its camera set-up added.
+// ============================================================
+
+import type { MetricSource } from "@/lib/types/exercise";
+
+export type Movement = "shoulder_flexion" | "shoulder_abduction" | "knee_extension" | "standing_side_bend" | "sit_to_stand";
+export type Side = "right" | "left" | "both";
+export type MissReason =
+  | "failed_height" | "failed_hold" | "failed_form" | "failed_straight_arm"
+  | "failed_isolation" | "failed_bilateral_participation" | "failed_balance";
+export const MISS_REASONS: readonly MissReason[] = [
+  "failed_height", "failed_hold", "failed_form", "failed_straight_arm", "failed_isolation", "failed_bilateral_participation", "failed_balance",
+];
+
+/** Where the words for a miss come from. `code`: fixed in the app (`text` by side); `strings`: the exercise's
+ *  coaching strings (lib/sessions/buildSessionPrescription.ts), with the app's fallback when a template has none;
+ *  `none`: nothing is said (a gap, listed in rulebook.test.ts until R2 closes it). */
+export type Words =
+  | { from: "code"; text: Partial<Record<Side, string>> }
+  | { from: "strings"; key: "failedHeight" | "failedHold" | "failedBalance" | "failedIsolation"; fallback: string | null }
+  | { from: "none" };
+
+/** A fault Leena watches for. `watch`: the "what to watch for" item it is (lib/brief/watchFor.ts), when there is one. */
+export type FaultRule = {
+  id: string;
+  watch: string | null;
+  /** How the app sees it today, in words (for the physio and the reader). */
+  detect: string;
+  /** The miss it gives when it stops the rep counting; null: coached only, the rep still counts. */
+  miss: MissReason | null;
+  /** The sides it applies to. */
+  sides: readonly Side[];
+};
+
+/** What Leena says while the rep is going on (lib/coaching/repCoach.ts), by side. `pathFirst`: a lift that went the
+ *  wrong way (said once, the lift won't count); `pathAgain`: the next lift in a row the wrong way; `plane`: drifting
+ *  the wrong way at the top; `together`: one limb doing a both-sides exercise. */
+export type Cues = {
+  pathFirst?: Partial<Record<Side, string>>;
+  pathAgain?: Partial<Record<Side, string>>;
+  plane?: Partial<Record<Side, string>>;
+  together?: string;
+};
+
+/** How a movement is counted. Every movement today is `rep` (lift, hold, lower); `speed` (as many as you can in a time,
+ *  alternating sides: boxing) and `timed` (hold a position: single-leg balance) are planned (docs/NEW_EXERCISE.md). */
+export type MovementKind = "rep" | "speed" | "timed";
+
+/** Where the camera sees the movement (the defaults lib/positioning/positionCoach.ts `setupOf` uses).
+ *  `physioPicksView`: the physio's camera_position may change the view. `posture` "prescribed": the exercise's posture. */
+export type MovementCamera = {
+  view: "front" | "side";
+  physioPicksView: boolean;
+  posture: "seated" | "standing" | "prescribed";
+  coverage: "upper_body" | "torso_and_hips" | "full_body";
+  reach: "arm_up_forward" | "arm_up_side" | "leg_forward" | "stand_up";
+};
+
+export type Rule = {
+  movement: Movement;
+  /** How it is counted. */
+  kind: MovementKind;
+  /** Where the camera sees it. */
+  camera: MovementCamera;
+  /** The patient's name for it. */
+  name: string;
+  /** Today's exercise names (slugs) for each side. */
+  slugs: Partial<Record<Side | "alternating", string>>;
+  /** The angle measured on each side. */
+  metric: Partial<Record<Side, MetricSource>>;
+  /** v0.123.0 (R3): where the camera sees it: "upper" facing it (arms, side bends), "lower" side on (knees, standing). */
+  group: "upper" | "lower";
+  /** v0.123.0 (R3): a lift that stalls short may count at the patient's limit (lib/coaching/struggle.ts). */
+  struggle: boolean;
+  /** The rep coach's movement (lib/coaching/repCoach.ts `movement`). */
+  coach: "forward" | "side" | "knee" | "stand" | "bend";
+  /** Calibration: `arm` takes the resting position and the range check (the lift it asks for); `none` uses fixed lines. */
+  calibration: { kind: "arm"; reach: "forward" | "side" } | { kind: "none" };
+  /** The way the limb must go, and the fault for going the other way; null when the direction isn't judged. */
+  direction: { must: "forward" | "out_to_side"; wrong: string } | null;
+  faults: FaultRule[];
+  /** What Leena says during the rep. */
+  cues: Cues;
+  /** The words for every miss this movement can produce. */
+  misses: Partial<Record<MissReason, Words>>;
+};
+
+
+/** A movement's whole definition. */
+export type MovementDef = Rule;

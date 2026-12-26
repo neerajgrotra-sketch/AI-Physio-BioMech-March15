@@ -3659,3 +3659,14 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - Exercises with fixed lines (rulebook `calibration.kind === "none"`: sit to stand, knee straightening, side bends) now
   need a try DEMO_HOLD_PAST_START (35%) of the way from the start line to the target (Sit to Stand: 124.5). Arm
   exercises are unchanged.
+
+## Streamlining step 1: one file per movement (docs/NEW_EXERCISE.md; no version, nothing changes for testers)
+
+- Each movement is one file in lib/exercises/movements/ (shoulderFlexion, shoulderAbduction, kneeExtension, sideBend,
+  sitToStand), listed in the registry (`REGISTRY`, movements/index.ts). Types are in movements/types.ts, shared words
+  in movements/shared.ts. lib/exercises/rulebook.ts builds `RULEBOOK` and `MOVEMENTS` from the registry and keeps
+  every function it had, so nothing that reads it changed.
+- New parts of a definition: `kind` (`rep` today; `speed` and `timed` planned for boxing and single-leg balance) and
+  `camera` (view, whether the physio may change it, posture, coverage, reach). movements.test.ts checks each `camera`
+  against what positionCoach.ts `setupOf` really uses, for every exercise name, posture and camera choice.
+- Adding a movement starts with its file and a line in `REGISTRY`. Step 2 moves the name checks onto the registry.

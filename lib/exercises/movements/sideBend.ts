@@ -1,0 +1,34 @@
+// ============================================================
+// lib/exercises/movements/sideBend.ts
+// ============================================================
+// Side Bend: leaning to one side with the other arm over the head, and held.
+// Everything the app knows about this movement lives here (docs/NEW_EXERCISE.md, step 1). It was the
+// `standing_side_bend` entry of lib/exercises/rulebook.ts; the rulebook is now built from these files.
+// ============================================================
+
+import type { MovementDef } from "./types";
+import { ONE, height, holdW } from "./shared";
+import { armUpLine } from "@/lib/exercises/bendArm";
+
+export const sideBend: MovementDef = {
+  movement: "standing_side_bend",
+  kind: "rep",
+  camera: { view: "front", physioPicksView: false, posture: "prescribed", coverage: "torso_and_hips", reach: "arm_up_side" },
+  group: "upper",
+  struggle: false,
+  name: "Side Bend",
+  slugs: { right: "standing_side_bend_right", left: "standing_side_bend_left", alternating: "standing_side_bend_alternating" },
+  metric: { right: "sideBendRightDeg", left: "sideBendLeftDeg" },
+  coach: "bend",
+  calibration: { kind: "none" },
+  direction: null,
+  faults: [
+    { id: "arm_up", watch: "arm_over", miss: "failed_form", sides: ONE, detect: "the arm opposite the lean not over the head (bendArmOver, when the exercise's Watch for list has arm_over), else not above its shoulder (bendArmUp, when the Coach Lab's bendArmUp is on)" },
+    { id: "short_hold", watch: "short_hold", miss: "failed_hold", sides: ONE, detect: "came back up before the hold was done" },
+    { id: "twisting", watch: "twisting", miss: null, sides: ONE, detect: "watched by the AI in words only" },
+    { id: "rushing", watch: "rushing", miss: null, sides: ONE, detect: "coached on the way back up (repCoach slower), never a miss" },
+  ],
+  // lib/coaching/useCoachingBrain.ts: a side bend's form miss is the arm-up line (armUpLine).
+  cues: { plane: { right: armUpLine("right"), left: armUpLine("left") } },
+  misses: { failed_height: height, failed_hold: holdW, failed_form: { from: "code", text: { right: armUpLine("right"), left: armUpLine("left") } } },
+};
