@@ -32,4 +32,5 @@ export const sitToStand: MovementDef = {
   misses: { failed_height: height, failed_hold: holdW, failed_bilateral_participation: unevenStand },
   review: { angles: { kind: "knee" }, missWords: {}, clinical: { failed_balance: "trunk extension / loss of postural control" } },
   brief: { stretch: null, precaution: null },
+  names: { clinical: "Sit-to-Stand", region: "Functional", specKey: "sit_to_stand", libraryName: "Sit to stand", tips: { failed_height: "Try to stand all the way up, nice and tall." }, rows: ["clean", "too_low", "hold", "trunk_lean"] },
 };

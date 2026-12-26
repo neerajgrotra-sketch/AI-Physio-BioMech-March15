@@ -17,6 +17,8 @@
 // ============================================================
 
 import { WATCH, watchFor } from "@/lib/brief/watchFor";
+import { ruleFor } from "@/lib/exercises/rulebook";
+import { REGISTRY } from "@/lib/exercises/movements";
 
 export const PHASES = ["start", "lift", "top", "hold", "lower"] as const;
 export type Phase = (typeof PHASES)[number];
@@ -58,23 +60,13 @@ export const LIMITS = {
 };
 
 /** Today's slugs to the exercise a spec belongs to (one per movement until T1 adds more exercises). */
+// Streamlining step 2c: the key and the Library name are in each movement's file (lib/exercises/movements, `names`).
 export function specKeyOf(slug: string): string | null {
-  if (slug.startsWith("shoulder_flexion")) return "shoulder_flexion";
-  if (slug.startsWith("shoulder_abduction")) return "shoulder_abduction";
-  if (slug.startsWith("knee_extension")) return "knee_extension";
-  if (slug.startsWith("standing_side_bend")) return "side_bend";
-  if (slug === "sit_to_stand") return "sit_to_stand";
-  return null;
+  return ruleFor(slug)?.names.specKey ?? null;
 }
 
 /** The exercise's name in the Library (until T1 names the exercises). */
-export const SPEC_KEY_NAME: Record<string, string> = {
-  shoulder_flexion: "Active forward arm raise",
-  shoulder_abduction: "Active side arm raise",
-  knee_extension: "Seated knee straightening",
-  side_bend: "Side bend",
-  sit_to_stand: "Sit to stand",
-};
+export const SPEC_KEY_NAME: Record<string, string> = Object.fromEntries(REGISTRY.map((d) => [d.names.specKey, d.names.libraryName]));
 
 const DEGREES = /\d\s*(°|deg|degree)/i;
 const CONTROL = /[\u0000-\u001f\u007f]+/g;

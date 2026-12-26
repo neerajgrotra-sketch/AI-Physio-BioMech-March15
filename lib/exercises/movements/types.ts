@@ -79,6 +79,20 @@ export type MovementBrief = {
   precaution: { key: "shoulder_flexion" | "shoulder_abduction" | "side_bend"; features: readonly [string, string] } | null;
 };
 
+/** Names and library details (step 2c). `clinical`/`region`: the Movement Library's clinical name and body region.
+ *  `specKey`/`libraryName`: the coaching spec it shares across its sides (the saved key, kept as it is) and that
+ *  exercise's Library name. `tips`: what to try next time after a miss, in the patient's words, where it differs from
+ *  the general tip. `rows`: the Library's coverage rows for a recording; "pair" is one_side on a both-sides exercise and
+ *  other_arm on a one-side one, "pair?" is one_side on a both-sides exercise and nothing otherwise. */
+export type MovementNames = {
+  clinical: string;
+  region: string;
+  specKey: string;
+  libraryName: string;
+  tips: Partial<Record<MissReason, string>>;
+  rows: readonly string[];
+};
+
 export type Rule = {
   movement: Movement;
   /** How it is counted. */
@@ -110,6 +124,8 @@ export type Rule = {
   review: MovementReview;
   /** What the session brief and the precautions need. */
   brief: MovementBrief;
+  /** Names, the patient's tips and the Library's rows. */
+  names: MovementNames;
 };
 
 

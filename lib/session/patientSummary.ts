@@ -17,6 +17,7 @@
 // ============================================================
 
 import { COACH_NAME } from "@/lib/coach/leena";
+import { ruleFor, type MissReason } from "@/lib/exercises/rulebook";
 
 export type SummaryExercise = {
   name: string;
@@ -42,23 +43,17 @@ export const MAX_LINE = 120;
 
 /** What to try next time, per failure reason, in the patient's words. */
 export function tipFor(reason: string, slug: string | null): string | null {
-  const s = slug ?? "";
+  // Streamlining step 2c: a movement's own tips are in its file (lib/exercises/movements, `names.tips`).
+  const own = ruleFor(slug)?.names.tips[reason as MissReason];
+  if (own) return own;
   switch (reason) {
-    case "failed_height":
-      return s.startsWith("knee_extension") ? "Try to straighten your leg a little more, if it's comfortable."
-        : s.startsWith("sit_to_stand") ? "Try to stand all the way up, nice and tall."
-        : s.includes("side_bend") ? "Try to lean a little further, if it's comfortable."
-        : "Try to lift a little higher, if it's comfortable.";
+    case "failed_height": return "Try to lift a little higher, if it's comfortable.";
     case "failed_hold": return "Hold each one for the full count before you lower.";
     case "failed_balance": return "Keep your body steady and upright as you move.";
     case "failed_isolation": return "Keep your other arm resting while one arm works.";
     case "failed_straight_arm": return "Keep your arm straight, and lift it from the shoulder.";
     case "failed_bilateral_participation": return "Move both sides together, at the same time.";
-    case "failed_form":
-      return s.startsWith("shoulder_abduction") ? "Lift your arm out to the side, not in front of you."
-        : s.startsWith("shoulder_flexion") ? "Lift your arm straight in front of you, not out to the side."
-        : s.includes("side_bend") ? "Reach your arm up and over your head as you lean."
-        : "Watch your coach first, then copy the movement.";
+    case "failed_form": return "Watch your coach first, then copy the movement.";
     default: return null;
   }
 }

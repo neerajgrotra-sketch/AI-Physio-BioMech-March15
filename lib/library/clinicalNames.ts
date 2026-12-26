@@ -7,15 +7,13 @@
 // Pure. Tested by clinicalNames.test.ts.
 // ============================================================
 
+import { REGISTRY } from "@/lib/exercises/movements";
+
 type Side = "right" | "left" | "bilateral" | null;
 
-const MOVEMENTS: Array<{ prefix: string; name: string; region: string }> = [
-  { prefix: "shoulder_flexion", name: "Shoulder Flexion", region: "Shoulder" },
-  { prefix: "shoulder_abduction", name: "Shoulder Abduction", region: "Shoulder" },
-  { prefix: "knee_extension", name: "Seated Knee Extension", region: "Knee" },
-  { prefix: "standing_side_bend", name: "Lateral Trunk Flexion", region: "Trunk" },
-  { prefix: "sit_to_stand", name: "Sit-to-Stand", region: "Functional" },
-];
+// Streamlining step 2c: from each movement's file (lib/exercises/movements, `names`).
+const MOVEMENTS: Array<{ prefix: string; name: string; region: string }> =
+  REGISTRY.map((d) => ({ prefix: d.movement, name: d.names.clinical, region: d.names.region }));
 
 function sideOf(slug: string): Side {
   const m = /_(right|left|bilateral)$/.exec(slug);
