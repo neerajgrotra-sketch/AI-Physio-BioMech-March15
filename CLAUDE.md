@@ -8,6 +8,15 @@ Live: https://ai-physio-bio-mech-march15.vercel.app (and https://demo2.powerpane
 `ai-physio-bio-mech-march15`. Database: Supabase project **ai-physio-v2** (ref `vuigpzdykfzmcutyfcqx`, Canada).
 The other Supabase projects named ai-physio are old; nothing uses them.
 
+
+## Frozen fallback release: v0.154.0 (2026-12-26)
+
+- The owner's full run on v0.153.0 finished all 12 exercises; v0.154.0 added the Sit to Stand demonstration fix on top.
+  It is frozen as the fallback before the exercise streamlining (docs/NEW_EXERCISE.md) starts.
+- Code: branch `release/v0.154.0` and tag `v0.154.0`, both at commit 732dee2. Never push to that branch.
+- To go back to it on the live site: Vercel, project, Deployments, the production deployment of 732dee2, "Promote to
+  Production" (instant, no rebuild). To build from it: deploy the `release/v0.154.0` branch.
+
 ## Stack
 
 Next.js 14 (App Router) + React 18 + TypeScript, Supabase (auth + Postgres), Claude (the AI coach: `app/api/coach`,
