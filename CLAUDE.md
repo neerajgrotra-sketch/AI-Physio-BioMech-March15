@@ -3684,3 +3684,9 @@ mismatched. She does not have to speak all the time as it can get annoying."
   they differ from the general wording). angleSet.ts, coachReadout.ts and clinicalDetail.ts read it (and
   angleSet's `workedSides` takes the side from the registry) instead of checking the exercise's name. Their output was
   compared with the old code for every exercise name and miss: identical.
+- Step 2b (the brief and precautions): each movement's `brief` part says how a stretch target is put in words
+  (`stretch`: height, straight_leg, lean, or null for none, which also turns a knee's encourage under 90 into 180 minus
+  it) and the precaution it takes (`precaution`: the saved key, kept as `side_bend`, and the right and left features its
+  ceiling reads). brief.ts (`stretchFor`, `stretchWords`, `ceilingWords`) and precautions.ts (`movementOfSlug`,
+  `ceilingReading`) read it. Compared with the old code: identical for every exercise in exercise_templates; only an
+  unknown name starting with "shoulder" now gets the general words instead of a height.

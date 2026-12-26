@@ -16,6 +16,7 @@ import { cleanWatch, watchFacts, watchItems } from "@/lib/brief/watchFor";
 import { specFacts, type CoachingSpec } from "@/lib/coach/coachingSpec";
 import { planFacts, type ExercisePlan } from "@/lib/coach/planFacts";
 import { cleanCommunication, communicationFacts, communicationSummary, type Communication } from "@/lib/brief/communication";
+import { ruleFor } from "@/lib/exercises/rulebook";
 
 export type BriefExercise = {
   slug: string;
@@ -73,8 +74,10 @@ export function clean(s: unknown, max: number): string | null {
 /** The stretch target in the app's units, when it is really above the counting target. Knees: flexion (0 straight)
  *  as the templates store it, or an interior angle above 90 (kneeThresholds.ts' rule). Sit to stand has none. */
 export function stretchFor(slug: string, encourage: number | null | undefined, target: number | null | undefined): number | null {
-  if (typeof encourage !== "number" || !isFinite(encourage) || slug === "sit_to_stand") return null;
-  const v = slug.startsWith("knee_extension") && encourage <= 90 ? 180 - encourage : encourage;
+  // Streamlining step 2b: the movement's file says whether it takes a stretch target and how it reads.
+  const rule = ruleFor(slug);
+  if (typeof encourage !== "number" || !isFinite(encourage) || (rule && rule.brief.stretch === null)) return null;
+  const v = rule?.brief.stretch === "straight_leg" && encourage <= 90 ? 180 - encourage : encourage;
   if (typeof target === "number" && v <= target + 2) return null;
   return v;
 }
@@ -132,9 +135,10 @@ export function noteLine(note: string): string {
 
 /** The stretch in the words the patient hears (never degrees). */
 export function stretchWords(slug: string, stretch: number): string {
-  if (slug.startsWith("shoulder")) return heightPhrase(stretch);
-  if (slug.startsWith("knee_extension")) return stretch >= 172 ? "to a fully straight leg" : "a little straighter";
-  if (slug.startsWith("standing_side_bend")) return "a little further over";
+  const how = ruleFor(slug)?.brief.stretch;
+  if (how === "height") return heightPhrase(stretch);
+  if (how === "straight_leg") return stretch >= 172 ? "to a fully straight leg" : "a little straighter";
+  if (how === "lean") return "a little further over";
   return "a little further";
 }
 
@@ -165,8 +169,9 @@ export function exerciseFacts(e: BriefExercise | null | undefined): string[] {
 
 /** The ceiling in the words the patient (and the AI) uses. */
 export function ceilingWords(slug: string, ceiling: number): string {
-  if (slug.startsWith("shoulder")) return heightPhrase(ceiling);
-  if (slug.startsWith("standing_side_bend")) return "a gentle lean";
+  const how = ruleFor(slug)?.brief.stretch;
+  if (how === "height") return heightPhrase(ceiling);
+  if (how === "lean") return "a gentle lean";
   return "the limit set by the physio";
 }
 

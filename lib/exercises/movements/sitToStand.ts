@@ -31,4 +31,5 @@ export const sitToStand: MovementDef = {
   cues: {},
   misses: { failed_height: height, failed_hold: holdW, failed_bilateral_participation: unevenStand },
   review: { angles: { kind: "knee" }, missWords: {}, clinical: { failed_balance: "trunk extension / loss of postural control" } },
+  brief: { stretch: null, precaution: null },
 };

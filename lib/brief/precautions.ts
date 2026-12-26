@@ -14,6 +14,7 @@
 // ============================================================
 
 import type { MovementFeatures } from "@/lib/types/movement";
+import { ruleFor } from "@/lib/exercises/rulebook";
 
 export type PrecautionMovement = "shoulder_flexion" | "shoulder_abduction" | "side_bend";
 export type PrecautionSide = "left" | "right" | "both";
@@ -71,10 +72,9 @@ export function cleanPrecautions(raw: unknown): Precaution[] {
 export function movementOfSlug(slug: string): { movement: PrecautionMovement; side: PrecautionSide } | null {
   const side: PrecautionSide | null = /_(right)$/.test(slug) ? "right" : /_(left)$/.test(slug) ? "left" : /_(bilateral|both|alternating)$/.test(slug) ? "both" : null;
   if (!side) return null;
-  if (slug.startsWith("shoulder_flexion")) return { movement: "shoulder_flexion", side };
-  if (slug.startsWith("shoulder_abduction")) return { movement: "shoulder_abduction", side };
-  if (slug.startsWith("standing_side_bend")) return { movement: "side_bend", side };
-  return null;
+  // Streamlining step 2b: the precaution a movement takes is in its file (lib/exercises/movements, `brief.precaution`).
+  const p = ruleFor(slug)?.brief.precaution;
+  return p ? { movement: p.key, side } : null;
 }
 
 /** Still in force on `today` (YYYY-MM-DD)? */
@@ -98,10 +98,7 @@ export function ceilingFor(precautions: Precaution[], slug: string, today: strin
 export function ceilingReading(f: Partial<MovementFeatures> | null | undefined, slug: string): number | null {
   const m = movementOfSlug(slug);
   if (!m || !f) return null;
-  const keys: (keyof MovementFeatures)[] =
-    m.movement === "shoulder_flexion" ? ["rightArmElevationDeg", "leftArmElevationDeg"]
-      : m.movement === "shoulder_abduction" ? ["rightShoulderAbductionDeg", "leftShoulderAbductionDeg"]
-      : ["sideBendRightDeg", "sideBendLeftDeg"];
+  const keys = [...(ruleFor(slug)?.brief.precaution?.features ?? [])] as (keyof MovementFeatures)[];
   const pick = m.side === "right" ? [keys[0]] : m.side === "left" ? [keys[1]] : keys;
   const vals = pick.map((k) => f[k]).filter((v): v is number => typeof v === "number" && isFinite(v));
   return vals.length ? Math.max(...vals) : null;
