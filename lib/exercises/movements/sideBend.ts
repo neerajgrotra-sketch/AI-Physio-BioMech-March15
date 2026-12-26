@@ -13,7 +13,7 @@ import { armUpLine } from "@/lib/exercises/bendArm";
 export const sideBend: MovementDef = {
   movement: "standing_side_bend",
   kind: "rep",
-  camera: { view: "front", physioPicksView: false, posture: "prescribed", coverage: "torso_and_hips", reach: "arm_up_side" },
+  camera: { view: "front", physioPicksView: false, posture: "prescribed", coverage: "torso_and_hips", reach: "arm_up_side", centered: false, seatedNote: "Side bends are done sitting tall: the profile says the patient can't stand." },
   group: "upper",
   struggle: false,
   name: "Side Bend",
