@@ -18,4 +18,14 @@ describe("what holds Leena's demonstration back", () => {
     expect(demoHeldByMovement({ ...base, metric: 90, firstShowing: true })).toBe(false);
     expect(demoHeldByMovement({ ...base, metric: 90, recentlyActive: false })).toBe(false);
   });
+  // v0.154.0 (the run on 2026-12-26): sitting read 90-113 on the stand score (start 100, target 170), and Leena's
+  // demonstration of standing up restarted on every frame.
+  const stand = { ...base, startThreshold: 100, target: 170, fixedLines: true };
+  it("sitting in the chair does not hold the sit to stand demonstration", () => {
+    for (const m of [89, 96, 104, 113, 116]) expect(demoHeldByMovement({ ...stand, metric: m })).toBe(false);
+  });
+  it("getting up out of the chair does", () => {
+    expect(demoHeldByMovement({ ...stand, metric: 130 })).toBe(true);
+    expect(demoHeldByMovement({ ...stand, metric: 155 })).toBe(true);
+  });
 });

@@ -3649,3 +3649,13 @@ mismatched. She does not have to speak all the time as it can get annoying."
   (`assessPosition(…, { placed })`, from placement.ts `tracker.isLocked()`), every exercise has more room to turn:
   facing holds down to FACING_PLACED (0.36, placing needs FACING_TO_PLACE 0.5), side on up to SIDE_ON_PLACED (0.62, placing
   needs SIDE_ON_BELOW 0.5). Turned right away still loses the placement.
+
+## v0.154.0: Leena stands up in the Sit to Stand demonstration (the run on 2026-12-26)
+
+- Leena kept starting to get up from her chair and sinking back for a minute while the patient sat and waited; she
+  stood up only once the patient did. v0.151.0's demonstration hold (`demoHeldByMovement`) counts a movement as a real
+  try at 85% of the start line. Sitting reads 90-113 on the stand score and its start line is 100, so the seated patient
+  restarted her demonstration on every frame.
+- Exercises with fixed lines (rulebook `calibration.kind === "none"`: sit to stand, knee straightening, side bends) now
+  need a try DEMO_HOLD_PAST_START (35%) of the way from the start line to the target (Sit to Stand: 124.5). Arm
+  exercises are unchanged.

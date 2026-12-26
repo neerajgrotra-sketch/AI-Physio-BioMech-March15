@@ -4512,6 +4512,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
             // v0.151.0: only a real try holds it (lib/coaching/demoHold.ts), not the tracking's wobble at rest.
             if (demoHeldByMovement({ recentlyActive, firstShowing, metric: ghostActiveMetricRef.current,
               startThreshold: ghostPrescriptionRef.current?.startThreshold,
+              target: ghostPrescriptionRef.current?.targetThreshold,
+              fixedLines: ruleFor(ghostSlugRef.current)?.calibration.kind === "none",
               wrongArm: repCoachRef.current.wrongArmNow, wrongWay: repCoachRef.current.wrongWayNow })) {
               ghostReadyStartRef.current = performance.now() - lead * 1000;
             }
