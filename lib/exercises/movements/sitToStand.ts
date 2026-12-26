@@ -8,6 +8,8 @@
 
 import type { MovementDef } from "./types";
 import { BOTH, height, holdW, unevenStand } from "./shared";
+import { guideHelpers } from "./guide";
+const { clamp, holdWords } = guideHelpers;
 
 export const sitToStand: MovementDef = {
   movement: "sit_to_stand",
@@ -36,4 +38,11 @@ export const sitToStand: MovementDef = {
   ai: { explain: {},
     targetLine: () => "The target is standing up fully, tall, then sitting down with control (never in degrees)." },
   measure: { angle: "posture", restDeg: 0, norms: null },
+  guide: { figure: "stand", yaw: { one: 90, both: 90 }, alwaysSeated: true, followFacing: true,
+    // How far up, from the knees (about 95 seated, the target standing), else the demonstration.
+    drive: (g) => g.active && g.metric !== null ? clamp(0, 1, (g.metric - 95) / Math.max(1, g.target - 95)) : g.t,
+    driveLeft: () => undefined,
+    caption: (g) => g.phase === "holding" || g.phase === "top" ? holdWords(g, "Stand tall")
+      : g.phase === "lowering" ? "Sit down slowly"
+      : "Stand up tall" },
 };

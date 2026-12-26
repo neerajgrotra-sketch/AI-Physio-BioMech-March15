@@ -9,6 +9,7 @@
 import type { MovementDef } from "./types";
 import { ONE, ALL, BOTH, height, holdW, balance, isolation, unevenArms, straightArm } from "./shared";
 import { heightPhrase } from "@/lib/coaching/plainHeight";
+import { armCaption, armDrive, armDriveLeft } from "./guide";
 
 export const shoulderAbduction: MovementDef = {
   movement: "shoulder_abduction",
@@ -52,4 +53,7 @@ export const shoulderAbduction: MovementDef = {
   ai: { explain: { failed_height: "did not lift the arm as high as the target", failed_form: "lifted the arm forward, in front of the body, instead of out to the side" },
     targetLine: (_slug, target) => target === null ? null : `Say the target height as "${heightPhrase(target)}" (never in degrees).` },
   measure: { angle: "arm", restDeg: 0, norms: "abduction" },
+  guide: { figure: "side", yaw: { one: 0, both: 0 }, alwaysSeated: false, followFacing: false,
+    drive: armDrive("ShoulderAbductionDeg"), driveLeft: armDriveLeft("ShoulderAbductionDeg"),
+    caption: armCaption(true, { lift: (target) => `Out to the side, ${heightPhrase(target)}` }) },
 };

@@ -9,6 +9,8 @@
 import type { MovementDef } from "./types";
 import { ONE, height, holdW } from "./shared";
 import { armUpLine } from "@/lib/exercises/bendArm";
+import { guideHelpers } from "./guide";
+const { clamp, num, holdWords } = guideHelpers;
 
 export const sideBend: MovementDef = {
   movement: "standing_side_bend",
@@ -41,4 +43,13 @@ export const sideBend: MovementDef = {
       return `A side bend to the ${way}: the other arm reaches up and over, the trunk leans sideways, held, then back up slowly. Say it as "lean over to your ${way}" or "a little further, if it's comfortable" (never in degrees, never push past comfort).`;
     } },
   measure: { angle: "trunk", restDeg: 0, norms: null },
+  guide: { figure: "bend", yaw: { one: 0, both: 0 }, alwaysSeated: false, followFacing: false,
+    // The patient's own lean during a rep, else the demonstration.
+    drive: (g) => g.active && g.metric !== null ? clamp(0, 45, g.metric) : g.t * g.target,
+    driveLeft: (g) => (g.both || g.reachBoth) && g.reachLift !== null ? g.reachLift * g.target
+      : g.both && g.active && g.metric !== null ? clamp(0, 180, num(g.feats?.leftArmElevationDeg) ?? g.metric) : undefined,
+    caption: (g) => g.phase === "holding" || g.phase === "top" ? holdWords(g, "Hold the stretch")
+      : g.phase === "lowering" ? "Slowly back up"
+      : g.phase === "lifting" ? (g.metric !== null && g.metric < g.target ? "A little further…" : "That's it")
+      : `Reach up, lean to your ${g.side === "left" ? "left" : "right"}` },
 };
