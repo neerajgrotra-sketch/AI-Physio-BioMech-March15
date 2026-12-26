@@ -31,6 +31,12 @@ describe("the movement registry", () => {
       for (const s of SIDES) if (d.slugs[s]) expect(d.metric[s as Side], `${d.movement} ${s}`).toBeTruthy();
     }
   });
+  it("an arm movement's review angle is the angle it counts", () => {
+    for (const d of REGISTRY) {
+      const a = d.review.angles;
+      if (a.kind === "arm") expect(d.metric.right, d.movement).toBe(`right${a.feature}`);
+    }
+  });
   // The camera part must be what the placement really uses (lib/positioning/positionCoach.ts `setupOf`).
   for (const d of REGISTRY) {
     for (const slug of slugsOf(d)) {

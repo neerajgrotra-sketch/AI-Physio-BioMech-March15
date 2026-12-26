@@ -31,4 +31,5 @@ export const sideBend: MovementDef = {
   // lib/coaching/useCoachingBrain.ts: a side bend's form miss is the arm-up line (armUpLine).
   cues: { plane: { right: armUpLine("right"), left: armUpLine("left") } },
   misses: { failed_height: height, failed_hold: holdW, failed_form: { from: "code", text: { right: armUpLine("right"), left: armUpLine("left") } } },
+  review: { angles: { kind: "trunk" }, missWords: { failed_height: "not far enough", failed_form: "arm not up and over" }, clinical: { failed_form: "lateral flexion without the contralateral arm elevated overhead (reach component missing)" } },
 };

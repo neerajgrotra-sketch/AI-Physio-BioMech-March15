@@ -44,4 +44,5 @@ export const shoulderFlexion: MovementDef = {
     failed_straight_arm: straightArm,
     failed_bilateral_participation: unevenArms,
   },
+  review: { angles: { kind: "arm", how: "forward", feature: "ArmElevationDeg" }, missWords: { failed_form: "out to the side" }, clinical: { failed_form: "deviation from the sagittal plane (abduction compensation)" } },
 };

@@ -10,6 +10,8 @@
 //   resting place raises start and finish, Leena's AI or a side bend's near misses ease the target).
 // ============================================================
 
+import { ruleFor } from "@/lib/exercises/rulebook";
+
 export type Lines = { start: number; target: number; finish: number };
 
 export type RepVerdict = {
@@ -157,11 +159,8 @@ export class VerdictWatch {
 /** The form fault's words for this exercise (failed_form is the wrong direction: out to the side in a forward raise,
  *  in front in an arm out to the side). */
 export function reasonWordsFor(slug: string): Record<string, string> {
-  if (slug.startsWith("shoulder_flexion")) return { failed_form: "out to the side" };
-  if (slug.startsWith("shoulder_abduction")) return { failed_form: "in front, not out to the side" };
-  if (slug.startsWith("standing_side_bend")) return { failed_height: "not far enough", failed_form: "arm not up and over" };
-  if (slug.startsWith("knee_extension")) return { failed_height: "not straight enough", failed_balance: "leaned back" };
-  return {};
+  // Streamlining step 2a: each movement's words are in its file (lib/exercises/movements, `review.missWords`).
+  return { ...(ruleFor(slug)?.review.missWords ?? {}) } as Record<string, string>;
 }
 
 /** The side a side bend is leaning to now, from the metric it counts (null for other exercises). */
