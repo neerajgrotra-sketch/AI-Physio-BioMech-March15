@@ -34,4 +34,10 @@ export const sideBend: MovementDef = {
   review: { angles: { kind: "trunk" }, missWords: { failed_height: "not far enough", failed_form: "arm not up and over" }, clinical: { failed_form: "lateral flexion without the contralateral arm elevated overhead (reach component missing)" } },
   brief: { stretch: "lean", precaution: { key: "side_bend", features: ["sideBendRightDeg", "sideBendLeftDeg"] } },
   names: { clinical: "Lateral Trunk Flexion", region: "Trunk", specKey: "side_bend", libraryName: "Side bend", tips: { failed_height: "Try to lean a little further, if it's comfortable.", failed_form: "Reach your arm up and over your head as you lean." }, rows: ["clean", "too_low", "hold"] },
+  ai: { explain: { failed_height: "did not lean over as far as the target", failed_hold: "came back up before the hold was finished", failed_form: "leaned without reaching the other arm up and over the head" },
+    targetLine: (slug) => {
+      if (slug === "standing_side_bend_alternating") return `Side bends to the left and right in turn: the other arm reaches up and over, the trunk leans sideways, held, then back up slowly, then the other side. It starts on the left and switches after each attempt; Leena says "Now lean to your right/left". Say it as "lean over to your left" or "a little further, if it's comfortable" (never in degrees, never push past comfort).`;
+      const way = slug.endsWith("left") ? "left" : "right";
+      return `A side bend to the ${way}: the other arm reaches up and over, the trunk leans sideways, held, then back up slowly. Say it as "lean over to your ${way}" or "a little further, if it's comfortable" (never in degrees, never push past comfort).`;
+    } },
 };

@@ -8,6 +8,7 @@
 
 import type { MovementDef } from "./types";
 import { ONE, ALL, BOTH, height, holdW, balance, isolation, unevenArms, straightArm } from "./shared";
+import { heightPhrase } from "@/lib/coaching/plainHeight";
 
 export const shoulderAbduction: MovementDef = {
   movement: "shoulder_abduction",
@@ -48,4 +49,6 @@ export const shoulderAbduction: MovementDef = {
   review: { angles: { kind: "arm", how: "out to side", feature: "ShoulderAbductionDeg" }, missWords: { failed_form: "in front, not out to the side" }, clinical: { failed_form: "elevation in the sagittal plane rather than the coronal plane" } },
   brief: { stretch: "height", precaution: { key: "shoulder_abduction", features: ["rightShoulderAbductionDeg", "leftShoulderAbductionDeg"] } },
   names: { clinical: "Shoulder Abduction", region: "Shoulder", specKey: "shoulder_abduction", libraryName: "Active side arm raise", tips: { failed_form: "Lift your arm out to the side, not in front of you." }, rows: ["clean", "in_front", "bent_elbow", "too_low", "hold", "pair", "trunk_lean", "shoulder_hitch"] },
+  ai: { explain: { failed_height: "did not lift the arm as high as the target", failed_form: "lifted the arm forward, in front of the body, instead of out to the side" },
+    targetLine: (_slug, target) => target === null ? null : `Say the target height as "${heightPhrase(target)}" (never in degrees).` },
 };

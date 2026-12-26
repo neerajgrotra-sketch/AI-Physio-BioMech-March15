@@ -3695,3 +3695,7 @@ mismatched. She does not have to speak all the time as it can get annoying."
   `SPEC_KEY_NAME`), the patient's tips after a miss where they differ from the general ones (patientSummary.ts `tipFor`)
   and the Library's coverage rows (coverage.ts `rowsFor`; "pair" and "pair?" pick one_side or other_arm by side).
   Compared with the old code: identical for every exercise in exercise_templates.
+- Step 2d (what the AI coach is told, sessionLedger.ts): each movement's `ai` part holds a miss in a physio's words
+  where it differs from the general wording (`explain`, read by `explainFailure`) and how to say the target
+  (`targetLine(slug, target)`: arm height, the knee in plain words, standing up fully, the side bend's way). Compared
+  with the old code for every exercise, miss and target: identical.
