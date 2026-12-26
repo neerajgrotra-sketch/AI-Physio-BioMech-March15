@@ -46,4 +46,5 @@ export const shoulderAbduction: MovementDef = {
     failed_bilateral_participation: unevenArms,
   },
   review: { angles: { kind: "arm", how: "out to side", feature: "ShoulderAbductionDeg" }, missWords: { failed_form: "in front, not out to the side" }, clinical: { failed_form: "elevation in the sagittal plane rather than the coronal plane" } },
+  brief: { stretch: "height", precaution: { key: "shoulder_abduction", features: ["rightShoulderAbductionDeg", "leftShoulderAbductionDeg"] } },
 };

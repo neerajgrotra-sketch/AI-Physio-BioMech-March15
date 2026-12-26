@@ -70,6 +70,15 @@ export type MovementReview = {
   clinical: Partial<Record<MissReason, string>>;
 };
 
+/** What the session brief and the physio's precautions need (step 2b). `stretch`: how a stretch target is put in
+ *  words (`height` an arm's height, `straight_leg` the knee, `lean` a side bend), null when the movement takes none.
+ *  `precaution`: the precaution a physio can set on it (`key` is the saved name, kept as it is in saved plans) and the
+ *  features its ceiling reads on the right and left; null when none applies. */
+export type MovementBrief = {
+  stretch: "height" | "straight_leg" | "lean" | null;
+  precaution: { key: "shoulder_flexion" | "shoulder_abduction" | "side_bend"; features: readonly [string, string] } | null;
+};
+
 export type Rule = {
   movement: Movement;
   /** How it is counted. */
@@ -99,6 +108,8 @@ export type Rule = {
   misses: Partial<Record<MissReason, Words>>;
   /** What the physio's review screens show. */
   review: MovementReview;
+  /** What the session brief and the precautions need. */
+  brief: MovementBrief;
 };
 
 
