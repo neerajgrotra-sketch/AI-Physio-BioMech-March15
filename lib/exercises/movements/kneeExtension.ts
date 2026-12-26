@@ -8,6 +8,7 @@
 
 import type { MovementDef } from "./types";
 import { ALL, BOTH, height, holdW, balance, unevenLegs } from "./shared";
+import { targetPhrase } from "@/lib/coaching/plainHeight";
 
 export const kneeExtension: MovementDef = {
   movement: "knee_extension",
@@ -33,4 +34,6 @@ export const kneeExtension: MovementDef = {
   review: { angles: { kind: "knee" }, missWords: { failed_height: "not straight enough", failed_balance: "leaned back" }, clinical: { failed_height: "incomplete knee extension (short of target)", failed_balance: "trunk extension / loss of postural control" } },
   brief: { stretch: "straight_leg", precaution: null },
   names: { clinical: "Seated Knee Extension", region: "Knee", specKey: "knee_extension", libraryName: "Seated knee straightening", tips: { failed_height: "Try to straighten your leg a little more, if it's comfortable." }, rows: ["clean", "too_low", "hold", "pair?", "trunk_lean"] },
+  ai: { explain: { failed_balance: "leaned the body back instead of sitting upright" },
+    targetLine: (_slug, target) => target === null ? null : `Say the target as "${targetPhrase("kneeAngleRight", target)}" (never in degrees).` },
 };

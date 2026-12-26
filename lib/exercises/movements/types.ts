@@ -93,6 +93,14 @@ export type MovementNames = {
   rows: readonly string[];
 };
 
+/** What the AI coach is told (step 2d, lib/coaching/sessionLedger.ts). `explain`: a miss in a physio's words, where it
+ *  differs from the general wording. `targetLine`: how to say the target, for an exercise name and target (degrees,
+ *  null when the physio set none); null when there is nothing to add. */
+export type MovementAI = {
+  explain: Partial<Record<MissReason, string>>;
+  targetLine: (slug: string, target: number | null) => string | null;
+};
+
 export type Rule = {
   movement: Movement;
   /** How it is counted. */
@@ -126,6 +134,8 @@ export type Rule = {
   brief: MovementBrief;
   /** Names, the patient's tips and the Library's rows. */
   names: MovementNames;
+  /** What the AI coach is told. */
+  ai: MovementAI;
 };
 
 

@@ -17,6 +17,7 @@
 import type { PatientHistory } from "@/lib/patient/history";
 import { heightPhrase, targetPhrase } from "@/lib/coaching/plainHeight";
 import { exerciseFacts, sessionFacts, type BriefExercise, type SessionBrief } from "@/lib/brief/brief";
+import { ruleFor, type MissReason } from "@/lib/exercises/rulebook";
 
 export type RepRecord = {
   n: number;               // 1-based, counting passes and fails
@@ -50,21 +51,16 @@ export type NoteWhy = "tiring" | "just_making_it" | "repeat_misses" | "halfway" 
 
 /** A failure code in the words a physio would use. */
 export function explainFailure(reason: string | null, slug = ""): string {
-  const arm = slug.startsWith("shoulder");
+  // Streamlining step 2d: a movement's own words are in its file (lib/exercises/movements, `ai.explain`).
+  const own = reason ? ruleFor(slug)?.ai.explain[reason as MissReason] : null;
+  if (own) return own;
   switch (reason) {
-    case "failed_height": return arm ? "did not lift the arm as high as the target" : slug.startsWith("standing_side_bend") ? "did not lean over as far as the target" : "did not reach the target";
-    case "failed_hold": return slug.startsWith("standing_side_bend") ? "came back up before the hold was finished" : "came down before the hold was finished";
-    case "failed_form":
-      return slug.startsWith("shoulder_flexion")
-        ? "lifted the arm out to the side instead of forward, in front of the body"
-        : slug.startsWith("shoulder_abduction")
-        ? "lifted the arm forward, in front of the body, instead of out to the side"
-        : slug.startsWith("standing_side_bend")
-        ? "leaned without reaching the other arm up and over the head"
-        : "the movement was not in the right direction";
+    case "failed_height": return "did not reach the target";
+    case "failed_hold": return "came down before the hold was finished";
+    case "failed_form": return "the movement was not in the right direction";
     case "failed_straight_arm": return "bent the elbow instead of keeping the arm straight";
     case "failed_isolation": return "the other arm lifted as well";
-    case "failed_balance": return slug.startsWith("knee_extension") ? "leaned the body back instead of sitting upright" : "lost balance";
+    case "failed_balance": return "lost balance";
     case "failed_bilateral_participation": return "only one side did the movement";
     default: return reason ? reason.replace(/^failed_/, "").replace(/_/g, " ") : "unknown";
   }
@@ -164,14 +160,8 @@ export class SessionLedger {
         `Target ${deg(ex.target)}${ex.holdMs ? `, hold ${secs(ex.holdMs)}` : ""}, ${ex.repTarget} repetitions.`,
       // v0.17.0: the height in the words the patient hears everywhere else, so
       // the AI never guesses ("to shoulder height" for a 110° target).
-      ...(ex.target !== null && ex.slug.startsWith("shoulder")
-        ? [`Say the target height as "${heightPhrase(ex.target)}" (never in degrees).`] : []),
-      // v0.19.0: legs in the same plain words as the screens.
-      ...(ex.target !== null && ex.slug.startsWith("knee_extension")
-        ? [`Say the target as "${targetPhrase("kneeAngleRight", ex.target)}" (never in degrees).`]
-        : ex.slug === "sit_to_stand" ? ["The target is standing up fully, tall, then sitting down with control (never in degrees)."]
-        : ex.slug === "standing_side_bend_alternating" ? [`Side bends to the left and right in turn: the other arm reaches up and over, the trunk leans sideways, held, then back up slowly, then the other side. It starts on the left and switches after each attempt; Leena says "Now lean to your right/left". Say it as "lean over to your left" or "a little further, if it's comfortable" (never in degrees, never push past comfort).`]
-        : ex.slug.startsWith("standing_side_bend") ? [`A side bend to the ${ex.slug.endsWith("left") ? "left" : "right"}: the other arm reaches up and over, the trunk leans sideways, held, then back up slowly. Say it as "lean over to your ${ex.slug.endsWith("left") ? "left" : "right"}" or "a little further, if it's comfortable" (never in degrees, never push past comfort).`] : []),
+      // v0.19.0: legs in the same plain words as the screens. Streamlining step 2d: each movement's `ai.targetLine`.
+      ...((t) => (t ? [t] : []))(ruleFor(ex.slug)?.ai.targetLine(ex.slug, ex.target) ?? null),
       `Done: ${passed} of ${ex.repTarget} counted, ${ex.reps.length - passed} missed.`,
       ...exerciseFacts(ex.brief),
       ...(this.brief ? sessionFacts(this.brief) : []),
