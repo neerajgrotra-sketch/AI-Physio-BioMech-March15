@@ -30,6 +30,7 @@ import { drawArmLabel, drawReachGuide, reachLineY, handTargetPoint, drawHandTarg
 import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { RepCoach, pathAgainLine, wrongArmLines, wrongArmMirrorLine, wrongLegLines, wrongWayLines } from "@/lib/coaching/repCoach";
 import { bothKnees } from "@/lib/biomechanics/legReach";
+import { guideFrame, guideOf, guideYaw, type GuideFrameIn } from "@/lib/session/guideFrame";
 import { guidePhase } from "@/lib/session/guidePhase";
 import { HandsCutWatch } from "@/lib/positioning/handsCut";
 import { SessionFlow } from "@/lib/conductor/flow";
@@ -4555,21 +4556,14 @@ The app does not record pain or symptoms: never state that pain was or was not r
       // Facing the camera, a forward raise comes toward the lens: the side-view
       // ghost would sweep the arm sideways (the wrong movement), so step 12
       // draws the front-view ghost arm and a "Reach here" line instead.
-      const moveG = movementOf(slug);
-      const frontFlexion = moveG === "shoulder_flexion" && inferenceLoop.getFacingView() === "front";
-      // v0.18.0: abduction (always facing the camera) gets the guide too, seen
-      // from the front; it used to fall back to the old ghost arm and a band of
-      // text over the camera (the owner's run A-556BBB87).
-      const abductionGuide = moveG === "shoulder_abduction";
-      // v0.19.0: leg extensions and sit to stand too, seen side on (they had the old
-      // ghost leg drawn over the camera and a band of text).
-      const legGuide = moveG === "knee_extension";
-      const standGuide = moveG === "sit_to_stand";
-      // v0.28.0: side bends, seen from the front.
-      const bendGuide = moveG === "standing_side_bend";
-      // v0.22.1 (run A-D72C855F): every forward raise keeps the guide, whatever the view. Turning side on
-      // (the patient stood up and turned) brought back the old ghost and a big band of text over the camera.
-      const guideCard = moveG === "shoulder_flexion" || abductionGuide || legGuide || standGuide || bendGuide;
+      // Streamlining step 3 (docs/NEW_EXERCISE.md): the movement's `guide` part (lib/exercises/movements/guide.ts) says
+      // the figure, how it is seen, what drives it and the caption (lib/session/guideFrame.ts); every movement with one
+      // gets the guide card. The arm figures keep the arm-only extras here (the markers, the arm label, the range check).
+      const guideDef = guideOf(slug);
+      const frontFlexion = guideDef?.figure === "forward" && inferenceLoop.getFacingView() === "front";
+      const abductionGuide = guideDef?.figure === "side";
+      const armGuide = guideDef?.figure === "forward" || abductionGuide;
+      const guideCard = guideDef !== null;
       // Side on, the guide faces the way the patient faces on the (mirrored) screen: nose ahead of the
       // shoulders. It faced a fixed way per side and was backwards in one-leg extensions and sit to stand.
       {
@@ -4724,7 +4718,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
         const metricNow = ghostActiveMetricRef.current;
         const reaching = reachRef.current;
         // v0.29.0: Leena leads the quick check; v0.44.4: the check keeps its own step clock (arms down while she explains).
-        const reachLift = reaching && !legGuide && !standGuide && !bendGuide ? reaching.guideLift(Date.now()) : null;
+        const reachLift = reaching && armGuide ? reaching.guideLift(Date.now()) : null;
         for (const side of config.sides) {
           if (reaching || !frontFlexion) break; // the range check isn't about the target; the markers are forward-raise geometry
           if (infPhase === "lifting" || infPhase === "top" || infPhase === "holding") {
@@ -4792,16 +4786,20 @@ The app does not record pain or symptoms: never state that pain was or was not r
         // Abduction is seen from the front (the owner: it shows best facing you);
         // both arms forward skip the side-on start, where the arms overlap.
         const bothArms = ghostPrescriptionRef.current?.side === "both";
-        const yawTarget = legGuide ? (bothArms ? 70 : 90) : standGuide ? 90
-          : abductionGuide || bendGuide ? 0
-          : wrongPlaneNow ? 25
-          : clockNow && clockNow.t < 2 && !bothArms ? 90 - (90 - orbit) * (clockNow.t / 2)
-          : orbit;
-        guideYawRef.current += (yawTarget - guideYawRef.current) * 0.05;
+        const featsNow = inferenceLoop.getFeatures();
+        // (Seated or standing, below, is worked out before the frame.)
+        const gIn = (seatedNow: boolean): GuideFrameIn => ({
+          phase: infPhase, active: activeRep, metric: metricNow, target, t: anim.ghostT, both: bothArms,
+          side: ghostPrescriptionRef.current?.side, armSide: sideNow, holdLeft,
+          feats: featsNow as GuideFrameIn["feats"], reachLift, reachBoth: currentReachRef.current?.plan.side === "both",
+          reaching: !!reaching, reachCaption: calibGoalRef.current?.caption() ?? "All set",
+          wrongArm, wrongPath: wrongPathNow, wrongPlane: wrongPlaneNow, bent,
+          orbit, clockT: clockNow ? clockNow.t : null, seatedNow,
+        });
+        guideYawRef.current += (guideYaw(guideDef!, { both: bothArms, wrongPlane: wrongPlaneNow, clockT: clockNow ? clockNow.t : null, orbit }) - guideYawRef.current) * 0.05;
         // Seated or standing like the patient (kept when the legs are hidden).
         // Steady, not per frame: the reading flickers when the legs are half
         // hidden (lib/pose/postureLatch.ts).
-        const featsNow = inferenceLoop.getFeatures();
         postureLatchRef.current ??= new PostureLatch(ghostPrescriptionRef.current?.posture === "standing" ? "standing" : "seated", coachRef.current.postureSwitchSeconds * 1000);
         // The leg reading, except at the top (a held, leaning trunk shifts the
         // hips). With the legs out of the picture the guide keeps its posture:
@@ -4810,37 +4808,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
         const legsNow = infPhase !== "top" && infPhase !== "holding"
           ? (featsNow?.isSeated ? "seated" : featsNow?.isStanding ? "standing" : "unknown")
           : "unknown";
-        const seatedNow = postureLatchRef.current.update(legsNow, snapNow) === "seated" || legGuide || standGuide;
-        const legSide = ghostPrescriptionRef.current?.side;
-        const legWord = legSide === "both" ? "both knees" : `your ${legSide === "left" ? "left" : "right"} knee`;
-        const legCaption = legGuide || standGuide
-          ? (infPhase === "holding" || infPhase === "top"
-              ? (holdLeft !== null ? `Hold… ${Math.max(1, Math.ceil(holdLeft / 1000))}` : standGuide ? "Stand tall" : "Hold it there")
-            : infPhase === "lowering" ? (standGuide ? "Sit down slowly" : "Lower slowly")
-            : standGuide ? "Stand up tall"
-            : infPhase === "lifting" && legGuide ? (metricNow !== null && metricNow < target ? "Straighter…" : "That's it")
-            : `Straighten ${legWord}`)
-          : null;
-        const bendWord = ghostPrescriptionRef.current?.side === "left" ? "left" : "right";
-        const bendCaption = bendGuide
-          ? (infPhase === "holding" || infPhase === "top"
-              ? (holdLeft !== null ? `Hold… ${Math.max(1, Math.ceil(holdLeft / 1000))}` : "Hold the stretch")
-            : infPhase === "lowering" ? "Slowly back up"
-            : infPhase === "lifting" ? (metricNow !== null && metricNow < target ? "A little further…" : "That's it")
-            : `Reach up, lean to your ${bendWord}`)
-          : null;
-        const caption = bendCaption ?? legCaption ??
-          (reaching ? (calibGoalRef.current?.caption() ?? "All set")
-          : wrongArm ? `Use your ${sideNow} arm`
-          : wrongPathNow ? (abductionGuide ? (bothArms ? "Lower, then out to the sides" : "Lower, then out to the side") : "Lower, then lift in front")
-          : wrongPlaneNow ? "Arm in front of you"
-          : activeRep && bent && infPhase !== "lowering" ? "Keep your arm straight"
-          : infPhase === "holding" || infPhase === "top"
-            ? (holdLeft !== null ? `Hold… ${Math.max(1, Math.ceil(holdLeft / 1000))}` : "Hold it there")
-          : infPhase === "lowering" ? "Lower slowly"
-          : infPhase === "lifting" ? (metricNow !== null && metricNow < target ? "Higher…" : "That's it")
-          : abductionGuide ? `Out to the side, ${heightPhrase(target)}`
-          : liftCaption(target)); // plain words, not degrees (lib/coaching/plainHeight.ts)
+        const gf = guideFrame(guideDef!, gIn(postureLatchRef.current.update(legsNow, snapNow) === "seated"));
+        const caption = gf.caption;
         // The celebration starts when the set's last rep counts, once per exercise; "no, no" when a correction fires.
         {
           const pr = ghostPrescriptionRef.current;
@@ -4859,37 +4828,16 @@ The app does not record pain or symptoms: never state that pain was or was not r
         gctx?.clearRect(0, 0, GW, GH);
         const guideOpts: Parameters<typeof drawExampleCard>[0] | null = gctx ? {
           ctx: gctx, W: GW, H: GH, full: true,
-          // Mirrors the patient's arm during a rep (each arm on its own for both arms).
-          armDeg: bendGuide
-            // Side bend: the patient's own lean during a rep, else the demonstration.
-            ? (activeRep && metricNow !== null ? Math.max(0, Math.min(45, metricNow)) : anim.ghostT * target)
-            : standGuide
-            // Sit to stand: how far up, from the knees (about 95 seated, the target standing).
-            ? (activeRep && metricNow !== null ? Math.max(0, Math.min(1, (metricNow - 95) / Math.max(1, target - 95))) : anim.ghostT)
-            : legGuide
-            ? (activeRep && metricNow !== null
-                ? Math.max(60, Math.min(185, bothArms ? (featsNow?.kneeAngleRight ?? metricNow) : metricNow))
-                : 90 + anim.ghostT * (target - 90))
-            // v0.29.0 (the owner: she copied the patient instead of leading): in the quick check Leena leads it.
-            : reachLift !== null
-            ? reachLift * target
-            : activeRep && metricNow !== null
-            ? Math.max(0, Math.min(180, bothArms ? (featsNow?.[abductionGuide ? "rightShoulderAbductionDeg" : "rightArmElevationDeg"] ?? metricNow) : metricNow))
-            : anim.ghostT * target,
-          armDegLeft: legGuide && bothArms && activeRep && metricNow !== null
-            ? Math.max(60, Math.min(185, featsNow?.kneeAngleLeft ?? metricNow))
-            : !legGuide && !standGuide && (bothArms || currentReachRef.current?.plan.side === "both") && reachLift !== null
-            ? reachLift * target
-            : !legGuide && !standGuide && bothArms && activeRep && metricNow !== null
-            ? Math.max(0, Math.min(180, featsNow?.[abductionGuide ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? metricNow))
-            : undefined,
-          movement: bendGuide ? "bend" : standGuide ? "stand" : legGuide ? "knee" : abductionGuide ? "side" : "forward",
+          // Mirrors the patient's arm during a rep (each arm on its own for both arms), else demonstrates.
+          armDeg: gf.armDeg,
+          armDegLeft: gf.armDegLeft,
+          movement: gf.figure,
           showTargetLine: coachRef.current.showGuideTargetLine,
           character: guideFigure(coachRef.current),
           targetDeg: target,
-          seated: seatedNow,
+          seated: gf.seated,
           side: (reaching && currentReachRef.current ? currentReachRef.current.plan.side : (ghostPrescriptionRef.current?.side ?? "right")) as "right" | "left" | "both",
-          faceLeft: legGuide || standGuide ? guideFacesLeftRef.current ?? undefined : undefined,
+          faceLeft: gf.followFacing ? guideFacesLeftRef.current ?? undefined : undefined,
           yawDeg: guideYawRef.current,
           caption: cheerNow ? "Yay! Set complete!" : caption,
           rgb: { r: 96, g: 190, b: 250 },

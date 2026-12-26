@@ -9,6 +9,8 @@
 import type { MovementDef } from "./types";
 import { ONE, ALL, BOTH, height, holdW, balance, isolation, unevenArms, all3, straightArm } from "./shared";
 import { heightPhrase } from "@/lib/coaching/plainHeight";
+import { armCaption, armDrive, armDriveLeft } from "./guide";
+import { liftCaption } from "@/lib/coaching/plainHeight";
 
 export const shoulderFlexion: MovementDef = {
   movement: "shoulder_flexion",
@@ -51,4 +53,7 @@ export const shoulderFlexion: MovementDef = {
   ai: { explain: { failed_height: "did not lift the arm as high as the target", failed_form: "lifted the arm out to the side instead of forward, in front of the body" },
     targetLine: (_slug, target) => target === null ? null : `Say the target height as "${heightPhrase(target)}" (never in degrees).` },
   measure: { angle: "arm", restDeg: 0, norms: "flexion" },
+  guide: { figure: "forward", yaw: "orbit", alwaysSeated: false, followFacing: false,
+    drive: armDrive("ArmElevationDeg"), driveLeft: armDriveLeft("ArmElevationDeg"),
+    caption: armCaption(false, { lift: liftCaption }) },
 };

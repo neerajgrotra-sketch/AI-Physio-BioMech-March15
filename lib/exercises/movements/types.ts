@@ -6,6 +6,7 @@
 // ============================================================
 
 import type { MetricSource } from "@/lib/types/exercise";
+import type { MovementGuide } from "./guide";
 
 export type Movement = "shoulder_flexion" | "shoulder_abduction" | "knee_extension" | "standing_side_bend" | "sit_to_stand";
 export type Side = "right" | "left" | "both";
@@ -152,6 +153,8 @@ export type Rule = {
   ai: MovementAI;
   /** What kind of number it gives. */
   measure: MovementMeasure;
+  /** Leena's guide figure (./guide.ts). */
+  guide: MovementGuide;
 };
 
 

@@ -9,6 +9,8 @@
 import type { MovementDef } from "./types";
 import { ALL, BOTH, height, holdW, balance, unevenLegs } from "./shared";
 import { targetPhrase } from "@/lib/coaching/plainHeight";
+import { guideHelpers } from "./guide";
+const { clamp, num, holdWords } = guideHelpers;
 
 export const kneeExtension: MovementDef = {
   movement: "knee_extension",
@@ -37,4 +39,12 @@ export const kneeExtension: MovementDef = {
   ai: { explain: { failed_balance: "leaned the body back instead of sitting upright" },
     targetLine: (_slug, target) => target === null ? null : `Say the target as "${targetPhrase("kneeAngleRight", target)}" (never in degrees).` },
   measure: { angle: "knee_interior", restDeg: 90, norms: null },
+  guide: { figure: "knee", yaw: { one: 90, both: 70 }, alwaysSeated: true, followFacing: true,
+    // The patient's knee during a rep (each knee on its own for both), else from bent (90) to the target.
+    drive: (g) => g.active && g.metric !== null ? clamp(60, 185, g.both ? (num(g.feats?.kneeAngleRight) ?? g.metric) : g.metric) : 90 + g.t * (g.target - 90),
+    driveLeft: (g) => g.both && g.active && g.metric !== null ? clamp(60, 185, num(g.feats?.kneeAngleLeft) ?? g.metric) : undefined,
+    caption: (g) => g.phase === "holding" || g.phase === "top" ? holdWords(g, "Hold it there")
+      : g.phase === "lowering" ? "Lower slowly"
+      : g.phase === "lifting" ? (g.metric !== null && g.metric < g.target ? "Straighter…" : "That's it")
+      : `Straighten ${g.side === "both" ? "both knees" : `your ${g.side === "left" ? "left" : "right"} knee`}` },
 };
