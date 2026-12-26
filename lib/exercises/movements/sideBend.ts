@@ -40,4 +40,5 @@ export const sideBend: MovementDef = {
       const way = slug.endsWith("left") ? "left" : "right";
       return `A side bend to the ${way}: the other arm reaches up and over, the trunk leans sideways, held, then back up slowly. Say it as "lean over to your ${way}" or "a little further, if it's comfortable" (never in degrees, never push past comfort).`;
     } },
+  measure: { angle: "trunk", restDeg: 0, norms: null },
 };

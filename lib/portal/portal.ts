@@ -13,6 +13,7 @@ import { doneCount, isToDo, outcomeOf, totalCount } from "@/lib/session/outcome"
 import { resumePlan, whenWords } from "@/lib/session/resume";
 import { readPatientSummary } from "@/lib/session/patientSummary";
 import { cleanRepeat, repeatState, roundsToday } from "@/lib/session/repeats";
+import { ruleFor } from "@/lib/exercises/rulebook";
 
 export type SessionRow = {
   id: string;
@@ -89,14 +90,13 @@ export type PortalView = {
   scores: { at: string; score: number }[];
 };
 
-const KNEE_REST = 90; // a seated knee's interior angle: where a knee extension starts
-
 /** How much of the physio's target was reached, in % (0-100+, capped at 120), or null. */
 export function reachPct(slug: string, avg: number | null, target: number | null): number | null {
   if (avg === null || target === null || !Number.isFinite(avg) || !Number.isFinite(target)) return null;
-  if (slug.startsWith("sit_to_stand")) return null;             // posture, not an angle
-  const knee = slug.startsWith("knee_extension");
-  const from = knee ? KNEE_REST : 0;
+  // Streamlining step 2e: from the movement's file (`measure`: a posture has no %, a seated knee starts at 90).
+  const m = ruleFor(slug)?.measure;
+  if (m?.angle === "posture") return null;                    // posture, not an angle
+  const from = m ? m.restDeg : 0;
   if (target - from <= 0) return null;
   const pct = ((avg - from) / (target - from)) * 100;
   return Math.max(0, Math.min(120, Math.round(pct)));

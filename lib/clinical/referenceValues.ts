@@ -12,6 +12,8 @@
 // Pure. Tested by referenceValues.test.ts.
 // ============================================================
 
+import { ruleFor } from "@/lib/exercises/rulebook";
+
 export type Sex = "female" | "male";
 export type Side = "left" | "right";
 
@@ -136,10 +138,8 @@ export type ShoulderMovement = "flexion" | "abduction";
 
 /** The movement a template measures, if there are norms for it. */
 export function movementOf(slug: string | null | undefined): ShoulderMovement | null {
-  if (!slug) return null;
-  if (slug.startsWith("shoulder_flexion")) return "flexion";
-  if (slug.startsWith("shoulder_abduction")) return "abduction";
-  return null;
+  // Streamlining step 2e: from the movement's file (`measure.norms`).
+  return ruleFor(slug)?.measure.norms ?? null;
 }
 
 /** The side a template works: right, left, or both (null). */

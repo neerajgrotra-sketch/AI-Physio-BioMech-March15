@@ -36,4 +36,5 @@ export const kneeExtension: MovementDef = {
   names: { clinical: "Seated Knee Extension", region: "Knee", specKey: "knee_extension", libraryName: "Seated knee straightening", tips: { failed_height: "Try to straighten your leg a little more, if it's comfortable." }, rows: ["clean", "too_low", "hold", "pair?", "trunk_lean"] },
   ai: { explain: { failed_balance: "leaned the body back instead of sitting upright" },
     targetLine: (_slug, target) => target === null ? null : `Say the target as "${targetPhrase("kneeAngleRight", target)}" (never in degrees).` },
+  measure: { angle: "knee_interior", restDeg: 90, norms: null },
 };
