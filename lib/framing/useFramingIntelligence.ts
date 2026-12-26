@@ -491,7 +491,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
     }
     const guide: PositionGuide = {
       // v0.150.0: head, hands, hips, knees and feet light up as each is seen, while getting into position.
-      ...(CALIBRATION.fullBody && tracked.state !== "locked" ? { parts: bodyParts(liveFrameRef.current, setup.spec?.minScore ?? 0.5, setup.spec?.edge ?? 0.02) } : {}),
+      ...(CALIBRATION.fullBody && tracked.state !== "locked" ? { parts: bodyParts(liveFrameRef.current, setup.spec?.minScore ?? 0.5, setup.spec?.edge ?? 0.02, setup.view === "side") } : {}),
       state: tracked.state,
       issue: tracked.issue,
       progress: Math.round(tracked.progress * 20) / 20,

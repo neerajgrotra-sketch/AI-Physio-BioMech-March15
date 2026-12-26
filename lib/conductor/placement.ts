@@ -20,7 +20,7 @@ import { missingPoints, needLine } from "@/lib/positioning/positioningSpec";
 
 export function placeFrame(flow: SessionFlow, tracker: PositionTracker, frame: PoseFrame | null, setup: PositionSetup,
   exerciseId: string, nowMs: number): { assessment: PositionAssessment; tracked: TrackedPosition } {
-  let assessment = assessPosition(frame, setup, { mirrored: true, handsCut: flow.placement.handsCut });
+  let assessment = assessPosition(frame, setup, { mirrored: true, handsCut: flow.placement.handsCut, placed: tracker.isLocked() });
   // v0.98.0 (docs/LEENA.md Part 7): a framing complaint (too close, the head or hips out of the picture, off to one
   // side) never holds a session the camera can measure: the joints the exercise reads, and room for its movement, are
   // in view. The complaint is kept as advice. Not after the hands left the picture (that room is then required).
@@ -32,7 +32,7 @@ export function placeFrame(flow: SessionFlow, tracker: PositionTracker, frame: P
   }
   // v0.100.0: the points the clinic's positioning spec asks for beyond the floor (the head, the feet…) must be in view.
   if (assessment.ok) {
-    const miss = missingPoints(frame, setup.spec, setup.side);
+    const miss = missingPoints(frame, setup.spec, setup.side, setup.view === "side");
     if (miss.length) {
       const { say, retry } = needLine(miss);
       assessment = { ok: false, body: assessment.body, advice: assessment.advice,

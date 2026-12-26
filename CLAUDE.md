@@ -3623,3 +3623,39 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - lib/coaching/demoHold.ts `demoHeldByMovement`: a movement holds the demonstration only while it is a real try (an arm at
   DEMO_HOLD_SHARE, 85%, of the start line or past it), or a wrong arm or wrong way being corrected.
 - The brain's demonstrate_again now shows it in full even when the first showing was skipped (`demoSkipRef.skip = false`).
+
+## v0.152.0: side-on legs, and the wrong number of limbs named (the full run on 2026-12-24)
+
+- Sit to Stand (side on): "I can't see your knees and your feet" for two minutes with the patient in full view, and the
+  session ended there. v0.150.0's whole-body rule asked for both knees and both feet; side on, the far leg is hidden
+  behind the near one. `missingPoints(…, sideOn)` and `bodyParts(…, sideOn)`: side on, a pair (hips, knees, feet) is
+  seen when either of its points is (placement.ts passes `setup.view === "side"`).
+- Both-sides exercises lifted with one limb: "Lift both arms together." was proposed every time and dropped ("its
+  moment passed": a cue only in lifting and top, and the one arm was seen once the hold started). Kind "both" is now a
+  correction (setVoice `repCueOf`), in any phase, over the hold (`whileHeld`), always in words (nudge `ALWAYS_SAY`,
+  `WRONG_MOVE_TAGS`), every 4 s while it lasts.
+- One-side exercises lifted with both: "Just your left arm. Rest your right arm down." was said and then cut within a
+  second by the next attempt's "Hold." (setVoice: a correction about the last attempt stops when the next hold starts),
+  with both arms still up. A correction about a wrong movement still held (`whileHeld`) is no longer stopped.
+
+## v0.153.0: forgiveness when facing the camera (the owner, after the full run on 2026-12-24)
+
+- Side Bend Right lost its placement four times in 30 s ("Turn to face the screen.") while the patient leaned. Facing
+  was judged by the shoulders' level span over the torso (over 0.5); leaning tilts the shoulders, and a 40° lean cuts
+  the level part by a quarter, so a lean read as turning away. The owner: "there has to be some forgiveness on calibration
+  applied to all the exercises as not possible for person to be perfectly facing straight".
+- positionCoach.ts: facing is judged by the shoulders' real distance (`facingRatio`), which a lean or tilt doesn't shrink
+  (side on is still judged by the level span, so side-on placement is unchanged on the replay). Once placed
+  (`assessPosition(…, { placed })`, from placement.ts `tracker.isLocked()`), every exercise has more room to turn:
+  facing holds down to FACING_PLACED (0.36, placing needs FACING_TO_PLACE 0.5), side on up to SIDE_ON_PLACED (0.62, placing
+  needs SIDE_ON_BELOW 0.5). Turned right away still loses the placement.
+
+## v0.154.0: Leena stands up in the Sit to Stand demonstration (the run on 2026-12-26)
+
+- Leena kept starting to get up from her chair and sinking back for a minute while the patient sat and waited; she
+  stood up only once the patient did. v0.151.0's demonstration hold (`demoHeldByMovement`) counts a movement as a real
+  try at 85% of the start line. Sitting reads 90-113 on the stand score and its start line is 100, so the seated patient
+  restarted her demonstration on every frame.
+- Exercises with fixed lines (rulebook `calibration.kind === "none"`: sit to stand, knee straightening, side bends) now
+  need a try DEMO_HOLD_PAST_START (35%) of the way from the start line to the target (Sit to Stand: 124.5). Arm
+  exercises are unchanged.
