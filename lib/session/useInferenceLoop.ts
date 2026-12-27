@@ -24,7 +24,7 @@
 // ============================================================
 
 import { VerdictWatch } from "@/lib/review/coachReadout";
-import { SideBendFlow, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
+import { SideBendFlow, isSideBend, isAlternating, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { StruggleWatch, type StruggleEvent } from "@/lib/coaching/struggle";
 import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
 import { useRef, useState, useCallback } from "react";
@@ -732,7 +732,8 @@ export function useInferenceLoop() {
             // v0.58.0: side bends (lib/exercises/sideBendFlow.ts): the alternating one switches side once back in
             // the middle after each attempt, and a side's target eases a little after near misses. Changes the
             // active prescription in place; the replay does the same.
-            if (isSideBend(slugNow)) {
+            // (Every alternating exercise switches side here, the arm raise too.)
+            if (isSideBend(slugNow) || isAlternating(slugNow)) {
               if (!sideBendRef.current || !sideBendRef.current.isFor(activePrescription)) sideBendRef.current = new SideBendFlow(activePrescription);
               for (const ev of sideBendRef.current.update(output.repState, activePrescription, output.activeMetricValue, smoothedFeatures, nowMs))
                 coachingCallbacks.onSideBend?.(ev, nowMs);

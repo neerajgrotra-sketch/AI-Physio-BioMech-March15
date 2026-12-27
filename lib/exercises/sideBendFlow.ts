@@ -29,6 +29,7 @@ import { OVER_HEAD, overHeadOf } from "@/lib/exercises/bendArm";
 import type { MovementFeatures } from "@/lib/types/movement";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { RuntimeRepState } from "@/lib/engine/runtimeTypes";
+import { ruleFor, sideOf } from "@/lib/exercises/rulebook";
 
 export type BendSide = "left" | "right";
 
@@ -44,7 +45,11 @@ export const ARM_STEP = 0.1;     // each ease lowers the line at least this much
 export const ARM_LOW_MS = 500;   // under the line this long at the top for the miss to be about the arm
 
 export const isSideBend = (slug: string | null | undefined) => !!slug && slug.startsWith("standing_side_bend");
-export const isAlternating = (slug: string | null | undefined) => slug === ALTERNATING_SLUG;
+/** Any alternating exercise (a movement's `slugs.alternating`: the side bend, the arm raise). The side switching below
+ *  runs for all of them; the easing is the side bend's own. */
+export const isAlternating = (slug: string | null | undefined) => !!slug && sideOf(slug) === "alternating";
+/** The side an alternating exercise starts on. */
+export const firstSide = (slug: string): BendSide => ruleFor(slug)?.alternate?.first ?? "left";
 export const metricFor = (s: BendSide) => (s === "left" ? "sideBendLeftDeg" : "sideBendRightDeg");
 export const otherSide = (s: BendSide): BendSide => (s === "left" ? "right" : "left");
 
@@ -70,12 +75,15 @@ export function easedOver(line: number, usual: number, floor = ARM_FLOOR): numbe
   return line - to >= ARM_STEP / 2 ? to : null;
 }
 
-/** Point a side bend prescription at one side (in place). */
+/** Point a side bend or alternating prescription at one side (in place): the side, that side's metric (the movement's
+ *  `metric`), its target and its description (the movement's `alternate.describe`). */
 export function pointTo(p: ExercisePrescription, side: BendSide, target: number) {
+  const rule = ruleFor(p.id);
   p.side = side;
-  p.target = { ...p.target, metric: metricFor(side) };
+  p.target = { ...p.target, metric: rule?.metric[side] ?? metricFor(side) };
   p.targetThreshold = target;
-  p.description = `Reach your ${otherSide(side)} arm up and lean over to your ${side}, hold, then come back up slowly.`;
+  p.description = rule?.alternate?.describe(side)
+    ?? `Reach your ${otherSide(side)} arm up and lean over to your ${side}, hold, then come back up slowly.`;
 }
 
 export class SideBendFlow {
@@ -110,21 +118,22 @@ export class SideBendFlow {
   /** One frame, after the rep state machine. May change `p` in place; returns what happened. */
   update(rep: RuntimeRepState, p: ExercisePrescription, metric: number | null,
     f?: Pick<MovementFeatures, "leftWristOverHead" | "rightWristOverHead"> | null, now?: number): SideBendEvent[] {
-    if (!isSideBend(p.id)) return [];
+    const bend = isSideBend(p.id);
+    if (!bend && !isAlternating(p.id)) return [];
     const out: SideBendEvent[] = [];
     const side = (p.side === "right" ? "right" : "left") as BendSide;
     // v0.128.0: the reaching hand at the top of this attempt (only when the exercise checks it is over the head).
     const form = formOf(p);
     const dt = now === undefined || this.lastT === null ? 0 : Math.max(0, Math.min(200, now - this.lastT));
     if (now !== undefined) this.lastT = now;
-    if (form.bendArmOver && f && (rep.phase === "top" || rep.phase === "holding")) {
+    if (bend && form.bendArmOver && f && (rep.phase === "top" || rep.phase === "holding")) {
       const v = overHeadOf(f, side);
       if (v !== null) {
         this.arm.push(v);
         if (v < (form.bendOverMin ?? form.bendOverLine ?? OVER_HEAD)) this.armLowMs += dt;
       }
     }
-    if (rep.justFailedRep && form.bendArmOver && form.easeFloorPct < 100 && this.armLowMs >= ARM_LOW_MS && this.arm.length >= 3 && this.armEases < MAX_EASES) {
+    if (bend && rep.justFailedRep && form.bendArmOver && form.easeFloorPct < 100 && this.armLowMs >= ARM_LOW_MS && this.arm.length >= 3 && this.armEases < MAX_EASES) {
       const sorted = [...this.arm].sort((a, b) => a - b);
       const usual = sorted[Math.floor(sorted.length / 2)];
       const from = form.bendOverMin ?? form.bendOverLine ?? OVER_HEAD;
@@ -138,7 +147,8 @@ export class SideBendFlow {
     if (rep.phase === "lifting" || rep.phase === "top" || rep.phase === "holding") {
       if (metric !== null && Number.isFinite(metric)) this.peak = this.peak === null ? metric : Math.max(this.peak, metric);
     }
-    if (rep.justFailedRep && rep.lastRepEvaluation.reason === "failed_height" && this.peak !== null
+    // The other movements' near misses are the struggle watch's (lib/coaching/struggle.ts).
+    if (bend && rep.justFailedRep && rep.lastRepEvaluation.reason === "failed_height" && this.peak !== null
         && this.eases[side] < MAX_EASES) {
       const from = p.targetThreshold;
       const to = easedTarget(from, this.base[side], p.startThreshold, this.peak, formOf(p).easeFloorPct / 100);
@@ -178,11 +188,13 @@ export function armEaseLine(n: number): string {
     : "That's fine. Keep that hand over your head while you lean, and hold it there.";
 }
 
-/** What Leena says as the alternating exercise switches side. */
-export const switchLine = (to: BendSide) => `Now lean to your ${to}.`;
+/** What Leena says as the alternating exercise switches side (the movement's `alternate.switchLine`). */
+export const switchLine = (to: BendSide, slug: string = ALTERNATING_SLUG) =>
+  ruleFor(slug)?.alternate?.switchLine(to) ?? `Now lean to your ${to}.`;
 
 /** The lines to make ahead. */
 export const SIDE_BEND_LINES = [
   easeLine("left", 1), easeLine("left", 2), easeLine("right", 1), easeLine("right", 2), switchLine("left"), switchLine("right"),
+  switchLine("left", "shoulder_flexion_alternating"), switchLine("right", "shoulder_flexion_alternating"),
   armEaseLine(1), armEaseLine(2),
 ];

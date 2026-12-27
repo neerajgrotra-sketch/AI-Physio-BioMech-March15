@@ -46,6 +46,25 @@ describe("every exercise in the registry", () => {
           expect(pretendPlay(slug, { reps: 1, body: (v) => other(slug, v) }).repCount).toBe(0);
         });
       }
+      if (m.slugs.alternating === slug) {
+        it("alternating: four good reps, right and left in turn, count four, switching side after each", () => {
+          const r = pretendPlay(slug, { reps: 4, p: pretendPrescription(slug, 4) });
+          expect(r.events.filter((e) => e.kind === "fail")).toEqual([]);
+          expect(r.repCount).toBe(4);
+          const first = m.alternate!.first, second = first === "left" ? "right" : "left";
+          expect(r.bends.filter((e) => e.kind === "switch").map((e) => (e as { to: string }).to)).toEqual([second, first, second]);
+        });
+        it("alternating: the same side again doesn't count the second time", () => {
+          const pp = pretendOf(slug);
+          const r = pretendPlay(slug, { reps: 2, body: (v) => pp.body(slug, v, 0) });
+          expect(r.repCount).toBe(1);
+        });
+        it("alternating: the movement says where it starts and what Leena says as it switches", () => {
+          expect(m.alternate).toBeTruthy();
+          expect(pretendPrescription(slug).side).toBe(m.alternate!.first);
+          expect(m.alternate!.switchLine("left")).toMatch(/left/);
+        });
+      }
       it(`its movement file names it (${m.movement})`, () => expect(Object.values(m.slugs)).toContain(slug));
     });
   }

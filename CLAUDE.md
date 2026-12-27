@@ -3774,3 +3774,22 @@ mismatched. She does not have to speak all the time as it can get annoying."
   words for (both-sides exercises say failed_bilateral_participation); a cut hold is failed_hold; the other limb doesn't
   count. Test-only: the bodies stay out of the app. `KNOWN_GAPS` lists what it found, checked to still be so: Sit to
   Stand's half stand is neither counted nor missed (nothing is said).
+
+## v0.157.0 — Arm Raise Right and Left (alternating), the first exercise added the streamlined way
+
+- The owner's request (27 Dec): "alternate flexion - raise arms one after another". `shoulder_flexion_alternating`,
+  "Arm Raise Right and Left": the right arm forward and up, held, lowered, then the left, in turn; 6 reps = 3 each arm,
+  the one-arm raise's values (counts at 110°, aims for 160°, holds 2 s), facing the camera (camera_position front) so
+  both arms are seen, standing or seated. Template: supabase/migrations/20270104000000_arm_raise_alternating.sql.
+- Alternating is now any movement's, not the side bend's alone. A movement with `slugs.alternating` gives `alternate`
+  (lib/exercises/movements/types.ts: `first`, `describe(side)`, `switchLine(to)`). lib/exercises/sideBendFlow.ts
+  `isAlternating` reads the registry (`sideOf(slug) === "alternating"`); `SideBendFlow` switches side for every
+  alternating exercise (side, the movement's metric for that side, target, description: `pointTo`), and keeps its
+  easing (lean target, arm over the head) for side bends only. useInferenceLoop runs it for side bends and any
+  alternating exercise; the replay always did. `switchLine(to, slug)`: "Now your left arm." / "Now lean to your left.".
+- buildSessionPrescription: the alternating raise is the right arm's exercise with its own id, description and framing.
+  Words: SessionRunner's requirement lines, announce.ts (proper name "shoulder flexion, right and left in turn"; "One
+  arm up in front, then the other"), the AI coach's target line.
+- The checklist (checklist.test.ts) gained three checks for every alternating exercise: four good reps in turn count
+  four with the switches in order; the same side twice doesn't count the second; the movement says where it starts.
+  The pretend patient raises the arms facing the camera for it, right first.

@@ -116,6 +116,16 @@ export type MovementMeasure = {
   norms: "flexion" | "abduction" | null;
 };
 
+/** An alternating exercise (`slugs.alternating`): left and right in turn, switching after each judged attempt once
+ *  back at rest (lib/exercises/sideBendFlow.ts `SideBendFlow`, which runs for every alternating exercise). `first`: the
+ *  side it starts on. `describe`: the exercise's description while on a side. `switchLine`: what Leena says as it
+ *  switches. */
+export type Alternate = {
+  first: "left" | "right";
+  describe: (side: "left" | "right") => string;
+  switchLine: (to: "left" | "right") => string;
+};
+
 export type Rule = {
   movement: Movement;
   /** How it is counted. */
@@ -126,6 +136,8 @@ export type Rule = {
   name: string;
   /** Today's exercise names (slugs) for each side. */
   slugs: Partial<Record<Side | "alternating", string>>;
+  /** How the alternating exercise switches; given exactly when `slugs.alternating` is. */
+  alternate?: Alternate;
   /** The angle measured on each side. */
   metric: Partial<Record<Side, MetricSource>>;
   /** v0.123.0 (R3): where the camera sees it: "upper" facing it (arms, side bends), "lower" side on (knees, standing). */

@@ -20,6 +20,11 @@ export const sideBend: MovementDef = {
   struggle: false,
   name: "Side Bend",
   slugs: { right: "standing_side_bend_right", left: "standing_side_bend_left", alternating: "standing_side_bend_alternating" },
+  alternate: {
+    first: "left",
+    describe: (s) => `Reach your ${s === "left" ? "right" : "left"} arm up and lean over to your ${s}, hold, then come back up slowly.`,
+    switchLine: (to) => `Now lean to your ${to}.`,
+  },
   metric: { right: "sideBendRightDeg", left: "sideBendLeftDeg" },
   coach: "bend",
   calibration: { kind: "none" },
