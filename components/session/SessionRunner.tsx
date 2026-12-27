@@ -1615,6 +1615,13 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const liveConfidenceSnapshotRef = useRef<number | null>(null);
   // Throttle the FRAMING_SNAP debug log to once every 2s
   const lastFramingSnapMsRef = useRef<number>(0);
+  // v0.156.0: in a knee exercise, the try's 3D knee peak beside the 2D one, for the log (lib/biomechanics/world3d.ts knee3D).
+  const knee3dWords = (slug: string | null | undefined, peak2d: number | null): string => {
+    if (movementOf(slug) !== "knee_extension") return "";
+    const pk = inferenceLoop.getKnee3DPeak();
+    const f = (v: number | null) => (v === null ? "?" : `${Math.round(v)}°`);
+    return ` · 3D knee peak right ${f(pk.right)}, left ${f(pk.left)}${peak2d !== null ? ` (2D peak ${Math.round(peak2d)}°)` : ""}`;
+  };
   // Per-rep timeline — one entry per rep (success or failure) for movement_timeline jsonb
   type RepTimelineEntry = {
     rep: number; outcome: "success" | "failed"; failureReason: string | null;
@@ -1679,7 +1686,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         timestampMs: nowMs,
         lines: repLines(prescription),
       });
-      writeDebugLog("info", "REP", `Rep ${(exerciseCtx?.repCount ?? 0) + 1} counted, judged against ${linesWords(repLines(prescription))}`);
+      writeDebugLog("info", "REP", `Rep ${(exerciseCtx?.repCount ?? 0) + 1} counted, judged against ${linesWords(repLines(prescription))}${knee3dWords(prescription?.id, peakMetric)}`);
 
       // coachingBrain.onRepCompleted expects 0-indexed repCount (pre-increment).
       // Pass exerciseCtx captured BEFORE recordRepOutcome increments it.
@@ -1757,7 +1764,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         timestampMs: nowMs,
         lines: repLines(prescription),
       });
-      writeDebugLog("info", "REP", `Rep ${exerciseCtx.repCount + 1} missed (${failureReason}), judged against ${linesWords(repLines(prescription))}`);
+      writeDebugLog("info", "REP", `Rep ${exerciseCtx.repCount + 1} missed (${failureReason}), judged against ${linesWords(repLines(prescription))}${knee3dWords(prescription?.id, null)}`);
     },
     onHoldStarted: (holdRequiredMs: number, nowMs: number) => {
       const prescription = sessionQueue.getActivePrescription();
@@ -3942,7 +3949,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           // Form (2D, facing the camera) and the 3D experiment, for comparison.
           `plane2d=${fmt(inferenceLoop.getFeatures()?.[side === "left" ? "leftArmPlaneDeg" : "rightArmPlaneDeg"])} ` +
           `bent=${inferenceLoop.getFeatures()?.[side === "left" ? "leftElbowBent" : "rightElbowBent"] ?? "?"} | ` +
-          `3d: elev=${fmt(w3?.elevDeg)} plane=${fmt(w3?.planeDeg)} elbow=${fmt(w3?.elbowDeg)} | ` +
+          `3d: elev=${fmt(w3?.elevDeg)} plane=${fmt(w3?.planeDeg)} elbow=${fmt(w3?.elbowDeg)} knee3d=${fmt(inferenceLoop.getKnee3D().right)}/${fmt(inferenceLoop.getKnee3D().left)} | ` +
           `opp=${fmt(inferenceLoop.getFeatures()?.[movementOf(ghostSlugRef.current) === "knee_extension" ? (side === "left" ? "kneeAngleRight" : "kneeAngleLeft") : side === "left" ? "rightArmElevationDeg" : "leftArmElevationDeg"])} ` +
           `wrongArm=${repCoachRef.current.wrongArmNow} reach=${reachRef.current?.stage ?? "-"} voice=${voice.stage}${voice.speaking() ? "*" : ""} path=${pathSidewaysNow() ? "side" : abdFrontNow() ? "front" : "ok"} ` +
           `${flowRef.current.trace()} sit=${playbookRef.current.inCharge ?? "-"} guide=${postureLatchRef.current?.get() ?? "?"} legs=${inferenceLoop.getFeatures()?.posture ?? "?"} shY=${inferenceLoop.getFeatures()?.shoulderCenterY?.toFixed(3) ?? "?"}`);

@@ -76,6 +76,22 @@ export function arm3D(kp: V3[] | undefined | null, side: "right" | "left", minSc
   return { elevDeg, planeDeg, elbowDeg };
 }
 
+/** Each knee's interior angle (180 = straight), from BlazePose keypoints3D: hip, knee, ankle.
+ *  v0.156.0 (the run on 2026-12-27: the owner's left knee straightened fully read 135-150° from the picture, turned
+ *  partly towards the camera): the 3D points don't depend on which way the patient is turned. Logged and recorded beside
+ *  the 2D angle; reps still count from the 2D one until a run shows which is right. Null if a point is missing or unsure. */
+export type Knees3D = { right: number | null; left: number | null };
+const KNEE_IDX = { right: [24, 26, 28], left: [23, 25, 27] } as const;
+export function knee3D(kp: V3[] | undefined | null, side: "right" | "left", minScore = 0.5): number | null {
+  if (!kp || kp.length < 29) return null;
+  const [h, k, a] = KNEE_IDX[side].map((i) => (kp[i] && (kp[i].score ?? 1) >= minScore ? kp[i] : null));
+  if (!h || !k || !a) return null;
+  const thigh = norm(sub(h, k)), shin = norm(sub(a, k));
+  if (!thigh || !shin) return null;
+  return deg(Math.acos(Math.max(-1, Math.min(1, dot(thigh, shin)))));
+}
+export const knees3D = (kp: V3[] | undefined | null): Knees3D => ({ right: knee3D(kp, "right"), left: knee3D(kp, "left") });
+
 // v0.77.0: the straight-arm limits and each arm's straight reading are the exercise's own
 // (`prescription.form`, lib/interpreter/formSettings.ts).
 export { STRAIGHT_ELBOW_DEG, BENT_BELOW_REF, BENT_FLOOR } from "@/lib/interpreter/formSettings";

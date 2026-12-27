@@ -101,7 +101,8 @@ export class Recorder {
   get eventCount() { return this.rec.live.events.length; }
 
   frame(nowMs: number, f: PoseFrame, w: { right: Arm3D | null; left: Arm3D | null },
-    gates: { positioned: boolean; repHold: boolean; frozen: boolean; people?: boolean }) {
+    gates: { positioned: boolean; repHold: boolean; frozen: boolean; people?: boolean },
+    knees?: { right: number | null; left: number | null }) {
     const flags = (f.personDetected ? FLAG.person : 0) | (gates.positioned ? FLAG.positioned : 0) |
       (gates.repHold ? FLAG.repHold : 0) | (gates.frozen ? FLAG.frozen : 0) | (gates.people ? FLAG.people : 0);
     const row: number[] = [Math.round(nowMs - this.t0), flags, f.sourceWidth ?? 0, f.sourceHeight ?? 0];
@@ -114,6 +115,8 @@ export class Recorder {
       if (!a) row.push(NONE, NONE, NONE);
       else row.push(r1(a.elevDeg), a.planeDeg === null ? NONE : r1(a.planeDeg), a.elbowDeg === null ? NONE : r1(a.elbowDeg));
     }
+    // v0.156.0: the 3D knees, right then left (rows before it end at the arms).
+    if (knees) for (const v of [knees.right, knees.left]) row.push(v === null ? NONE : r1(v));
     this.rec.frames.push(row);
   }
 
@@ -128,6 +131,8 @@ export class Recorder {
 export type DecodedFrame = {
   frame: PoseFrame;
   world3d: { right: Arm3D | null; left: Arm3D | null };
+  /** v0.156.0: the 3D knee angles (null in older recordings). */
+  knee3d: { right: number | null; left: number | null };
   positioned: boolean;
   repHold: boolean;
   frozen: boolean;
@@ -150,6 +155,7 @@ export function decodeFrames(rec: Recording): DecodedFrame[] {
     return {
       frame: { timestamp: t, landmarks, personDetected: (flags & FLAG.person) !== 0, sourceWidth: w || undefined, sourceHeight: h || undefined },
       world3d: { right: arm(a), left: arm(a + 3) },
+      knee3d: { right: row.length > a + 6 && row[a + 6] !== NONE ? row[a + 6] : null, left: row.length > a + 7 && row[a + 7] !== NONE ? row[a + 7] : null },
       positioned: (flags & FLAG.positioned) !== 0,
       repHold: (flags & FLAG.repHold) !== 0,
       frozen: (flags & FLAG.frozen) !== 0,

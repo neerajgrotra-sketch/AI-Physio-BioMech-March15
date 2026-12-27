@@ -3751,3 +3751,17 @@ mismatched. She does not have to speak all the time as it can get annoying."
   angle from the 3D world points, recorded and logged beside the 2D one before it counts.
 - The run's 16 newer recordings (later runs of A-C6F01AAD) are not in the replay set yet: three general replay checks
   fail on them on the old code too (FallWatch, the start sweep, the 5b default expectation); they need a look of their own.
+
+## v0.156.0 — the knee angle from the 3D points, logged and recorded beside the 2D one
+
+- The run on 2026-12-27 (v0.155.0): the owner's left knee, straightened fully, read 135-150° from the picture, turned
+  partly towards the camera; the right, turned less, scraped past the 150° target. A 2D correction failed (the tracked
+  shin changes length by 30-40%), so the 3D world points come first, without changing what counts.
+- lib/biomechanics/world3d.ts `knee3D`/`knees3D`: the interior angle at each knee from BlazePose keypoints3D (hip, knee,
+  ankle; null under score 0.5). knee3d.test.ts turns the same leg 0-60° and reads the same angle.
+- useInferenceLoop: `getKnee3D` now and `getKnee3DPeak` (each side's highest from leaving "ready" to the rep's result).
+  The TRACE line adds `knee3d=right/left`; in knee exercises each REP line adds "3D knee peak right …, left … (2D peak …)".
+- Recordings: each row adds the two 3D knees after the arms (lib/testing/recording.ts; older rows decode as null,
+  `DecodedFrame.knee3d`), so the next leg session can be replayed against them.
+- Next, after a session with the leg exercises: if a straight knee reads about 170-180° in 3D whichever way the patient
+  is turned, the knee exercises count from it.
