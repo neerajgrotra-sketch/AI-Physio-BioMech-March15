@@ -72,6 +72,13 @@ export function angleRows(slug: string): AngleRow[] {
       at: `${s}_knee`, from: `${s}_hip`, to: `${s}_ankle`, counted: worked.includes(s),
     }));
   }
+  // v0.158.0: the bicep curl counts the elbow (its interior angle shown, 180 straight).
+  if (angles?.kind === "elbow") {
+    return both.map((s) => ({
+      key: `${s}_elbow`, kind: "elbow", side: s, label: `${SIDE_WORD[s]} elbow`, short: `${S1[s]} elbow`,
+      at: `${s}_elbow`, from: `${s}_shoulder`, to: `${s}_wrist`, counted: worked.includes(s),
+    }));
+  }
   if (angles?.kind === "trunk") {
     return [{ key: "trunk", kind: "trunk", side: null, label: "Trunk lean", short: "Trunk lean", at: "mid_hip", from: "up", to: "mid_shoulder", counted: true }];
   }

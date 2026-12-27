@@ -358,6 +358,8 @@ function getExerciseRequirement(id: string | undefined): string {
     case "shoulder_abduction_right":   return "Raise your right arm out to the side, elbow straight. Hold at the target, then lower slowly.";
     case "shoulder_abduction_left":    return "Raise your left arm out to the side, elbow straight. Hold at the target, then lower slowly.";
     case "shoulder_abduction_bilateral": return "Raise both arms out to the sides, elbows straight. Hold at the target, then lower slowly.";
+    case "elbow_flexion_right":        return "Keep your right elbow by your side and curl your hand up towards your shoulder. Hold, then lower slowly all the way.";
+    case "elbow_flexion_left":         return "Keep your left elbow by your side and curl your hand up towards your shoulder. Hold, then lower slowly all the way.";
     case "sit_to_stand":               return "Rise to standing fully, hold briefly at full extension, then sit back down with control.";
     case "knee_extension_right":       return "Seated: straighten your right knee fully, hold at full extension, then lower slowly.";
     case "knee_extension_left":        return "Seated: straighten your left knee fully, hold at full extension, then lower slowly.";
@@ -371,6 +373,8 @@ function getExerciseRequirement(id: string | undefined): string {
 
 function getPositionRequirement(id: string | undefined): string {
   switch (id) {
+    case "elbow_flexion_right":
+    case "elbow_flexion_left": return "Side on to the camera, your arm hanging straight by your side. Standing, or sitting tall.";
     case "sit_to_stand": return "Start seated. Rise to full standing, then sit back down with control.";
     case "knee_extension_right": return "Remain seated throughout. Keep your hips level.";
     case "shoulder_flexion_right":

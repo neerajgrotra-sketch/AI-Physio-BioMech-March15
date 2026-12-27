@@ -38,6 +38,8 @@ export function featureKeysFor(metric: MetricSource): Array<keyof MovementFeatur
     case "kneeToHipExtensionScore": return ["kneeAngleLeft", "kneeAngleRight"];
     case "sideBendLeftDeg": return ["sideBendLeftDeg"];
     case "sideBendRightDeg": return ["sideBendRightDeg"];
+    case "rightElbowFlexionDeg": return ["rightElbowAngleDeg"];
+    case "leftElbowFlexionDeg": return ["leftElbowAngleDeg"];
     default: return [];
   }
 }

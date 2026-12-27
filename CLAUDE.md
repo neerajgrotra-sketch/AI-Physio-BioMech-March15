@@ -3793,3 +3793,19 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - The checklist (checklist.test.ts) gained three checks for every alternating exercise: four good reps in turn count
   four with the switches in order; the same side twice doesn't count the second; the movement says where it starts.
   The pretend patient raises the arms facing the camera for it, right first.
+
+## v0.158.0 — Bicep Curl (right and left), the pilot new movement
+
+- The owner's pilot for adding exercises after the streamlining. lib/exercises/movements/elbowFlexion.ts:
+  `elbow_flexion_right`/`_left`, "Bicep Curl". Side on, standing or sitting tall with the arm hanging; elbow flexion =
+  180 - the elbow's interior angle (`rightElbowFlexionDeg`, getMetricValue), 0 straight, so it rises like every lift.
+  Fixed lines (`curl` in buildSessionPrescription: start 40% of the target, finish 30%, at least 20°), counts at 100°,
+  aims for 140°, holds 2 s, 8 reps; body swing (maxTorsoLeanDeg 15) is failed_balance. Right and left only: a both-arms
+  curl would need its own together-check (getBilateralParticipationOk reads the shoulders).
+- Template: supabase/migrations/20270105000000_bicep_curl.sql (adds `elbow_flexion` to the exercise type check).
+- Made general: positionCoach `setupOf` falls back to the movement's `camera` (Reach gains "curl"); the movement's
+  `cues.higher/slower/down` are the rep coach's lines (`lineOf`); one `Figure` type (movements/guide.ts). The figure
+  draws a curl arm (exampleCard `curlArm`) with the target line from the elbow; the review screens read the elbow
+  (`review.angles` kind "elbow"); the demo narrator, announce.ts and SessionRunner have its words; the watch list lists
+  it under trunk lean, rushing and short hold. The pretend patient's `curlSide` body (lib/testing/poses.ts).
+- docs/NEW_EXERCISE.md lists what the pilot still edited by hand outside the movement file, for step 5.

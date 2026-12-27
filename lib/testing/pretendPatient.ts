@@ -11,7 +11,7 @@
 // ============================================================
 
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
-import { frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody, type Px } from "@/lib/testing/poses";
+import { curlSide, frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody, type Px } from "@/lib/testing/poses";
 import { hold, ramp, replay, timeline } from "@/lib/testing/replay";
 import { ruleFor } from "@/lib/exercises/rulebook";
 import type { Movement } from "@/lib/exercises/movements/types";
@@ -67,6 +67,12 @@ export const PRETEND: Record<Movement, Pretend> = {
     // Positive leans to the patient's left; the alternating one starts on the left and switches each rep.
     body: (s, v, rep) => sideBendFront(s.endsWith("_right") || (s.endsWith("alternating") && rep % 2 === 1) ? -v : v),
     other: (s, v) => sideBendFront(s.endsWith("_right") ? v : -v),
+  },
+  elbow_flexion: {
+    template: () => [0, 140, 100, 2000],
+    rest: 5, peak: 125, low: 60,
+    body: (s, v) => curlSide(v, sideOf(s) === "left" ? "left" : "right"),
+    other: (s, v) => curlSide(v, sideOf(s) === "left" ? "right" : "left"),
   },
   sit_to_stand: {
     template: () => [90, 160, 80, 3000],
