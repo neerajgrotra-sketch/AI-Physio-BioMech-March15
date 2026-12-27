@@ -3744,7 +3744,10 @@ mismatched. She does not have to speak all the time as it can get annoying."
   tries didn't count" (attention), asking the physio to check the video: target too high, or the camera angle.
 - Coach Lab, "When tries keep not counting": tip after 5 misses, move on after 8 misses with 75 s trying, or 15 quick
   misses (with 40 s). Over the 103 recordings: only 9h moves on (at 108 s, not 280 s); tips in six other sets.
-- Not changed: the knee's target or how it is measured. The replay can't tell whether the left knee straightened less or
-  read less; the physio's alert and the video settle that.
+- Not changed: the knee's target or how it is measured. The owner: the left knee was straightened properly. The camera
+  read a straight knee at about 140-150° on both legs (the right scraped past 150, the left, turned more towards the
+  camera, read 5-10° lower): the 2D angle under-reads a leg pointing partly at the lens. A 2D correction (the shin's
+  true drop from its length at rest) failed on the recordings: the tracked shin changes length by 30-40%. Next: the knee
+  angle from the 3D world points, recorded and logged beside the 2D one before it counts.
 - The run's 16 newer recordings (later runs of A-C6F01AAD) are not in the replay set yet: three general replay checks
   fail on them on the old code too (FallWatch, the start sweep, the 5b default expectation); they need a look of their own.
