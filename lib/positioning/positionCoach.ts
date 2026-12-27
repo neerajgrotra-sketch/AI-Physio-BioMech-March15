@@ -258,6 +258,24 @@ export const HANDS_CUT_LINE = "Your hands are going out of the top of the pictur
 export const ARM_MAX_TORSO = 1.45;
 export const ARM_MIN_TORSO = 0.9;
 
+/** Side on: which side is toward the camera, from the way the nose and (seated) the knees point: "right" when they
+ *  point to the camera picture's high x, "left" to low x, null when unclear or they disagree. Raw camera x (not the
+ *  mirrored screen). v0.155.0. */
+export const FACING_NOSE = 0.15;  // the nose's offset from the shoulders' middle, in torso lengths
+export const FACING_KNEES = 0.5;  // the knees' offset from the hips' middle, in torso lengths (seated)
+export function facingSideOf(lm: Record<string, { x: number; y: number; score?: number } | undefined>, A: number, torso: number): "right" | "left" | null {
+  if (!(torso > 0)) return null;
+  const ok = (k: string) => !!lm[k] && (lm[k]!.score ?? 0) >= POSITION_MIN_SCORE;
+  const midX = (a: string, b: string) => (ok(a) && ok(b) ? ((lm[a]!.x + lm[b]!.x) / 2) * A : ok(a) ? lm[a]!.x * A : ok(b) ? lm[b]!.x * A : null);
+  const vote = (dx: number | null, need: number) => (dx === null ? 0 : dx > need ? 1 : dx < -need ? -1 : 0);
+  const sh = midX("left_shoulder", "right_shoulder"), hip = midX("left_hip", "right_hip"), knee = midX("left_knee", "right_knee");
+  const nose = ok("nose") && sh !== null ? vote((lm.nose!.x * A - sh) / torso, FACING_NOSE) : 0;
+  const knees = knee !== null && hip !== null ? vote((knee - hip) / torso, FACING_KNEES) : 0;
+  if (nose !== 0 && knees !== 0 && nose !== knees) return null;
+  const v = nose || knees;
+  return v > 0 ? "right" : v < 0 ? "left" : null;
+}
+
 export function assessPosition(
   frame: PoseFrame | null,
   setup: PositionSetup,
@@ -337,7 +355,13 @@ export function assessPosition(
       // The side nearer the camera is the one BlazePose sees best.
       const near = (s: string) => score(`${s}_shoulder`) + score(`${s}_elbow`) + score(`${s}_hip`) + score(`${s}_knee`);
       const other = which === "right" ? "left" : "right";
-      if (near(other) > near(which) + 0.45) {
+      // v0.155.0 (the run on 2026-12-27: after Right Leg Straighten the patient stayed with their right side to the
+      // camera, and Left Leg Straighten placed them and said "all set" for 20 s; the side scores were 3.4 against 4.0,
+      // under the 0.45 gap): the way the body points says it too. Side on, the nose and (seated) the knees point the way
+      // the patient faces: towards the camera's high x with the right side to it, low x with the left. When that clearly
+      // says the other side, and nothing says this one, it is the wrong side whatever the scores.
+      const facing = facingSideOf(lm, A, torso);
+      if ((facing === other) || near(other) > near(which) + 0.45) {
         const say = `Turn around, so your ${which} side faces the screen.`;
         return { ok: false, body: null, issue: { ...issue("wrong_side", say, say, "turn"), soft: eitherSoft } };
       }

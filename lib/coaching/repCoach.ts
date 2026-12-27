@@ -54,6 +54,9 @@ export type RepCoachInput = {
    *  v0.19.0: "knee" (leg extension) and "stand" (sit to stand) change the words. */
   movement?: "forward" | "side" | "knee" | "stand" | "bend";
   oppositeMetric?: number | null;
+  /** v0.155.0: the other limb is the far one, side on (hidden behind the exercising one): its reading follows the near
+   *  limb, so "both up" (otherUp) isn't judged from it. The other limb alone up (wrongArm) still is. */
+  oppositeHidden?: boolean;
   startThreshold?: number;     // the exercise arm counts as down below this
   /** v0.18.0, both-arms exercises: one arm is up and the other still down (the owner's run: no word was said).
    *  v0.55.1: both-legs extensions too, one knee straight and the other down ("Straighten both legs together."). */
@@ -312,7 +315,10 @@ export class RepCoach {
       }
       this.wrongArmSince = lifted && exerciseArmDown ? (this.wrongArmSince ?? now) : null;
       // v0.149.0 (the owner: "in the one arm raise, user lifts both arms … leena keeps waiting"): both up.
-      this.otherUpSince = lifted && !exerciseArmDown && active ? (this.otherUpSince ?? now) : null;
+      // v0.155.0 (the run on 2026-12-27, Left Leg Straighten side on: "Just your left leg. Rest your right leg down." six
+      // times with the right leg down; the hidden right knee read 118-138 whenever the left straightened): not from a
+      // hidden far limb.
+      this.otherUpSince = lifted && !exerciseArmDown && active && !i.oppositeHidden ? (this.otherUpSince ?? now) : null;
     } else {
       this.wrongArmSince = null;
       this.otherUpSince = null;

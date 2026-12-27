@@ -107,6 +107,16 @@ export function alertsOf(r: AlertInput): Alert[] {
   } else if (blind.some((a) => a.action === "tip")) out.push({ id: "cant_see", level: "setup", icon: "🙈", label: "Hard to see the patient",
     detail: "The camera kept losing the patient for a while, and Leena asked them to change something: " + blind.filter((a) => a.action === "tip").map(note).filter(Boolean).slice(0, 3).join(" · ") });
 
+  // v0.155.0 (lib/session/noCountWatch.ts): tries kept not counting, so Leena moved on (and maybe came back at the end).
+  const unCounted = withSit("no_count").filter((a) => a.action === "skip");
+  if (unCounted.length) {
+    const names = Array.from(new Set(unCounted.map((a) => (typeof a.detail?.name === "string" ? a.detail.name : typeof a.exercise === "string" ? a.exercise : "")).filter(Boolean)));
+    out.push({ id: "no_count", level: "attention", icon: "🔁", label: unCounted.length > 1 ? `Moved on: tries didn't count ×${unCounted.length}` : "Moved on: tries didn't count",
+      detail: `The patient kept trying ${names.length ? names.join(", ") : "an exercise"} but the tries didn't count, so Leena moved on. ` +
+        "Watch the video: if they couldn't reach the target, it may be set too high; if they did, the camera angle may be at fault.",
+      more: unCounted.map(note).filter(Boolean) });
+  }
+
   // v0.138.0 (lib/conductor/goals/setupCheck.ts): the set-up check carried on with something it couldn't get fixed.
   const setupLeft = withSit("setup_check").filter((a) => a.action === "caveat");
   if (setupLeft.length) out.push({ id: "setup_check", level: "setup", icon: "📷", label: "Set-up not ideal",
