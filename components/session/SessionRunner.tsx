@@ -71,6 +71,7 @@ import { ReentryGoal, NOBODY_LINE, NOBODY_RETRY } from "@/lib/conductor/goals/re
 import { SetVoice, setEventLine, repCueOf, DEFAULT_SOURCE, ANY_PHASE, type RepPhase, type SetKind } from "@/lib/conductor/setVoice";
 import { bindSetVoice, sayInSet } from "@/lib/voice/setChannel";
 import { skipLine, retryLine, SPACE_LINE, type SeeEvent } from "@/lib/session/seeWatch";
+import { noCountSkipLine, noCountRetryLine, type NoCountEvent } from "@/lib/session/noCountWatch";
 import { stuckRecord, type Explain } from "@/lib/session/stuckExplain";
 import type { SessionState } from "@/lib/conductor/state";
 import { PostureLatch } from "@/lib/pose/postureLatch";
@@ -1550,7 +1551,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // v0.136.0 (lib/session/seeWatch.ts): exercises skipped because Leena couldn't see the patient. `skipping` marks the
   // completion under way as a skip (not done); `retries` maps a retry's queue index to its place in the full protocol;
   // `skipped` the full indexes skipped and not since done.
-  const seeSkipRef = useRef<{ skipping: boolean; retries: Map<number, number>; skipped: Set<number> }>({ skipping: false, retries: new Map(), skipped: new Set() });
+  // v0.155.0: `why` says which watch skipped a retry's exercise ("count": tries that kept not counting), for its words.
+  const seeSkipRef = useRef<{ skipping: boolean; retries: Map<number, number>; skipped: Set<number>; why: Map<number, "see" | "count">; pendingWhy: "see" | "count" }>({ skipping: false, retries: new Map(), skipped: new Set(), why: new Map(), pendingWhy: "see" });
   const fullIndexOf = (i: number) => seeSkipRef.current.retries.get(i) ?? (runIndexesRef.current ? runIndexesRef.current[i] ?? i : i);
 
   // Save where the patient is (app/api/session/progress: patients are not
@@ -1938,8 +1940,40 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       planTrackRef.current.finish(Date.now(), "moved_on");
       sayInSet({ kind: "wrapup", text: line, tag: "see_skip", whileHeld: true }, { source: "wrapup", text: line });
       seeSkipRef.current.skipping = true;
+      seeSkipRef.current.pendingWhy = "see";
       handleExerciseCompleteRef.current();
     }
+  };
+  // ── v0.155.0: tries that keep not counting (lib/session/noCountWatch.ts) ──
+  // One tip, then: it's fine, leave it and (where the clinic allows) come back to it at the end, through the see skip's
+  // path (not marked done, appended once to the queue). The physio's alert says how close the tries came.
+  const noCountEvRef = useRef<(e: NoCountEvent) => void>(() => {});
+  noCountEvRef.current = (e) => {
+    const p = sessionQueue.getActivePrescription();
+    const qi = sessionQueue.getActiveQueueIndex();
+    const name = sessionQueue.getActiveQueue()[qi]?.displayName ?? p?.name ?? "this exercise";
+    const push = (action: string, detail: Record<string, unknown>, say: string | null, why: string) =>
+      brainRef.current.adaptations.push({ at: new Date().toISOString(), exercise: p?.id ?? "", index: ledgerRef.current.current?.index ?? qi,
+        situations: ["no_count"], action, detail, say, why } as any);
+    if (e.kind === "tip") {
+      writeDebugLog("warning", "NO COUNT", `${e.misses} tries in a row didn't count in ${name}: a tip`);
+      sayInSet({ kind: "correction", text: e.line, tag: "no_count_tip", whileHeld: true, maxWaitMs: 8000 }, { source: "correction", text: e.line, maxWaitMs: 8000 });
+      push("tip", { name, misses: e.misses, note: `${e.misses} tries in a row didn't count in ${name}: Leena asked them to slow down and hold` }, e.line, "tries not counting: a tip");
+      return;
+    }
+    const retry = coachRef.current.seeRetryAtEnd && !seeSkipRef.current.retries.has(qi);
+    const line = noCountSkipLine(name, retry);
+    const secs = Math.round(e.openMs / 1000);
+    const close = e.best !== null && e.target !== null ? `, the best reading ${e.best}° against a target of ${Math.round(e.target)}°` : "";
+    writeDebugLog("warning", "NO COUNT", `${e.misses} tries in a row didn't count in ${name} (${secs} s trying${close}): moved on${retry ? ", to try again at the end" : ""}`);
+    push("skip", { name, retry, misses: e.misses, seconds: secs, best: e.best, target: e.target,
+      note: `${e.misses} tries in a row didn't count in ${name} over ${secs} s${close}, so Leena moved on${retry ? " to try again at the end" : seeSkipRef.current.retries.has(qi) ? " (its second try)" : ""}` },
+      line, "tries not counting: moved on");
+    planTrackRef.current.finish(Date.now(), "moved_on");
+    sayInSet({ kind: "wrapup", text: line, tag: "no_count_skip", whileHeld: true }, { source: "wrapup", text: line });
+    seeSkipRef.current.skipping = true;
+    seeSkipRef.current.pendingWhy = "count";
+    handleExerciseCompleteRef.current();
   };
   const seeLightAtRef = useRef(0);
   const struggleEvRef = useRef<(ev: StruggleEvent, nowMs: number) => void>(() => {});
@@ -2200,6 +2234,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         if (item && coachRef.current.seeRetryAtEnd && !seeSkipRef.current.retries.has(completedIdx)) {
           const at = sessionQueue.appendItem({ ...item });
           seeSkipRef.current.retries.set(at, full);
+          seeSkipRef.current.why.set(at, seeSkipRef.current.pendingWhy);
           writeDebugLog("info", "SEE", `${item.displayName}: skipped, to be tried again at the end (queue ${at + 1})`);
         } else writeDebugLog("info", "SEE", `${item?.displayName ?? "?"}: skipped`);
       } else seeSkipRef.current.skipped.delete(full);
@@ -2237,7 +2272,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           // v0.136.0: a skipped exercise tried again at the end: said, and the camera watch starts afresh.
           if (seeSkipRef.current.retries.has(nextIndex)) {
             inferenceLoop.resetSee();
-            voice.say({ source: "system", text: retryLine(nextItem.displayName) });
+            voice.say({ source: "system", text: seeSkipRef.current.why.get(nextIndex) === "count" ? noCountRetryLine(nextItem.displayName) : retryLine(nextItem.displayName) });
           }
           // v0.55.0 (station set-up): a change of position is said once, as the next exercise begins; the body seen in
           // the last position is forgotten (the new one is remembered once it is calibrated).
@@ -3108,7 +3143,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
     deferredIntroRef.current = false;
     scanGoalRef.current = null;
     fallWatchRef.current.reset(); stopWatchRef.current.reset(); stopHeldRef.current = 0; fallGoalRef.current = null; fallClickRef.current = false; setFallRaise(null); stopGoalRef.current = null; stopClickRef.current = null; stopEndAtRef.current = null; setStopConfirm(null);
-    seeSkipRef.current = { skipping: false, retries: new Map(), skipped: new Set() };
+    seeSkipRef.current = { skipping: false, retries: new Map(), skipped: new Set(), why: new Map(), pendingWhy: "see" };
     const started = sessionQueue.beginSession(combinedQueue);
     if (!started) { writeDebugLog("error", "SESSION", "beginSession returned false"); return; }
     // Progress: continuing keeps what was finished earlier today.
@@ -3211,6 +3246,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
       { sessionId: prescriptionId ?? null, index: () => sessionQueue.getActiveQueueIndex?.() ?? 0 });
     inferenceLoop.setMultiPerson(coachRef.current.multiPerson);
     inferenceLoop.setSeeTune({ tipAfterMs: coachRef.current.seeTipAfterSeconds * 1000, maxTips: coachRef.current.seeMaxTips, skipAfterMs: coachRef.current.seeSkipAfterSeconds * 1000 });
+    inferenceLoop.setNoCountTune({ tipMisses: coachRef.current.noCountTipMisses, skipMisses: coachRef.current.noCountSkipMisses, skipOpenMs: coachRef.current.noCountSkipSeconds * 1000, hardMisses: coachRef.current.noCountHardMisses });
     inferenceLoop.startLoop(video, sessionQueue.getActivePrescription, handleExerciseComplete, stableCoachingCallbacks, framingCallbacks, readinessEvaluator);
     // Start ghost render loop
     // Reset frame smoothing so first exercise anchors cleanly to fresh pose
@@ -3399,7 +3435,9 @@ The app does not record pain or symptoms: never state that pain was or was not r
           if (sessionPhaseRef.current === "running") {
             if (snapNow - seeLightAtRef.current >= 1000) { seeLightAtRef.current = snapNow; inferenceLoop.setSeeLight(sampleLighting(videoElementRef.current)?.brightness ?? null); }
             for (const e of inferenceLoop.takeSeeEvents()) if (!fallGoalRef.current && !stopGoalRef.current) seeEvRef.current(e);
-          } else inferenceLoop.takeSeeEvents();
+            // v0.155.0: not while a see skip is already leaving the exercise.
+            for (const e of inferenceLoop.takeNoCountEvents()) if (!fallGoalRef.current && !stopGoalRef.current && !seeSkipRef.current.skipping) noCountEvRef.current(e);
+          } else { inferenceLoop.takeSeeEvents(); inferenceLoop.takeNoCountEvents(); }
           deriveAway(playbookRef.current.isActive("walked_away"), unseenMs / 1000);
           for (const e of evs) {
             if (e.type !== "step") continue;
@@ -4449,6 +4487,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
           oppositeMetric: (flexion || abduction) && p?.side !== "both" ? oppositeOf(feats, abduction ? "side" : "forward", sd)
             : movementOf(ghostSlugRef.current) === "knee_extension" && p?.side !== "both" ? (feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)
             : null,
+          // v0.155.0: a one-leg extension is filmed side on, the other leg behind it (repCoach `oppositeHidden`).
+          oppositeHidden: movementOf(ghostSlugRef.current) === "knee_extension" && p?.side !== "both",
           startThreshold: p?.startThreshold,
           oneArmOnly: (flexion || abduction) && p?.side === "both" ? (() => {
             const r = feats?.[abduction ? "rightShoulderAbductionDeg" : "rightArmElevationDeg"] ?? null;
@@ -5031,6 +5071,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
       { sessionId: prescriptionId ?? null, index: () => sessionQueue.getActiveQueueIndex?.() ?? 0 });
     inferenceLoop.setMultiPerson(coachRef.current.multiPerson);
     inferenceLoop.setSeeTune({ tipAfterMs: coachRef.current.seeTipAfterSeconds * 1000, maxTips: coachRef.current.seeMaxTips, skipAfterMs: coachRef.current.seeSkipAfterSeconds * 1000 });
+    inferenceLoop.setNoCountTune({ tipMisses: coachRef.current.noCountTipMisses, skipMisses: coachRef.current.noCountSkipMisses, skipOpenMs: coachRef.current.noCountSkipSeconds * 1000, hardMisses: coachRef.current.noCountHardMisses });
     inferenceLoop.startLoop(video, sessionQueue.getActivePrescription, handleExerciseComplete, stableCoachingCallbacks, framingCallbacks, readinessEvaluator);
     startGhostLoop();
     writeDebugLog("info", "SESSION", "Resumed");

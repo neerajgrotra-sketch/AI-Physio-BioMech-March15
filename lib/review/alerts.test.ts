@@ -34,6 +34,15 @@ describe("alertsOf", () => {
     expect(tip.find((x) => x.id === "cant_see")).toMatchObject({ level: "setup", label: "Hard to see the patient" });
   });
 
+  it("v0.155.0: an exercise Leena moved on from because the tries kept not counting", () => {
+    const skip = { action: "skip", exercise: "knee_extension_left", situations: ["no_count"], detail: { name: "Left Leg Straighten", retry: true, note: "11 tries in a row didn't count, the best reading 146° against a target of 150°" } };
+    const a = alertsOf({ ...base, adaptations: [skip] }).find((x) => x.id === "no_count")!;
+    expect(a).toMatchObject({ level: "attention", label: "Moved on: tries didn't count" });
+    expect(a.detail).toMatch(/kept trying Left Leg Straighten/);
+    expect(a.more?.[0]).toMatch(/146° against a target of 150°/);
+    expect(alertsOf({ ...base, adaptations: [{ action: "tip", situations: ["no_count"], detail: { note: "a tip" } }] }).find((x) => x.id === "no_count")).toBeUndefined();
+  });
+
   it("struggles say what Leena did", () => {
     const adaptations = [
       { action: "ease", situations: ["struggling"], detail: { target: 88, note: "…" } },

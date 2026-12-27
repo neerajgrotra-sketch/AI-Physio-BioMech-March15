@@ -389,3 +389,19 @@ describe("v0.62.1: seated torso and hips needs the hips, not the feet (run A-C6F
     expect(assessPosition(at(noFeet(goodSeatedSide())), KNEE_R).issue?.id).toBe("tilt_down");
   });
 });
+
+describe("v0.155.0: the wrong side, from the way the body points (the run on 2026-12-27)", () => {
+  // Mirrored left to right, the same seated body points the other way: the knees and the nose say the other side is
+  // toward the camera, even with every point seen equally well (that run's side scores were too close to tell).
+  const flip = (b: PixelBody): PixelBody =>
+    Object.fromEntries(Object.entries(b).map(([k, p]) => [k, p ? { ...p, x: W - p.x } : p])) as PixelBody;
+  it("a seated patient with the other side to the camera is asked to turn round", () => {
+    expect(assessPosition(at(goodSeatedSide()), KNEE_R).issue).toBeNull();
+    const a = assessPosition(at(flip(goodSeatedSide())), KNEE_R);
+    expect(a.issue?.id).toBe("wrong_side");
+    expect(a.issue?.say).toContain("right side");
+  });
+  it("still asked once placed (the turn is not forgiven like a slight twist)", () => {
+    expect(assessPosition(at(flip(goodSeatedSide())), KNEE_R, { placed: true }).issue?.id).toBe("wrong_side");
+  });
+});

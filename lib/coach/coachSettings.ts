@@ -119,6 +119,11 @@ export type CoachSettings = {
   seeMaxTips: number;
   seeSkipAfterSeconds: number;
   seeRetryAtEnd: boolean;
+  /** v0.155.0: when tries keep not counting (lib/session/noCountWatch.ts). */
+  noCountTipMisses: number;
+  noCountSkipMisses: number;
+  noCountSkipSeconds: number;
+  noCountHardMisses: number;
   /** v0.137.0: a protocol started but not finished closes itself after this many days (lib/session/closeOverdue.ts). */
   closeUnfinishedDays: number;
   /** v0.138.0: the set-up check (lib/conductor/goals/setupCheck.ts), once per position, in place of the body scan and the
@@ -153,7 +158,7 @@ export type CoachSettings = {
 
 export type SettingDef = {
   key: keyof CoachSettings;
-  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "When a patient struggles" | "When Leena can't see the patient" | "Patient portal" | "Set-up check" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
+  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "When a patient struggles" | "When Leena can't see the patient" | "When tries keep not counting" | "Patient portal" | "Set-up check" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
   label: string;
   help: string;
   kind: "number" | "boolean" | "choice" | "text";
@@ -244,6 +249,10 @@ export const COACH_DEFAULTS: CoachSettings = {
   seeMaxTips: 2,
   seeSkipAfterSeconds: 45,
   seeRetryAtEnd: true,
+  noCountTipMisses: 5,
+  noCountSkipMisses: 8,
+  noCountSkipSeconds: 75,
+  noCountHardMisses: 15,
   closeUnfinishedDays: 2,
   setupCheckOn: true,
   setupSweepOn: true,
@@ -392,6 +401,14 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "Time in one exercise that she couldn't see them, in all. Then she apologises and moves on; the summary marks it \"skipped: couldn't see\" and the physio gets an alert. She never swaps in an exercise the physio didn't prescribe." },
   { key: "seeRetryAtEnd", group: "When Leena can't see the patient", kind: "boolean", label: "Try a skipped exercise once more at the end",
     help: "After the last exercise, she tries each one skipped for this reason once more (\"Before we finish, let's try...\"). If she still can't see them it is left there." },
+  { key: "noCountTipMisses", group: "When tries keep not counting", kind: "number", min: 0, max: 12, step: 1, label: "Give a tip after (missed tries in a row)",
+    help: "Tries since the last counted rep that didn't count (too low, not held, not lowered...). Then once per exercise Leena says to slow down, go as far as is comfortable and hold. 0: no tip." },
+  { key: "noCountSkipMisses", group: "When tries keep not counting", kind: "number", min: 4, max: 20, step: 1, label: "Move on after (missed tries in a row)",
+    help: "With the time below also reached, Leena says it's fine, leaves the exercise and, if \"Try a skipped exercise once more at the end\" is on, comes back to it at the end. A counted rep starts the count again. The physio gets an alert with how close the tries came." },
+  { key: "noCountSkipSeconds", group: "When tries keep not counting", kind: "number", min: 30, max: 240, step: 5, unit: "s", label: "…and at least this long trying",
+    help: "Time the reps were open (placed, not paused or resting) since the last counted rep." },
+  { key: "noCountHardMisses", group: "When tries keep not counting", kind: "number", min: 8, max: 40, step: 1, label: "Or move on after this many, quickly",
+    help: "Many quick misses (a second each) also move on once 40 s were spent trying." },
   { key: "closeUnfinishedDays", group: "Patient portal", kind: "number", min: 1, max: 30, step: 1, unit: "days", label: "Close unfinished protocols after",
     help: "A protocol the patient started but didn't finish (stopped, left, or finished early) closes itself this long after they last worked on it: it leaves their to-do list and shows as \"Not finished in time\". What they did stays saved. Until then they can continue where they left off. Protocols never started stay to do." },
   { key: "setupCheckOn", group: "Set-up check", kind: "boolean", label: "Check the set-up before each position's exercises",

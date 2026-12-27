@@ -3713,3 +3713,38 @@ mismatched. She does not have to speak all the time as it can get annoying."
   read them. Compared with the old code for every exercise, camera choice and mobility: identical. Left for step 3:
   SessionRunner's guide-figure choices; left as they are: sideBendFlow.ts (the side bend's own flow), seatedGuard.ts,
   positioningSpec.ts, captureScripts.ts and the admin page.
+
+## v0.155.0 — the wrong side caught by the way the body points; no "just your left leg" from the hidden leg; moving on when tries keep not counting
+
+- The run on 2026-12-27 (the owner: "For the knee extensions, it failed … could not read the left leg movement and
+  accepted the right leg movements … We also need to figure out how can we manage these kinds of situation where coach
+  is not able to accept the exercise and user keep trying"). Replaying Left Leg Straighten (A-C6F01AAD-9h):
+  - After Right Leg Straighten the patient stayed with their right side to the camera. The quiet set-up check said "all
+    set, the same as last time" and the reps opened for 20 s; the side scores (3.4 against 4.0) were under the 0.45 gap
+    `wrong_side` needs. When it finally fired ("Turn around…"), the patient stood, turned and sat again.
+  - Turned the right way, the left knee read about 10° less straight than the right had (135-145° against 150°), so
+    nearly every try fell just short; the tries were a second each, so the struggle rule (2.5 s stall) fired twice and
+    never moved on. About 60 tries missed and 4 counted in 4.5 minutes, then the owner ended the session.
+  - "Just your left leg. Rest your right leg down." six times with the right leg down: side on, the hidden right knee
+    read 118-138 whenever the left straightened.
+- lib/positioning/positionCoach.ts `facingSideOf`: side on, the nose (`FACING_NOSE` 0.15 torso off the shoulders' middle)
+  and, seated, the knees (`FACING_KNEES` 0.5 off the hips' middle) point the way the patient faces: raw camera high x
+  with the right side to it, low x with the left. When that says the other side (and the two don't disagree) it is
+  `wrong_side`, placed or not, whatever the scores. Over all 103 recordings: the 20 s in 9h, and 7 stray frames in one
+  other set (not enough to lose placement). positionCoach.test.ts flips a seated body (fails on the old code).
+- lib/coaching/repCoach.ts `oppositeHidden`: SessionRunner sets it for one-leg extensions (filmed side on, the other leg
+  behind); then "both up" (`otherUp`) isn't judged from the far leg. The other leg alone up still is. repCoach.test.ts.
+- lib/session/noCountWatch.ts `NoCountWatch` (pure), run in useInferenceLoop with the see watch's reps-open signal:
+  misses since the last counted rep and the time open since then. One tip at `tipMisses` ("Let's slow it right down. Go
+  as far as you comfortably can, and hold it there for me."); a skip at `skipMisses` with `skipOpenMs` open, or
+  `hardMisses` with 40 s open (quick misses). The skip goes through the see skip's path in SessionRunner (not marked
+  done; with "Try a skipped exercise once more at the end", appended once, `noCountRetryLine` as it starts:
+  `seeSkipRef.why`). Words that blame nobody (`noCountSkipLine`: "That's alright, we've given … a good try"). Each tip
+  and skip is an adaptation (`no_count`, with the best reading and the target); lib/review/alerts.ts flags "Moved on:
+  tries didn't count" (attention), asking the physio to check the video: target too high, or the camera angle.
+- Coach Lab, "When tries keep not counting": tip after 5 misses, move on after 8 misses with 75 s trying, or 15 quick
+  misses (with 40 s). Over the 103 recordings: only 9h moves on (at 108 s, not 280 s); tips in six other sets.
+- Not changed: the knee's target or how it is measured. The replay can't tell whether the left knee straightened less or
+  read less; the physio's alert and the video settle that.
+- The run's 16 newer recordings (later runs of A-C6F01AAD) are not in the replay set yet: three general replay checks
+  fail on them on the old code too (FallWatch, the start sweep, the 5b default expectation); they need a look of their own.

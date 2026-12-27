@@ -223,6 +223,16 @@ describe("RepCoach: the wrong arm", () => {
     expect(said.map((s) => s[1]).some((t) => t.includes("That's your left arm"))).toBe(false);
     expect(said.map((s) => s[1])).toContain("Just your right arm. Rest your left arm down.");
   });
+
+  it("v0.155.0 (the run on 2026-12-27): side on, the hidden far knee follows the near one; no \"Just your left leg\" from it", () => {
+    const leg = { side: "left" as const, startThreshold: 105, movement: "knee" as const };
+    const frames = (hidden: boolean) => [
+      ...repeat({ phase: "ready", metric: 80, oppositeMetric: 80, oppositeHidden: hidden, ...leg }, 20),
+      ...repeat({ phase: "lifting", metric: 140, oppositeMetric: 130, oppositeHidden: hidden, ...leg }, 30),
+    ];
+    expect(run(new RepCoach(), frames(false)).map((s) => s[1])).toContain("Just your left leg. Rest your right leg down.");
+    expect(run(new RepCoach(), frames(true)).map((s) => s[1]).some((t) => t.includes("Just your left leg"))).toBe(false);
+  });
 });
 
 describe("RepCoach: the wrong arm, tried again and again", () => {
