@@ -42,7 +42,7 @@ import { FeatureHistory } from "@/lib/pose/poseFrameHistory";
 import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 import { smoothMovementFeatures } from "@/lib/biomechanics/smoothMovementFeatures";
 import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
-import { applyWorld3DForm, arm3D, type Arm3D, type V3 } from "@/lib/biomechanics/world3d";
+import { applyWorld3DForm, arm3D, knees3D, type Arm3D, type Knees3D, type V3 } from "@/lib/biomechanics/world3d";
 import { createInitialRepState, dropRepInProgress } from "@/lib/interpreter/repStateMachine";
 import { Recorder, type Recording } from "@/lib/testing/recording";
 import { POSE_MODELS } from "@/lib/library/recordingContext";
@@ -303,6 +303,10 @@ export function useInferenceLoop() {
   // EXPERIMENT: the arm read from BlazePose's own 3D estimate (keypoints3D),
   // logged next to the 2D method for comparison (lib/biomechanics/world3d.ts).
   const world3dRef = useRef<{ right: Arm3D | null; left: Arm3D | null }>({ right: null, left: null });
+  // v0.156.0: the 3D knee angles (lib/biomechanics/world3d.ts knee3D), and each side's highest in the try under way
+  // (from leaving "ready" to the rep's result), for the log beside the 2D peak.
+  const knee3dRef = useRef<Knees3D>({ right: null, left: null });
+  const knee3dPeakRef = useRef<Knees3D>({ right: null, left: null });
   // The latest features, for code that runs outside React renders (the ghost
   // loop): reading the `features` state there gave a copy frozen at start.
   const featuresRef = useRef<MovementFeatures | null>(null);
@@ -536,6 +540,7 @@ export function useInferenceLoop() {
             othersRef.current = poses.filter((_, i) => i !== lock.index).map((p) => normalizePoseFrame(p, vw, vh).landmarks);
             const kp3 = (pose as { keypoints3D?: V3[] } | null)?.keypoints3D;
             world3dRef.current = { right: arm3D(kp3, "right"), left: arm3D(kp3, "left") };
+            knee3dRef.current = knees3D(kp3);
             const normalized = normalizePoseFrame(
               pose,
               liveVideo.videoWidth || 1,
@@ -755,7 +760,7 @@ export function useInferenceLoop() {
                 rec.settings(settingsOf(formOf(activePrescription)));
                 rec.frame(nowMs, normalized, world3dRef.current, {
                   positioned, repHold: repHoldRef.current, frozen: frozenRef.current !== null, people: peopleUnsure,
-                });
+                }, knee3dRef.current);
                 if (output.repState.justCompletedRep) rec.event(nowMs, "rep", null, output.repState.repCount);
                 if (output.repState.justFailedRep) rec.event(nowMs, "fail", output.repState.lastRepEvaluation.reason ?? "unknown", output.repState.repCount);
               }
@@ -780,6 +785,15 @@ export function useInferenceLoop() {
 
             const currentPhase = output.repState.phase;
             const prevPhase = prevPhaseRef.current;
+            // v0.156.0: the 3D knees' highest in this try (kept until the next try starts, so the rep's log can read it).
+            {
+              const pk = knee3dPeakRef.current, kn = knee3dRef.current;
+              if (prevPhase === "ready" && currentPhase !== "ready") { pk.right = null; pk.left = null; }
+              if (currentPhase !== "ready") {
+                if (kn.right !== null) pk.right = Math.max(pk.right ?? -1, kn.right);
+                if (kn.left !== null) pk.left = Math.max(pk.left ?? -1, kn.left);
+              }
+            }
 
             setPhase(currentPhase);
             setRepCount(output.repState.repCount);
@@ -1057,6 +1071,9 @@ export function useInferenceLoop() {
     gateHolding: () => Date.now() - gateHeldAtRef.current < 250,
     /** EXPERIMENT: the arm from BlazePose keypoints3D (logged only). */
     getWorld3D: () => world3dRef.current,
+    /** v0.156.0: the 3D knee angles now, and their highest in the latest try. */
+    getKnee3D: () => knee3dRef.current,
+    getKnee3DPeak: () => knee3dPeakRef.current,
     /** The latest features (use this outside renders, not `features`). */
     getFeatures: () => featuresRef.current,
     /** v0.75.0: the rep counter now and the last verdict with its peak (the coach readout beside the angles). */
