@@ -5,7 +5,8 @@
 // with the movement's kind and its camera set-up added.
 // ============================================================
 
-import type { MetricSource } from "@/lib/types/exercise";
+import type { ExercisePrescription, MetricSource } from "@/lib/types/exercise";
+import type { MovementFeatures } from "@/lib/types/movement";
 import type { Figure, MovementGuide } from "./guide";
 
 export type Movement = "shoulder_flexion" | "shoulder_abduction" | "knee_extension" | "standing_side_bend" | "sit_to_stand" | "elbow_flexion";
@@ -131,6 +132,48 @@ export type Alternate = {
   switchLine: (to: "left" | "right") => string;
 };
 
+/** Step 5: an angle the general code doesn't read (a new movement's): how it is worked out from the features, and the
+ *  features it reads (for the spike filter, lib/engine/calibration.ts `featureKeysFor`). */
+export type Reading = { read: (f: MovementFeatures) => number | null; features: readonly (keyof MovementFeatures)[] };
+
+/** Step 5: what the prescription builder hands a movement that builds its own exercise (lib/sessions/buildSessionPrescription.ts). */
+export type PrescribeIn = {
+  slug: string;
+  side: Side | "alternating";
+  displayName: string;
+  reps: number;
+  hold: { required: boolean; durationMs: number };
+  coaching: ExercisePrescription["coaching"];
+  romStart: number | null;
+  romNorm: number | null;
+  romAcceptableMin: number | null;
+  romTarget: number | null;
+  /** The template's ROM values the calibration and the debug log read (spread into the exercise). */
+  extra: Record<string, unknown>;
+};
+
+/** Step 5: the movement's words that used to be lists keyed by name elsewhere. `requirement`: the session panel's one-line
+ *  how-to (SessionRunner); `position`: its position line; `proper`/`properShort`/`how`: the announcement (announce.ts);
+ *  `demo`: what Leena says as she demonstrates (demoNarrator.ts). */
+export type MovementWords = {
+  requirement: (side: Side | "alternating") => string;
+  position: string;
+  proper: (side: Side | "alternating" | null) => string;
+  properShort: string;
+  how: (side: Side | "alternating" | null) => string;
+  demo: { first: string; repeat: string; top?: string; down?: string };
+};
+
+/** Step 5: one row of public.exercise_templates, as the generator writes it (lib/exercises/movements/templateSql.ts). */
+export type TemplateRow = {
+  slug: string; clinical_name: string; display_name: string; exercise_type: string; description: string;
+  clinical_objective: string; default_reps: number; default_hold_ms: number; default_rest_ms: number;
+  target_metric_degrees: number; bilateral: boolean; coaching_strings: Record<string, string | readonly string[]>;
+  measurement_spec: Record<string, unknown>; plane_of_motion: string; laterality: string; coaching_persona: string;
+  coaching_focus: string; rom_start_degrees: number; rom_norm_degrees: number; rom_max_degrees: number;
+  rom_acceptable_min: number; patient_position: string; camera_position: string; rom_unit: string; required_coverage: string;
+};
+
 export type Rule = {
   movement: Movement;
   /** How it is counted. */
@@ -143,6 +186,14 @@ export type Rule = {
   slugs: Partial<Record<Side | "alternating", string>>;
   /** How the alternating exercise switches; given exactly when `slugs.alternating` is. */
   alternate?: Alternate;
+  /** Step 5: angles of its own (by metric name), when the general code doesn't read them. */
+  readings?: Partial<Record<MetricSource, Reading>>;
+  /** Step 5: builds its own exercise from the template's values (else buildSessionPrescription's own case). */
+  prescribe?: (i: PrescribeIn) => ExercisePrescription;
+  /** Step 5: its words (else the lists keyed by name in SessionRunner, announce.ts and demoNarrator.ts). */
+  words?: MovementWords;
+  /** Step 5: its template rows, for each slug that has one (scripts/template-sql.ts writes the migration from them). */
+  templates?: (side: Side | "alternating") => TemplateRow | null;
   /** The angle measured on each side. */
   metric: Partial<Record<Side, MetricSource>>;
   /** v0.123.0 (R3): where the camera sees it: "upper" facing it (arms, side bends), "lower" side on (knees, standing). */

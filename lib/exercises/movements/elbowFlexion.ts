@@ -47,6 +47,86 @@ export const elbowFlexion: MovementDef = {
   ai: { explain: { failed_height: "did not curl the hand up as far as the target", failed_balance: "swung the body to lift instead of bending only the elbow" },
     targetLine: () => `A bicep curl: the elbow stays by the side and the hand curls up towards the shoulder, held, then lowered all the way. Say it as "curl your hand up towards your shoulder" (never in degrees, never push past comfort). No weight unless the physio prescribed one.` },
   measure: { angle: "elbow", restDeg: 0, norms: null },
+  // Step 5: everything below used to be edits in other files.
+  readings: {
+    rightElbowFlexionDeg: { read: (f) => (f.rightElbowAngleDeg === null ? null : 180 - f.rightElbowAngleDeg), features: ["rightElbowAngleDeg"] },
+    leftElbowFlexionDeg: { read: (f) => (f.leftElbowAngleDeg === null ? null : 180 - f.leftElbowAngleDeg), features: ["leftElbowAngleDeg"] },
+  },
+  // Fixed lines, no resting calibration: a hanging arm reads 0-15. A rep starts at 40% of the target and finishes back
+  // under 30% of it (at least 20°).
+  prescribe: (i) => {
+    const s = i.side === "left" ? "left" : "right";
+    const tgt = i.romTarget ?? i.romAcceptableMin ?? 100;
+    const finish = Math.round(Math.max(20, 0.3 * tgt) * 10) / 10;
+    const start = Math.round(Math.max(finish + 10, 0.4 * tgt) * 10) / 10;
+    return {
+      id: `elbow_flexion_${s}`,
+      name: i.displayName,
+      category: "upper_body",
+      template: "raise_hold_lower",
+      runtimeStatus: "active",
+      side: s,
+      posture: "either",
+      description: `Keep your ${s} elbow by your side and curl your hand up towards your shoulder, hold, then lower it slowly all the way.`,
+      repTarget: i.reps,
+      startThreshold: start,
+      targetThreshold: tgt,
+      finishThreshold: finish,
+      target: { metric: s === "left" ? "leftElbowFlexionDeg" : "rightElbowFlexionDeg", label: "curl", targetValue: i.romNorm ?? 140, tolerance: 10 },
+      hold: i.hold,
+      tempo: { label: "slow and controlled" },
+      qualityLimits: { maxTorsoLeanDeg: 15 },
+      coaching: i.coaching,
+      framing: {
+        intent: `Measure the ${s} elbow's flexion (shoulder, elbow, wrist) from the side.`,
+        landmarks: { critical: [`${s}_shoulder`, `${s}_elbow`, `${s}_wrist`], supporting: [`${s}_hip`, "nose"], reference: [] },
+        confidenceThresholds: { critical: 0.5, supporting: 0.35 },
+        requiredCoverage: "upper_body",
+        peakMovementZone: "shoulder_height",
+        requiredStartPosture: "either",
+        bilateralSymmetryRequired: false,
+        angleGuidance: `Side on, the ${s} side towards the camera, so the elbow's bend is seen.`,
+        measurementRisk: "Facing the camera, the forearm comes towards the lens and the bend is hard to read.",
+      },
+      ...i.extra,
+    } as ReturnType<NonNullable<MovementDef["prescribe"]>>;
+  },
+  words: {
+    requirement: (s) => `Keep your ${s === "left" ? "left" : "right"} elbow by your side and curl your hand up towards your shoulder. Hold, then lower slowly all the way.`,
+    position: "Side on to the camera, your arm hanging straight by your side. Standing, or sitting tall.",
+    proper: (s) => `${s === "left" || s === "right" ? `${s} ` : ""}elbow flexion`,
+    properShort: "elbow flexion",
+    how: (s) => `Elbow by your side, curl your ${s === "left" ? "left" : "right"} hand up to your shoulder.`,
+    demo: { first: "Elbow by your side, and curl your hand up towards your shoulder.", repeat: "Like this. Curl it up, elbow by your side.", top: "Squeeze, and hold.", down: "And lower it slowly, all the way down." },
+  },
+  // The template rows (supabase/migrations/20270105000000_bicep_curl.sql was written from these values).
+  templates: (side) => {
+    if (side !== "right" && side !== "left") return null;
+    const S = side === "right" ? "Right" : "Left";
+    return {
+      slug: `elbow_flexion_${side}`, clinical_name: `Elbow Flexion — Unilateral ${S}`, display_name: `${S} Bicep Curl`, exercise_type: "elbow_flexion",
+      description: `Stand, or sit tall, side on to the screen, your ${side} arm hanging straight. Keep your elbow by your side and curl your hand up towards your shoulder, hold, then lower it slowly all the way.`,
+      clinical_objective: `Improve ${side} elbow flexion range of motion and biceps strength.`,
+      default_reps: 8, default_hold_ms: 2000, default_rest_ms: 1000, target_metric_degrees: 100, bilateral: false,
+      coaching_strings: {
+        intro: `Keep your ${side} elbow by your side, and curl your hand up towards your shoulder.`,
+        lift: "Curl your hand up, elbow by your side.",
+        hold: ["Hold it there.", "Squeeze, and hold.", "Stay there.", "Good, hold."],
+        lower: "Lower slowly, all the way down.",
+        success_first: "Good work.",
+        success_rotating: ["Good.", "That is it.", "Well done.", "Nice and smooth.", "Nice work."],
+        correction_height: "Curl your hand up a little more, towards your shoulder.",
+        correction_hold: "Hold it up for the whole count.",
+        correction_balance: "Keep your body still, and bend just your elbow.",
+        exercise_complete: "Good work on that set.",
+      },
+      measurement_spec: { primary_metric: `${side}ElbowFlexionDeg`, key_landmarks: [`${side}_shoulder`, `${side}_elbow`, `${side}_wrist`],
+        threshold_degrees: 100, bilateral_check: false, confidence_minimum: 0.5 },
+      plane_of_motion: "sagittal", laterality: `unilateral_${side}`, coaching_persona: "encouraging", coaching_focus: "balanced",
+      rom_start_degrees: 0, rom_norm_degrees: 140, rom_max_degrees: 150, rom_acceptable_min: 100,
+      patient_position: "either", camera_position: "side", rom_unit: "degrees", required_coverage: "upper_body",
+    };
+  },
   guide: { figure: "curl", yaw: { one: 90, both: 90 }, alwaysSeated: false, followFacing: true,
     // The patient's elbow during a rep, else from straight (0) to the target.
     drive: (g) => g.active && g.metric !== null ? clamp(0, 160, g.metric) : g.t * g.target,

@@ -13,7 +13,7 @@
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
 import { curlSide, frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody, type Px } from "@/lib/testing/poses";
 import { hold, ramp, replay, timeline } from "@/lib/testing/replay";
-import { ruleFor } from "@/lib/exercises/rulebook";
+import { ruleFor, sideOf as slugSide } from "@/lib/exercises/rulebook";
 import type { Movement } from "@/lib/exercises/movements/types";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { PoseFrame } from "@/lib/types/pose";
@@ -22,7 +22,9 @@ import type { PoseFrame } from "@/lib/types/pose";
 export type TemplateValues = [number, number, number, number];
 
 export type Pretend = {
-  template: (slug: string) => TemplateValues;
+  /** The template values, for movements whose file has no `templates` (step 5: a file that has them is played with
+   *  its own rows, the values the database gets). */
+  template?: (slug: string) => TemplateValues;
   /** The template's set-up (camera_position, patient_position), when it matters. */
   setup?: (slug: string) => { cameraPosition?: string; patientPosition?: string };
   rest: number;
@@ -43,8 +45,7 @@ const blend = (a: PixelBody, b: PixelBody, u: number): PixelBody =>
 export const PRETEND: Record<Movement, Pretend> = {
   shoulder_flexion: {
     template: (s) => [0, 160, 110, s.endsWith("bilateral") ? 3000 : 2000],
-    // The alternating one faces the camera, so both arms are seen; right arm first, then left, in turn.
-    setup: (s) => (s.endsWith("alternating") ? { cameraPosition: "front" } : {}),
+    // The alternating one (its template row: facing the camera) raises the right arm first, then the left, in turn.
     rest: 5, peak: 140, low: 80,
     body: (s, v, rep) => s.endsWith("alternating") ? flexionFront(v, { side: rep % 2 === 0 ? "right" : "left" }) : flexionSide(v, sideOf(s)),
     other: (s, v) => flexionSide(v, sideOf(s) === "right" ? "left" : "right"),
@@ -69,7 +70,6 @@ export const PRETEND: Record<Movement, Pretend> = {
     other: (s, v) => sideBendFront(s.endsWith("_right") ? v : -v),
   },
   elbow_flexion: {
-    template: () => [0, 140, 100, 2000],
     rest: 5, peak: 125, low: 60,
     body: (s, v) => curlSide(v, sideOf(s) === "left" ? "left" : "right"),
     other: (s, v) => curlSide(v, sideOf(s) === "left" ? "right" : "left"),
@@ -82,6 +82,12 @@ export const PRETEND: Record<Movement, Pretend> = {
   },
 };
 
+/** The movement file's template row for this exercise, or null. */
+export const templateOf = (slug: string) => {
+  const side = slugSide(slug);
+  return side ? ruleFor(slug)?.templates?.(side) ?? null : null;
+};
+
 export const pretendOf = (slug: string): Pretend => {
   const m = ruleFor(slug)?.movement;
   if (!m) throw new Error(`no movement for ${slug}`);
@@ -90,8 +96,13 @@ export const pretendOf = (slug: string): Pretend => {
 
 /** The exercise as the app builds it from the pretend template values. */
 export function pretendPrescription(slug: string, reps = 3): ExercisePrescription {
-  const [start, norm, min, holdMs] = pretendOf(slug).template(slug);
-  const p = buildPrescription(slug, slug, reps, holdMs, {}, start, norm, min, null, null, pretendOf(slug).setup?.(slug) ?? {});
+  const row = templateOf(slug);
+  const pp = pretendOf(slug);
+  const vals: TemplateValues | null = row ? [row.rom_start_degrees, row.rom_norm_degrees, row.rom_acceptable_min, row.default_hold_ms] : pp.template?.(slug) ?? null;
+  if (!vals) throw new Error(`no template values for ${slug}: give its movement file \`templates\` or its PRETEND entry \`template\``);
+  const [start, norm, min, holdMs] = vals;
+  const setup = row ? { cameraPosition: row.camera_position, patientPosition: row.patient_position } : pp.setup?.(slug) ?? {};
+  const p = buildPrescription(slug, slug, reps, holdMs, row?.coaching_strings ?? {}, start, norm, min, null, null, setup);
   if (!p) throw new Error(`no prescription for ${slug}`);
   return p;
 }
