@@ -15,6 +15,8 @@
 // Pure: watchFor.test.ts.
 // ============================================================
 
+import { REGISTRY } from "@/lib/exercises/movements";
+
 export type WatchItem = {
   id: string;
   /** For the physio. */
@@ -43,11 +45,11 @@ export const WATCH: WatchItem[] = [
   { id: "shoulder_hiking", label: "Shoulder hiking (shrugging)", patient: "keeping your shoulder down and relaxed", ai: "the shoulder shrugging up toward the ear as the arm lifts; cue: shoulder down and relaxed, long neck",
     for: ["shoulder_flexion", "shoulder_abduction"], detect: [] },
   { id: "trunk_lean", label: "Leaning the trunk", patient: "sitting tall without leaning", ai: "leaning the trunk back or to the side to get the arm or leg higher; cue: sit tall, keep the body still",
-    for: ["shoulder_flexion", "shoulder_abduction", "knee_extension", "elbow_flexion"], detect: ["failed_balance"] },
+    for: ["shoulder_flexion", "shoulder_abduction", "knee_extension"], detect: ["failed_balance"] },
   { id: "rushing", label: "Rushing, dropping the arm or leg", patient: "lowering slowly, with control", ai: "dropping down quickly instead of lowering with control; cue: slowly down",
-    for: ["shoulder_flexion", "shoulder_abduction", "knee_extension", "standing_side_bend", "sit_to_stand", "elbow_flexion"], detect: [] },
+    for: ["shoulder_flexion", "shoulder_abduction", "knee_extension", "standing_side_bend", "sit_to_stand"], detect: [] },
   { id: "short_hold", label: "Not holding at the top", patient: "holding it at the top", ai: "coming down before the hold is done; cue: hold it there, count with me",
-    for: ["shoulder_flexion", "shoulder_abduction", "knee_extension", "standing_side_bend", "sit_to_stand", "elbow_flexion"], detect: ["failed_hold"] },
+    for: ["shoulder_flexion", "shoulder_abduction", "knee_extension", "standing_side_bend", "sit_to_stand"], detect: ["failed_hold"] },
   { id: "knee_not_straight", label: "Knee not fully straight", patient: "straightening your knee all the way", ai: "the knee stopping short of straight; cue: straighten it all the way, tighten the thigh",
     for: ["knee_extension"], detect: ["failed_height"] },
   { id: "hands_push", label: "Pushing up with the hands", patient: "standing up without pushing on your hands, if it's safe", ai: "pushing on the thighs or chair to stand; cue, only if safe for them: arms crossed, lean forward, push through the legs",
@@ -59,6 +61,13 @@ export const WATCH: WatchItem[] = [
   { id: "twisting", label: "Twisting instead of bending sideways", patient: "bending straight to the side", ai: "the trunk twisting or bending forward instead of straight to the side; cue: slide the hand down the side of the leg",
     for: ["standing_side_bend"], detect: [] },
 ];
+
+// Step 5: a movement lists the watch items its faults are (its file's `faults[].watch`), so a new movement needs no edit
+// here: each item is for every movement that names it, as well as those listed above.
+for (const m of REGISTRY) for (const f of m.faults) {
+  const item = f.watch ? WATCH.find((w) => w.id === f.watch) : null;
+  if (item && !item.for.some((x) => x === m.movement || x.startsWith(`${m.movement}_`))) item.for.push(m.movement);
+}
 
 const BY_ID = new Map(WATCH.map((w) => [w.id, w]));
 /** Leena says this many out loud after the intro; the rest go to her AI only. */

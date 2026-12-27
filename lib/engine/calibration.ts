@@ -38,9 +38,8 @@ export function featureKeysFor(metric: MetricSource): Array<keyof MovementFeatur
     case "kneeToHipExtensionScore": return ["kneeAngleLeft", "kneeAngleRight"];
     case "sideBendLeftDeg": return ["sideBendLeftDeg"];
     case "sideBendRightDeg": return ["sideBendRightDeg"];
-    case "rightElbowFlexionDeg": return ["rightElbowAngleDeg"];
-    case "leftElbowFlexionDeg": return ["leftElbowAngleDeg"];
-    default: return [];
+    // Step 5: a movement's own angle reads the features its file names (`readings`).
+    default: return [...(ruleForMetric(metric)?.readings?.[metric]?.features ?? [])];
   }
 }
 

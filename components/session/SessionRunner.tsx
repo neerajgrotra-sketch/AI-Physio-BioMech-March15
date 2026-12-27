@@ -36,7 +36,7 @@ import { HandsCutWatch } from "@/lib/positioning/handsCut";
 import { SessionFlow } from "@/lib/conductor/flow";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
-import { movementOf, ruleFor, reachOf } from "@/lib/exercises/rulebook";
+import { movementOf, ruleFor, reachOf, sideOf } from "@/lib/exercises/rulebook";
 import { ScanPlan, planFor, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
 import { MemoryRecorder, briefFromMemory, fallbackRefs, knownScene, memoryLines, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
@@ -358,8 +358,6 @@ function getExerciseRequirement(id: string | undefined): string {
     case "shoulder_abduction_right":   return "Raise your right arm out to the side, elbow straight. Hold at the target, then lower slowly.";
     case "shoulder_abduction_left":    return "Raise your left arm out to the side, elbow straight. Hold at the target, then lower slowly.";
     case "shoulder_abduction_bilateral": return "Raise both arms out to the sides, elbows straight. Hold at the target, then lower slowly.";
-    case "elbow_flexion_right":        return "Keep your right elbow by your side and curl your hand up towards your shoulder. Hold, then lower slowly all the way.";
-    case "elbow_flexion_left":         return "Keep your left elbow by your side and curl your hand up towards your shoulder. Hold, then lower slowly all the way.";
     case "sit_to_stand":               return "Rise to standing fully, hold briefly at full extension, then sit back down with control.";
     case "knee_extension_right":       return "Seated: straighten your right knee fully, hold at full extension, then lower slowly.";
     case "knee_extension_left":        return "Seated: straighten your left knee fully, hold at full extension, then lower slowly.";
@@ -367,14 +365,13 @@ function getExerciseRequirement(id: string | undefined): string {
     case "standing_side_bend_left":    return "Reach your right arm up and lean over to your left. Hold, then come back up slowly.";
     case "standing_side_bend_right":   return "Reach your left arm up and lean over to your right. Hold, then come back up slowly.";
     case "standing_side_bend_alternating": return "Lean over to your left, hold, and come back up. Then to your right. Left and right in turn.";
-    default: return "Perform the exercise with slow, controlled movement.";
+    // Step 5: a movement's own words (its file's `words`).
+    default: { const w = ruleFor(id)?.words; return w && id ? w.requirement(sideOf(id) ?? "right") : "Perform the exercise with slow, controlled movement."; }
   }
 }
 
 function getPositionRequirement(id: string | undefined): string {
   switch (id) {
-    case "elbow_flexion_right":
-    case "elbow_flexion_left": return "Side on to the camera, your arm hanging straight by your side. Standing, or sitting tall.";
     case "sit_to_stand": return "Start seated. Rise to full standing, then sit back down with control.";
     case "knee_extension_right": return "Remain seated throughout. Keep your hips level.";
     case "shoulder_flexion_right":
@@ -387,7 +384,7 @@ function getPositionRequirement(id: string | undefined): string {
     case "standing_side_bend_left":
     case "standing_side_bend_right":
     case "standing_side_bend_alternating": return "Face the camera. Stand, or sit up tall. Keep your hips still.";
-    default: return "Remain upright and centered in view.";
+    default: return ruleFor(id)?.words?.position ?? "Remain upright and centered in view.";
   }
 }
 

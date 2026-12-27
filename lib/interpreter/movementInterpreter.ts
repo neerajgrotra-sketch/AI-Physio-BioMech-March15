@@ -63,12 +63,6 @@ export function getMetricValue(
     case "leftElbowAngleDeg":
       return features.leftElbowAngleDeg;
 
-    // The bicep curl: how far the elbow is bent (0 straight), so a curl rises like every other lift.
-    case "rightElbowFlexionDeg":
-      return features.rightElbowAngleDeg === null ? null : 180 - features.rightElbowAngleDeg;
-
-    case "leftElbowFlexionDeg":
-      return features.leftElbowAngleDeg === null ? null : 180 - features.leftElbowAngleDeg;
 
     case "torsoLeanDeg":
       return features.torsoLeanDeg;
@@ -123,8 +117,10 @@ export function getMetricValue(
 
     case "rightWristAboveShoulder":
     case "leftWristAboveShoulder":
-    default:
       return null;
+    // Step 5: a movement's own angle (its file's `readings`: the bicep curl's elbow flexion).
+    default:
+      return ruleForMetric(metric)?.readings?.[metric]?.read(features) ?? null;
   }
 }
 

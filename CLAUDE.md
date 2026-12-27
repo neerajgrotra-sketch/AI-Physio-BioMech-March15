@@ -3809,3 +3809,14 @@ mismatched. She does not have to speak all the time as it can get annoying."
   (`review.angles` kind "elbow"); the demo narrator, announce.ts and SessionRunner have its words; the watch list lists
   it under trunk lean, rushing and short hold. The pretend patient's `curlSide` body (lib/testing/poses.ts).
 - docs/NEW_EXERCISE.md lists what the pilot still edited by hand outside the movement file, for step 5.
+- Step 5 (the template generated from the definition, and the curl pilot's hand edits moved into the movement file):
+  movement files may carry `readings` (an angle the general code doesn't read: `getMetricValue` and `featureKeysFor`
+  fall back to it), `prescribe` (its own exercise: buildSessionPrescription calls it before its switch), `words`
+  (SessionRunner's requirement and position lines, announce.ts `properName`/`announceLine`, demoNarrator for a figure
+  it doesn't list) and `templates` (its exercise_templates rows). lib/brief/watchFor.ts adds each movement to the
+  items its faults name. The bicep curl's code now lives in elbowFlexion.ts alone (its edits elsewhere removed); the
+  alternating raise's template is in shoulderFlexion.ts. lib/exercises/movements/templateSql.ts writes the migration
+  from `templates` (`templateRows`, `insertSql`, `templateSql`, `exerciseTypes`: the type check keeps the legacy types and
+  adds each movement's), run by scripts/template-sql.ts (vite-node); the generated rows matched the live rows of all
+  three new templates field for field. The pretend patient is played with the file's template rows when it has them
+  (`templateOf`). The checklist checks each part reaches the app. docs/NEW_EXERCISE.md has the recipe.

@@ -10,6 +10,7 @@
 import type { CameraPreference, ExercisePosture, ExercisePrescription } from '@/lib/types/exercise';
 import { kneeExtensionThresholds, kneeTargetToInterior } from '@/lib/exercises/kneeThresholds';
 import { FINISH_SHARE } from '@/lib/engine/calibration';
+import { ruleFor, sideOf } from '@/lib/exercises/rulebook';
 
 // ─── Prescription builder ─────────────────────────────────────────────────────
 // Keyed on exercise_templates.slug (snake_case, e.g. shoulder_flexion_right).
@@ -209,51 +210,15 @@ function buildBase(
     };
   };
 
-  // ── Bicep curl (elbow flexion, side on), v0.158.0 ──────────────────────────────────────────────────────────────
-  // 180 minus the elbow's interior angle (0 straight). Fixed lines, no resting calibration: a hanging arm reads 0-15.
-  // A rep starts at 40% of the target and finishes back under 30% of it (at least 20°).
-  const curl = (s: 'left' | 'right'): ExercisePrescription => {
-    const tgt = romTargetDegrees ?? romAcceptableMin ?? 100;
-    const finish = Math.round(Math.max(20, 0.3 * tgt) * 10) / 10;
-    const start = Math.round(Math.max(finish + 10, 0.4 * tgt) * 10) / 10;
-    return {
-      id: `elbow_flexion_${s}`,
-      name: displayName,
-      category: 'upper_body',
-      template: 'raise_hold_lower',
-      runtimeStatus: 'active',
-      side: s,
-      posture: 'either',
-      description: `Keep your ${s} elbow by your side and curl your hand up towards your shoulder, hold, then lower it slowly all the way.`,
-      repTarget: repOverride,
-      startThreshold: start,
-      targetThreshold: tgt,
-      finishThreshold: finish,
-      target: { metric: s === 'left' ? 'leftElbowFlexionDeg' : 'rightElbowFlexionDeg', label: 'curl', targetValue: romNorm ?? 140, tolerance: 10 },
-      hold,
-      tempo: { label: 'slow and controlled' },
-      qualityLimits: { maxTorsoLeanDeg: 15 },
-      coaching,
-      framing: {
-        intent: `Measure the ${s} elbow's flexion (shoulder, elbow, wrist) from the side.`,
-        landmarks: { critical: [`${s}_shoulder`, `${s}_elbow`, `${s}_wrist`], supporting: [`${s}_hip`, 'nose'], reference: [] },
-        confidenceThresholds: { critical: 0.5, supporting: 0.35 },
-        requiredCoverage: 'upper_body',
-        peakMovementZone: 'shoulder_height',
-        requiredStartPosture: 'either',
-        bilateralSymmetryRequired: false,
-        angleGuidance: `Side on, the ${s} side towards the camera, so the elbow's bend is seen.`,
-        measurementRisk: 'Facing the camera, the forearm comes towards the lens and the bend is hard to read.',
-      },
-      ...extraRomFields,
-    };
-  };
+  // Step 5: a movement that builds its own exercise (its file's `prescribe`: the bicep curl).
+  const own = ruleFor(slug);
+  const ownSide = sideOf(slug);
+  if (own?.prescribe && ownSide) {
+    return own.prescribe({ slug, side: ownSide, displayName, reps: repOverride, hold, coaching, romStart, romNorm,
+      romAcceptableMin, romTarget: romTargetDegrees, extra: extraRomFields });
+  }
 
   switch (slug) {
-    case 'elbow_flexion_right':
-      return curl('right');
-    case 'elbow_flexion_left':
-      return curl('left');
 
     // ── Shoulder Flexion (sagittal plane — arm forward and up) ───────────────
     case 'shoulder_flexion_right':

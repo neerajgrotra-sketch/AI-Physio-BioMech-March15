@@ -108,3 +108,26 @@ Still edited by hand outside the movement file, for step 5 to move into it:
 - unions a new value needs: `Movement`, `Reach`, `review.angles`, `measure.angle`;
 - rulebook.test.ts snapshots (the R3 table; R4 compares with checks older than the movement);
 - the template's `exercise_type` check constraint (a new type is a constraint change in the migration).
+
+## Step 5 done: how to add a movement now (27 Dec)
+
+Most of what the curl pilot edited by hand is now part of the movement's file: its own angle (`readings`), its
+exercise (`prescribe`), its words (`words`: the session panel, the announcement, the demonstration), the watch list
+(from its `faults[].watch`) and its templates (`templates`). The general code falls back to these, so it isn't edited.
+
+1. **Write the movement's file** in lib/exercises/movements/ (copy elbowFlexion.ts, the fullest example) and add it to
+   `REGISTRY` in index.ts.
+2. **If it measures a new angle**, add the metric's name to `MetricSource` (lib/types/exercise.ts): one line. Its
+   reading is the file's `readings`.
+3. **Give the pretend patient a body** for it: one `PRETEND` entry in lib/testing/pretendPatient.ts (a builder in
+   lib/testing/poses.ts if no existing pose fits). The build fails until it has one.
+4. **Run the checklist**: `npx vitest run lib/exercises`. It plays good reps, short ones, cut holds and the other limb,
+   and checks that each part of the file reaches the app.
+5. **Generate the template**:
+   `npx vite-node --config vitest.config.ts scripts/template-sql.ts <movement> "<what and why>" > supabase/migrations/<date>_<name>.sql`.
+   Its values are the ones the pretend patient was tested with.
+6. **Only if it needs them**: a new figure drawing (lib/pose/exampleCard.ts: Leena's demonstration), a new kind of
+   joint on the review screens (`review.angles`), or a new value in a type union (`Movement`, `Reach`). The type
+   checker says where.
+
+Then one short real session (done well, then with the common mistakes) before anyone else sees it.

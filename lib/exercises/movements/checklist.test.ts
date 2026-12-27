@@ -6,6 +6,13 @@ import { REGISTRY } from "./index";
 import { pretendOf, pretendPlay, pretendPrescription } from "@/lib/testing/pretendPatient";
 import { guideOf } from "@/lib/session/guideFrame";
 import { positionSetupFor } from "@/lib/positioning/positionCoach";
+import { sideOf } from "@/lib/exercises/rulebook";
+import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
+import { frameFromPixels } from "@/lib/testing/poses";
+import { getMetricValue } from "@/lib/interpreter/movementInterpreter";
+import { featureKeysFor } from "@/lib/engine/calibration";
+import { announceLine, properName } from "@/lib/coaching/announce";
+import { exerciseTypes } from "./templateSql";
 
 /** What the checklist found and is left for its own PR. Each entry is checked to still be so: once fixed, take it out. */
 const KNOWN_GAPS: Record<string, string> = {
@@ -63,6 +70,42 @@ describe("every exercise in the registry", () => {
           expect(m.alternate).toBeTruthy();
           expect(pretendPrescription(slug).side).toBe(m.alternate!.first);
           expect(m.alternate!.switchLine("left")).toMatch(/left/);
+        });
+      }
+      // Step 5: the parts a movement may carry instead of edits elsewhere, each checked to reach the app.
+      if (m.readings) {
+        it("its own angle is read, and the spike filter watches its features", () => {
+          const metric = pretendPrescription(slug).target.metric;
+          if (!m.readings![metric]) return;
+          const pp = pretendOf(slug);
+          const f = extractMovementFeatures(frameFromPixels(pp.body(slug, pp.peak, 0)));
+          expect(getMetricValue(f, metric)).toBeCloseTo(pp.peak, 0);
+          expect(featureKeysFor(metric).length).toBeGreaterThan(0);
+        });
+      }
+      if (m.prescribe) {
+        it("it builds its own exercise, measuring its own angle for the side", () => {
+          const p = pretendPrescription(slug);
+          const side = sideOf(slug)!;
+          expect(p.target.metric).toBe(m.metric[side === "alternating" ? m.alternate!.first : side]);
+        });
+      }
+      if (m.words) {
+        it("its words reach the announcement and the demonstration", () => {
+          const side = sideOf(slug)!;
+          expect(properName(slug, side)).toBe(m.words!.proper(side));
+          const line = announceLine({ slug, name: m.name, side, index: 0, total: 1, repTarget: 3, firstTime: true });
+          expect(line).toContain(m.words!.how(side));
+          expect(line).toContain(m.words!.properShort);
+        });
+      }
+      if (m.templates) {
+        it("its template row is for this exercise, and the database allows its type", () => {
+          const row = m.templates!(sideOf(slug)!);
+          if (!row) return;
+          expect(row.slug).toBe(slug);
+          expect(exerciseTypes()).toContain(row.exercise_type);
+          expect(row.rom_acceptable_min).toBeLessThanOrEqual(row.rom_norm_degrees);
         });
       }
       it(`its movement file names it (${m.movement})`, () => expect(Object.values(m.slugs)).toContain(slug));

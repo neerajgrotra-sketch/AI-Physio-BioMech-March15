@@ -18,7 +18,7 @@
 // intro back to the AI. Pure; tested by announce.test.ts.
 // ============================================================
 
-import { movementOf } from "@/lib/exercises/rulebook";
+import { movementOf, ruleFor } from "@/lib/exercises/rulebook";
 
 type Side = "right" | "left" | "both" | "alternating" | (string & {}) | null | undefined;
 
@@ -29,14 +29,13 @@ const PROPER: Record<string, (side: Side) => string> = {
   knee_extension: (s) => s === "both" ? "knee extension, both legs" : `${s ? `${s} ` : ""}knee extension`,
   standing_side_bend: (s) => s === "alternating" ? "standing lateral flexion, side to side" : `standing lateral flexion${s && s !== "both" ? ` to the ${s}` : ""}`,
   sit_to_stand: () => "sit-to-stand",
-  elbow_flexion: (s) => `${s === "left" || s === "right" ? `${s} ` : ""}elbow flexion`,
 };
 
 /** v0.142.0 (docs/SESSION_SPEC.md R7: the announcement in 12 s or less; the old one ran about 14 s): the physio's
  *  name without the side (the simple name already says it). */
 const PROPER_SHORT: Record<string, string> = {
   shoulder_flexion: "shoulder flexion", shoulder_abduction: "shoulder abduction", knee_extension: "knee extension",
-  standing_side_bend: "lateral flexion", sit_to_stand: "sit-to-stand", elbow_flexion: "elbow flexion",
+  standing_side_bend: "lateral flexion", sit_to_stand: "sit-to-stand",
 };
 
 const Cap = (s: Side) => (s === "left" ? "Left" : s === "right" ? "Right" : "Your");
@@ -50,7 +49,6 @@ const HOW: Record<string, (side: Side) => string> = {
   standing_side_bend: (s) => s === "alternating" ? "Stand tall, bend to one side, then the other."
     : `Stand tall, slide your ${s === "left" ? "left" : "right"} hand down your leg.`,
   sit_to_stand: () => "Stand up from the chair, then sit back down slowly.",
-  elbow_flexion: (s) => `Elbow by your side, curl your ${s === "left" ? "left" : "right"} hand up to your shoulder.`,
 };
 
 const NUM = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
@@ -73,7 +71,10 @@ export type Announce = {
 /** The proper name, or null for an exercise the rule doesn't know. */
 export function properName(slug: string, side: Side): string | null {
   const m = movementOf(slug);
-  return m && PROPER[m] ? PROPER[m](side) : null;
+  // Step 5: a movement's own words (its file's `words`) when it isn't listed here.
+  if (m && PROPER[m]) return PROPER[m](side);
+  const w = ruleFor(slug)?.words;
+  return w ? w.proper(side === "right" || side === "left" || side === "both" || side === "alternating" ? side as "right" | "left" | "both" | "alternating" : null) : null;
 }
 
 export function announceLine(a: Announce): string {
@@ -87,10 +88,11 @@ export function announceLine(a: Announce): string {
     : n === a.total ? `Last one, exercise ${n} of ${a.total}` : `Next, exercise ${n} of ${a.total}`;
   const name = a.name.trim();
   const m = movementOf(a.slug);
-  const proper = a.firstTime !== false && m ? PROPER_SHORT[m] ?? null : null;
+  const own = ruleFor(a.slug)?.words;
+  const proper = a.firstTime !== false && m ? PROPER_SHORT[m] ?? own?.properShort ?? null : null;
   // Only when it adds something: "Sit to Stand" is already its proper name.
   const sameName = proper && proper.replace(/[^a-z]/gi, "").toLowerCase() === name.replace(/[^a-z]/gi, "").toLowerCase();
-  const how = m && HOW[m] ? HOW[m](a.side) : null;
+  const how = m && HOW[m] ? HOW[m](a.side) : own ? own.how(a.side as "right" | "left" | "both" | "alternating" | null) : null;
   const secs = a.holdMs ? Math.round(a.holdMs / 1000) : 0;
   const count = (NUM[a.repTarget] ?? String(a.repTarget)).replace(/^./, (c) => c.toUpperCase());
   // The dose in one sentence (one fewer for the voice to start): "Six times, holding for 3 seconds."
