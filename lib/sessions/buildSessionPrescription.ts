@@ -244,6 +244,22 @@ function buildBase(
         ...extraRomFields,
       };
 
+    // The owner's request (27 Dec): right and left arm in turn. The right arm's exercise, starting on the right; the
+    // side, metric and description switch after each attempt (lib/exercises/sideBendFlow.ts, the movement's `alternate`).
+    case 'shoulder_flexion_alternating': {
+      const r = buildBase('shoulder_flexion_right', displayName, repOverride, holdMsOverride, coachingStrings, romStart, romNorm, romAcceptableMin, romTargetDegrees, romEncourageDegrees);
+      if (!r) return null;
+      return {
+        ...r,
+        id: 'shoulder_flexion_alternating',
+        description: 'Lift your right arm forward and up to shoulder height, hold, then lower it. Then your left arm. Right and left in turn.',
+        framing: { ...r.framing,
+          intent: 'Measure each arm\'s elevation arc in the sagittal plane, the right and left arm in turn.',
+          landmarks: { critical: ['right_shoulder', 'right_elbow', 'right_wrist', 'left_shoulder', 'left_elbow', 'left_wrist'], supporting: ['nose', 'right_hip', 'left_hip'], reference: [] },
+          angleGuidance: 'Facing the camera, so both arms are seen.' },
+      };
+    }
+
     case 'shoulder_flexion_left':
       return {
         id: 'shoulder_flexion_left',

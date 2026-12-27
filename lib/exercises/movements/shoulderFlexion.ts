@@ -19,7 +19,13 @@ export const shoulderFlexion: MovementDef = {
   group: "upper",
   struggle: true,
   name: "Arm Raise",
-  slugs: { right: "shoulder_flexion_right", left: "shoulder_flexion_left", both: "shoulder_flexion_bilateral" },
+  slugs: { right: "shoulder_flexion_right", left: "shoulder_flexion_left", both: "shoulder_flexion_bilateral", alternating: "shoulder_flexion_alternating" },
+  // The owner's request (27 Dec): one arm, then the other. Starts on the right, as the one-arm raises are usually done.
+  alternate: {
+    first: "right",
+    describe: (s) => `Lift your ${s} arm forward and up to shoulder height, hold, then lower slowly.`,
+    switchLine: (to) => `Now your ${to} arm.`,
+  },
   metric: { right: "rightArmElevationDeg", left: "leftArmElevationDeg", both: "bilateralArmElevationDeg" },
   coach: "forward",
   calibration: { kind: "arm", reach: "forward" },
@@ -51,7 +57,11 @@ export const shoulderFlexion: MovementDef = {
   brief: { stretch: "height", precaution: { key: "shoulder_flexion", features: ["rightArmElevationDeg", "leftArmElevationDeg"] } },
   names: { clinical: "Shoulder Flexion", region: "Shoulder", specKey: "shoulder_flexion", libraryName: "Active forward arm raise", tips: { failed_form: "Lift your arm straight in front of you, not out to the side." }, rows: ["clean", "bent_elbow", "too_low", "hold", "pair", "trunk_lean", "shoulder_hitch"] },
   ai: { explain: { failed_height: "did not lift the arm as high as the target", failed_form: "lifted the arm out to the side instead of forward, in front of the body" },
-    targetLine: (_slug, target) => target === null ? null : `Say the target height as "${heightPhrase(target)}" (never in degrees).` },
+    targetLine: (slug, target) => {
+      const h = target === null ? null : `Say the target height as "${heightPhrase(target)}" (never in degrees).`;
+      if (slug !== "shoulder_flexion_alternating") return h;
+      return `Arm raises with the right and left arm in turn: it starts with the right arm and switches after each attempt; Leena says "Now your left arm" or "Now your right arm".${h ? ` ${h}` : ""}`;
+    } },
   measure: { angle: "arm", restDeg: 0, norms: "flexion" },
   guide: { figure: "forward", yaw: "orbit", alwaysSeated: false, followFacing: false,
     drive: armDrive("ArmElevationDeg"), driveLeft: armDriveLeft("ArmElevationDeg"),

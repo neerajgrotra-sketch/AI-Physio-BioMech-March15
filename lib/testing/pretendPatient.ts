@@ -11,7 +11,7 @@
 // ============================================================
 
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
-import { frameFromPixels, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody, type Px } from "@/lib/testing/poses";
+import { frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody, type Px } from "@/lib/testing/poses";
 import { hold, ramp, replay, timeline } from "@/lib/testing/replay";
 import { ruleFor } from "@/lib/exercises/rulebook";
 import type { Movement } from "@/lib/exercises/movements/types";
@@ -23,6 +23,8 @@ export type TemplateValues = [number, number, number, number];
 
 export type Pretend = {
   template: (slug: string) => TemplateValues;
+  /** The template's set-up (camera_position, patient_position), when it matters. */
+  setup?: (slug: string) => { cameraPosition?: string; patientPosition?: string };
   rest: number;
   peak: number;
   /** A try that stops short of the target. */
@@ -41,8 +43,10 @@ const blend = (a: PixelBody, b: PixelBody, u: number): PixelBody =>
 export const PRETEND: Record<Movement, Pretend> = {
   shoulder_flexion: {
     template: (s) => [0, 160, 110, s.endsWith("bilateral") ? 3000 : 2000],
+    // The alternating one faces the camera, so both arms are seen; right arm first, then left, in turn.
+    setup: (s) => (s.endsWith("alternating") ? { cameraPosition: "front" } : {}),
     rest: 5, peak: 140, low: 80,
-    body: (s, v) => flexionSide(v, sideOf(s)),
+    body: (s, v, rep) => s.endsWith("alternating") ? flexionFront(v, { side: rep % 2 === 0 ? "right" : "left" }) : flexionSide(v, sideOf(s)),
     other: (s, v) => flexionSide(v, sideOf(s) === "right" ? "left" : "right"),
   },
   shoulder_abduction: {
@@ -81,7 +85,7 @@ export const pretendOf = (slug: string): Pretend => {
 /** The exercise as the app builds it from the pretend template values. */
 export function pretendPrescription(slug: string, reps = 3): ExercisePrescription {
   const [start, norm, min, holdMs] = pretendOf(slug).template(slug);
-  const p = buildPrescription(slug, slug, reps, holdMs, {}, start, norm, min, null, null);
+  const p = buildPrescription(slug, slug, reps, holdMs, {}, start, norm, min, null, null, pretendOf(slug).setup?.(slug) ?? {});
   if (!p) throw new Error(`no prescription for ${slug}`);
   return p;
 }

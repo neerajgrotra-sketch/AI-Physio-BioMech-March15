@@ -352,6 +352,7 @@ function getExerciseRequirement(id: string | undefined): string {
     case "shoulder_flexion_right":     return "Raise your right arm forward and up. Hold at the target position, then lower slowly.";
     case "shoulder_flexion_left":      return "Raise your left arm forward and up. Hold at the target position, then lower slowly.";
     case "shoulder_flexion_bilateral": return "Raise both arms forward and up together. Hold at the target, then lower slowly.";
+    case "shoulder_flexion_alternating": return "Raise your right arm forward and up, hold, and lower it. Then your left arm. Right and left in turn.";
     // The height is said from the actual target elsewhere (heightPhrase): "level with your shoulder"
     // was wrong for the 100° target (v0.18.0).
     case "shoulder_abduction_right":   return "Raise your right arm out to the side, elbow straight. Hold at the target, then lower slowly.";
@@ -374,7 +375,8 @@ function getPositionRequirement(id: string | undefined): string {
     case "knee_extension_right": return "Remain seated throughout. Keep your hips level.";
     case "shoulder_flexion_right":
     case "shoulder_flexion_left":
-    case "shoulder_flexion_bilateral": return "Remain upright. Seated or standing is fine.";
+    case "shoulder_flexion_bilateral":
+    case "shoulder_flexion_alternating": return "Remain upright. Seated or standing is fine.";
     case "shoulder_abduction_right":
     case "shoulder_abduction_left":
     case "shoulder_abduction_bilateral": return "Face the camera directly. Seated or standing is fine.";
@@ -1881,7 +1883,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const slug = p?.id ?? "";
     if (ev.kind === "switch") {
       writeDebugLog("info", "BEND", `Switched to the ${ev.to} (target ${ev.target}°)`);
-      sayInSet({ kind: "again", text: switchLine(ev.to), tag: "switch", maxWaitMs: 6000 }, { source: "coach", text: switchLine(ev.to), maxWaitMs: 6000 });
+      sayInSet({ kind: "again", text: switchLine(ev.to, slug), tag: "switch", maxWaitMs: 6000 }, { source: "coach", text: switchLine(ev.to, slug), maxWaitMs: 6000 });
       return;
     }
     if (ev.kind === "armEase") {
