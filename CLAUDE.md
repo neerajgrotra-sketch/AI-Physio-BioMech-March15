@@ -3765,3 +3765,12 @@ mismatched. She does not have to speak all the time as it can get annoying."
   `DecodedFrame.knee3d`), so the next leg session can be replayed against them.
 - Next, after a session with the leg exercises: if a straight knee reads about 170-180° in 3D whichever way the patient
   is turned, the knee exercises count from it.
+- Step 4 (the pretend patient and the checklist): lib/testing/pretendPatient.ts `PRETEND`, a Record over every
+  Movement (a new movement doesn't build without its entry): the template values, the body at a value of its measure
+  (lib/testing/poses.ts builders; sit to stand blends seated into standing, 0..1), rest, a good peak, a short one, and
+  the other limb. `pretendSet`/`pretendPlay` play a still start then reps through lib/testing/replay.ts.
+  lib/exercises/movements/checklist.test.ts runs every slug in the registry: built with a camera set-up and a guide;
+  three good reps count three with no misses; a short try doesn't count and is missed for a reason the movement has
+  words for (both-sides exercises say failed_bilateral_participation); a cut hold is failed_hold; the other limb doesn't
+  count. Test-only: the bodies stay out of the app. `KNOWN_GAPS` lists what it found, checked to still be so: Sit to
+  Stand's half stand is neither counted nor missed (nothing is said).
