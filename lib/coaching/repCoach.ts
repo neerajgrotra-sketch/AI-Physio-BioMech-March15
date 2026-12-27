@@ -28,12 +28,16 @@ import { ruleForCoach, type Cues, type Side } from "@/lib/exercises/rulebook";
 
 /** v0.122.0 (rulebook R2): a cue from the movement's rule (lib/exercises/rulebook.ts), by side; `orElse` for a
  *  movement whose rule has none (as said before). */
-function cueOf(movement: string | undefined, side: string | undefined, k: Exclude<keyof Cues, "together">, orElse: string): string {
+function cueOf(movement: string | undefined, side: string | undefined, k: "pathFirst" | "pathAgain" | "plane", orElse: string): string {
   const s: Side = side === "right" || side === "left" ? side : "both";
   return ruleForCoach(movement)?.cues[k]?.[s] ?? orElse;
 }
+/** v0.158.0: the movement's own line for "a little higher", "lower more slowly" or "and down", else `orElse`. */
+const lineOf = (movement: string | undefined, k: "higher" | "slower" | "down", orElse: string): string =>
+  ruleForCoach(movement)?.cues[k] ?? orElse;
 import { VARIANTS, variant } from "@/lib/coach/leena";
 import { nextRest, nextResettle, restShareFor, REST_TAU_MS, type Resettle } from "@/lib/interpreter/restEstimate";
+import type { Figure } from "@/lib/exercises/movements/guide";
 
 export type RepCoachInput = {
   nowMs: number;
@@ -52,7 +56,7 @@ export type RepCoachInput = {
   side?: "right" | "left" | "both";
   /** v0.17.0: "side" for abduction, where wrongPlane means the arm is drifting in front.
    *  v0.19.0: "knee" (leg extension) and "stand" (sit to stand) change the words. */
-  movement?: "forward" | "side" | "knee" | "stand" | "bend";
+  movement?: Figure;
   oppositeMetric?: number | null;
   /** v0.155.0: the other limb is the far one, side on (hidden behind the exercising one): its reading follows the near
    *  limb, so "both up" (otherUp) isn't judged from it. The other limb alone up (wrongArm) still is. */
@@ -436,7 +440,7 @@ export class RepCoach {
       const stalled = now - this.best.at >= this.opt.stallMs && now - this.phaseSince >= this.opt.stallMs;
       if (stalled && i.metric < i.target - NEAR_TARGET_DEG && this.can("higher", now)) {
         this.best = { v: i.metric, at: now }; // give them another moment
-        return this.say("higher", now, i.movement === "knee" ? "Straighten it a little more." : i.movement === "bend" ? "Lean a little further, if it's comfortable." : "A little higher.");
+        return this.say("higher", now, lineOf(i.movement, "higher", i.movement === "knee" ? "Straighten it a little more." : i.movement === "bend" ? "Lean a little further, if it's comfortable." : "A little higher."));
       }
     }
 
@@ -456,12 +460,12 @@ export class RepCoach {
         this.fastDrops = this.loweredIn < FAST_DROP_MS ? this.fastDrops + 1 : 0;
         if (this.fastDrops >= FAST_DROPS && this.can("slower", now)) {
           this.fastDrops = 0;
-          return this.say("slower", now, i.movement === "stand" ? "Good. Try sitting down a little more slowly." : i.movement === "bend" ? "Good. Try coming back up a little more slowly." : "Good. Try lowering it a little more slowly.");
+          return this.say("slower", now, lineOf(i.movement, "slower", i.movement === "stand" ? "Good. Try sitting down a little more slowly." : i.movement === "bend" ? "Good. Try coming back up a little more slowly." : "Good. Try lowering it a little more slowly."));
         }
       }
       if (!this.downCued && this.loweredIn === null && now - this.countedAt >= DOWN_AFTER_MS && i.metric >= i.target - 10) {
         this.downCued = true;
-        return this.say("down", now, i.movement === "stand" ? "And sit down slowly." : i.movement === "knee" ? "And lower it slowly." : i.movement === "bend" ? "And slowly back up." : "And down, slowly.");
+        return this.say("down", now, lineOf(i.movement, "down", i.movement === "stand" ? "And sit down slowly." : i.movement === "knee" ? "And lower it slowly." : i.movement === "bend" ? "And slowly back up." : "And down, slowly."));
       }
     }
 

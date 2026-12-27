@@ -140,6 +140,23 @@ export function flexionSide(deg: number, side: "right" | "left" | "both" = "righ
 }
 
 /**
+ * v0.158.0: a bicep curl, standing, seen from the right side (facing image-right): the upper arm hanging by the side,
+ * the forearm turned forward and up `deg` from straight down (the elbow's flexion; 0 straight).
+ */
+export function curlSide(deg: number, side: "right" | "left" = "right"): PixelBody {
+  const b = standingSide();
+  const curl = (sh: Px) => { const el = fromDown(sh, 0, 110, true); return { el, wr: fromDown(el, deg, 100, true) }; };
+  if (side === "right") { const r = curl(b.right_shoulder!); Object.assign(b, { right_elbow: r.el, right_wrist: r.wr }); }
+  else { const l = curl(b.left_shoulder!); Object.assign(b, { left_elbow: l.el, left_wrist: l.wr }); }
+  // The other arm hangs straight.
+  const o = side === "right" ? "left" : "right";
+  const osh = b[`${o}_shoulder`]!;
+  const oel = fromDown(osh, 0, 110, true);
+  Object.assign(b, { [`${o}_elbow`]: oel, [`${o}_wrist`]: fromDown(oel, 3, 100, true) });
+  return b;
+}
+
+/**
  * Scales a body about its own centre and moves that centre to (cx, cy) px.
  * Lets a test put the same pose near, far, or off to one side.
  */

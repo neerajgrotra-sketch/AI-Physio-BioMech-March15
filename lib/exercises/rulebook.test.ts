@@ -158,6 +158,8 @@ describe("R3 (v0.123.0): counting and calibration read the rulebook", () => {
       ["knee_extension", "lower", true, null],
       ["standing_side_bend", "upper", false, null],
       ["sit_to_stand", "lower", false, null],
+      // v0.158.0, added after R3: an arm exercise, its stalled lift may count at the limit, no direction to judge.
+      ["elbow_flexion", "upper", true, null],
     ]);
   });
   it("the counting's helpers answer from the rule", async () => {
@@ -173,7 +175,8 @@ describe("R3 (v0.123.0): counting and calibration read the rulebook", () => {
 
 describe("R4 (v0.123.0): SessionRunner's checks give the same answers from the rulebook", () => {
   // Today's exercise names, and a few that aren't exercises (old answers must hold for them too).
-  const SLUGS = [...MOVEMENTS.flatMap((m) => Object.values(RULEBOOK[m].slugs) as string[]), "shoulder_flexion", "neck_rotation_left", "", "shoulder_shrug"];
+  // (Movements added after R4, like the bicep curl, had no old checks to agree with.)
+  const SLUGS = [...MOVEMENTS.filter((m) => m !== "elbow_flexion").flatMap((m) => Object.values(RULEBOOK[m].slugs) as string[]), "shoulder_flexion", "neck_rotation_left", "", "shoulder_shrug"];
   // The checks as SessionRunner wrote them before R4, word for word.
   const old = {
     reach: (s: string) => (s.startsWith("shoulder_flexion") ? "forward" : s.startsWith("shoulder_abduction") ? "side" : null),

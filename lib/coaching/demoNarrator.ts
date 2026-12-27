@@ -11,6 +11,8 @@
 // Tested by demoNarrator.test.ts.
 // ============================================================
 
+import type { Figure } from "@/lib/exercises/movements/guide";
+
 type Line = { at: number; text: string };
 
 export const FIRST_DEMO: Line[] = [
@@ -43,6 +45,8 @@ const HOW: Record<string, { first: string; repeat: string; top?: string; down?: 
   // v0.28.0: side bends, said for the side being bent toward.
   "bend-left": { first: "Reach your right arm up, and lean over to your left.", repeat: "Like this. Reach up, and lean to your left.", top: "Feel the stretch. Hold.", down: "And slowly back up." },
   "bend-right": { first: "Reach your left arm up, and lean over to your right.", repeat: "Like this. Reach up, and lean to your right.", top: "Feel the stretch. Hold.", down: "And slowly back up." },
+  // The bicep curl.
+  "curl": { first: "Elbow by your side, and curl your hand up towards your shoulder.", repeat: "Like this. Curl it up, elbow by your side.", top: "Squeeze, and hold.", down: "And lower it slowly, all the way down." },
   "side-both": { first: "Arms straight, and lift them out to the sides.", repeat: "Like this. Arms straight, out to the sides and up." },
 };
 
@@ -52,7 +56,7 @@ export class DemoNarrator {
   private how = HOW.forward;
 
   /** Which movement the figure demonstrates (default: one arm forward). */
-  setMovement(movement: "forward" | "side" | "knee" | "stand" | "bend", both = false, side: "left" | "right" = "right"): void {
+  setMovement(movement: Figure, both = false, side: "left" | "right" = "right"): void {
     this.how = movement === "bend" ? HOW[`bend-${side}`] : HOW[`${movement}${both ? "-both" : ""}`];
   }
 

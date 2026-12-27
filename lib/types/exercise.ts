@@ -49,6 +49,9 @@ export type MetricSource =
   // Elbow
   | "rightElbowAngleDeg"
   | "leftElbowAngleDeg"
+  // Elbow flexion (bicep curl): 180 - the elbow's interior angle, 0 straight, rising as the elbow bends
+  | "rightElbowFlexionDeg"
+  | "leftElbowFlexionDeg"
   // Posture
   | "torsoLeanDeg"
   | "shoulderTiltDeg"

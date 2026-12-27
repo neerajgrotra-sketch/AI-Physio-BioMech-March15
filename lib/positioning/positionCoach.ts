@@ -29,6 +29,7 @@
 import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 import type { ExercisePrescription, MetricSource } from "@/lib/types/exercise";
 import type { PoseFrame } from "@/lib/types/pose";
+import { ruleForMetric } from "@/lib/exercises/rulebook";
 import { mergePositioning, defaultPositioning, POINT_GROUPS, type PointGroup, type PositioningSpec } from "./positioningSpec";
 
 // A landmark counts as seen for positioning at this score (stricter than
@@ -38,7 +39,8 @@ export const POSITION_MIN_SCORE = 0.5;
 // "either": front or side on are both fine (front is the default shown).
 export type CameraView = "front" | "side" | "either";
 export type Coverage = "upper_body" | "torso_and_hips" | "full_body";
-export type Reach = "arm_up_forward" | "arm_up_side" | "leg_forward" | "stand_up" | "none";
+// v0.158.0: "curl", the bicep curl: the hand stays under the shoulder, so it needs no room above.
+export type Reach = "arm_up_forward" | "arm_up_side" | "leg_forward" | "stand_up" | "curl" | "none";
 export type Silhouette = "front_upper" | "front_standing" | "front_seated" | "side_upper" | "side_seated" | "side_standing";
 
 export type PositionSetup = {
@@ -171,6 +173,14 @@ function setupOf(p: ExercisePrescription): PositionSetup {
   }
   if (ARM_ABDUCTION.includes(metric)) {
     return { view: "front", side, posture, coverage: "upper_body", reach: "arm_up_side", reachDeg: armReach(p) };
+  }
+  // v0.158.0 (streamlining): a movement the lines above don't name is set up from its own file's `camera`
+  // (lib/exercises/movements/), so a new movement needs nothing here.
+  const cam = ruleForMetric(metric)?.camera;
+  if (cam) {
+    const view: CameraView = cam.physioPicksView ? p.camera ?? cam.view : cam.view;
+    return { view, side: cam.centered ? "center" : side, posture: cam.posture === "prescribed" ? posture : cam.posture,
+      coverage: cam.coverage, reach: cam.reach };
   }
   return { view: "front", side, posture, coverage: (p.framing?.requiredCoverage as Coverage) ?? "upper_body", reach: "none" };
 }

@@ -14,6 +14,8 @@
 // Draw only; no state. Body proportions in units of torso length.
 // ============================================================
 
+import type { Figure } from "@/lib/exercises/movements/guide";
+
 export type ExampleCardParams = {
   ctx: CanvasRenderingContext2D;
   W: number;
@@ -38,7 +40,7 @@ export type ExampleCardParams = {
    *  straight), "stand" rises from the chair (armDeg is then how far up, 0 seated .. 1 standing).
    *  v0.28.0: "bend" is a side bend toward `side` (armDeg = the trunk's tilt from upright, degrees), the other
    *  arm reaching up and over the head; seen from the front. */
-  movement?: "forward" | "side" | "knee" | "stand" | "bend";
+  movement?: Figure;
   /** Both arms: the left arm's own angle (the right uses armDeg), so the guide mirrors each arm. */
   armDegLeft?: number;
   /** The dotted target line from the shoulder (Coach Lab "Show the target line"); default on. */
@@ -180,6 +182,15 @@ export function drawExampleCard(p: ExampleCardParams): void {
   const movingSide = (k: "r" | "l") => side === "both" || (side === "right" ? k === "r" : k === "l");
   const moving = (k: "r" | "l") => !legMove && !standMove && movingSide(k);
   const restDeg = seated ? 25 : 4;
+  // v0.158.0: the bicep curl (armDeg = the elbow's bend, 0 straight): the upper arm stays by the side, the forearm
+  // turns forward and up.
+  const curlMove = p.movement === "curl";
+  const curlArm = (k: "r" | "l") => {
+    const s3 = sh[k], e1 = rad(4), bend = Math.max(0, Math.min(160, k === "l" && p.armDegLeft !== undefined ? p.armDegLeft : armDeg));
+    const el = { x: s3.x, y: s3.y + upper * Math.cos(e1), z: s3.z + upper * Math.sin(e1) };
+    const fe = e1 + rad(bend);
+    return { k, el, wr: { x: el.x, y: el.y + Math.cos(fe) * fore, z: el.z + Math.sin(fe) * fore }, moving: true };
+  };
   const waveArm = (k: "r" | "l") => {
     // Upper arm out to the side, forearm up and rocking: a wave.
     const w = p.wave!, lift = Math.max(0, Math.min(1, w.lift));
@@ -262,6 +273,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
     : bendMove ? (k === bendTop ? bendArm(k) : seated ? { k, ...armPts(sh[k], restDeg, true), moving: false } : slideArm(k))
     : p.wave && k === (p.waveArm ?? "r") ? waveArm(k)
     : p.wave ? { k, ...armPts(sh[k], restDeg, seated), moving: false }
+    : curlMove && moving(k) ? curlArm(k)
     : moving(k)
       ? { k, ...armPts(sh[k], k === "l" && p.armDegLeft !== undefined ? p.armDegLeft : armDeg, false, sideways), moving: true }
       : { k, ...armPts(sh[k], standMove ? 12 : restDeg, seated && !standMove), moving: false }
@@ -387,8 +399,11 @@ export function drawExampleCard(p: ExampleCardParams): void {
     ctx.setLineDash([]);
   }
   for (const a of arms.filter((x) => x.moving && p.showTargetLine !== false)) {
-    const s = sh[a.k];
-    const d = dir(s, rad(targetDeg), sideways), len = (upper + fore) * 1.08;
+    // v0.158.0: a curl's line runs from the elbow along where the forearm should point.
+    const s = curlMove ? a.el : sh[a.k];
+    const fe = rad(4 + targetDeg);
+    const d = curlMove ? { x: 0, y: Math.cos(fe), z: Math.sin(fe) } : dir(s, rad(targetDeg), sideways);
+    const len = curlMove ? fore * 1.15 : (upper + fore) * 1.08;
     const tgt = { x: s.x + d.x * len, y: s.y + d.y * len, z: s.z + d.z * len };
     const ps = project(s), pt = project(tgt);
     ctx.setLineDash([u * 0.12, u * 0.1]);

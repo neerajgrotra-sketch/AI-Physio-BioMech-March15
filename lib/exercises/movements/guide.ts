@@ -34,9 +34,12 @@ export type GuideIn = {
   bent: boolean | null | undefined;
 };
 
+/** The figures Leena can demonstrate (lib/pose/exampleCard.ts `movement`), also the rep coach's movements. */
+export type Figure = "forward" | "side" | "knee" | "stand" | "bend" | "curl";
+
 export type MovementGuide = {
   /** The figure that draws it (exampleCard `movement`). */
-  figure: "forward" | "side" | "knee" | "stand" | "bend";
+  figure: Figure;
   /** How the guide is seen: "orbit" walks round (side on at the start of a demonstration, facing to show "in front"),
    *  else a fixed angle for one side and for both (0 facing, 90 side on). */
   yaw: "orbit" | { one: number; both: number };

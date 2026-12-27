@@ -29,13 +29,14 @@ const PROPER: Record<string, (side: Side) => string> = {
   knee_extension: (s) => s === "both" ? "knee extension, both legs" : `${s ? `${s} ` : ""}knee extension`,
   standing_side_bend: (s) => s === "alternating" ? "standing lateral flexion, side to side" : `standing lateral flexion${s && s !== "both" ? ` to the ${s}` : ""}`,
   sit_to_stand: () => "sit-to-stand",
+  elbow_flexion: (s) => `${s === "left" || s === "right" ? `${s} ` : ""}elbow flexion`,
 };
 
 /** v0.142.0 (docs/SESSION_SPEC.md R7: the announcement in 12 s or less; the old one ran about 14 s): the physio's
  *  name without the side (the simple name already says it). */
 const PROPER_SHORT: Record<string, string> = {
   shoulder_flexion: "shoulder flexion", shoulder_abduction: "shoulder abduction", knee_extension: "knee extension",
-  standing_side_bend: "lateral flexion", sit_to_stand: "sit-to-stand",
+  standing_side_bend: "lateral flexion", sit_to_stand: "sit-to-stand", elbow_flexion: "elbow flexion",
 };
 
 const Cap = (s: Side) => (s === "left" ? "Left" : s === "right" ? "Right" : "Your");
@@ -49,6 +50,7 @@ const HOW: Record<string, (side: Side) => string> = {
   standing_side_bend: (s) => s === "alternating" ? "Stand tall, bend to one side, then the other."
     : `Stand tall, slide your ${s === "left" ? "left" : "right"} hand down your leg.`,
   sit_to_stand: () => "Stand up from the chair, then sit back down slowly.",
+  elbow_flexion: (s) => `Elbow by your side, curl your ${s === "left" ? "left" : "right"} hand up to your shoulder.`,
 };
 
 const NUM = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];

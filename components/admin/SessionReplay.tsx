@@ -29,6 +29,7 @@ import { forSpeech } from "@/lib/voice/forSpeech";
 import { pickVoice } from "@/lib/voice/pickVoice";
 import { clock, dueLines, gestureAt, guideAt, lineAt, markers, prepareGuide, span, startOffset, type Marker } from "@/lib/replay/player";
 import type { VoiceEntry } from "@/lib/replay/sessionTrack";
+import type { Figure } from "@/lib/exercises/movements/guide";
 
 const GAP_TEXT: [string, string] = ["Not filmed here", "The patient was out of view, or resting"];
 const SPEEDS = [0.5, 1, 1.5, 2];
@@ -292,7 +293,7 @@ function LeenaPanel({ on, guide, gestures, at, speaking, noTracks }: {
     const now = performance.now();
     drawExampleCard({
       ctx, W, H, full: true,
-      armDeg: g.arm, armDegLeft: g.armL, movement: g.movement as "forward" | "side" | "knee" | "stand" | "bend",
+      armDeg: g.arm, armDegLeft: g.armL, movement: g.movement as Figure,
       targetDeg: g.target, seated: g.seated, side: g.side as "right" | "left" | "both", faceLeft: g.faceLeft,
       yawDeg: g.yaw, caption: cheer ? "Yay! Set complete!" : g.caption ?? "", rgb: { r: 96, g: 190, b: 250 },
       talk: mouthAt(now, speaking), blink: blinkAt(now),

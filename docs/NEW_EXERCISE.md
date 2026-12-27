@@ -88,3 +88,23 @@ camera measures poorly.
 
 If the investors need to see new exercises before steps 1-5 are done, the wall push-up and boxing can be built first
 the old way (about 30 files each), and moved onto the registry in step 2. That is faster now and slower overall.
+
+## What the bicep curl pilot found (v0.158.0, 27 Dec)
+
+The first movement added after steps 1-4. Its own file (`elbowFlexion.ts`), the pretend patient's entry and the
+template migration were most of the work, and the checklist passed on the first run. Made general on the way, so the
+next movement needs nothing in these: the camera set-up falls back to the movement's `camera` (positionCoach
+`setupOf`); the rep coach's "a little higher", "lower slowly" and "and down" lines come from the movement's `cues`
+(`higher`, `slower`, `down`); one `Figure` type for the guide, the rep coach, the demo narrator and the figure.
+
+Still edited by hand outside the movement file, for step 5 to move into it:
+- a new metric: `MetricSource`, `getMetricValue` (movementInterpreter.ts), `featureKeysFor` (calibration.ts);
+- `buildSessionPrescription.ts`: the exercise's case (lines, quality limits, framing);
+- words keyed by slug: `getExerciseRequirement`/`getPositionRequirement` (SessionRunner), announce.ts `PROPER`,
+  `PROPER_SHORT`, `HOW`, demoNarrator `HOW`;
+- the review screens' joint for a new angle kind: angleSet.ts `angleRows`, videoOverlay.ts `angleJoints`;
+- the figure: a new drawing in exampleCard.ts (a curl arm and its target line);
+- the watch list (lib/brief/watchFor.ts `for`);
+- unions a new value needs: `Movement`, `Reach`, `review.angles`, `measure.angle`;
+- rulebook.test.ts snapshots (the R3 table; R4 compares with checks older than the movement);
+- the template's `exercise_type` check constraint (a new type is a constraint change in the migration).
