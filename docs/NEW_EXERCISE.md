@@ -131,3 +131,48 @@ exercise (`prescribe`), its words (`words`: the session panel, the announcement,
    checker says where.
 
 Then one short real session (done well, then with the common mistakes) before anyone else sees it.
+
+## Next exercises: the owner's order (27 Dec)
+
+Not built yet. Planned in this order, each after the one before has been tested in a real session:
+
+1. **Test what is built**: the Bicep Curl (right and left) and Arm Raise Right and Left, in a real session, done well
+   and with the common mistakes (a half curl, lowering early, the wrong arm). Fix what the logs show first.
+2. **Knee Raise** (clinical: Hip Flexion, seated or standing): the knee lifted towards the chest, held, lowered; one
+   leg, or left and right in turn (the movement's `alternate`). The slow, lift-hold-lower way, like every exercise
+   today. It brings the new reading (how high the thigh lifts) and the pretend patient's lifting-knee body that
+   marching then reuses.
+3. **Marching on the Spot** (clinical: Alternating Standing Hip Flexion): the full-body exercise, to show how the coach
+   understands and talks to a patient whose arms, hips and legs are all moving. Its design is below.
+
+### Marching on the Spot: the design
+
+The owner: the coach walks the patient through the marching; it must not interfere on every step or ask them to hold
+while it watches. It is about motion control, and a test of whether the coach can observe a fast movement and be very
+careful about the feedback it gives.
+
+- **A new kind, `rhythm`** (types.ts `MovementKind`; boxing, step jacks and jumping jacks reuse it later): no holds;
+  every knee lift past the target is a step, left or right; a low step doesn't count and is not called a miss. The
+  goal is a time (default 45 s) with the steps counted and the pace shown (steps a minute), or a number of steps. The
+  screen shows the total and left and right apart. A soft beat sound, on by default, can be turned off.
+- **Leena walks them in** (the first 10-15 s): "Lift your right knee… and your left… swing your arms… nice and steady."
+  She sets the motion; the count runs quietly from the first step.
+- **She watches the whole body, over the last 6-8 steps, never one step**: knee height (each thigh's lift), rhythm (how
+  even the time between steps is), left against right (one knee lower or slower), arm swing (opposite arm to leg),
+  the trunk upright (leaning back or sideways to lift the knee) and hip control (the hips dipping or swaying).
+- **She speaks rarely and carefully**: one cue at a time, only for a pattern over several steps, at least about 8-10 s
+  after she last spoke, the most important first (balance and safety: leaning, swaying; then lopsided steps; then
+  knee height; then arm swing). She watches whether it got better: praise once if it did ("That's it, much more
+  even"), said another way later if not; never nagging, never "hold", never stopping them mid-march.
+- **Between cues**: milestones ("Twenty!"), time calls ("Halfway", "Ten seconds left… 3, 2, 1"). Every line made ahead,
+  so she answers at once.
+- **She eases them out**: "Slow it down… and stop. Lovely marching." Then steps, pace and the one thing to work on.
+- **Switched off for this kind**: the per-rep praise, the struggle watch (a 2.5 s stall), the no-count watch and the
+  rest-first rule, all tuned for slow reps.
+- **For the physio**: each step's readings are logged (knee height, timing, arm swing, trunk, hips), and the review
+  shows how the marching changed over the set.
+- **Camera**: facing, whole body, standing (a seated version from the same file later). Leena's figure marches, knees
+  up, arms swinging.
+- **Tested before any real session**: the pretend patient marches evenly, fast and slow, lopsided, leaning back, with
+  stiff arms; the tests check the count, the pace, that Leena gives the right cue once and stays quiet otherwise, and
+  that she never talks over herself. The owner's real session then tests the tracking at speed.
