@@ -1,0 +1,63 @@
+{
+ "v": 1,
+ "name": "Talking hands",
+ "posture": "standing",
+ "keys": [
+  {
+   "at": 0,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 1000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 15,
+     "shoulderAbd": 9,
+     "shoulderER": 13,
+     "elbowFlex": 90
+    },
+    "l": {
+     "shoulderFlex": 15,
+     "shoulderAbd": 9,
+     "shoulderER": 13,
+     "elbowFlex": 90
+    }
+   }
+  },
+  {
+   "at": 2000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 29,
+     "shoulderAbd": 9,
+     "shoulderER": 37,
+     "elbowFlex": 126
+    },
+    "l": {
+     "shoulderFlex": 29,
+     "shoulderAbd": 9,
+     "shoulderER": 37,
+     "elbowFlex": 126
+    }
+   }
+  },
+  {
+   "at": 3000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  }
+ ]
+}

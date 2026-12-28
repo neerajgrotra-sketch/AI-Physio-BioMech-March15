@@ -73,7 +73,7 @@ CLAUDE.md); remaking the six figures added hip position, planted feet, a floor a
   rest, half way and at the target) for the owner; the pictures stay in the scratchpad, out of the repo.
 
 **D. Leena's own moves**, remade in the lab: wave, point, "no, no", the cheer, talking hands, sitting on the chair.
-`leena.ts` keeps their timing; the special-case fields on `ExampleCardParams` go.
+`leena.ts` keeps their timing; the special-case fields on `ExampleCardParams` go. Done in v0.161.2 (see CLAUDE.md): wave, no-no, point, cheer and talking hands are lab moves; the chair stays in the drawing.
 
 **E. New moves, made in the lab**, each arriving with its exercise: the standing knee raise first, then marching (knees in
 turn, the opposite arm swinging), hands behind the head, shoulder extension, 90/90 and elbow-at-side rotation, horizontal

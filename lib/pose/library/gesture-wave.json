@@ -1,0 +1,71 @@
+{
+ "v": 1,
+ "name": "Wave",
+ "posture": "standing",
+ "keys": [
+  {
+   "at": 0,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 500,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 105,
+     "shoulderER": 90,
+     "elbowFlex": 43
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 1000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 105,
+     "shoulderER": 90,
+     "elbowFlex": 87
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 1500,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 105,
+     "shoulderER": 90,
+     "elbowFlex": 43
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 2200,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  }
+ ]
+}
