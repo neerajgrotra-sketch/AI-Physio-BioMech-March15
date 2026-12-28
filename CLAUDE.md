@@ -3857,3 +3857,17 @@ mismatched. She does not have to speak all the time as it can get annoying."
   set (never settled; hands out of the top). The calibration replay's word filter is `turn on a light` (it caught the
   simple calibration's own tracking fix line, "…more light in front of you, would help.").
 - calibration.test.ts step 1: the arm exercise needs head, hips and the other arm; a knee exercise the knees and feet.
+
+## v0.160.0 — Both Arms Bicep Curl
+
+- The owner, after the curl run on 2026-12-28: "we need to add bilateral bicep curls where user curls both arms at the
+  same time". `elbow_flexion_bilateral` ("Both Arms Bicep Curl"), all in elbowFlexion.ts (the step 5 recipe): side on,
+  either side towards the camera, upper body.
+- Side on, the far arm hides behind the body: in the owner's side-on curls its shoulder, elbow and wrist were all seen
+  in 1-2% of frames (0% on the left). So `bilateralElbowFlexionDeg` reads the lower of the two arms when both are seen
+  and the near arm otherwise, and the both-sides check judges a side only when it is seen: the movement's new `pair`
+  (types.ts; getBilateralParticipationOk uses it before the arm-elevation default, which barely moves in a curl). One
+  arm curling while the other is seen hanging is missed (`failed_bilateral_participation`, "Curl both hands up
+  together."). A version facing the camera, where both arms are seen, waits for the 3D elbow angle's goniometer check.
+- The template was the generator's first new one: supabase/migrations/20270106000000_bicep_curl_both.sql (the right and
+  left rows are already there and are skipped). Pretend patient: poses.ts `curlBoth`. bilateralCurl.test.ts.

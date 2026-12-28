@@ -143,6 +143,14 @@ export function flexionSide(deg: number, side: "right" | "left" | "both" = "righ
  * v0.158.0: a bicep curl, standing, seen from the right side (facing image-right): the upper arm hanging by the side,
  * the forearm turned forward and up `deg` from straight down (the elbow's flexion; 0 straight).
  */
+/** v0.160.0: both arms curled together, side on (the right side towards the camera). */
+export function curlBoth(deg: number): PixelBody {
+  const b = curlSide(deg, "right");
+  const lsh = b.left_shoulder!;
+  const el = fromDown(lsh, 0, 110, true);
+  return Object.assign(b, { left_elbow: el, left_wrist: fromDown(el, deg, 100, true) });
+}
+
 export function curlSide(deg: number, side: "right" | "left" = "right"): PixelBody {
   const b = standingSide();
   const curl = (sh: Px) => { const el = fromDown(sh, 0, 110, true); return { el, wr: fromDown(el, deg, 100, true) }; };
