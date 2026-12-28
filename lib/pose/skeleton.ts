@@ -1,0 +1,153 @@
+// ============================================================
+// lib/pose/skeleton.ts
+// ============================================================
+// Leena's skeleton (docs/LEENA_SKELETON.md, PR A). A pose is each joint's angle by its clinical name (degrees), and
+// `pointsOf` turns it into the 3D points the guide figure is drawn on, joint by joint from the pelvis (forward
+// kinematics). Every angle is held inside normal adult range (`LIMITS`), so Leena can never demonstrate a position
+// past what a body should do. Poses are plain JSON, made in the move lab (PR B), never written by hand in code.
+//
+// The points use lib/pose/exampleCard.ts's space: x the patient's right, y down, z forward, in torso lengths
+// (shoulders to hips = 1). Bone lengths and rest positions are today's drawing's, so she keeps her proportions.
+// Pure: no DOM, no state.
+// ============================================================
+
+export type P3 = { x: number; y: number; z: number };
+
+/** One side's joints. Positive is the movement's usual direction; negative its opposite. */
+export type SideAngles = {
+  /** Forward (flexion); negative takes the arm back (extension). */
+  shoulderFlex: number;
+  /** Out to the side (abduction); negative across (adduction). With the arm forward at 90 it sweeps level: out is
+   *  horizontal abduction, across horizontal adduction. */
+  shoulderAbd: number;
+  /** Turning the arm out (external rotation); negative in (internal). Seen when the elbow is bent. */
+  shoulderER: number;
+  /** Elbow bend, 0 straight. */
+  elbowFlex: number;
+  /** Thigh forward (flexion); negative back (extension). */
+  hipFlex: number;
+  /** Leg out to the side (abduction); negative across. */
+  hipAbd: number;
+  /** Knee bend, 0 straight. */
+  kneeFlex: number;
+};
+
+export type Pose = {
+  r?: Partial<SideAngles>;
+  l?: Partial<SideAngles>;
+  /** The trunk about the hips: forward lean, side bend (positive to the patient's right), turn (positive to the right). */
+  trunk?: { lean?: number; side?: number; turn?: number };
+  /** The head: nod (positive down), turn (positive to the right). */
+  neck?: { nod?: number; turn?: number };
+  /** Where the pelvis is, from standing tall (torso lengths: x right, y down, z forward). */
+  pelvis?: Partial<P3>;
+};
+
+export const SIDE_JOINTS = ["shoulderFlex", "shoulderAbd", "shoulderER", "elbowFlex", "hipFlex", "hipAbd", "kneeFlex"] as const;
+
+/** Normal adult range, degrees [min, max] (about the ranges physios record; a little inside them, to be safe). */
+export const LIMITS = {
+  shoulderFlex: [-50, 175], shoulderAbd: [-40, 175], shoulderER: [-70, 90], elbowFlex: [0, 145],
+  hipFlex: [-25, 120], hipAbd: [-25, 45], kneeFlex: [0, 135],
+  lean: [-25, 90], side: [-35, 35], turn: [-45, 45], nod: [-45, 55], neckTurn: [-70, 70],
+} as const satisfies Record<string, readonly [number, number]>;
+
+/** Bone lengths and rest places, in torso lengths (today's drawing: lib/pose/exampleCard.ts). */
+export const BONES = {
+  shoulderY: 0.55, hipY: 1.55, shoulderHalf: 0.36, hipHalf: 0.2,
+  upper: 0.58, fore: 0.52, thigh: 0.75, shin: 0.75, foot: 0.24, neckToHead: 0.4, face: 0.2,
+} as const;
+
+export type BodyPoints = {
+  head: P3; nose: P3; neck: P3; pelvis: P3;
+  sh: { r: P3; l: P3 }; el: { r: P3; l: P3 }; wr: { r: P3; l: P3 };
+  hip: { r: P3; l: P3 }; knee: { r: P3; l: P3 }; ankle: { r: P3; l: P3 }; toe: { r: P3; l: P3 };
+};
+
+const rad = (d: number) => (d * Math.PI) / 180;
+const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.max(lo, Math.min(hi, v));
+const add = (a: P3, b: P3): P3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+const mul = (a: P3, k: number): P3 => ({ x: a.x * k, y: a.y * k, z: a.z * k });
+const cross = (a: P3, b: P3): P3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+const dot = (a: P3, b: P3) => a.x * b.x + a.y * b.y + a.z * b.z;
+/** Turn about the forward axis (z): down (0, 1, 0) goes toward x = s. */
+const rotZ = (v: P3, a: number, s: number): P3 => ({ x: v.x * Math.cos(a) + s * v.y * Math.sin(a), y: v.y * Math.cos(a) - s * v.x * Math.sin(a), z: v.z });
+/** Turn about the across axis (x): down goes forward (z). */
+const rotX = (v: P3, a: number): P3 => ({ x: v.x, y: v.y * Math.cos(a) - v.z * Math.sin(a), z: v.y * Math.sin(a) + v.z * Math.cos(a) });
+/** Turn about the vertical (y): forward goes toward the patient's right (x). */
+const rotY = (v: P3, a: number): P3 => ({ x: v.x * Math.cos(a) + v.z * Math.sin(a), y: v.y, z: v.z * Math.cos(a) - v.x * Math.sin(a) });
+/** Turn v about the unit axis u (Rodrigues). */
+const about = (v: P3, u: P3, a: number): P3 => add(add(mul(v, Math.cos(a)), mul(cross(u, v), Math.sin(a))), mul(u, dot(u, v) * (1 - Math.cos(a))));
+
+/** Every angle held inside `LIMITS`, missing ones 0. */
+export function clampPose(p: Pose): Required<Pose> & { r: SideAngles; l: SideAngles } {
+  const side = (s: Partial<SideAngles> | undefined): SideAngles =>
+    Object.fromEntries(SIDE_JOINTS.map((j) => [j, clamp(s?.[j] ?? 0, LIMITS[j])])) as SideAngles;
+  return {
+    r: side(p.r), l: side(p.l),
+    trunk: { lean: clamp(p.trunk?.lean ?? 0, LIMITS.lean), side: clamp(p.trunk?.side ?? 0, LIMITS.side), turn: clamp(p.trunk?.turn ?? 0, LIMITS.turn) },
+    neck: { nod: clamp(p.neck?.nod ?? 0, LIMITS.nod), turn: clamp(p.neck?.turn ?? 0, LIMITS.neckTurn) },
+    pelvis: { x: p.pelvis?.x ?? 0, y: p.pelvis?.y ?? 0, z: p.pelvis?.z ?? 0 },
+  };
+}
+
+/** A limb from its root: the first bone's direction and the bend's plane, from flexion and abduction. */
+function limb(flex: number, abd: number, s: number): { u: P3; n: P3 } {
+  const down = { x: 0, y: 1, z: 0 }, fwd = { x: 0, y: 0, z: 1 };
+  return { u: rotX(rotZ(down, rad(abd), s), rad(flex)), n: rotX(rotZ(fwd, rad(abd), s), rad(flex)) };
+}
+
+/** The pose's points (forward kinematics), every angle clamped first. */
+export function pointsOf(pose: Pose): BodyPoints {
+  const p = clampPose(pose);
+  const B = BONES;
+  const pel = { x: p.pelvis.x ?? 0, y: B.hipY + (p.pelvis.y ?? 0), z: p.pelvis.z ?? 0 };
+  // The upper body turns rigidly about the hips: turn, then side bend, then lean.
+  // (rotZ with -1 takes "up" toward the patient's right for a positive side bend.)
+  const trunkDir = (v: P3): P3 => rotX(rotZ(rotY(v, rad(p.trunk.turn ?? 0)), rad(p.trunk.side ?? 0), -1), rad(-(p.trunk.lean ?? 0)));
+  // Lean forward takes the shoulders forward: rotX turns "up" (y negative) toward z when the angle is negative.
+  const up = (v: P3) => add(pel, trunkDir(v));
+  const neck = up({ x: 0, y: B.shoulderY - B.hipY, z: 0 });
+  const headDir = (v: P3) => trunkDir(rotY(rotX(v, rad(-(p.neck.nod ?? 0))), rad(p.neck.turn ?? 0)));
+  const head = add(neck, headDir({ x: 0, y: -B.neckToHead, z: 0.02 }));
+  // Which way the face looks: a point just in front of the head's centre.
+  const nose = add(head, headDir({ x: 0, y: 0, z: B.face }));
+
+  const out = { head, nose, neck, pelvis: pel, sh: {}, el: {}, wr: {}, hip: {}, knee: {}, ankle: {}, toe: {} } as BodyPoints;
+  for (const k of ["r", "l"] as const) {
+    const s = k === "r" ? 1 : -1, a = p[k];
+    // The arm, in the trunk's frame, then carried with it.
+    const sh = up({ x: s * B.shoulderHalf, y: B.shoulderY - B.hipY, z: 0 });
+    const arm = limb(a.shoulderFlex, a.shoulderAbd, s);
+    // Rotation turns the elbow's bend about the upper arm: external rotation takes the forearm outward.
+    const n = about(arm.n, arm.u, rad(s * a.shoulderER));
+    const fore = add(mul(arm.u, Math.cos(rad(a.elbowFlex))), mul(n, Math.sin(rad(a.elbowFlex))));
+    const el = add(sh, trunkDir(mul(arm.u, B.upper)));
+    out.sh[k] = sh; out.el[k] = el; out.wr[k] = add(el, trunkDir(mul(fore, B.fore)));
+    // The leg, from the pelvis (the trunk doesn't carry it); the knee bends the shin back.
+    const hip = add(pel, { x: s * B.hipHalf, y: 0, z: 0 });
+    const leg = limb(a.hipFlex, a.hipAbd, s);
+    const kf = rad(a.kneeFlex);
+    const shin = add(mul(leg.u, Math.cos(kf)), mul(leg.n, -Math.sin(kf)));
+    const footDir = add(mul(leg.n, Math.cos(kf)), mul(leg.u, Math.sin(kf)));
+    const knee = add(hip, mul(leg.u, B.thigh));
+    const ankle = add(knee, mul(shin, B.shin));
+    out.hip[k] = hip; out.knee[k] = knee; out.ankle[k] = ankle; out.toe[k] = add(ankle, mul(footDir, B.foot));
+  }
+  return out;
+}
+
+/** The same pose on the other side: right and left swapped, side bend and turns reversed. */
+export function mirrorPose(p: Pose): Pose {
+  return {
+    r: p.l ? { ...p.l } : undefined, l: p.r ? { ...p.r } : undefined,
+    trunk: p.trunk ? { ...p.trunk, side: -(p.trunk.side ?? 0), turn: -(p.trunk.turn ?? 0) } : undefined,
+    neck: p.neck ? { ...p.neck, turn: -(p.neck.turn ?? 0) } : undefined,
+    pelvis: p.pelvis ? { ...p.pelvis, x: -(p.pelvis.x ?? 0) } : undefined,
+  };
+}
+
+/** Standing tall, arms hanging just forward of the body (today's drawing's rest: 4°). */
+export const STANDING: Pose = { r: { shoulderFlex: 4 }, l: { shoulderFlex: 4 } };
+/** Seated on a chair: hips and knees at 90, the forearms along the thighs. */
+export const SEATED: Pose = { r: { shoulderFlex: 25, elbowFlex: 65, hipFlex: 90, kneeFlex: 90 }, l: { shoulderFlex: 25, elbowFlex: 65, hipFlex: 90, kneeFlex: 90 } };
