@@ -76,8 +76,28 @@ rotation), and we should show the coach can do them all. The owner runs sessions
 - **A bent-arm figure** for Leena's demonstration (rotations), and an arm-back one (extension).
 - Each one then follows docs/NEW_EXERCISE.md (movement file, metric, pretend body, checklist, generated template).
 
+**Both directions in one exercise (the owner, 2026-12-28): a complete range of motion.** Protocols should be able
+to have one exercise that goes both ways through the joint's full range: flexion then extension (forward and up, then
+back behind), external then internal rotation (out, then in across the tummy), abduction then adduction (out to the
+side, then across the body). Today every exercise moves one way from rest and back. What it needs:
+- **A rep with two ends.** The measured angle goes positive one way and negative the other, from the same zero
+  (flexion +, extension -; external +, internal -). The rep machine counts a rep when the patient reaches the target
+  at one end and then the other end (in either order, or the order the physio sets), with a target, hold and faults
+  for each end. It's like the alternating side bend (left, then right) but on one limb, through the middle.
+- **Both ends must be measurable from the same camera view**: flexion-extension and 90/90 rotation are both side on,
+  so they work in 2D; elbow-at-the-side rotation and abduction-adduction across the body need the 3D reading.
+- **A movement file part**, like `alternate`: say `ends: { a: { metric sign, target, words }, b: { ... } }`, so
+  the movement says what each end is called and what Leena says ("Forward and up… now back behind you").
+- **The results and review show both ends**: the range reached each way and the total arc (e.g. 140° forward + 35°
+  back = 175° of movement), against the norms for each.
+- **Coaching**: cues for each end (higher at the front, further back at the back), and the switch line at the middle.
+- **Protocol builder**: one exercise "Arm Forward and Back" (or "Shoulder Rotation Out and In") with targets for both
+  ends, alongside the one-way exercises.
+- The one-way exercises (extension alone, external rotation alone) come first, since each end is built and
+  validated on its own, then combined.
+
 **Suggested order, after the owner's sessions:** extension (easy, completes the side-on set), then 90/90 external and
-internal rotation (2D, side on), then the 3D reading, then elbow-at-the-side rotation and horizontal adduction on it.
+internal rotation (2D, side on), then the 3D reading, then elbow-at-the-side rotation and horizontal adduction on it. Then both directions in one exercise, starting with flexion-extension (both 2D, side on).
 Before building: ask the physio which adduction they mean, and which rotation position they prescribe most.
 
 ## Text on screen on or off (a patient's feedback, the owner, 2026-12-14; not a priority)
