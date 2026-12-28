@@ -138,7 +138,7 @@ Not built yet. Planned in this order, each after the one before has been tested 
 
 1. **Test what is built**: the Bicep Curl (right and left) and Arm Raise Right and Left, in a real session, done well
    and with the common mistakes (a half curl, lowering early, the wrong arm). Fix what the logs show first.
-2. **Knee Raise** (clinical: Hip Flexion, seated or standing): the knee lifted towards the chest, held, lowered; one
+2. **Knee Raise** (built in v0.162.0, standing, right and left; seated and in turn still to come) (clinical: Hip Flexion, seated or standing): the knee lifted towards the chest, held, lowered; one
    leg, or left and right in turn (the movement's `alternate`). The slow, lift-hold-lower way, like every exercise
    today. It brings the new reading (how high the thigh lifts) and the pretend patient's lifting-knee body that
    marching then reuses.

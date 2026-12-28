@@ -38,6 +38,8 @@ export function angleJoints(slug: string): JointSpec[] {
     return side(slug).map((s) => ({ at: `${s}_knee`, from: `${s}_hip`, to: `${s}_ankle`, label: `${s} knee` }));
   if (kind === "elbow")
     return side(slug).map((s) => ({ at: `${s}_elbow`, from: `${s}_shoulder`, to: `${s}_wrist`, label: `${s} elbow` }));
+  if (kind === "hip")
+    return side(slug).map((s) => ({ at: `${s}_hip`, from: `${s}_shoulder`, to: `${s}_knee`, label: `${s} hip` }));
   if (kind === "trunk")
     return [{ at: "mid_hip", from: "up", to: "mid_shoulder", label: "side bend" }];
   return [];

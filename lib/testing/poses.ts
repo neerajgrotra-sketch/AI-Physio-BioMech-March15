@@ -165,6 +165,17 @@ export function curlSide(deg: number, side: "right" | "left" = "right"): PixelBo
 }
 
 /**
+ * v0.162.0: a standing knee raise, seen from the side (facing image-right): the thigh lifted forward `deg` from straight
+ * down (the hip's flexion), the shin hanging straight down from the knee. The other leg stands.
+ */
+export function kneeRaiseSide(deg: number, side: "right" | "left" = "right"): PixelBody {
+  const b = standingSide();
+  const hip = b[`${side}_hip`]!;
+  const knee = fromDown(hip, deg, 140, true);
+  return Object.assign(b, { [`${side}_knee`]: knee, [`${side}_ankle`]: fromDown(knee, 0, 140, true) });
+}
+
+/**
  * Scales a body about its own centre and moves that centre to (cx, cy) px.
  * Lets a test put the same pose near, far, or off to one side.
  */

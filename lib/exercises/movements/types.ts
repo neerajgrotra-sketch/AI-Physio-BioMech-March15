@@ -9,7 +9,7 @@ import type { ExercisePrescription, MetricSource } from "@/lib/types/exercise";
 import type { MovementFeatures } from "@/lib/types/movement";
 import type { Figure, MovementGuide } from "./guide";
 
-export type Movement = "shoulder_flexion" | "shoulder_abduction" | "knee_extension" | "standing_side_bend" | "sit_to_stand" | "elbow_flexion";
+export type Movement = "shoulder_flexion" | "shoulder_abduction" | "knee_extension" | "standing_side_bend" | "sit_to_stand" | "elbow_flexion" | "hip_flexion";
 export type Side = "right" | "left" | "both";
 export type MissReason =
   | "failed_height" | "failed_hold" | "failed_form" | "failed_straight_arm"
@@ -76,7 +76,7 @@ export type MovementCamera = {
  *  `missWords`: a miss's short words on the coach readout. `clinical`: a miss in a clinician's words, where it differs
  *  from the general wording (lib/review/clinicalDetail.ts `reasonClinical`). */
 export type MovementReview = {
-  angles: { kind: "arm"; how: "forward" | "out to side"; feature: "ArmElevationDeg" | "ShoulderAbductionDeg" } | { kind: "knee" } | { kind: "trunk" } | { kind: "elbow" };
+  angles: { kind: "arm"; how: "forward" | "out to side"; feature: "ArmElevationDeg" | "ShoulderAbductionDeg" } | { kind: "knee" } | { kind: "trunk" } | { kind: "elbow" } | { kind: "hip" };
   missWords: Partial<Record<MissReason, string>>;
   clinical: Partial<Record<MissReason, string>>;
 };
@@ -117,7 +117,7 @@ export type MovementAI = {
  *  `restDeg`: where a rep starts from, for a % of the target (a seated knee is 90). `norms`: the published shoulder
  *  norms it is compared with (lib/clinical/referenceValues.ts), or null. */
 export type MovementMeasure = {
-  angle: "arm" | "knee_interior" | "trunk" | "posture" | "elbow";
+  angle: "arm" | "knee_interior" | "trunk" | "posture" | "elbow" | "hip";
   restDeg: number;
   norms: "flexion" | "abduction" | null;
 };
