@@ -11,7 +11,7 @@
 // ============================================================
 
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
-import { curlSide, frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody, type Px } from "@/lib/testing/poses";
+import { curlBoth, curlSide, frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody, type Px } from "@/lib/testing/poses";
 import { hold, ramp, replay, timeline } from "@/lib/testing/replay";
 import { ruleFor, sideOf as slugSide } from "@/lib/exercises/rulebook";
 import type { Movement } from "@/lib/exercises/movements/types";
@@ -71,7 +71,7 @@ export const PRETEND: Record<Movement, Pretend> = {
   },
   elbow_flexion: {
     rest: 5, peak: 125, low: 60,
-    body: (s, v) => curlSide(v, sideOf(s) === "left" ? "left" : "right"),
+    body: (s, v) => sideOf(s) === "both" ? curlBoth(v) : curlSide(v, sideOf(s) === "left" ? "left" : "right"),
     other: (s, v) => curlSide(v, sideOf(s) === "left" ? "right" : "left"),
   },
   sit_to_stand: {

@@ -190,6 +190,9 @@ export type Rule = {
   readings?: Partial<Record<MetricSource, Reading>>;
   /** Step 5: builds its own exercise from the template's values (else buildSessionPrescription's own case). */
   prescribe?: (i: PrescribeIn) => ExercisePrescription;
+  /** v0.160.0: each side's reading for the both-sides check (getBilateralParticipationOk), when it isn't the arm's
+   *  elevation; null is a side not seen, which isn't judged (side on, the far arm hides behind the body). */
+  pair?: (f: MovementFeatures) => { left: number | null; right: number | null };
   /** Step 5: its words (else the lists keyed by name in SessionRunner, announce.ts and demoNarrator.ts). */
   words?: MovementWords;
   /** Step 5: its template rows, for each slug that has one (scripts/template-sql.ts writes the migration from them). */

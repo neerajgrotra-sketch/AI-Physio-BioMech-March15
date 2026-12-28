@@ -7,8 +7,8 @@ import { exerciseTypes, insertSql, LEGACY_TYPES, templateRows, templateSql } fro
 import type { TemplateRow } from "./types";
 
 describe("templates generated from the movement files", () => {
-  it("the bicep curl gives one row per side, the alternating raise one row", () => {
-    expect(templateRows(elbowFlexion).map((r) => r.slug)).toEqual(["elbow_flexion_right", "elbow_flexion_left"]);
+  it("the bicep curl gives one row per side (and both, v0.160.0), the alternating raise one row", () => {
+    expect(templateRows(elbowFlexion).map((r) => r.slug)).toEqual(["elbow_flexion_right", "elbow_flexion_left", "elbow_flexion_bilateral"]);
     expect(templateRows(shoulderFlexion).map((r) => r.slug)).toEqual(["shoulder_flexion_alternating"]);
   });
 
@@ -23,7 +23,7 @@ describe("templates generated from the movement files", () => {
   it("the migration rewrites the type check and inserts each row only once", () => {
     const sql = templateSql(elbowFlexion, "note");
     expect(sql).toContain("drop constraint if exists exercise_templates_exercise_type_check");
-    expect(sql.match(/insert into public\.exercise_templates/g)).toHaveLength(2);
+    expect(sql.match(/insert into public\.exercise_templates/g)).toHaveLength(3);
     expect(sql).toContain("where not exists (select 1 from public.exercise_templates t where t.slug = 'elbow_flexion_left');");
     expect(sql).toContain('"correction_height":"Curl your hand up a little more, towards your shoulder."');
   });

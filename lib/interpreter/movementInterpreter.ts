@@ -263,6 +263,12 @@ function getBilateralParticipationOk(
 
   // Each side of whatever joint this exercise measures.
   const metric = prescription.target.metric;
+  // v0.160.0: a movement's own pair (the both-arms curl); a side not seen isn't judged, but one side must be.
+  const own = ruleForMetric(metric)?.pair?.(features);
+  if (own) {
+    if (own.left === null && own.right === null) return false;
+    return (own.left === null || own.left > prescription.startThreshold) && (own.right === null || own.right > prescription.startThreshold);
+  }
   const [left, right] =
     metric === "bilateralShoulderAbductionDeg"
       ? [features.leftShoulderAbductionDeg, features.rightShoulderAbductionDeg]
