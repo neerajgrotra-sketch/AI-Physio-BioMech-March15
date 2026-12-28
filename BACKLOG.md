@@ -26,6 +26,80 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## The whole shoulder: the six movements (the physio's feedback, the owner, 2026-12-28; gap analysis, waiting on the owner's sessions)
+
+The physio: the shoulder moves in six ways (flexion, extension, abduction, adduction, internal rotation, external
+rotation), and we should show the coach can do them all. The owner runs sessions first; then we come back to this.
+
+**What we have (v0.158.1):**
+
+| Movement | Templates | Camera | State |
+|---|---|---|---|
+| Flexion (arm forward and up) | Right, Left, Both Arms Raise; Arm Raise Right and Left | side on (facing works, rougher) | tested in many sessions |
+| Abduction (arm out to the side and up) | Right, Left, Both Arms Out | facing | tested in many sessions |
+| Extension (arm straight back behind you) | none | — | gap |
+| Adduction | none | — | gap |
+| External rotation | none | — | gap |
+| Internal rotation | none | — | gap |
+
+**The gaps, easiest first:**
+
+1. **Extension: easy, about the curl's effort.** Side on, the arm swings back behind the body. It's the same angle as
+   flexion (the upper arm against the trunk), measured the other way. A new movement file (`shoulderExtension.ts`), a
+   metric (`rightShoulderExtensionDeg`/`left`), the pretend body (flexionSide with a negative angle) and a figure
+   (Leena's arm back). Typical range 0-50°, so a target of about 30-40°; the faults to watch are leaning forward to fake
+   it and bending the elbow. Standing (a chair back is in the way when seated).
+2. **Adduction: decide what the physio means first.**
+   - *Lowering from out to the side* is already part of Arm Out (the way down), so on its own it adds nothing.
+   - *Horizontal adduction* (arm at shoulder height, sweeping across the chest) is the usual exercise. It moves in the
+     horizontal plane, towards the camera when facing it, so a flat 2D view sees it badly; it needs the 3D world
+     points (as the 3D knee and elbow readings use) or a camera above. Medium effort.
+   - *Adduction against a band* (pulling the arm down to the side) is a strength exercise; the angle is the same as
+     abduction going down, with a different count. Easy once the physio confirms.
+3. **External and internal rotation: the hardest, the most valuable.** Two ways they're done:
+   - *Elbow at the side, bent to 90°, forearm forward; the hand swings out (external) or in across the tummy
+     (internal).* The forearm turns in the horizontal plane, straight at the camera when facing, so 2D barely sees it.
+     Needs the 3D world points (the forearm's direction from above: the angle between the forearm and straight ahead),
+     checked against a goniometer on real sessions. Also needs the elbow kept at 90° and tucked in (the curl's elbow
+     reading helps: the elbow angle and the elbow staying by the side are the faults).
+   - *90/90: the arm out to the side at shoulder height, elbow bent 90°; the forearm turns up (external) or down
+     (internal).* The forearm turns forward and back, so side on sees it well in 2D: the forearm's angle from
+     horizontal. Easier to measure, but harder for older or post-surgery patients. A good first rotation to build.
+   - Both need a new figure for Leena's demo (a bent arm turning) and new words; internal rotation behind the back
+     (hand up the spine) is a separate, mostly clinic-only test, not for the camera.
+
+**Shared work these need:**
+- **3D world points as a reading** for movements in the horizontal plane (horizontal adduction, rotation with the
+  elbow at the side). The detector already gives them (lib/pose/multiPoseDetector.ts) and the 3D knee and elbow angles
+  already use them; a forearm direction and an upper-arm direction from above would be new. Validate against a
+  goniometer before trusting them for scoring, as with the 3D knee.
+- **A bent-arm figure** for Leena's demonstration (rotations), and an arm-back one (extension).
+- Each one then follows docs/NEW_EXERCISE.md (movement file, metric, pretend body, checklist, generated template).
+
+**Both directions in one exercise (the owner, 2026-12-28): a complete range of motion.** Protocols should be able
+to have one exercise that goes both ways through the joint's full range: flexion then extension (forward and up, then
+back behind), external then internal rotation (out, then in across the tummy), abduction then adduction (out to the
+side, then across the body). Today every exercise moves one way from rest and back. What it needs:
+- **A rep with two ends.** The measured angle goes positive one way and negative the other, from the same zero
+  (flexion +, extension -; external +, internal -). The rep machine counts a rep when the patient reaches the target
+  at one end and then the other end (in either order, or the order the physio sets), with a target, hold and faults
+  for each end. It's like the alternating side bend (left, then right) but on one limb, through the middle.
+- **Both ends must be measurable from the same camera view**: flexion-extension and 90/90 rotation are both side on,
+  so they work in 2D; elbow-at-the-side rotation and abduction-adduction across the body need the 3D reading.
+- **A movement file part**, like `alternate`: say `ends: { a: { metric sign, target, words }, b: { ... } }`, so
+  the movement says what each end is called and what Leena says ("Forward and up… now back behind you").
+- **The results and review show both ends**: the range reached each way and the total arc (e.g. 140° forward + 35°
+  back = 175° of movement), against the norms for each.
+- **Coaching**: cues for each end (higher at the front, further back at the back), and the switch line at the middle.
+- **Protocol builder**: one exercise "Arm Forward and Back" (or "Shoulder Rotation Out and In") with targets for both
+  ends, alongside the one-way exercises.
+- The one-way exercises (extension alone, external rotation alone) come first, since each end is built and
+  validated on its own, then combined.
+
+**Suggested order, after the owner's sessions:** extension (easy, completes the side-on set), then 90/90 external and
+internal rotation (2D, side on), then the 3D reading, then elbow-at-the-side rotation and horizontal adduction on it. Then both directions in one exercise, starting with flexion-extension (both 2D, side on).
+Before building: ask the physio which adduction they mean, and which rotation position they prescribe most.
+
 ## Text on screen on or off (a patient's feedback, the owner, 2026-12-14; not a priority)
 
 - Not everyone needs Leena's words written out. Add a switch so the patient's screen can be voice only, with Leena
