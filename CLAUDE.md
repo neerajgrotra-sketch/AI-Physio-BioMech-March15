@@ -3820,3 +3820,10 @@ mismatched. She does not have to speak all the time as it can get annoying."
   adds each movement's), run by scripts/template-sql.ts (vite-node); the generated rows matched the live rows of all
   three new templates field for field. The pretend patient is played with the file's template rows when it has them
   (`templateOf`). The checklist checks each part reaches the app. docs/NEW_EXERCISE.md has the recipe.
+
+## v0.158.1 — the Exercise Library shows the bicep curls
+
+- The owner couldn't see Right and Left Bicep Curl in the Exercise Library: they were in the database, but the
+  library's grouped view (app/admin/page.tsx) only showed the types in `TYPE_ORDER`, and `elbow_flexion` wasn't
+  there. It is now (with its label and icon in `EXERCISE_TYPE_META`, and in `ExerciseType`), and any type not in
+  `TYPE_ORDER` is shown after it, so a new movement's templates can't be hidden that way again.

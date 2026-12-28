@@ -11,6 +11,7 @@ export type ExerciseType =
   | 'sit_to_stand'
   | 'knee_extension'
   | 'knee_flexion'
+  | 'elbow_flexion'
   | 'custom'
 export type PlaneOfMotion = 'sagittal' | 'frontal' | 'transverse'
 export type Laterality = 'unilateral_right' | 'unilateral_left' | 'bilateral' | 'centre'

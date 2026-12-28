@@ -195,11 +195,12 @@ const EXERCISE_TYPE_META: Record<string, { label: string; accent: string; accent
   knee_extension:     { label: "Knee Extension",      accent: C.orange, accentDim: C.orangeDim, icon: "🦵" },
   knee_flexion:       { label: "Knee Flexion",        accent: C.orange, accentDim: C.orangeDim, icon: "🦵" },
   side_bend:          { label: "Side Bend",           accent: C.green,  accentDim: C.greenDim,  icon: "🧘" },
+  elbow_flexion:      { label: "Elbow Flexion",       accent: C.purple, accentDim: C.purpleDim, icon: "💪" },
   custom:             { label: "Custom",              accent: C.blue,   accentDim: C.blueDim,   icon: "⚡" },
 };
 
 /** The Exercise Library's order of types; the protocol builder's dropdown groups the same way (v0.23.2). */
-const TYPE_ORDER = ["shoulder_flexion", "shoulder_abduction", "side_bend", "sit_to_stand", "knee_extension", "knee_flexion", "custom"];
+const TYPE_ORDER = ["shoulder_flexion", "shoulder_abduction", "elbow_flexion", "side_bend", "sit_to_stand", "knee_extension", "knee_flexion", "custom"];
 const SIDE_RANK = (slug: string) => (/_right$/.test(slug) ? 0 : /_left$/.test(slug) ? 1 : /_bilateral$/.test(slug) ? 2 : 3);
 /** Templates grouped by type (library order, unknown types last), Right, Left, Both within each. */
 function groupTemplates<T extends { exercise_type: string; slug?: string | null; display_name: string; clinical_name?: string | null }>(list: T[]) {
@@ -2583,7 +2584,8 @@ function ExerciseLibraryTab({ showToast }: { showToast: (msg: string, ok?: boole
 
   // Group by type (only when sortBy = "type" and groupByType enabled)
   const showGroups = groupByType && sortBy === "type" && typeFilter === "all";
-  const typeOrder = TYPE_ORDER;
+  // v0.158.1: types not in TYPE_ORDER are shown too, after it (the bicep curl's were hidden here).
+  const typeOrder = [...TYPE_ORDER, ...Array.from(new Set(raw.map(t => t.exercise_type))).filter(t => !TYPE_ORDER.includes(t)).sort()];
   const groups: { type: string; label: string; accent: string; items: ExerciseTemplate[] }[] = showGroups
     ? typeOrder
         .map(type => ({
