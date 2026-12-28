@@ -54,6 +54,9 @@ export const LIMITS = {
   pelvisX: [-0.4, 0.4], pelvisY: [-0.9, 0.4], pelvisZ: [-0.4, 0.9],
 } as const satisfies Record<string, readonly [number, number]>;
 
+/** How much further the top of the spine turns than the hips-to-neck line in a side bend (today's drawing: 1.4-1.5). */
+export const TOP_CURVE = 1.5;
+
 /** Bone lengths and rest places, in torso lengths (today's drawing: lib/pose/exampleCard.ts). */
 export const BONES = {
   shoulderY: 0.55, hipY: 1.55, shoulderHalf: 0.36, hipHalf: 0.2,
@@ -62,6 +65,8 @@ export const BONES = {
 
 export type BodyPoints = {
   head: P3; nose: P3; neck: P3; pelvis: P3;
+  /** The middle of the spine (bowed in a side bend). */
+  waist: P3;
   sh: { r: P3; l: P3 }; el: { r: P3; l: P3 }; wr: { r: P3; l: P3 };
   hip: { r: P3; l: P3 }; knee: { r: P3; l: P3 }; ankle: { r: P3; l: P3 }; toe: { r: P3; l: P3 };
 };
@@ -106,26 +111,34 @@ export function pointsOf(pose: Pose): BodyPoints {
   const pel = { x: p.pelvis.x ?? 0, y: B.hipY + (p.pelvis.y ?? 0), z: p.pelvis.z ?? 0 };
   // The upper body turns rigidly about the hips: turn, then side bend, then lean.
   // (rotZ with -1 takes "up" toward the patient's right for a positive side bend.)
-  const trunkDir = (v: P3): P3 => rotX(rotZ(rotY(v, rad(p.trunk.turn ?? 0)), rad(p.trunk.side ?? 0), -1), rad(-(p.trunk.lean ?? 0)));
+  const trunkAt = (side: number) => (v: P3): P3 => rotX(rotZ(rotY(v, rad(p.trunk.turn ?? 0)), rad(side), -1), rad(-(p.trunk.lean ?? 0)));
+  // v0.161.1: a side bend curves the spine evenly (today's drawing): the hips-to-neck line tilts by the angle, and the
+  // top of the spine (the shoulder line, the arms, the head) turns further, `TOP_CURVE` times it.
+  const trunkDir = trunkAt(p.trunk.side ?? 0);
+  const topDir = trunkAt((p.trunk.side ?? 0) * TOP_CURVE);
   // Lean forward takes the shoulders forward: rotX turns "up" (y negative) toward z when the angle is negative.
   const up = (v: P3) => add(pel, trunkDir(v));
   const neck = up({ x: 0, y: B.shoulderY - B.hipY, z: 0 });
-  const headDir = (v: P3) => trunkDir(rotY(rotX(v, rad(-(p.neck.nod ?? 0))), rad(p.neck.turn ?? 0)));
+  const headDir = (v: P3) => topDir(rotY(rotX(v, rad(-(p.neck.nod ?? 0))), rad(p.neck.turn ?? 0)));
   const head = add(neck, headDir({ x: 0, y: -B.neckToHead, z: 0.02 }));
   // Which way the face looks: a point just in front of the head's centre.
   const nose = add(head, headDir({ x: 0, y: 0, z: B.face }));
 
-  const out = { head, nose, neck, pelvis: pel, sh: {}, el: {}, wr: {}, hip: {}, knee: {}, ankle: {}, toe: {} } as BodyPoints;
+  // The middle of the spine: on the hips-to-neck line, bowed out on the far side of a side bend (an even curve's
+  // sagitta for a turn of twice the tilt).
+  const sag = 0.5 * (B.hipY - B.shoulderY) * Math.tan(rad(p.trunk.side ?? 0) / 2);
+  const waist = add(add(pel, trunkDir({ x: 0, y: (B.shoulderY - B.hipY) / 2, z: 0 })), trunkDir({ x: -sag, y: 0, z: 0 }));
+  const out = { head, nose, neck, waist, pelvis: pel, sh: {}, el: {}, wr: {}, hip: {}, knee: {}, ankle: {}, toe: {} } as BodyPoints;
   for (const k of ["r", "l"] as const) {
     const s = k === "r" ? 1 : -1, a = p[k];
     // The arm, in the trunk's frame, then carried with it.
-    const sh = up({ x: s * B.shoulderHalf, y: B.shoulderY - B.hipY, z: 0 });
+    const sh = add(neck, topDir({ x: s * B.shoulderHalf, y: 0, z: 0 }));
     const arm = limb(a.shoulderFlex, a.shoulderAbd, s);
     // Rotation turns the elbow's bend about the upper arm: external rotation takes the forearm outward.
     const n = about(arm.n, arm.u, rad(s * a.shoulderER));
     const fore = add(mul(arm.u, Math.cos(rad(a.elbowFlex))), mul(n, Math.sin(rad(a.elbowFlex))));
-    const el = add(sh, trunkDir(mul(arm.u, B.upper)));
-    out.sh[k] = sh; out.el[k] = el; out.wr[k] = add(el, trunkDir(mul(fore, B.fore)));
+    const el = add(sh, topDir(mul(arm.u, B.upper)));
+    out.sh[k] = sh; out.el[k] = el; out.wr[k] = add(el, topDir(mul(fore, B.fore)));
     // The leg, from the pelvis (the trunk doesn't carry it); the knee bends the shin back.
     const hip = add(pel, { x: s * B.hipHalf, y: 0, z: 0 });
     const leg = limb(a.hipFlex, a.hipAbd, s);

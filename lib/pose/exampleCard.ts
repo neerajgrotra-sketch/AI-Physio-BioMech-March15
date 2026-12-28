@@ -15,6 +15,8 @@
 // ============================================================
 
 import type { Figure } from "@/lib/exercises/movements/guide";
+import { SEATED, STANDING, pointsOf } from "./skeleton";
+import { figurePose } from "./figurePose";
 
 export type ExampleCardParams = {
   ctx: CanvasRenderingContext2D;
@@ -74,6 +76,10 @@ export type ExampleCardParams = {
   title?: string;
   /** Waist up and bigger (Leena talking to the patient). */
   closeUp?: boolean;
+  /** v0.161.1 (docs/LEENA_SKELETON.md, PR C): the body's joints from the move library (lib/pose/figurePose.ts) and the
+   *  skeleton, instead of this file's own maths. Leena's own gestures (wave, point, cheer...) keep their arms here until
+   *  PR D. Off: today's drawing (Coach Lab "Draw the guide from moves"). */
+  fromMoves?: boolean;
 };
 
 /** The two guide characters' looks (our own flat style; a library can come later, Coach Lab). */
@@ -162,11 +168,18 @@ export function drawExampleCard(p: ExampleCardParams): void {
       z,
     };
   };
-  const sh = bendMove
+  // v0.161.1: from the skeleton when `fromMoves`. While Leena gestures (talking, waving, cheering, the chair) her body
+  // rests, seated or standing; otherwise it takes the figure's pose for its number.
+  const gesturing = !!(p.wave || p.cheer || p.gesture || p.point !== undefined || p.headShake || p.chairIn !== undefined);
+  const skel = p.fromMoves
+    ? pointsOf(gesturing ? (seated ? SEATED : STANDING)
+      : figurePose({ movement: p.movement ?? "forward", armDeg, armDegLeft: p.armDegLeft, targetDeg, side, seated }))
+    : null;
+  const sh = skel ? { r: skel.sh.r, l: skel.sh.l } : bendMove
     ? { r: onSpine(0.36, hipY - shY), l: onSpine(-0.36, hipY - shY) }
     : { r: trunk({ x: 0.36, y: shY, z: 0 }), l: trunk({ x: -0.36, y: shY, z: 0 }) };
-  const hip = { r: trunk({ x: 0.2 + hipShiftX, y: hipY, z: 0 }), l: trunk({ x: -0.2 + hipShiftX, y: hipY, z: 0 }) };
-  const head: P3 = bendMove ? onSpine(0, hipY - 0.15, 0.02) : trunk({ x: 0, y: 0.15, z: 0.02 });
+  const hip = skel ? { r: skel.hip.r, l: skel.hip.l } : { r: trunk({ x: 0.2 + hipShiftX, y: hipY, z: 0 }), l: trunk({ x: -0.2 + hipShiftX, y: hipY, z: 0 }) };
+  const head: P3 = skel ? skel.head : bendMove ? onSpine(0, hipY - 0.15, 0.02) : trunk({ x: 0, y: 0.15, z: 0.02 });
   const upper = 0.58, fore = 0.52, thigh = 0.75, shin = 0.75;
   const sideways = p.movement === "side";
   // Where a straight arm points at elevation e: forward (z), or out to the side (x, away from the body).
@@ -265,7 +278,8 @@ export function drawExampleCard(p: ExampleCardParams): void {
     return { k, el, wr, moving: false };
   };
   const arms = (["r", "l"] as const).map((k) =>
-    p.cheer ? cheerArm(k)
+    skel && !gesturing ? { k, el: skel.el[k], wr: skel.wr[k], moving: bendMove ? k === bendTop : moving(k) }
+    : p.cheer ? cheerArm(k)
     // Leena as the coach (point given, even 0): no "moving" arm to outline, the right arm points or rests.
     : p.point !== undefined && !p.wave && k === "r" && (p.point > 0.02 || !p.gesture) ? pointArm(k)
     : p.gesture && !p.wave && !p.headShake ? gestureArm(k)
@@ -280,6 +294,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
   );
   const legs = (["r", "l"] as const).map((k) => {
     const h = hip[k];
+    if (skel) return { h, knee: skel.knee[k], ankle: skel.ankle[k], toe: skel.toe[k] as P3 | undefined, moving: standMove || (legMove && movingSide(k)) };
     if (standMove) {
       // Feet planted, knees over them; only the hips move.
       const knee = { x: h.x, y: hipY, z: thigh };
@@ -501,15 +516,16 @@ export function drawExampleCard(p: ExampleCardParams): void {
       items.push({ d: depthOf(L.knee, L.ankle), draw: () => {
         limb(L.knee, L.ankle, 0.2, 0.14, cloth, moveLeg && !standMove);
         // The foot points forward from the ankle (along the shin's forward direction when the leg is straight out).
-        const toe = { x: L.ankle.x, y: L.ankle.y + 0.04, z: L.ankle.z + 0.24 };
+        const toe = ("toe" in L && L.toe) ? L.toe : { x: L.ankle.x, y: L.ankle.y + 0.04, z: L.ankle.z + 0.24 };
         limb(L.ankle, toe, 0.13, 0.11, look.shoe, false);
       } });
     }
     // Torso: shoulders to hips, shaped (shoulders, waist, hips), in the top.
     {
-      const sM = mid(sh.r, sh.l), hM = mid(hip.r, hip.l), wM = mid(sM, hM);
+      // (From the skeleton the waist is the spine's middle, bowed in a side bend, so the torso curves.)
+      const sM = mid(sh.r, sh.l), hM = mid(hip.r, hip.l), wM = skel ? skel.waist : mid(sM, hM);
       items.push({ d: depthOf(sM, hM), draw: () => {
-        if (bendMove) {
+        if (bendMove && !skel) {
           // The curved trunk: both edges sampled along the spine, widths from hips to waist to shoulders.
           const L = hipY - shY, N = 14;
           const half = (t: number) => {

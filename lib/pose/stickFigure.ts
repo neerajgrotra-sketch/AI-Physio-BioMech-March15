@@ -33,7 +33,8 @@ export function project(q: P3, v: StickView): Projected {
 /** The bones to draw, each with the side it belongs to ("c" the middle). */
 export function bones(b: BodyPoints): { a: P3; b: P3; side: "r" | "l" | "c" }[] {
   const out: { a: P3; b: P3; side: "r" | "l" | "c" }[] = [
-    { a: b.neck, b: b.pelvis, side: "c" },
+    { a: b.neck, b: b.waist, side: "c" },
+    { a: b.waist, b: b.pelvis, side: "c" },
     { a: b.sh.r, b: b.sh.l, side: "c" },
     { a: b.hip.r, b: b.hip.l, side: "c" },
     { a: b.neck, b: b.head, side: "c" },

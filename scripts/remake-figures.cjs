@@ -25,13 +25,13 @@ const MOVES = [
   { file: "seated-knee-extension", name: "Seated knee extension", posture: "seated", keys: [
     [1.5, { [L.rKnee]: 0 }], [3.5, {}], [5.0, {}, true]] },
   { file: "sit-to-stand", name: "Sit to stand", posture: "seated", plant: true, keys: [
-    [1.0, { [L.hipsY]: -0.2, [L.hipsZ]: 0.45, [L.lean]: 35, [L.rFlex]: 20, [L.rElbow]: 20, [L.lFlex]: 20, [L.lElbow]: 20 }],
+    [1.0, { [L.hipsY]: -0.38, [L.hipsZ]: 0.38, [L.lean]: 35, [L.rFlex]: 20, [L.rElbow]: 20, [L.lFlex]: 20, [L.lElbow]: 20 }],
     [2.0, { [L.hipsY]: -0.75, [L.hipsZ]: 0.75, [L.lean]: 0, [L.rFlex]: 12, [L.rElbow]: 0, [L.lFlex]: 12, [L.lElbow]: 0 }],
     [3.5, {}],
-    [4.5, { [L.hipsY]: -0.2, [L.hipsZ]: 0.45, [L.lean]: 35, [L.rFlex]: 20, [L.rElbow]: 20, [L.lFlex]: 20, [L.lElbow]: 20 }],
+    [4.5, { [L.hipsY]: -0.38, [L.hipsZ]: 0.38, [L.lean]: 35, [L.rFlex]: 20, [L.rElbow]: 20, [L.lFlex]: 20, [L.lElbow]: 20 }],
     [5.5, {}, true]] },
   { file: "side-bend-right", name: "Side bend to the right", posture: "standing", keys: [
-    [2.0, { [L.side]: 20, [L.lAbd]: 175 }], [4.0, {}], [6.0, {}, true]] },
+    [2.0, { [L.side]: 20, [L.lAbd]: 175, [L.lElbow]: 25, [L.rAbd]: 30 }], [4.0, {}], [6.0, {}, true]] },
   { file: "bicep-curl", name: "Bicep curl", posture: "standing", keys: [
     [1.5, { [L.rElbow]: 130 }], [3.5, {}], [5.0, {}, true]] },
 ];

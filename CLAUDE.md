@@ -3890,3 +3890,19 @@ mismatched. She does not have to speak all the time as it can get annoying."
   production; Coach Lab needs a signed-in physio).
 - Known for C: the trunk tilts rigidly from the hips (today's drawing curves the spine in a side bend); side-to-side
   hip shifts slide the feet (planting is front-to-back only).
+
+## v0.161.1 — Leena drawn from moves (Leena's skeleton, PR C)
+
+- docs/LEENA_SKELETON.md step C. The guide figure's body (both looks and the stick figure) now comes from the move
+  library and the skeleton: lib/pose/figurePose.ts takes the figure's one number (`armDeg`) and sets the driven joint
+  exactly, carrying the rest of the body the same share of the way from the move's first key to its peak (`FOLLOW`: which
+  joint each figure follows; the side bend's reaching arm leads, `lead`). exampleCard.ts takes shoulders, hips, head,
+  arms, legs, toes and the waist from `pointsOf` when `fromMoves` is set; Leena's own gestures (wave, point, cheer,
+  talking hands, the chair) keep their arms until PR D.
+- Coach Lab → Guide figure → "Draw the guide from moves (new)" (`guideFromMoves`, on by default; off is the old drawing,
+  the owner's fall back). Passed by SessionRunner's guide panel and the Coach Lab preview.
+- Comparing old and new (page `/dev/figure-sheet?yaw=0|35|90`, not served in production) found the side bend's spine:
+  the skeleton now curves it (`TOP_CURVE`: the shoulder line turns 1.5 times the hips-to-neck tilt; `waist` bows out, and
+  the torso is drawn through it). The side bend's arms and sit to stand's half-way hips were corrected in the lab
+  (scripts/remake-figures.cjs). Left as they are: no sideways hip shift in a standing side bend, and seated, the bend-side
+  hand hangs beside the chair instead of resting on the lap; the seated knee extension's foot points up with the shin.

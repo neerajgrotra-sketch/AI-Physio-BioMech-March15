@@ -4884,6 +4884,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           movement: gf.figure,
           showTargetLine: coachRef.current.showGuideTargetLine,
           character: guideFigure(coachRef.current),
+          fromMoves: coachRef.current.guideFromMoves,
           targetDeg: target,
           seated: gf.seated,
           side: (reaching && currentReachRef.current ? currentReachRef.current.plan.side : (ghostPrescriptionRef.current?.side ?? "right")) as "right" | "left" | "both",

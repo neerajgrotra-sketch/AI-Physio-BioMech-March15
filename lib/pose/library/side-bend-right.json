@@ -18,11 +18,13 @@
    "at": 2000,
    "pose": {
     "r": {
-     "shoulderFlex": 4
+     "shoulderFlex": 4,
+     "shoulderAbd": 30
     },
     "l": {
      "shoulderFlex": 4,
-     "shoulderAbd": 175
+     "shoulderAbd": 175,
+     "elbowFlex": 25
     },
     "trunk": {
      "side": 20
@@ -33,11 +35,13 @@
    "at": 4000,
    "pose": {
     "r": {
-     "shoulderFlex": 4
+     "shoulderFlex": 4,
+     "shoulderAbd": 30
     },
     "l": {
      "shoulderFlex": 4,
-     "shoulderAbd": 175
+     "shoulderAbd": 175,
+     "elbowFlex": 25
     },
     "trunk": {
      "side": 20

@@ -18,6 +18,8 @@ export type CoachSettings = {
   guideOrbitFarDeg: number;
   postureSwitchSeconds: number;
   showGuideTargetLine: boolean;
+  /** v0.161.1 (docs/LEENA_SKELETON.md, PR C): the guide's body drawn from the move library and the skeleton. Off: the old drawing. */
+  guideFromMoves: boolean;
   /** v0.26.0: who the guide is drawn as (a person; "stick" is the old figure). More to come. */
   guideCharacter: "coach" | "woman" | "man" | "stick";
   /** v0.109.0: who coaches: Leena (a woman) or Shawn (a man): the name, the figure on every panel, the voice. */
@@ -179,6 +181,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   guideOrbitFarDeg: 62,
   postureSwitchSeconds: 4,
   showGuideTargetLine: true,
+  guideFromMoves: true,
   guideCharacter: "coach",
   coach: "leena",
   bodyScanOn: true,
@@ -290,6 +293,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "90 is fully side on (best for seeing how high the arm goes)." },
   { key: "postureSwitchSeconds", group: "Guide figure", kind: "number", min: 1, max: 20, step: 0.5, unit: "s", label: "Sit/stand change after",
     help: "How long the patient's legs must be seen in the other posture before the guide sits down or stands up. When the legs can't be seen (a desk, a laptop close by) the guide keeps its posture." },
+  { key: "guideFromMoves", group: "Guide figure", kind: "boolean", label: "Draw the guide from moves (new)",
+    help: "The guide's body is drawn from the moves made in the Move lab, on a skeleton with every joint. It should look the same as before; switch it off to go back to the old drawing if anything looks wrong." },
   { key: "showGuideTargetLine", group: "Guide figure", kind: "boolean", label: "Show the target line (guide panel)",
     help: "A dotted line from the guide's shoulder pointing at the target height, in the guide panel. The guide's arm still turns green when the patient reaches the target. The marker on the camera is \"Show the elbow marker\" below." },
   { key: "bodyScanOn", group: "Before the exercise", kind: "boolean", label: "Body scan animation",
