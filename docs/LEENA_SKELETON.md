@@ -35,54 +35,83 @@ and would be moved by this same skeleton. Not built yet.
 5. **The drawing** keeps everything after the points: the yaw, the projection, the depth sort, both looks, the face, the
    chair, the target line, the caption. Only the point-making part of `drawExampleCard` is replaced. Parts not
    seen today (the back of a hand turned out, a foot seen from the front with the knee raised) get drawn where needed.
-6. **Moves** (`lib/pose/moves.ts`, pure): a move is a few key poses with times (`{ at, pose }`), blended smoothly and
-   looped. Today's six figures, and the wave, point, "no, no", cheer and talking hands, become moves.
-7. **Mirroring** stays: during a rep the patient's reading sets one joint (a curl sets elbow flexion, a knee extension the
+6. **Moves are data, not code** (the owner: "refrain from hard coding"). A move is a few key poses with times
+   (`{ at, pose }`, JSON), blended smoothly and looped (`lib/pose/moves.ts` plays them, pure). Every move is made or
+   adjusted in the move lab, never written by hand in code: today's six figures and Leena's wave, point, "no, no",
+   cheer and talking hands are remade there too.
+7. **The stick figure stays, always** (the owner: "our fall back plan"). It becomes a third look drawn on the same
+   skeleton, chosen in Coach Lab, and it is what the move lab shows. While the new drawing is proven (B), today's drawing
+   also stays behind a Coach Lab switch, like the frozen v0.154.0 release.
+8. **Mirroring** stays: during a rep the patient's reading sets one joint (a curl sets elbow flexion, a knee extension the
    knee), and the rest of the pose comes from the move. A movement's file says which (`guide.mirror`, replacing `drive` /
    `driveLeft` and the six-way `figure`), so a new exercise brings its own move and nothing in exampleCard changes.
 
-## In PRs
+## The order (the owner, 28 Dec: build the move lab first, keep it simple, test it, then the new design)
 
 **A. The skeleton, with no visible change.**
-- `skeleton.ts`: joints, bone lengths, `LIMITS`, `pointsOf`.
+- `skeleton.ts`: joints, bone lengths, `LIMITS`, `pointsOf`, and the stick figure drawn from it.
 - Tests: standing tall gives today's resting points; shoulder flexion 90 puts the wrist level with the shoulder, in front;
   abduction 90 puts it out to the side; elbow flexion 90 bends the forearm forward; knee flexion folds the shin back;
   limits clamp; the left side mirrors the right.
 
-**B. Draw today's figures from the skeleton (a PATCH version).**
-- The six figures as moves, `drawExampleCard` taking its points from `pointsOf`.
-- A side-by-side check made with the pre-installed Playwright: old and new pictures of every figure at 0, 35 and 90
-  degrees, seated and standing, both looks, at rest, half way and at the target. The owner looks at the sheet; the
-  pictures stay in the scratchpad, out of the repo.
-- She should look the same. Anything that changes is listed in the PR.
+**B. The move lab, version 1: the simplest thing that makes a move.** A Coach Lab page.
+- The stick figure, turned with a slider (facing to side on), seated or standing.
+- A slider for each joint angle, held inside `LIMITS`; a timeline of key poses (add, move, delete), Play and loop.
+- Save and load a move as JSON. Nothing else: no capture, no AI, no new looks.
+- Tested two ways: the pure parts (blending, limits, save and load) by unit tests, and the page by a Playwright run
+  that makes a move and plays it back. Then the real test: remake today's six figures in it. Anything awkward to do in
+  the lab is fixed in the lab, and only then does the work move on.
 
-**C. Leena's own moves on the skeleton.**
-- Wave, point, "no, no", the cheer, the talking hands and sitting on the chair become moves; `leena.ts` keeps their
-  timing. The special-case fields on `ExampleCardParams` go.
+**C. Draw from moves (a PATCH version).**
+- The six figures, remade in B, are drawn through the skeleton in both looks; today's drawing stays behind the switch.
+- A side-by-side picture sheet (old and new: every figure at 0, 35 and 90 degrees, seated and standing, both looks, at
+  rest, half way and at the target) for the owner; the pictures stay in the scratchpad, out of the repo.
 
-**D. The new moves.**
-- Standing knee raise (hip and knee flexion), marching (knees in turn with the opposite arm swinging), hands behind the
-  head, shoulder extension, 90/90 rotation (internal and external), elbow at the side rotation, horizontal adduction.
-- Each is a few key poses; they arrive with the exercises that need them (knee raise first).
+**D. Leena's own moves**, remade in the lab: wave, point, "no, no", the cheer, talking hands, sitting on the chair.
+`leena.ts` keeps their timing; the special-case fields on `ExampleCardParams` go.
 
-**E. A move lab in Coach Lab (optional; the owner decides).**
-- A page with a slider for each joint, a timeline of key poses and Play, from any angle. The owner or a physio can make
-  and adjust a move without code; it is saved as the move's key poses (JSON) and pasted into the movement's file.
+**E. New moves, made in the lab**, each arriving with its exercise: the standing knee raise first, then marching (knees in
+turn, the opposite arm swinging), hands behind the head, shoulder extension, 90/90 and elbow-at-side rotation, horizontal
+adduction.
 
-**F. Moves captured from a physio (later; the owner decides).**
-- A physio performs a move in front of the camera, and our tracker's 3D joint positions become Leena's key poses
-  (angles, smoothed, held inside `LIMITS`).
-- Our recordings keep only a few 3D angles today, so this needs its own capture of the tracker's world points.
-- A real person's movement: stored privately in Supabase with their consent, never in this public repository.
+**F. Moves kept in the database.** A `moves` table (by migration file): the key poses, a status (draft, approved), who
+made and who approved it, the clinic. Built-in moves are seeded from their JSON; the move lab saves drafts there; an
+exercise template names its move. Row-level security like the templates; the service role stays on the server.
+
+## Physio capture: where this is heading
+
+The owner's goal: "physio will demonstrate the exercise, coach will capture it, AI will analyze and clean it up, physio
+will approve it and add to the library and protocols." The road, in stages after F:
+
+1. **Capture.** In the move lab, the physio presses Record and performs the exercise a few times in front of the camera.
+   The pose tracker already gives 3D world points (`worldLandmarks`, lib/pose/multiPoseDetector.ts); they are kept for
+   the capture only. The physio agrees first, on screen. A real person's movement: kept privately in Supabase storage,
+   deletable, never in this public repository, and never in tests.
+2. **Joint angles.** The world points are turned into the skeleton's angles frame by frame (the reverse of `pointsOf`),
+   held inside `LIMITS`.
+3. **Clean-up, in code first.** Smooth the shake; find the repetitions; choose the cleanest one; pick its key poses; make
+   left and right match when the exercise is both sides. The result is an ordinary draft move.
+4. **AI review.** The AI looks at the angle tracks and suggests what the exercise is: which joint moves, the range,
+   the hold, the likely faults, a name and plain words for Leena. Only suggestions, shown beside the move. (Today's
+   OpenAI and Anthropic credits are used up; this needs them back.)
+5. **Physio approval.** The physio plays the draft from any angle, adjusts key poses with the sliders, and approves it.
+   Only approved moves reach patients.
+6. **Into the library and protocols.** The approved move and its suggested settings make an exercise template, the
+   rows our generator already writes, ready to add to protocols.
+
+**One honest limit.** A captured exercise can be measured and counted only if it uses a joint angle the app already
+measures and coaches (shoulder flexion and abduction, elbow, knee, side bend, sit to stand, and those added by then).
+Leena can demonstrate anything; counting a new kind of movement still needs its movement file. Making measurement data
+as well is the step after this, and is planned when we get there.
 
 ## What it won't do
 
-- Change her look: that is step 2.
+- Change her look: that is step 2 (a rigged 3D character), which this skeleton will drive.
 - Change how anything is measured or counted: she only demonstrates and mirrors.
 - Slow the phone: about 18 joints of trigonometry a frame is nothing beside the pose tracker.
 
-## Open questions for the owner
+## Decided (the owner, 28 Dec 2026)
 
-1. The move lab (E): build it, or write moves in code for now?
-2. Physio capture (F): worth planning once B-D are in?
-3. The stick figure (`character: "stick"`): keep it, or retire it with B?
+- The stick figure stays, always, as the fall back.
+- Build the move lab and don't hard-code moves; simplify it first, test it, then go on to the new design.
+- Plan physio capture, to the end: demonstrate, capture, AI clean-up, physio approval, library and protocols.
