@@ -101,14 +101,25 @@ describe("calibration step 2: one movement", () => {
 
 describe("calibration step 1: the whole body", () => {
   const pr = { id: "shoulder_abduction_left", side: "left", target: { metric: "leftShoulderAbductionDeg" } } as never;
-  it("on, every exercise needs the head, hips, knees, feet and the other arm", () => {
+  // v0.159.0 (the owner: "arms need head to hips"): an arm exercise needs the head, hips and the other arm; one that uses
+  // the legs still needs the knees and feet.
+  it("on, an arm exercise needs the head, hips and the other arm, not the knees and feet", () => {
     setFullBody(true);
     try {
       const s = positionSetupFor(pr);
-      expect(s.coverage).toBe("full_body");
-      expect(s.spec?.mustSee).toEqual(["head", "hips", "knees", "ankles", "other_arm"]);
+      expect(s.coverage).toBe("upper_body");
+      expect(s.spec?.mustSee).toEqual(["head", "hips", "other_arm"]);
       const noFeet = { personDetected: true, landmarks: { ...frame()!.landmarks, left_ankle: { x: 0.55, y: 0.995, score: 0.9 } } } as never;
-      expect(missingPoints(noFeet, s.spec, "left")).toEqual(["ankles"]);
+      expect(missingPoints(noFeet, s.spec, "left")).toEqual([]);
+    } finally { setFullBody(false); }
+  });
+  it("on, a leg exercise needs the knees and feet as well", () => {
+    setFullBody(true);
+    try {
+      const knee = { id: "knee_extension_left", side: "left", target: { metric: "leftKneeExtensionDeg" } } as never;
+      const s = positionSetupFor(knee);
+      expect(s.coverage).toBe("full_body");
+      expect(s.spec?.mustSee).toEqual(expect.arrayContaining(["head", "hips", "knees", "ankles"]));
       expect(needLine(["ankles"]).say).toMatch(/^I can't see your feet\./);
     } finally { setFullBody(false); }
   });

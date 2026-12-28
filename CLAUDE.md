@@ -3827,3 +3827,33 @@ mismatched. She does not have to speak all the time as it can get annoying."
   library's grouped view (app/admin/page.tsx) only showed the types in `TYPE_ORDER`, and `elbow_flexion` wasn't
   there. It is now (with its label and icon in `EXERCISE_TYPE_META`, and in `ExerciseType`), and any type not in
   `TYPE_ORDER` is shown after it, so a new movement's templates can't be hidden that way again.
+
+## v0.159.0 — arm exercises place on head to hips
+
+- The owner's curl run on 2026-12-28 (A-0CE95CA1): "lots of issues positioning … too finicky especially for right".
+  The Coach Lab's whole-body setting (`CALIBRATION.fullBody`, step 1) asked every exercise for the knees and feet;
+  standing side on they kept slipping out of the picture's bottom, so Right Bicep Curl took 19.5 s to place and lost
+  its placement twice mid-set (20.5 s and 5 s: "I can't see your knees", "…so I can see your feet"), each slip also
+  restarting "Hold still". The owner's choice: arms need head to hips.
+- positionCoach.ts `fullBodyPoints(view, coverage)`: an upper-body exercise (the arm raises, arm out, the curl) needs the
+  head, hips (and the other arm facing the camera); side bends, knee and sit-to-stand exercises keep the knees and
+  feet. `positionSetupFor` keeps such an exercise's coverage `upper_body`; `bodyParts` lists only Head, Hands and Hips
+  for it (useFramingIntelligence passes the coverage); `softBottom` covers every upper-body exercise (the curl's reach
+  is `curl`, so the feet could still stop it once placed).
+- Replayed on the owner's recordings (time to place, before -> after): Right Bicep Curl 19.3 -> 6.0 s; the
+  alternating raise's tries 23.1 -> 7.6, 31.1 -> 18.5, 15.0 -> 6.3 s; no knee or feet issues left on the arm exercises.
+  placementRecordings.test.ts keeps the curl's (skipped without the recording).
+- The turn towards the screen (the owner: patients turn to see it): measured on the same run, the patient stood
+  0.1-0.3 (shoulder span over torso) through both curls, well inside the limits (0.5 to place, about 40° of turn; 0.62
+  once placed, about 50°), so they are unchanged: more turn bends the curl's flat reading. The 3D elbow angle would
+  not mind the turn, but it read 15-20° under the side-on reading at the top of the curl, so it waits for a goniometer
+  check, like the 3D knee.
+- Found by replaying the owner's new recordings: the alternating raise's and the curl's announcements ran 12.6-13.7 s
+  (R7: at most 12 s). Shorter: "Right arm up in front, then left, in turn." (announce.ts) and "Elbow by your side, curl
+  your hand to your shoulder." (elbowFlexion.ts `words.how`; the side is in the name). The checklist now holds every
+  exercise's longest announcement to 11 s at 15 characters a second.
+- startReplay.ts R2 (`slow_start`) counts only the time the patient was placed (A-DEB0A357-0c: placed, then out of the
+  picture for 35 s). startReplay.test.ts: the sweep floor is 75% (was 80%): two of the new checks rightly ended not all
+  set (never settled; hands out of the top). The calibration replay's word filter is `turn on a light` (it caught the
+  simple calibration's own tracking fix line, "…more light in front of you, would help.").
+- calibration.test.ts step 1: the arm exercise needs head, hips and the other arm; a knee exercise the knees and feet.

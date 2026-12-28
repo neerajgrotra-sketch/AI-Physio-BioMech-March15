@@ -405,3 +405,34 @@ describe("v0.155.0: the wrong side, from the way the body points (the run on 202
     expect(assessPosition(at(flip(goodSeatedSide())), KNEE_R, { placed: true }).issue?.id).toBe("wrong_side");
   });
 });
+
+// v0.159.0 (the owner: "arms need head to hips"): the whole-body setting asks an upper-body exercise for the head, hips
+// and arms only; the legs' exercises still need the knees and feet, and the checklist on the camera follows.
+import { bodyParts as bodyParts159, fullBodyPoints as fullBodyPoints159, positionSetupFor as positionSetupFor159, setFullBody as setFullBody159 } from "./positionCoach";
+import { pretendPrescription as pretend159 } from "@/lib/testing/pretendPatient";
+describe("v0.159.0: the whole body, by what the exercise uses", () => {
+  it("upper-body exercises need head and hips (and the other arm facing), the rest knees and feet too", () => {
+    expect(fullBodyPoints159("side", "upper_body")).toEqual(["head", "hips"]);
+    expect(fullBodyPoints159("front", "upper_body")).toEqual(["head", "hips", "other_arm"]);
+    expect(fullBodyPoints159("side", "torso_and_hips")).toContain("ankles");
+  });
+  it("with the setting on, a curl and an arm raise stay upper body; a knee exercise needs the feet", () => {
+    setFullBody159(true);
+    try {
+      for (const slug of ["elbow_flexion_right", "shoulder_flexion_alternating", "shoulder_abduction_left"]) {
+        const s = positionSetupFor159(pretend159(slug));
+        expect(s.coverage).toBe("upper_body");
+        expect(s.spec!.mustSee).not.toContain("ankles");
+        expect(s.spec!.mustSee).not.toContain("knees");
+        expect(s.spec!.mustSee).toContain("hips");
+      }
+      const knee = positionSetupFor159(pretend159("knee_extension_right"));
+      expect(knee.coverage).toBe("full_body");
+      expect(knee.spec!.mustSee).toContain("ankles");
+    } finally { setFullBody159(false); }
+  });
+  it("the checklist on the camera lists no knees or feet for an arm exercise", () => {
+    expect(bodyParts159(null, 0.5, 0.02, true, "upper_body").map((b) => b.label)).toEqual(["Head", "Hands", "Hips"]);
+    expect(bodyParts159(null).map((b) => b.label)).toContain("Feet");
+  });
+});
