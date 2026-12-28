@@ -43,7 +43,7 @@ const Cap = (s: Side) => (s === "left" ? "Left" : s === "right" ? "Right" : "You
 /** One short sentence: how to do it (v0.142.0: trimmed for R7). */
 const HOW: Record<string, (side: Side) => string> = {
   shoulder_flexion: (s) => s === "both" ? "Both arms up in front, as high as is comfortable."
-    : s === "alternating" ? "One arm up in front, then the other, as high as is comfortable." : `${Cap(s)} arm up in front, as high as is comfortable.`,
+    : s === "alternating" ? "Right arm up in front, then left, in turn." : `${Cap(s)} arm up in front, as high as is comfortable.`,
   shoulder_abduction: (s) => s === "both" ? "Both arms out to the sides, to shoulder height." : `${Cap(s)} arm out to the side, to shoulder height.`,
   knee_extension: (s) => s === "both" ? "Sitting, straighten both knees all the way." : `Sitting, straighten your ${s === "left" || s === "right" ? `${s} ` : ""}knee all the way.`,
   standing_side_bend: (s) => s === "alternating" ? "Stand tall, bend to one side, then the other."

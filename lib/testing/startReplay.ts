@@ -471,8 +471,20 @@ export function startCheck(r: StartReplay, frames: { t: number; frame: { landmar
     for (let k = 1; k < c.length; k++) if (/\d[.!?]?\s*$/.test(c[k - 1]) && /^\s*\d/.test(c[k])) f.push({ t: s.t, rule: "number_split", what: `"${c[k - 1].slice(-12)}" | "${c[k].slice(0, 12)}"` });
   }
   // 9. Placed to the reps open within the start's budget.
-  if (r.placedAt !== null && r.openedAt !== null && r.openedAt - r.placedAt > START_BUDGET_MS) {
-    f.push({ t: r.openedAt, rule: "slow_start", what: `placed to reps open ${((r.openedAt - r.placedAt) / 1000).toFixed(1)} s (budget ${START_BUDGET_MS / 1000} s)` });
+  // v0.159.0 (the owner's run on 2026-12-28, A-DEB0A357-0c: placed, then out of the picture for 35 s): only the time
+  // they were placed counts; time spent getting back into place is the patient's, not the start's.
+  if (r.placedAt !== null && r.openedAt !== null) {
+    let unplaced = 0, since: number | null = null;
+    for (const e of ev) {
+      if (e.t < r.placedAt || e.t > r.openedAt) continue;
+      if (e.kind === "unplaced" && since === null) since = e.t;
+      else if (e.kind === "placed" && since !== null) { unplaced += e.t - since; since = null; }
+    }
+    if (since !== null) unplaced += r.openedAt - since;
+    const ms = r.openedAt - r.placedAt - unplaced;
+    if (ms > START_BUDGET_MS) {
+      f.push({ t: r.openedAt, rule: "slow_start", what: `placed to reps open ${(ms / 1000).toFixed(1)} s placed (budget ${START_BUDGET_MS / 1000} s${unplaced ? `; ${(unplaced / 1000).toFixed(1)} s not placed left out` : ""})` });
+    }
   }
   // 10. The announcement is short (docs/SESSION_SPEC.md R7): from its start to its end, as spoken.
   const first = ann[0];

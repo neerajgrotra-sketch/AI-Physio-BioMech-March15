@@ -96,7 +96,8 @@ export const elbowFlexion: MovementDef = {
     position: "Side on to the camera, your arm hanging straight by your side. Standing, or sitting tall.",
     proper: (s) => `${s === "left" || s === "right" ? `${s} ` : ""}elbow flexion`,
     properShort: "elbow flexion",
-    how: (s) => `Elbow by your side, curl your ${s === "left" ? "left" : "right"} hand up to your shoulder.`,
+    // v0.159.0: shorter (the announcement was 12.6 s spoken, over R7's 12 s); the side is in the name.
+    how: () => "Elbow by your side, curl your hand to your shoulder.",
     demo: { first: "Elbow by your side, and curl your hand up towards your shoulder.", repeat: "Like this. Curl it up, elbow by your side.", top: "Squeeze, and hold.", down: "And lower it slowly, all the way down." },
   },
   // The template rows (supabase/migrations/20270105000000_bicep_curl.sql was written from these values).

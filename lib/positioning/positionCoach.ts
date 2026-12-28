@@ -99,7 +99,11 @@ export const CALIBRATION = { fullBody: false };
 export function setFullBody(on: boolean) { CALIBRATION.fullBody = on; }
 /** The points the whole body means: the head, both hips, knees and feet, and the arm not exercising (facing the camera;
  *  side on, the far arm hides behind the body). */
-export function fullBodyPoints(view: string): PointGroup[] {
+export function fullBodyPoints(view: string, coverage: Coverage = "full_body"): PointGroup[] {
+  // v0.159.0 (the owner, after the curl run on 2026-12-28: "arms need head to hips"): an upper-body exercise needs the
+  // head, the hips and the arms, not the knees and feet (side on, standing, they kept slipping out of the picture's
+  // bottom, and every slip lost the placement).
+  if (coverage === "upper_body") return view === "side" ? ["head", "hips"] : ["head", "hips", "other_arm"];
   return view === "side" ? ["head", "hips", "knees", "ankles"] : ["head", "hips", "knees", "ankles", "other_arm"];
 }
 
@@ -112,14 +116,16 @@ export const BODY_PARTS: Array<{ label: string; points: string[] }> = [
   { label: "Knees", points: ["left_knee", "right_knee"] },
   { label: "Feet", points: ["left_ankle", "right_ankle"] },
 ];
-export function bodyParts(frame: { personDetected?: boolean; landmarks?: unknown } | null, minScore = 0.5, edge = 0.02, sideOn = false): Array<{ label: string; seen: boolean }> {
+export function bodyParts(frame: { personDetected?: boolean; landmarks?: unknown } | null, minScore = 0.5, edge = 0.02, sideOn = false, coverage: Coverage = "full_body"): Array<{ label: string; seen: boolean }> {
   const lm = (frame?.personDetected ? frame.landmarks : null) as Record<string, { x: number; y: number; score?: number } | undefined> | null;
   const inside = (k: string) => {
     const p = lm?.[k];
     return !!p && (p.score ?? 0) >= minScore && p.x >= edge && p.x <= 1 - edge && p.y >= edge && p.y <= 1 - edge;
   };
   // v0.152.0: side on, the far limb is hidden: either of a pair is enough (as missingPoints).
-  return BODY_PARTS.map((b) => ({ label: b.label, seen: sideOn && b.points.length === 2 ? b.points.some(inside) : b.points.every(inside) }));
+  // v0.159.0: an upper-body exercise lists only what it needs (head, hands, hips).
+  const parts = coverage === "upper_body" ? BODY_PARTS.filter((b) => b.label !== "Knees" && b.label !== "Feet") : BODY_PARTS;
+  return parts.map((b) => ({ label: b.label, seen: sideOn && b.points.length === 2 ? b.points.some(inside) : b.points.every(inside) }));
 }
 
 export function positionSetupFor(p: ExercisePrescription): PositionSetup {
@@ -128,8 +134,8 @@ export function positionSetupFor(p: ExercisePrescription): PositionSetup {
   // seen, not guessed from the upper body).
   if (CALIBRATION.fullBody) {
     const base = own.spec ?? defaultPositioning();
-    const must = fullBodyPoints(own.view);
-    return { ...own, coverage: "full_body", spec: { ...base, mustSee: POINT_GROUPS.filter((g) => base.mustSee.includes(g) || must.includes(g)) } };
+    const must = fullBodyPoints(own.view, own.coverage);
+    return { ...own, coverage: own.coverage === "upper_body" ? "upper_body" : "full_body", spec: { ...base, mustSee: POINT_GROUPS.filter((g) => base.mustSee.includes(g) || must.includes(g)) } };
   }
   return p.wholeBody ? { ...own, coverage: "full_body" } : own;
 }
@@ -472,7 +478,8 @@ export function assessPosition(
   // rep): room for the arms fully overhead is asked for while placing; once placed, the targets (just above the
   // shoulder) are still in view, so it no longer stops the exercise.
   const softTop = !handsCut && (setup.reach === "stand_up" || ownTop >= M || setup.reach.startsWith("arm"));
-  const softBottom = setup.reach.startsWith("arm") || !!setup.forLater;
+  // v0.159.0: every upper-body exercise (the curl's reach is "curl", so it wasn't here and lost its placement to the feet).
+  const softBottom = setup.reach.startsWith("arm") || setup.coverage === "upper_body" || !!setup.forLater;
   if (topOut) {
     const what = setup.reach.startsWith("arm") ? "your raised arms" : setup.reach === "stand_up" ? "your head when you stand" : "your head";
     return { ok: false, body: null, issue: { ...issue("tilt_up", handsCut ? HANDS_CUT_LINE : `Move back a little, or tilt the camera up, so I can see ${what}.`, "Move back a little, or tilt the camera up.", "tilt_up"), soft: softTop } };

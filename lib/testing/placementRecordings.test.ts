@@ -34,3 +34,20 @@ describe.skipIf(!existsSync(A) || !existsSync(B))("placement keeps watching (run
     expect(again).toBeUndefined();
   });
 });
+
+// v0.159.0 (the owner's curl run on 2026-12-28, A-0CE95CA1: "positioning … too finicky especially for right"): with the
+// whole body asked of every exercise, standing side on the knees and feet kept slipping out of the picture's bottom, and
+// Right Bicep Curl took 19.3 s to place ("I can't see your knees", "…so I can see your feet"). Arm exercises now need
+// head to hips (the owner's choice).
+const CURL = `${DIR}/A-0CE95CA1-1-elbow_flexion_right.json.gz`;
+describe.skipIf(!existsSync(CURL))("arm exercises place on head to hips (run A-0CE95CA1)", () => {
+  it("Right Bicep Curl places within 8 s and never asks for the knees or feet", async () => {
+    const { setFullBody } = await import("@/lib/positioning/positionCoach");
+    setFullBody(true);
+    try {
+      const tl = placementTimeline(loadRecording(CURL), { either: false });
+      expect(tl.find((e) => e.state === "locked")!.t).toBeLessThan(8000);
+      expect(tl.some((e) => e.issue === "need_point" || e.issue === "tilt_down")).toBe(false);
+    } finally { setFullBody(false); }
+  });
+});

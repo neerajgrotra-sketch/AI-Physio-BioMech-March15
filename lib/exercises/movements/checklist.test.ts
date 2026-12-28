@@ -108,6 +108,14 @@ describe("every exercise in the registry", () => {
           expect(row.rom_acceptable_min).toBeLessThanOrEqual(row.rom_norm_degrees);
         });
       }
+      // v0.159.0 (the owner's run on 2026-12-28: the alternating raise and the curl were announced over 12.6 s, over the
+      // session spec's R7): the longest form of the announcement fits in about 11 s at the voice's pace (15 characters a
+      // second), leaving room for the pauses between its sentences.
+      it("its announcement is short (R7: 12 s spoken)", () => {
+        const p = pretendPrescription(slug);
+        const line = announceLine({ slug, name: p.name ?? slug, side: sideOf(slug)!, index: 1, total: 3, repTarget: 10, holdMs: 5000, firstTime: true } as Parameters<typeof announceLine>[0]);
+        expect(line.length / 15, line).toBeLessThanOrEqual(11);
+      });
       it(`its movement file names it (${m.movement})`, () => expect(Object.values(m.slugs)).toContain(slug));
     });
   }
