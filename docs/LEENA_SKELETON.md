@@ -67,7 +67,7 @@ CLAUDE.md); remaking the six figures added hip position, planted feet, a floor a
   that makes a move and plays it back. Then the real test: remake today's six figures in it. Anything awkward to do in
   the lab is fixed in the lab, and only then does the work move on.
 
-**C. Draw from moves (a PATCH version).**
+**C. Draw from moves (a PATCH version).** Done in v0.161.1 (see CLAUDE.md): the side bend's spine now curves.
 - The six figures, remade in B, are drawn through the skeleton in both looks; today's drawing stays behind the switch.
 - A side-by-side picture sheet (old and new: every figure at 0, 35 and 90 degrees, seated and standing, both looks, at
   rest, half way and at the target) for the owner; the pictures stay in the scratchpad, out of the repo.
