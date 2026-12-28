@@ -3871,3 +3871,22 @@ mismatched. She does not have to speak all the time as it can get annoying."
   together."). A version facing the camera, where both arms are seen, waits for the 3D elbow angle's goniometer check.
 - The template was the generator's first new one: supabase/migrations/20270106000000_bicep_curl_both.sql (the right and
   left rows are already there and are skipped). Pretend patient: poses.ts `curlBoth`. bilateralCurl.test.ts.
+
+## v0.161.0 — The move lab (Leena's skeleton, PR B)
+
+- docs/LEENA_SKELETON.md step B. The owner, 28 Dec 2026: build the move lab and don't hard-code moves; keep it simple,
+  test it, then go on; the stick figure stays as the fall back. Coach Lab now ends with the Move lab
+  (components/admin/MoveLab.tsx): the stick figure turned with a slider, a slider per joint held inside `LIMITS`, key
+  poses on a timeline (add, delete, time), Play (loops), Mirror / Copy right to left / Reset, Save (download and the
+  JSON box) and Load (box or file). The draft is kept in the browser (`rehably.moveLab.draft`). Nothing in sessions
+  changes yet.
+- lib/pose/moves.ts (pure): `Move` (JSON: `v`, `name`, `posture`, `keys` `{ at, pose }`, `plant`), `ANGLES` (the
+  sliders), `poseAt` (eased, looped), key editing, `toJSON` / `fromJSON` (clamped, unknown fields dropped).
+- Remaking today's six figures in the lab (scripts/remake-figures.cjs drives its page) found two gaps, now in the lab:
+  where the hips are (`pelvis` sliders) and "Feet stay planted" (`plant`, skeleton.ts `plantLegs`: two-bone inverse
+  kinematics from the side) for sit to stand; and a floor under the first key's feet with a chair for seated moves
+  (stickFigure `chair`). The six moves are in lib/pose/library/*.json (library.test.ts).
+- Browser check: `node scripts/move-lab-check.cjs` against `next dev -p 3123` (page `/dev/move-lab`, not served in
+  production; Coach Lab needs a signed-in physio).
+- Known for C: the trunk tilts rigidly from the hips (today's drawing curves the spine in a side bend); side-to-side
+  hip shifts slide the feet (planting is front-to-back only).

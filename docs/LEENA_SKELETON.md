@@ -57,7 +57,9 @@ curves the spine in a side bend, which C compares.
   abduction 90 puts it out to the side; elbow flexion 90 bends the forearm forward; knee flexion folds the shin back;
   limits clamp; the left side mirrors the right.
 
-**B. The move lab, version 1: the simplest thing that makes a move.** A Coach Lab page.
+**B. The move lab, version 1: the simplest thing that makes a move.** A Coach Lab page. Done in v0.161.0 (see
+CLAUDE.md); remaking the six figures added hip position, planted feet, a floor and a chair; they are in
+`lib/pose/library/`.
 - The stick figure, turned with a slider (facing to side on), seated or standing.
 - A slider for each joint angle, held inside `LIMITS`; a timeline of key poses (add, move, delete), Play and loop.
 - Save and load a move as JSON. Nothing else: no capture, no AI, no new looks.

@@ -162,3 +162,20 @@ describe("the stick figure", () => {
     expect(project({ x: -0.36, y: 0.55, z: 0 }, v).depth).toBeGreaterThan(project({ x: 0.36, y: 0.55, z: 0 }, v).depth);
   });
 });
+
+describe("planted feet (plantLegs)", () => {
+  it("puts each ankle where asked, the knee bending forward", async () => {
+    const { plantLegs } = await import("./skeleton");
+    const anchors = pointsOf(SEATED).ankle;
+    for (const pelvis of [{ y: 0, z: 0 }, { y: -0.3, z: 0.4 }, { y: -0.6, z: 0.7 }]) {
+      const b = pointsOf(plantLegs({ ...SEATED, pelvis }, anchors));
+      for (const k of ["r", "l"] as const) {
+        expect(b.ankle[k].y).toBeCloseTo(anchors[k].y, 6); expect(b.ankle[k].z).toBeCloseTo(anchors[k].z, 6);
+        expect(b.knee[k].z).toBeGreaterThan(Math.min(b.hip[k].z, b.ankle[k].z) - 1e-9);
+      }
+    }
+    // Seated, it gives back hips and knees at 90.
+    const s = plantLegs(SEATED, anchors);
+    expect(s.r!.hipFlex).toBeCloseTo(90, 6); expect(s.r!.kneeFlex).toBeCloseTo(90, 6);
+  });
+});

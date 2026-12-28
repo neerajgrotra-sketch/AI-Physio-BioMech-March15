@@ -34,6 +34,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import CoachScoreboard from "@/components/admin/CoachScoreboard";
 import { CoachingSpecPanel } from "@/components/admin/library/CoachingSpecPanel";
 import CoachPreview from "@/components/admin/CoachPreview";
+import MoveLab from "@/components/admin/MoveLab";
 import type { TemplateRow } from "@/components/admin/library/TemplatesView";
 import { specStatusOf, specsByKey, type SpecRow } from "@/lib/coach/specStatus";
 import { ExerciseTemplate, CoachingStrings } from "@/lib/supabase/types";
@@ -2492,6 +2493,8 @@ function CoachLabTab({ showToast }: { showToast: (msg: string, ok?: boolean) => 
           ))}
         </div>
       </div>
+      {/* v0.161.0: the move lab (docs/LEENA_SKELETON.md, PR B). */}
+      <MoveLab />
     </div>
   );
 }

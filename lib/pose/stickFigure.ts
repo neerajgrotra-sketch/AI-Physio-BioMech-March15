@@ -45,7 +45,9 @@ export function bones(b: BodyPoints): { a: P3; b: P3; side: "r" | "l" | "c" }[] 
   return out;
 }
 
-export type StickStyle = { color: string; highlight?: string; highlightSide?: "r" | "l" | "both"; width?: number };
+export type StickStyle = { color: string; highlight?: string; highlightSide?: "r" | "l" | "both"; width?: number;
+  /** A plain chair under a seated figure: the seat's height and the floor's (torso-length y), drawn behind her. */
+  chair?: { seatY: number; floorY: number; color: string } };
 
 /** Draws the figure. Bones of `highlightSide` (the moving side) use `highlight`. */
 export function drawStick(ctx: CanvasRenderingContext2D, b: BodyPoints, v: StickView, st: StickStyle): void {
@@ -63,6 +65,21 @@ export function drawStick(ctx: CanvasRenderingContext2D, b: BodyPoints, v: Stick
       },
     };
   });
+  if (st.chair) {
+    // Seat corners (x across, z front to back), legs to the floor, and a back.
+    const { seatY, floorY, color } = st.chair;
+    const c: P3[] = [[-0.35, 0.6], [0.35, 0.6], [0.35, -0.15], [-0.35, -0.15]].map(([x, z]) => ({ x, y: seatY, z }));
+    const lines: [P3, P3][] = [];
+    for (let i = 0; i < 4; i++) lines.push([c[i], c[(i + 1) % 4]], [c[i], { ...c[i], y: floorY }]);
+    lines.push([c[2], { ...c[2], y: seatY - 0.9 }], [c[3], { ...c[3], y: seatY - 0.9 }], [{ ...c[2], y: seatY - 0.9 }, { ...c[3], y: seatY - 0.9 }]);
+    for (const [a, b2] of lines) {
+      const pa = project(a, v), pb = project(b2, v);
+      items.push({ depth: Math.min(pa.depth, pb.depth) - 0.3, draw: () => {
+        ctx.strokeStyle = color; ctx.lineWidth = Math.max(1.5, w * 0.45); ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+      } });
+    }
+  }
   // The head: a circle, with a dot toward the way the face looks.
   const h = project(b.head, v), n = project(b.nose, v), r = v.scale * 0.17;
   items.push({ depth: h.depth, draw: () => {

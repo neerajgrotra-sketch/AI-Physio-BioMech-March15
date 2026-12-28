@@ -50,6 +50,8 @@ export const LIMITS = {
   shoulderFlex: [-50, 175], shoulderAbd: [-40, 175], shoulderER: [-70, 90], elbowFlex: [0, 145],
   hipFlex: [-25, 120], hipAbd: [-25, 45], kneeFlex: [0, 135],
   lean: [-25, 90], side: [-35, 35], turn: [-45, 45], nod: [-45, 55], neckTurn: [-70, 70],
+  // The pelvis's place, in torso lengths (not degrees): enough to stand up from a chair, shift for a side bend.
+  pelvisX: [-0.4, 0.4], pelvisY: [-0.9, 0.4], pelvisZ: [-0.4, 0.9],
 } as const satisfies Record<string, readonly [number, number]>;
 
 /** Bone lengths and rest places, in torso lengths (today's drawing: lib/pose/exampleCard.ts). */
@@ -87,7 +89,7 @@ export function clampPose(p: Pose): Required<Pose> & { r: SideAngles; l: SideAng
     r: side(p.r), l: side(p.l),
     trunk: { lean: clamp(p.trunk?.lean ?? 0, LIMITS.lean), side: clamp(p.trunk?.side ?? 0, LIMITS.side), turn: clamp(p.trunk?.turn ?? 0, LIMITS.turn) },
     neck: { nod: clamp(p.neck?.nod ?? 0, LIMITS.nod), turn: clamp(p.neck?.turn ?? 0, LIMITS.neckTurn) },
-    pelvis: { x: p.pelvis?.x ?? 0, y: p.pelvis?.y ?? 0, z: p.pelvis?.z ?? 0 },
+    pelvis: { x: clamp(p.pelvis?.x ?? 0, LIMITS.pelvisX), y: clamp(p.pelvis?.y ?? 0, LIMITS.pelvisY), z: clamp(p.pelvis?.z ?? 0, LIMITS.pelvisZ) },
   };
 }
 
@@ -133,6 +135,24 @@ export function pointsOf(pose: Pose): BodyPoints {
     const knee = add(hip, mul(leg.u, B.thigh));
     const ankle = add(knee, mul(shin, B.shin));
     out.hip[k] = hip; out.knee[k] = knee; out.ankle[k] = ankle; out.toe[k] = add(ankle, mul(footDir, B.foot));
+  }
+  return out;
+}
+
+/** v0.161.0 (the move lab: sit to stand): the hip and knee bends that put each ankle at `ankles` (seen from the side;
+ *  inverse kinematics for two bones), so the feet stay planted while the hips move. Out of reach, the leg straightens
+ *  toward it. The knee bends forward of the hip-to-ankle line, as knees do. */
+export function plantLegs(pose: Pose, ankles: { r: P3; l: P3 }): Pose {
+  const p = clampPose(pose), B = BONES, out: Pose = { ...pose };
+  for (const k of ["r", "l"] as const) {
+    const hy = B.hipY + (p.pelvis.y ?? 0), hz = p.pelvis.z ?? 0;
+    const dy = ankles[k].y - hy, dz = ankles[k].z - hz;
+    const D = Math.max(0.05, Math.min(B.thigh + B.shin - 1e-6, Math.hypot(dy, dz)));
+    const inner = Math.acos(Math.max(-1, Math.min(1, (B.thigh ** 2 + B.shin ** 2 - D * D) / (2 * B.thigh * B.shin))));
+    const alpha = Math.acos(Math.max(-1, Math.min(1, (B.thigh ** 2 + D * D - B.shin ** 2) / (2 * B.thigh * D))));
+    const phi = Math.atan2(dz, dy);
+    const deg = (r: number) => (r * 180) / Math.PI;
+    out[k] = { ...(pose[k] ?? {}), hipFlex: clamp(deg(phi + alpha), LIMITS.hipFlex), kneeFlex: clamp(180 - deg(inner), LIMITS.kneeFlex), hipAbd: 0 };
   }
   return out;
 }

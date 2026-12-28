@@ -1,0 +1,59 @@
+{
+ "v": 1,
+ "name": "Side bend to the right",
+ "posture": "standing",
+ "keys": [
+  {
+   "at": 0,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 2000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4,
+     "shoulderAbd": 175
+    },
+    "trunk": {
+     "side": 20
+    }
+   }
+  },
+  {
+   "at": 4000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4,
+     "shoulderAbd": 175
+    },
+    "trunk": {
+     "side": 20
+    }
+   }
+  },
+  {
+   "at": 6000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  }
+ ]
+}

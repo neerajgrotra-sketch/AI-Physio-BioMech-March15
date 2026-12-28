@@ -1,0 +1,128 @@
+{
+ "v": 1,
+ "name": "Sit to stand",
+ "posture": "seated",
+ "plant": true,
+ "keys": [
+  {
+   "at": 0,
+   "pose": {
+    "r": {
+     "shoulderFlex": 25,
+     "elbowFlex": 65,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    },
+    "l": {
+     "shoulderFlex": 25,
+     "elbowFlex": 65,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    }
+   }
+  },
+  {
+   "at": 1000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 20,
+     "elbowFlex": 20,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    },
+    "l": {
+     "shoulderFlex": 20,
+     "elbowFlex": 20,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    },
+    "trunk": {
+     "lean": 35
+    },
+    "pelvis": {
+     "y": -0.2,
+     "z": 0.45
+    }
+   }
+  },
+  {
+   "at": 2000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 12,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    },
+    "l": {
+     "shoulderFlex": 12,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    },
+    "pelvis": {
+     "y": -0.75,
+     "z": 0.75
+    }
+   }
+  },
+  {
+   "at": 3500,
+   "pose": {
+    "r": {
+     "shoulderFlex": 12,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    },
+    "l": {
+     "shoulderFlex": 12,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    },
+    "pelvis": {
+     "y": -0.75,
+     "z": 0.75
+    }
+   }
+  },
+  {
+   "at": 4500,
+   "pose": {
+    "r": {
+     "shoulderFlex": 20,
+     "elbowFlex": 20,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    },
+    "l": {
+     "shoulderFlex": 20,
+     "elbowFlex": 20,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    },
+    "trunk": {
+     "lean": 35
+    },
+    "pelvis": {
+     "y": -0.2,
+     "z": 0.45
+    }
+   }
+  },
+  {
+   "at": 5500,
+   "pose": {
+    "r": {
+     "shoulderFlex": 25,
+     "elbowFlex": 65,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    },
+    "l": {
+     "shoulderFlex": 25,
+     "elbowFlex": 65,
+     "hipFlex": 90,
+     "kneeFlex": 90
+    }
+   }
+  }
+ ]
+}
