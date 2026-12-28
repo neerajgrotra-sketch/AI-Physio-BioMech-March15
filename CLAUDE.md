@@ -3906,3 +3906,15 @@ mismatched. She does not have to speak all the time as it can get annoying."
   the torso is drawn through it). The side bend's arms and sit to stand's half-way hips were corrected in the lab
   (scripts/remake-figures.cjs). Left as they are: no sideways hip shift in a standing side bend, and seated, the bend-side
   hand hangs beside the chair instead of resting on the lap; the seated knee extension's foot points up with the shin.
+
+## v0.161.2 — Leena's own gestures from moves (Leena's skeleton, PR D)
+
+- docs/LEENA_SKELETON.md step D. Leena's wave (and the "no, no" wag, the same move mirrored onto the other arm), her
+  point toward the camera picture, the cheer (claps, then arms up) and her talking hands are moves made in the move lab
+  (lib/pose/library/gesture-*.json, made by scripts/remake-figures.cjs). Their timing stays in lib/coach/leena.ts;
+  lib/pose/gesturePose.ts says which keys each timing value blends between (`GESTURES`) and keeps the old order of which
+  gesture wins. The head shake, the cheer's hop and the chair sliding in stay in the drawing.
+- Behind the same Coach Lab switch (`guideFromMoves`). Her avatar (CoachAvatar, LeenaCanvas) now follows it too, through
+  `setGuideFromMoves` beside `setCoach` in SessionRunner (leena.ts `GUIDE_FROM_MOVES`).
+- Compared old and new on `/dev/figure-sheet?gestures=1&yaw=0|35`: they match. The forearm comes up slightly later at
+  the start of a wave, and seated with nothing to do her hands rest on her lap (the seated rest pose).

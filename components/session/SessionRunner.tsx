@@ -144,7 +144,7 @@ import { repeatFact } from "@/lib/session/repeats";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
-import { COACH, COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor, setCoach } from "@/lib/coach/leena";
+import { COACH, COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor, setCoach, setGuideFromMoves } from "@/lib/coach/leena";
 import { Nudger } from "@/lib/coach/nudge";
 import { applyTuning } from "@/lib/coach/tuning";
 import { demoHeldByMovement } from "@/lib/coaching/demoHold";
@@ -745,6 +745,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const coachRef = useRef(coach);
   // v0.109.0: Leena or Shawn, set before anything is drawn or said (the name, the figure, the voice).
   setCoach(coach.coach);
+  setGuideFromMoves(coach.guideFromMoves);
   setVoiceGender(COACH.gender);
   coachRef.current = coach;
   // v0.130.0: the Coach Lab's "How Leena coaches" numbers, read live by the coaching modules (lib/coach/tuning.ts).

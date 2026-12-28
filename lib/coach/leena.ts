@@ -23,6 +23,9 @@ export const COACHES: Record<CoachId, CoachPerson> = {
 };
 export let COACH: CoachPerson = COACHES.leena;
 export let COACH_NAME = COACH.name;
+/** v0.162.0: Leena drawn from moves (Coach Lab "Draw the guide from moves"), set with the coach for her avatar. */
+export let GUIDE_FROM_MOVES = true;
+export function setGuideFromMoves(on: boolean): void { GUIDE_FROM_MOVES = on; }
 /** Sets the session's coach (unknown ids are Leena). */
 export function setCoach(id: string | null | undefined): CoachPerson {
   COACH = COACHES[id as CoachId] ?? COACHES.leena;

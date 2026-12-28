@@ -1,0 +1,57 @@
+{
+ "v": 1,
+ "name": "Point at the picture",
+ "posture": "standing",
+ "keys": [
+  {
+   "at": 0,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 400,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 88,
+     "shoulderER": 90,
+     "elbowFlex": 10
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 2200,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 88,
+     "shoulderER": 90,
+     "elbowFlex": 10
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 2600,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  }
+ ]
+}

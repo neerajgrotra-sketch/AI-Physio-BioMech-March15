@@ -15,6 +15,7 @@ const L = {
   rFlex: "Right arm: Shoulder forward (−back)", rAbd: "Right arm: Shoulder out (−across)", rElbow: "Right arm: Elbow bend",
   lFlex: "Left arm: Shoulder forward (−back)", lAbd: "Left arm: Shoulder out (−across)", lElbow: "Left arm: Elbow bend",
   rKnee: "Right leg: Knee bend", lean: "Trunk and head: Trunk lean forward", side: "Trunk and head: Side bend (right +)",
+  rER: "Right arm: Rotation out (−in)", lER: "Left arm: Rotation out (−in)",
   hipsY: "Hips (whole body): Hips up (−) / down (+)", hipsZ: "Hips (whole body): Hips forward (+) / back (−)", hipsX: "Hips (whole body): Hips to the right (+)",
 };
 const MOVES = [
@@ -34,6 +35,20 @@ const MOVES = [
     [2.0, { [L.side]: 20, [L.lAbd]: 175, [L.lElbow]: 25, [L.rAbd]: 30 }], [4.0, {}], [6.0, {}, true]] },
   { file: "bicep-curl", name: "Bicep curl", posture: "standing", keys: [
     [1.5, { [L.rElbow]: 130 }], [3.5, {}], [5.0, {}, true]] },
+  // Leena's own gestures (PR D). lib/pose/gesturePose.ts says which keys each gesture's timing blends between.
+  { file: "gesture-wave", name: "Wave", posture: "standing", keys: [
+    [0.5, { [L.rAbd]: 105, [L.rFlex]: 10, [L.rER]: 90, [L.rElbow]: 43 }], [1.0, { [L.rElbow]: 87 }], [1.5, { [L.rElbow]: 43 }], [2.2, {}, true]] },
+  { file: "gesture-point", name: "Point at the picture", posture: "standing", keys: [
+    [0.4, { [L.rAbd]: 88, [L.rFlex]: 10, [L.rER]: 90, [L.rElbow]: 10 }], [2.2, {}], [2.6, {}, true]] },
+  { file: "gesture-cheer", name: "Cheer: clap, then arms up", posture: "standing", keys: [
+    [0.4, { [L.rFlex]: 37, [L.rAbd]: 12, [L.rElbow]: 100, [L.rER]: -15, [L.lFlex]: 37, [L.lAbd]: 12, [L.lElbow]: 100, [L.lER]: -15 }],
+    [0.8, { [L.rER]: -50, [L.lER]: -50 }],
+    [1.6, { [L.rFlex]: 0, [L.rAbd]: 150, [L.rElbow]: 0, [L.rER]: 0, [L.lFlex]: 0, [L.lAbd]: 150, [L.lElbow]: 0, [L.lER]: 0 }],
+    [2.6, {}, true]] },
+  { file: "gesture-talk", name: "Talking hands", posture: "standing", keys: [
+    [1.0, { [L.rFlex]: 15, [L.rAbd]: 9, [L.rElbow]: 90, [L.rER]: 13, [L.lFlex]: 15, [L.lAbd]: 9, [L.lElbow]: 90, [L.lER]: 13 }],
+    [2.0, { [L.rFlex]: 29, [L.rElbow]: 126, [L.rER]: 37, [L.lFlex]: 29, [L.lElbow]: 126, [L.lER]: 37 }],
+    [3.0, {}, true]] },
 ];
 
 (async () => {

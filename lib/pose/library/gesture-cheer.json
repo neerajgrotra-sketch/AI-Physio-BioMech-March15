@@ -1,0 +1,74 @@
+{
+ "v": 1,
+ "name": "Cheer: clap, then arms up",
+ "posture": "standing",
+ "keys": [
+  {
+   "at": 0,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 400,
+   "pose": {
+    "r": {
+     "shoulderFlex": 37,
+     "shoulderAbd": 12,
+     "shoulderER": -15,
+     "elbowFlex": 100
+    },
+    "l": {
+     "shoulderFlex": 37,
+     "shoulderAbd": 12,
+     "shoulderER": -15,
+     "elbowFlex": 100
+    }
+   }
+  },
+  {
+   "at": 800,
+   "pose": {
+    "r": {
+     "shoulderFlex": 37,
+     "shoulderAbd": 12,
+     "shoulderER": -50,
+     "elbowFlex": 100
+    },
+    "l": {
+     "shoulderFlex": 37,
+     "shoulderAbd": 12,
+     "shoulderER": -50,
+     "elbowFlex": 100
+    }
+   }
+  },
+  {
+   "at": 1600,
+   "pose": {
+    "r": {
+     "shoulderAbd": 150
+    },
+    "l": {
+     "shoulderAbd": 150
+    }
+   }
+  },
+  {
+   "at": 2600,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  }
+ ]
+}

@@ -15,8 +15,9 @@
 // ============================================================
 
 import type { Figure } from "@/lib/exercises/movements/guide";
-import { SEATED, STANDING, pointsOf } from "./skeleton";
+import { pointsOf } from "./skeleton";
 import { figurePose } from "./figurePose";
+import { gesturePose } from "./gesturePose";
 
 export type ExampleCardParams = {
   ctx: CanvasRenderingContext2D;
@@ -169,10 +170,11 @@ export function drawExampleCard(p: ExampleCardParams): void {
     };
   };
   // v0.161.1: from the skeleton when `fromMoves`. While Leena gestures (talking, waving, cheering, the chair) her body
-  // rests, seated or standing; otherwise it takes the figure's pose for its number.
+  // rests, seated or standing, and her arms take the gesture's move (v0.162.0, gesturePose); otherwise it takes the
+  // figure's pose for its number.
   const gesturing = !!(p.wave || p.cheer || p.gesture || p.point !== undefined || p.headShake || p.chairIn !== undefined);
   const skel = p.fromMoves
-    ? pointsOf(gesturing ? (seated ? SEATED : STANDING)
+    ? pointsOf(gesturing ? gesturePose({ seated, wave: p.wave, waveArm: p.waveArm, point: p.point, headShake: p.headShake, cheer: p.cheer, gesture: p.gesture })
       : figurePose({ movement: p.movement ?? "forward", armDeg, armDegLeft: p.armDegLeft, targetDeg, side, seated }))
     : null;
   const sh = skel ? { r: skel.sh.r, l: skel.sh.l } : bendMove
@@ -278,7 +280,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
     return { k, el, wr, moving: false };
   };
   const arms = (["r", "l"] as const).map((k) =>
-    skel && !gesturing ? { k, el: skel.el[k], wr: skel.wr[k], moving: bendMove ? k === bendTop : moving(k) }
+    skel ? { k, el: skel.el[k], wr: skel.wr[k], moving: gesturing ? false : bendMove ? k === bendTop : moving(k) }
     : p.cheer ? cheerArm(k)
     // Leena as the coach (point given, even 0): no "moving" arm to outline, the right arm points or rests.
     : p.point !== undefined && !p.wave && k === "r" && (p.point > 0.02 || !p.gesture) ? pointArm(k)
