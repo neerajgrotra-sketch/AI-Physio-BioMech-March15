@@ -48,7 +48,10 @@ and would be moved by this same skeleton. Not built yet.
 
 ## The order (the owner, 28 Dec: build the move lab first, keep it simple, test it, then the new design)
 
-**A. The skeleton, with no visible change.**
+**A. The skeleton, with no visible change.** Done: `lib/pose/skeleton.ts` (`Pose`, `LIMITS`, `BONES`, `pointsOf`,
+`clampPose`, `mirrorPose`, `STANDING`, `SEATED`), `lib/pose/stickFigure.ts` (`drawStick`, `project`, `bones`), and
+`skeleton.test.ts`. Not yet drawn anywhere in the app. The trunk turns rigidly about the hips for now; today's drawing
+curves the spine in a side bend, which C compares.
 - `skeleton.ts`: joints, bone lengths, `LIMITS`, `pointsOf`, and the stick figure drawn from it.
 - Tests: standing tall gives today's resting points; shoulder flexion 90 puts the wrist level with the shoulder, in front;
   abduction 90 puts it out to the side; elbow flexion 90 bends the forearm forward; knee flexion folds the shin back;
