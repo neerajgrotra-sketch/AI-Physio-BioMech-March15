@@ -31,6 +31,7 @@ const side = (k: "r" | "l", name: string): AngleDef[] => [
   { path: `${k}.elbowFlex`, group: `${name} arm`, label: "Elbow bend", min: LIMITS.elbowFlex[0], max: LIMITS.elbowFlex[1] },
   { path: `${k}.hipFlex`, group: `${name} leg`, label: "Hip forward (−back)", min: LIMITS.hipFlex[0], max: LIMITS.hipFlex[1] },
   { path: `${k}.hipAbd`, group: `${name} leg`, label: "Hip out (−across)", min: LIMITS.hipAbd[0], max: LIMITS.hipAbd[1] },
+  { path: `${k}.hipER`, group: `${name} leg`, label: "Hip rotation out (−in)", min: LIMITS.hipER[0], max: LIMITS.hipER[1] },
   { path: `${k}.kneeFlex`, group: `${name} leg`, label: "Knee bend", min: LIMITS.kneeFlex[0], max: LIMITS.kneeFlex[1] },
 ];
 

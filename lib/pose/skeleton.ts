@@ -28,6 +28,9 @@ export type SideAngles = {
   hipFlex: number;
   /** Leg out to the side (abduction); negative across. */
   hipAbd: number;
+  /** v0.165.0: turning the thigh out (external rotation); negative in (internal). Seen when the knee is bent: turned
+   *  out takes the foot in toward the other leg, turned in takes it out. */
+  hipER: number;
   /** Knee bend, 0 straight. */
   kneeFlex: number;
 };
@@ -43,12 +46,12 @@ export type Pose = {
   pelvis?: Partial<P3>;
 };
 
-export const SIDE_JOINTS = ["shoulderFlex", "shoulderAbd", "shoulderER", "elbowFlex", "hipFlex", "hipAbd", "kneeFlex"] as const;
+export const SIDE_JOINTS = ["shoulderFlex", "shoulderAbd", "shoulderER", "elbowFlex", "hipFlex", "hipAbd", "hipER", "kneeFlex"] as const;
 
 /** Normal adult range, degrees [min, max] (about the ranges physios record; a little inside them, to be safe). */
 export const LIMITS = {
   shoulderFlex: [-50, 175], shoulderAbd: [-40, 175], shoulderER: [-70, 90], elbowFlex: [0, 145],
-  hipFlex: [-25, 120], hipAbd: [-25, 45], kneeFlex: [0, 135],
+  hipFlex: [-25, 120], hipAbd: [-25, 45], hipER: [-35, 45], kneeFlex: [0, 135],
   lean: [-25, 90], side: [-35, 35], turn: [-45, 45], nod: [-45, 55], neckTurn: [-70, 70],
   // The pelvis's place, in torso lengths (not degrees): enough to stand up from a chair, shift for a side bend.
   pelvisX: [-0.4, 0.4], pelvisY: [-0.9, 0.4], pelvisZ: [-0.4, 0.9],
@@ -161,8 +164,10 @@ export function pointsOf(pose: Pose): BodyPoints {
     const hip = add(pel, { x: s * B.hipHalf, y: 0, z: 0 });
     const leg = limb(a.hipFlex, a.hipAbd, s);
     const kf = rad(a.kneeFlex);
-    const shin = add(mul(leg.u, Math.cos(kf)), mul(leg.n, -Math.sin(kf)));
-    const footDir = add(mul(leg.n, Math.cos(kf)), mul(leg.u, Math.sin(kf)));
+    // v0.165.0: rotation turns the knee's bend (and the foot) about the thigh, as the shoulder's does the elbow's.
+    const ln = about(leg.n, leg.u, rad(s * a.hipER));
+    const shin = add(mul(leg.u, Math.cos(kf)), mul(ln, -Math.sin(kf)));
+    const footDir = add(mul(ln, Math.cos(kf)), mul(leg.u, Math.sin(kf)));
     const knee = add(hip, mul(leg.u, B.thigh));
     const ankle = add(knee, mul(shin, B.shin));
     out.hip[k] = hip; out.knee[k] = knee; out.ankle[k] = ankle; out.toe[k] = add(ankle, mul(footDir, B.foot));

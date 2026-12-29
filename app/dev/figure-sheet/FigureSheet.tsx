@@ -4,6 +4,37 @@ import { drawExampleCard } from "@/lib/pose/exampleCard";
 import type { Figure } from "@/lib/exercises/movements/guide";
 import { CHEER_MS, NO_MS, POINT_MS, WAVE_MS, cheerAt, gestureAt, noAt, pointAt, waveAt } from "@/lib/coach/leena";
 import type { ExampleCardParams } from "@/lib/pose/exampleCard";
+import { poseAt, type Move } from "@/lib/pose/moves";
+import crossKnee from "@/lib/pose/library/cross-knee-raise.json";
+
+// v0.165.0: library moves shown on their own (?move=cross-knee-raise), through time, from three sides.
+const MOVES_SHOWN: Record<string, Move> = { "cross-knee-raise": crossKnee as unknown as Move };
+function MoveCell({ move, ms, yaw }: { move: Move; ms: number; yaw: number }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const c = ref.current; const ctx = c?.getContext("2d"); if (!c || !ctx) return;
+    ctx.fillStyle = "#141A2E"; ctx.fillRect(0, 0, c.width, c.height);
+    drawExampleCard({ ctx, W: c.width, H: c.height, full: true, armDeg: 0, targetDeg: 180, seated: false, side: "right", yawDeg: yaw,
+      caption: "", title: "", rgb: { r: 96, g: 190, b: 250 }, character: "woman", pose: poseAt(move, ms, false) });
+  }, [move, ms, yaw]);
+  return <canvas ref={ref} width={150} height={165} style={{ display: "block", border: "2px solid #3DDC97", borderRadius: 4 }} />;
+}
+function MoveSheet({ name }: { name: string }) {
+  const move = MOVES_SHOWN[name];
+  if (!move) return <main style={{ color: "#fff" }}>No move called {name}</main>;
+  const end = move.keys[move.keys.length - 1].at;
+  const times = [0, 0.18, 0.38, 0.5, 0.72, 0.85].map((k) => Math.round(k * end));
+  return (
+    <main data-testid="sheet" style={{ background: "#0f1420", color: "#fff", fontFamily: "sans-serif", padding: 12, width: "max-content" }}>
+      <div style={{ fontSize: 14, marginBottom: 8 }}>{(move as { name?: string }).name} through time; facing, three-quarter, side on.</div>
+      {[0, 35, 90].map((yaw) => (
+        <div key={yaw} style={{ display: "flex", gap: 4, marginBottom: 6 }}>
+          {times.map((ms) => <MoveCell key={ms} move={move} ms={ms} yaw={yaw} />)}
+        </div>
+      ))}
+    </main>
+  );
+}
 
 // ?gestures=1: Leena's own gestures (PR D) at moments through each, facing and three-quarter.
 type G = { label: string; seated?: boolean; at: (k: number) => Partial<ExampleCardParams> };
@@ -86,6 +117,8 @@ export default function FigureSheet() {
   const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("yaw") : null;
   const YAWS = q !== null ? [Number(q)] : ALL_YAWS;
   if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("gestures")) return <Gestures yaw={YAWS[0]} />;
+  const moveQ = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("move") : null;
+  if (moveQ) return <MoveSheet name={moveQ} />;
   // ?only=bend shows one figure's rows.
   const only = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("only") : null;
   return (

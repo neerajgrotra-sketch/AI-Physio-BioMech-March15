@@ -17,6 +17,7 @@ const L = {
   rKnee: "Right leg: Knee bend", rHip: "Right leg: Hip forward (−back)", lean: "Trunk and head: Trunk lean forward", side: "Trunk and head: Side bend (right +)",
   rER: "Right arm: Rotation out (−in)", lER: "Left arm: Rotation out (−in)",
   rLegOut: "Right leg: Hip out (−across)", lLegOut: "Left leg: Hip out (−across)",
+  rHipER: "Right leg: Hip rotation out (−in)", turn: "Trunk and head: Trunk turn (right +)", lFlex2: "Left arm: Shoulder forward (−back)",
   hipsY: "Hips (whole body): Hips up (−) / down (+)", hipsZ: "Hips (whole body): Hips forward (+) / back (−)", hipsX: "Hips (whole body): Hips to the right (+)",
 };
 const MOVES = [
@@ -41,6 +42,15 @@ const MOVES = [
   // E: the standing knee raise (v0.162.0): the thigh up to level, the knee bent under it, the arms by the sides.
   { file: "knee-raise", name: "Knee raise", posture: "standing", keys: [
     [1.5, { [L.rHip]: 90, [L.rKnee]: 90, [L.rAbd]: 12, [L.lAbd]: 12 }], [3.5, {}], [5.0, {}, true]] },
+  // v0.165.0 (the owner's picture): the standing cross-body knee raise, hands behind the head: the hands up first, then
+  // the right knee up and across (the hip turned out a little so the foot hangs by the other knee), the trunk turning and
+  // crunching toward it; the knee down, then the arms.
+  { file: "cross-knee-raise", name: "Cross-body knee raise, hands behind the head", posture: "standing", keys: [
+    [1.0, { [L.rAbd]: 125, [L.rER]: 90, [L.rElbow]: 140, [L.rFlex]: 10, [L.lAbd]: 125, [L.lER]: 90, [L.lElbow]: 140, [L.lFlex]: 10 }],
+    [2.2, { [L.rHip]: 100, [L.rKnee]: 110, [L.rLegOut]: -20, [L.rHipER]: 10, [L.turn]: 15, [L.side]: 8, [L.lean]: 8 }],
+    [3.7, {}],
+    [4.7, { [L.rHip]: 0, [L.rKnee]: 0, [L.rLegOut]: 0, [L.rHipER]: 0, [L.turn]: 0, [L.side]: 0, [L.lean]: 0 }],
+    [5.7, {}, true]] },
   // Leena's own gestures (PR D). lib/pose/gesturePose.ts says which keys each gesture's timing blends between.
   { file: "gesture-wave", name: "Wave", posture: "standing", keys: [
     [0.5, { [L.rAbd]: 105, [L.rFlex]: 10, [L.rER]: 90, [L.rElbow]: 43 }], [1.0, { [L.rElbow]: 87 }], [1.5, { [L.rElbow]: 43 }], [2.2, {}, true]] },

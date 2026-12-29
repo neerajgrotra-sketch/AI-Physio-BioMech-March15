@@ -3991,3 +3991,16 @@ mismatched. She does not have to speak all the time as it can get annoying."
   guide's turn. A real side raise is still caught on the way up (liftPath.ts), where the two lifts read far apart.
 - Replays: five recordings judged differently, every one a high forward raise now counted or missed for its real reason
   (recordings.test.ts EXPECT, wholeSessionBaseline.json).
+
+## v0.165.0 — Hip rotation, and the cross-body knee raise move
+
+- The owner, 29 Dec (a picture of a standing cross-body knee raise, hands behind the head): "can Leena do this kind of
+  motion?" then "add hip rotation and build the move". Leena could do most of it; the shin couldn't turn about the thigh.
+- lib/pose/skeleton.ts: `hipER` (rotation out, negative in; limits -35..45), the knee's bend and the foot turned about the
+  thigh as the shoulder's rotation turns the elbow's (`about(leg.n, leg.u, ...)`): turned out, a bent knee's foot comes in
+  toward the other leg. A move lab slider ("Hip rotation out (−in)"), reset with the legs when a move changes posture.
+- lib/pose/library/cross-knee-raise.json, made in the lab (scripts/remake-figures.cjs): hands behind the head (shoulders
+  out 125, rotated out 90, elbows 140), then the right knee up (hip 100, knee 110) and across (hip across 20, turned out
+  10), the trunk turning 15 and bending 8 toward it; the knee down, then the arms. A move only, no exercise yet.
+- exampleCard `pose`: draws any pose from the skeleton, with no exercise highlight. /dev/figure-sheet?move=cross-knee-raise
+  shows it through time from three sides.
