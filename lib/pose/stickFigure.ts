@@ -33,12 +33,12 @@ export function project(q: P3, v: StickView): Projected {
 /** The bones to draw, each with the side it belongs to ("c" the middle). */
 export function bones(b: BodyPoints): { a: P3; b: P3; side: "r" | "l" | "c" }[] {
   const out: { a: P3; b: P3; side: "r" | "l" | "c" }[] = [
-    { a: b.neck, b: b.waist, side: "c" },
-    { a: b.waist, b: b.pelvis, side: "c" },
     { a: b.sh.r, b: b.sh.l, side: "c" },
     { a: b.hip.r, b: b.hip.l, side: "c" },
     { a: b.neck, b: b.head, side: "c" },
   ];
+  // v0.163.0: the spine in its segments, so a side bend shows its curve.
+  for (let i = 0; i + 1 < b.spine.length; i++) out.push({ a: b.spine[i], b: b.spine[i + 1], side: "c" });
   for (const k of ["r", "l"] as const) {
     out.push({ a: b.sh[k], b: b.el[k], side: k }, { a: b.el[k], b: b.wr[k], side: k },
       { a: b.hip[k], b: b.knee[k], side: k }, { a: b.knee[k], b: b.ankle[k], side: k }, { a: b.ankle[k], b: b.toe[k], side: k });

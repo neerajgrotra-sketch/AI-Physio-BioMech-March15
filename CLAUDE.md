@@ -3947,3 +3947,18 @@ mismatched. She does not have to speak all the time as it can get annoying."
   so the switch line is heard first (it was cut off within a second).
 - SessionRunner: the set-up watch reads "at rest" on a side bend only when upright (within `UPRIGHT_DEG` 8°): leaning
   the other way read as at rest, and the head over to one side as "You're turned to one side" (twice in that run).
+
+## v0.163.0 — Leena's spine bends as a curve
+
+- The owner, 29 Dec: "I thought that with the joints model it will look more flexible, especially with the spine, but I
+  really didn't see a huge difference." Drawn from moves, her torso was a straight wedge tipping over, the hips still,
+  the reaching arm almost straight; at the library's 15° target she hardly leaned.
+- lib/pose/skeleton.ts: the spine is `SPINE_SEGS` (4) segments, each turned a little more than the one under it (an even
+  C, the top `TOP_CURVE` 2 x the bend, was 1.5), scaled to end at the neck, so the hips-to-neck line (what the camera
+  measures) keeps the bend's angle. `BodyPoints.spine`; the waist is its middle. The head turns 1.5 x (eyes nearer level).
+- lib/pose/exampleCard.ts: the torso is drawn along the spine's curve (a smooth line through its points, edges along its
+  own normal). lib/pose/stickFigure.ts draws the spine's segments.
+- The side bend move, remade in the lab (scripts/remake-figures.cjs): 28° at the peak (was 20), the hips shifting out
+  the other way 0.1 with the legs angled 4° so the feet stay put, the reaching arm's elbow 50 (arcing over the head), the
+  other hand down the side of the leg. Seated, the hips stay on the chair (figurePose `posture`).
+- /dev/figure-sheet?only=bend shows one figure's rows, and a 15° side bend row.

@@ -555,6 +555,40 @@ export function drawExampleCard(p: ExampleCardParams): void {
           limb(sM, onSpine(0, L + 0.22, 0.02), 0.17, 0.15, look.skin, false);
           return;
         }
+        if (skel) {
+          // v0.163.0: the torso follows the spine's curve (pelvis to neck): a smooth line through its points, each edge
+          // out along the curve's own normal, widths hips to waist to shoulders.
+          const P = skel.spine.map(project), n = P.length - 1, M = 20;
+          const at = (t: number) => {
+            const f = Math.min(n - 1e-9, Math.max(0, t * n)), i = Math.floor(f), v = f - i;
+            const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(n, i + 2)];
+            const c = (a: number, b: number, c2: number, d: number) =>
+              0.5 * (2 * b + (-a + c2) * v + (2 * a - 5 * b + 4 * c2 - d) * v * v + (-a + 3 * b - 3 * c2 + d) * v * v * v);
+            return { x: c(p0.x, p1.x, p2.x, p3.x), y: c(p0.y, p1.y, p2.y, p3.y) };
+          };
+          const e = (x: number) => 0.5 - 0.5 * Math.cos(Math.PI * x);
+          const half = (t: number) => (width(t < 0.5 ? look.hips + (look.waist - look.hips) * e(t / 0.5)
+            : look.waist + (look.shoulders - look.waist) * e((t - 0.5) / 0.5), 0.36) * u) / 2;
+          const right: { x: number; y: number }[] = [], left: { x: number; y: number }[] = [];
+          for (let i = 0; i <= M; i++) {
+            const t = i / M, q = at(t), a2 = at(Math.max(0, t - 0.02)), b2 = at(Math.min(1, t + 0.02));
+            const tx = b2.x - a2.x, ty = b2.y - a2.y, l = Math.hypot(tx, ty) || 1, h = half(t);
+            right.push({ x: q.x - (ty / l) * h, y: q.y + (tx / l) * h });
+            left.push({ x: q.x + (ty / l) * h, y: q.y - (tx / l) * h });
+          }
+          ctx.beginPath();
+          ctx.moveTo(right[0].x, right[0].y);
+          for (const q of right) ctx.lineTo(q.x, q.y);
+          for (const q of left.reverse()) ctx.lineTo(q.x, q.y);
+          ctx.closePath();
+          ctx.fillStyle = look.top; ctx.fill();
+          for (const k of ["r", "l"] as const) {
+            const q = project(sh[k]); ctx.beginPath(); ctx.arc(q.x, q.y, (0.17 * u), 0, Math.PI * 2); ctx.fillStyle = look.top; ctx.fill();
+          }
+          // The neck carries on the curve's last direction, up to the head.
+          limb(sM, { x: sM.x + (skel.head.x - sM.x) * 0.55, y: sM.y + (skel.head.y - sM.y) * 0.55, z: sM.z + 0.02 }, 0.17, 0.15, look.skin, false);
+          return;
+        }
         const sP = project(sM), wP = project(wM), hP = project(hM);
         const dx = hP.x - sP.x, dy = hP.y - sP.y, len = Math.hypot(dx, dy) || 1;
         const nx = -dy / len, ny = dx / len;

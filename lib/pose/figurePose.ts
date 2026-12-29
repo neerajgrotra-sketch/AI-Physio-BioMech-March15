@@ -69,6 +69,8 @@ function posture(p: Pose, seated: boolean, made: Move["posture"]): Pose {
   if ((made === "seated") === seated) return p;
   const to = seated ? SEATED : STANDING, from = seated ? STANDING : SEATED;
   const out: Pose = { ...p, r: { ...p.r }, l: { ...p.l } };
+  // v0.163.0: a standing move's hip shift (the side bend's) stays standing: seated, the hips stay on the chair.
+  if (seated && out.pelvis?.x) out.pelvis = { ...out.pelvis, x: 0 };
   for (const k of ["r", "l"] as const) {
     for (const j of LEG) out[k]![j] = to[k]?.[j] ?? 0;
     if (ARM.every((j) => Math.abs((p[k]?.[j] ?? 0) - (from[k]?.[j] ?? 0)) < 1e-6)) for (const j of ARM) out[k]![j] = to[k]?.[j] ?? 0;
