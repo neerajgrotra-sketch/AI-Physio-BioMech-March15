@@ -15,7 +15,7 @@
 // ============================================================
 
 import type { Figure } from "@/lib/exercises/movements/guide";
-import { pointsOf } from "./skeleton";
+import { pointsOf, type Pose } from "./skeleton";
 import { figurePose } from "./figurePose";
 import { gesturePose } from "./gesturePose";
 
@@ -81,6 +81,8 @@ export type ExampleCardParams = {
    *  skeleton, instead of this file's own maths. Leena's own gestures (wave, point, cheer...) keep their arms here until
    *  PR D. Off: today's drawing (Coach Lab "Draw the guide from moves"). */
   fromMoves?: boolean;
+  /** v0.165.0: draw this pose (from the skeleton), whatever the figure: a library move shown on its own. */
+  pose?: Pose;
 };
 
 /** The two guide characters' looks (our own flat style; a library can come later, Coach Lab). */
@@ -175,7 +177,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
   const gesturing = !!(p.wave || p.cheer || p.gesture || p.point !== undefined || p.headShake || p.chairIn !== undefined);
   // v0.162.0: the knee raise has no hand-drawn figure, so it is always drawn from its move.
   const raiseMove = p.movement === "raise";
-  const skel = p.fromMoves || raiseMove
+  const skel = p.pose ? pointsOf(p.pose) : p.fromMoves || raiseMove
     ? pointsOf(gesturing ? gesturePose({ seated, wave: p.wave, waveArm: p.waveArm, point: p.point, headShake: p.headShake, cheer: p.cheer, gesture: p.gesture })
       : figurePose({ movement: p.movement ?? "forward", armDeg, armDegLeft: p.armDegLeft, targetDeg, side, seated }))
     : null;
@@ -197,7 +199,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
     return { el, wr: { x: el.x + d.x * fore, y: el.y + d.y * fore, z: el.z + d.z * fore } };
   };
   const movingSide = (k: "r" | "l") => side === "both" || (side === "right" ? k === "r" : k === "l");
-  const moving = (k: "r" | "l") => !legMove && !standMove && p.movement !== "raise" && movingSide(k);
+  const moving = (k: "r" | "l") => !p.pose && !legMove && !standMove && p.movement !== "raise" && movingSide(k);
   const restDeg = seated ? 25 : 4;
   // v0.158.0: the bicep curl (armDeg = the elbow's bend, 0 straight): the upper arm stays by the side, the forearm
   // turns forward and up.

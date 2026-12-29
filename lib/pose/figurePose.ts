@@ -55,7 +55,7 @@ export const FOLLOW: Record<Figure, Follow> = {
 };
 
 const ARM: (keyof SideAngles)[] = ["shoulderFlex", "shoulderAbd", "shoulderER", "elbowFlex"];
-const LEG: (keyof SideAngles)[] = ["hipFlex", "hipAbd", "kneeFlex"];
+const LEG: (keyof SideAngles)[] = ["hipFlex", "hipAbd", "hipER", "kneeFlex"];
 
 /** Straight-line blend (not eased: the patient's reading, not a demonstration, sets the pace). */
 function lerp(a: Pose, b: Pose, t: number): Pose {

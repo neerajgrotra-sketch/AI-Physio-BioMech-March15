@@ -3991,3 +3991,27 @@ mismatched. She does not have to speak all the time as it can get annoying."
   guide's turn. A real side raise is still caught on the way up (liftPath.ts), where the two lifts read far apart.
 - Replays: five recordings judged differently, every one a high forward raise now counted or missed for its real reason
   (recordings.test.ts EXPECT, wholeSessionBaseline.json).
+
+## v0.165.0 — Hip rotation, and the cross-body knee raise move
+
+- The owner, 29 Dec (a picture of a standing cross-body knee raise, hands behind the head): "can Leena do this kind of
+  motion?" then "add hip rotation and build the move". Leena could do most of it; the shin couldn't turn about the thigh.
+- lib/pose/skeleton.ts: `hipER` (rotation out, negative in; limits -35..45), the knee's bend and the foot turned about the
+  thigh as the shoulder's rotation turns the elbow's (`about(leg.n, leg.u, ...)`): turned out, a bent knee's foot comes in
+  toward the other leg. A move lab slider ("Hip rotation out (−in)"), reset with the legs when a move changes posture.
+- lib/pose/library/cross-knee-raise.json, made in the lab (scripts/remake-figures.cjs): hands behind the head (shoulders
+  out 125, rotated out 90, elbows 140), then the right knee up (hip 100, knee 110) and across (hip across 20, turned out
+  10), the trunk turning 15 and bending 8 toward it; the knee down, then the arms. A move only, no exercise yet.
+- exampleCard `pose`: draws any pose from the skeleton, with no exercise highlight. /dev/figure-sheet?move=cross-knee-raise
+  shows it through time from three sides.
+- Then (the owner: "Are you sure Leena is able to rotate the elbow and hip and move towards the hip as it is lifted up?
+  Have you tested the full range of motion?"): no, it hadn't been. A sweep showed hip rotation sound, the hands about
+  15 cm off the head, and the elbow unable to come within 40 cm of the knee: her lean hinges at the hips with the back
+  straight. Added `trunk.curl` (−20..60): the spine rounds forward segment by segment, in the body's own frame (turned,
+  the shoulders stay level), the neck where the curled spine ends; the lean is unchanged. Slider "Spine curl forward
+  (−arch back)". The move lab's elbow-to-knee.json (standing elbow to knee): curl 50, turn 40, side 10, lean 10, the
+  knee at 110 and the left elbow brought forward (shoulder forward 90), found by searching her limits: the elbow 9 cm
+  from the knee at the joints (more side bend reached 7.6 cm but folded her over sideways from the front).
+- lib/pose/rangeOfMotion.test.ts: every joint minimum to maximum (standing and seated), past a limit holding, rotations
+  sweeping the chord they should with the upper bone still, 1000 random mixed poses, every bone its length throughout,
+  the curl's frame, and the reaches the two moves need (elbow to knee, knee up and across, hands by the head).

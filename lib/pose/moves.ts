@@ -31,6 +31,7 @@ const side = (k: "r" | "l", name: string): AngleDef[] => [
   { path: `${k}.elbowFlex`, group: `${name} arm`, label: "Elbow bend", min: LIMITS.elbowFlex[0], max: LIMITS.elbowFlex[1] },
   { path: `${k}.hipFlex`, group: `${name} leg`, label: "Hip forward (−back)", min: LIMITS.hipFlex[0], max: LIMITS.hipFlex[1] },
   { path: `${k}.hipAbd`, group: `${name} leg`, label: "Hip out (−across)", min: LIMITS.hipAbd[0], max: LIMITS.hipAbd[1] },
+  { path: `${k}.hipER`, group: `${name} leg`, label: "Hip rotation out (−in)", min: LIMITS.hipER[0], max: LIMITS.hipER[1] },
   { path: `${k}.kneeFlex`, group: `${name} leg`, label: "Knee bend", min: LIMITS.kneeFlex[0], max: LIMITS.kneeFlex[1] },
 ];
 
@@ -39,6 +40,7 @@ export const ANGLES: AngleDef[] = [
   { path: "trunk.lean", group: "Trunk and head", label: "Trunk lean forward", min: LIMITS.lean[0], max: LIMITS.lean[1] },
   { path: "trunk.side", group: "Trunk and head", label: "Side bend (right +)", min: LIMITS.side[0], max: LIMITS.side[1] },
   { path: "trunk.turn", group: "Trunk and head", label: "Trunk turn (right +)", min: LIMITS.turn[0], max: LIMITS.turn[1] },
+  { path: "trunk.curl", group: "Trunk and head", label: "Spine curl forward (−arch back)", min: LIMITS.curl[0], max: LIMITS.curl[1] },
   { path: "neck.nod", group: "Trunk and head", label: "Head nod down", min: LIMITS.nod[0], max: LIMITS.nod[1] },
   { path: "neck.turn", group: "Trunk and head", label: "Head turn (right +)", min: LIMITS.neckTurn[0], max: LIMITS.neckTurn[1] },
   // v0.161.0 (remaking sit to stand in the lab): where the hips are, moving the whole body.

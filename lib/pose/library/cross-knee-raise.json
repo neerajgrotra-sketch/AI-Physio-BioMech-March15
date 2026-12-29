@@ -1,0 +1,115 @@
+{
+ "v": 1,
+ "name": "Cross-body knee raise, hands behind the head",
+ "posture": "standing",
+ "keys": [
+  {
+   "at": 0,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 1000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140
+    },
+    "l": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140
+    }
+   }
+  },
+  {
+   "at": 2200,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140,
+     "hipFlex": 100,
+     "hipAbd": -20,
+     "hipER": 10,
+     "kneeFlex": 110
+    },
+    "l": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140
+    },
+    "trunk": {
+     "lean": 8,
+     "side": 8,
+     "turn": 15
+    }
+   }
+  },
+  {
+   "at": 3700,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140,
+     "hipFlex": 100,
+     "hipAbd": -20,
+     "hipER": 10,
+     "kneeFlex": 110
+    },
+    "l": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140
+    },
+    "trunk": {
+     "lean": 8,
+     "side": 8,
+     "turn": 15
+    }
+   }
+  },
+  {
+   "at": 4700,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140
+    },
+    "l": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140
+    }
+   }
+  },
+  {
+   "at": 5700,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  }
+ ]
+}

@@ -42,6 +42,20 @@ describe("the skeleton matches today's drawing", () => {
 });
 
 describe("each angle does what its name says", () => {
+  // v0.165.0: hip rotation, seen with the knee bent: turned out takes the foot in toward the other leg.
+  it("hip rotation out takes the foot in, rotation in takes it out (each side its own way)", () => {
+    const seat = { hipFlex: 90, kneeFlex: 90 };
+    const base = pointsOf({ r: seat, l: seat });
+    const out = pointsOf({ r: { ...seat, hipER: 30 }, l: { ...seat, hipER: 30 } });
+    const inn = pointsOf({ r: { ...seat, hipER: -30 }, l: { ...seat, hipER: -30 } });
+    expect(out.ankle.r.x).toBeLessThan(base.ankle.r.x - 0.1);   // the right foot in, toward the left
+    expect(out.ankle.l.x).toBeGreaterThan(base.ankle.l.x + 0.1); // the left foot in, toward the right
+    expect(inn.ankle.r.x).toBeGreaterThan(base.ankle.r.x + 0.1);
+    expect(out.knee.r).toEqual(base.knee.r);                   // the thigh stays where it is
+    // A straight leg barely changes (only the foot turns).
+    expect(pointsOf({ r: { hipER: 40 } }).ankle.r.x).toBeCloseTo(pointsOf({}).ankle.r.x, 6);
+  });
+
   it("shoulder flexion 90: the arm straight out in front at shoulder height; 180 straight up", () => {
     const b = pointsOf({ r: { shoulderFlex: 90 } });
     near(b.wr.r, { x: 0.36, y: 0.55, z: 1.1 });
