@@ -17,6 +17,7 @@ import curl from "./library/bicep-curl.json";
 import knee from "./library/seated-knee-extension.json";
 import stand from "./library/sit-to-stand.json";
 import bend from "./library/side-bend-right.json";
+import raise from "./library/knee-raise.json";
 
 const load = (j: unknown): Move => {
   const r = fromJSON(JSON.stringify(j));
@@ -49,6 +50,8 @@ export const FOLLOW: Record<Figure, Follow> = {
   // The side bend's number is the trunk's tilt; the arm goes up first, done by half the target (today's drawing).
   bend: { move: load(bend), peak: 1, mode: "angle", joint: "trunk.side",
     lead: { joints: ["l.shoulderFlex", "l.shoulderAbd", "l.shoulderER", "l.elbowFlex"], share: (d, t) => d / Math.max(1, t * 0.5) } },
+  // v0.162.0 (step E): the standing knee raise, the first figure made only in the lab. The number is the hip's flexion.
+  raise: { move: load(raise), peak: 1, mode: "angle", joint: "r.hipFlex" },
 };
 
 const ARM: (keyof SideAngles)[] = ["shoulderFlex", "shoulderAbd", "shoulderER", "elbowFlex"];

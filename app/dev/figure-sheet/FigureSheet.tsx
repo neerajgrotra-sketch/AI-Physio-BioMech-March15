@@ -60,6 +60,9 @@ const ROWS: Row[] = [
   { figure: "stand", label: "Sit to stand", target: 1, rest: 0, seated: true, side: "right" },
   { figure: "bend", label: "Side bend right", target: 30, rest: 0, seated: false, side: "right" },
   { figure: "bend", label: "Side bend left, seated", target: 30, rest: 0, seated: true, side: "left" },
+  { figure: "raise", label: "Knee raise (new: moves only)", target: 85, rest: 0, seated: false, side: "right" },
+  { figure: "raise", label: "Knee raise left, man", target: 85, rest: 0, seated: false, side: "left", character: "man" },
+  { figure: "raise", label: "Knee raise, stick", target: 85, rest: 0, seated: false, side: "right", character: "stick" },
   { figure: "forward", label: "Stick figure", target: 150, rest: 4, seated: false, side: "right", character: "stick" },
 ];
 const ALL_YAWS = [0, 35, 90];

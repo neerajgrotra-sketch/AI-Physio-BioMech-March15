@@ -57,6 +57,9 @@ export type MovementFeatures = {
 
   rightElbowAngleDeg: number | null;
   leftElbowAngleDeg: number | null;
+  /** v0.162.0 (the knee raise): the hip's interior angle, shoulder-hip-knee on the same side, 180 standing straight. */
+  rightHipAngleDeg?: number | null;
+  leftHipAngleDeg?: number | null;
 
   torsoLeanDeg: number | null;
   shoulderTiltDeg: number | null;

@@ -77,7 +77,7 @@ CLAUDE.md); remaking the six figures added hip position, planted feet, a floor a
 
 **E. New moves, made in the lab**, each arriving with its exercise: the standing knee raise first, then marching (knees in
 turn, the opposite arm swinging), hands behind the head, shoulder extension, 90/90 and elbow-at-side rotation, horizontal
-adduction.
+adduction. The knee raise came in v0.162.0 (lib/pose/library/knee-raise.json).
 
 **F. Moves kept in the database.** A `moves` table (by migration file): the key poses, a status (draft, approved), who
 made and who approved it, the clinic. Built-in moves are seeded from their JSON; the move lab saves drafts there; an

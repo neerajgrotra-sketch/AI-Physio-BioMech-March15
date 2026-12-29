@@ -11,7 +11,7 @@
 // ============================================================
 
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
-import { curlBoth, curlSide, frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody, type Px } from "@/lib/testing/poses";
+import { curlBoth, curlSide, kneeRaiseSide, frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody, type Px } from "@/lib/testing/poses";
 import { hold, ramp, replay, timeline } from "@/lib/testing/replay";
 import { ruleFor, sideOf as slugSide } from "@/lib/exercises/rulebook";
 import type { Movement } from "@/lib/exercises/movements/types";
@@ -73,6 +73,11 @@ export const PRETEND: Record<Movement, Pretend> = {
     rest: 5, peak: 125, low: 60,
     body: (s, v) => sideOf(s) === "both" ? curlBoth(v) : curlSide(v, sideOf(s) === "left" ? "left" : "right"),
     other: (s, v) => curlSide(v, sideOf(s) === "left" ? "right" : "left"),
+  },
+  hip_flexion: {
+    rest: 3, peak: 90, low: 55,
+    body: (s, v) => kneeRaiseSide(v, sideOf(s) === "left" ? "left" : "right"),
+    other: (s, v) => kneeRaiseSide(v, sideOf(s) === "left" ? "right" : "left"),
   },
   sit_to_stand: {
     template: () => [90, 160, 80, 3000],

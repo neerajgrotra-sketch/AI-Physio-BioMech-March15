@@ -245,6 +245,8 @@ export function emptyMovementFeatures(): MovementFeatures {
     bilateralShoulderAbductionDeg: null,
     rightElbowAngleDeg: null,
     leftElbowAngleDeg: null,
+    rightHipAngleDeg: null,
+    leftHipAngleDeg: null,
     torsoLeanDeg: null,
     shoulderTiltDeg: null,
     sideBendLeftDeg: null,
@@ -370,6 +372,9 @@ export function extractMovementFeatures(frame: PoseFrame): MovementFeatures {
   const hipHeightNormalized = hipCenterY;
 
   const kneeAngleLeft = lHip && lKn && lAn ? angleDeg(lHip, lKn, lAn) : null;
+  // v0.162.0: the hip's angle between the trunk and the thigh (the knee raise reads 180 minus it).
+  const rightHipAngleDeg = rSh && rHip && rKn ? angleDeg(rSh, rHip, rKn) : null;
+  const leftHipAngleDeg = lSh && lHip && lKn ? angleDeg(lSh, lHip, lKn) : null;
   const kneeAngleRight = rHip && rKn && rAn ? angleDeg(rHip, rKn, rAn) : null;
 
   const ratio = (hip: P | null, knee: P | null, ankle: P | null): number | null => {
@@ -424,6 +429,8 @@ export function extractMovementFeatures(frame: PoseFrame): MovementFeatures {
     bilateralShoulderAbductionDeg,
     rightElbowAngleDeg,
     leftElbowAngleDeg,
+    rightHipAngleDeg,
+    leftHipAngleDeg,
     torsoLeanDeg,
     shoulderTiltDeg,
     sideBendLeftDeg,

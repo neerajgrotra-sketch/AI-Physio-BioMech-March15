@@ -52,6 +52,9 @@ export type MetricSource =
   // Elbow flexion (bicep curl): 180 - the elbow's interior angle, 0 straight, rising as the elbow bends
   | "rightElbowFlexionDeg"
   | "leftElbowFlexionDeg"
+  // Hip flexion (knee raise): 180 - the hip's interior angle (shoulder-hip-knee), 0 standing, rising as the knee lifts
+  | "rightHipFlexionDeg"
+  | "leftHipFlexionDeg"
   | "bilateralElbowFlexionDeg"
   // Posture
   | "torsoLeanDeg"

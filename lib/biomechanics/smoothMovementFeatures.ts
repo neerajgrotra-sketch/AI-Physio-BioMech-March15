@@ -92,6 +92,8 @@ export function smoothMovementFeatures(history: MovementFeatures[]): MovementFea
 
     rightElbowAngleDeg: average(history.map((item) => item.rightElbowAngleDeg)),
     leftElbowAngleDeg: average(history.map((item) => item.leftElbowAngleDeg)),
+    rightHipAngleDeg: average(history.map((item) => item.rightHipAngleDeg ?? null)),
+    leftHipAngleDeg: average(history.map((item) => item.leftHipAngleDeg ?? null)),
 
     torsoLeanDeg: average(history.map((item) => item.torsoLeanDeg)),
     shoulderTiltDeg: average(history.map((item) => item.shoulderTiltDeg)),

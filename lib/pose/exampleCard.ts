@@ -173,7 +173,9 @@ export function drawExampleCard(p: ExampleCardParams): void {
   // rests, seated or standing, and her arms take the gesture's move (v0.162.0, gesturePose); otherwise it takes the
   // figure's pose for its number.
   const gesturing = !!(p.wave || p.cheer || p.gesture || p.point !== undefined || p.headShake || p.chairIn !== undefined);
-  const skel = p.fromMoves
+  // v0.162.0: the knee raise has no hand-drawn figure, so it is always drawn from its move.
+  const raiseMove = p.movement === "raise";
+  const skel = p.fromMoves || raiseMove
     ? pointsOf(gesturing ? gesturePose({ seated, wave: p.wave, waveArm: p.waveArm, point: p.point, headShake: p.headShake, cheer: p.cheer, gesture: p.gesture })
       : figurePose({ movement: p.movement ?? "forward", armDeg, armDegLeft: p.armDegLeft, targetDeg, side, seated }))
     : null;
@@ -195,7 +197,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
     return { el, wr: { x: el.x + d.x * fore, y: el.y + d.y * fore, z: el.z + d.z * fore } };
   };
   const movingSide = (k: "r" | "l") => side === "both" || (side === "right" ? k === "r" : k === "l");
-  const moving = (k: "r" | "l") => !legMove && !standMove && movingSide(k);
+  const moving = (k: "r" | "l") => !legMove && !standMove && p.movement !== "raise" && movingSide(k);
   const restDeg = seated ? 25 : 4;
   // v0.158.0: the bicep curl (armDeg = the elbow's bend, 0 straight): the upper arm stays by the side, the forearm
   // turns forward and up.
@@ -296,7 +298,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
   );
   const legs = (["r", "l"] as const).map((k) => {
     const h = hip[k];
-    if (skel) return { h, knee: skel.knee[k], ankle: skel.ankle[k], toe: skel.toe[k] as P3 | undefined, moving: standMove || (legMove && movingSide(k)) };
+    if (skel) return { h, knee: skel.knee[k], ankle: skel.ankle[k], toe: skel.toe[k] as P3 | undefined, moving: standMove || ((legMove || raiseMove) && movingSide(k)) };
     if (standMove) {
       // Feet planted, knees over them; only the hips move.
       const knee = { x: h.x, y: hipY, z: thigh };
@@ -338,8 +340,8 @@ export function drawExampleCard(p: ExampleCardParams): void {
   segs.push({ a: sh.r, b: sh.l, w: 0.14, style: "body", part: "shoulders" });
   segs.push({ a: hip.r, b: hip.l, w: 0.14, style: "body", part: "hips" });
   for (const L of legs) {
-    segs.push({ a: L.h, b: L.knee, w: 0.17, style: standMove ? "move" : "body", part: "thigh" });
-    segs.push({ a: L.knee, b: L.ankle, w: 0.15, style: legMove && L.moving ? "move" : "body", part: "shin" });
+    segs.push({ a: L.h, b: L.knee, w: 0.17, style: standMove || (raiseMove && L.moving) ? "move" : "body", part: "thigh" });
+    segs.push({ a: L.knee, b: L.ankle, w: 0.15, style: (legMove || raiseMove) && L.moving ? "move" : "body", part: "shin" });
   }
   for (const a of arms) {
     const s = sh[a.k];
@@ -513,7 +515,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
     for (const L of legs) {
       const far = depthOf(L.h, L.ankle) < depthOf(hip.r, hip.l) - 0.05;
       const cloth = far ? look.legsShade : look.legs;
-      const moveLeg = (legMove && L.moving) || standMove;
+      const moveLeg = ((legMove || raiseMove) && L.moving) || standMove;
       items.push({ d: depthOf(L.h, L.knee), draw: () => limb(L.h, L.knee, 0.27, 0.2, cloth, standMove) });
       items.push({ d: depthOf(L.knee, L.ankle), draw: () => {
         limb(L.knee, L.ankle, 0.2, 0.14, cloth, moveLeg && !standMove);

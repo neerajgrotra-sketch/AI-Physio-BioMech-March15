@@ -10,9 +10,9 @@ const DIR = join(__dirname, "library");
 const files = readdirSync(DIR).filter((f) => f.endsWith(".json"));
 
 describe("the move library", () => {
-  it("holds today's six exercise figures and Leena's four gestures", () => {
+  it("holds the exercise figures and Leena's four gestures", () => {
     expect(files.sort()).toEqual(["arm-out-to-side.json", "arm-raise-forward.json", "bicep-curl.json", "gesture-cheer.json", "gesture-point.json",
-      "gesture-talk.json", "gesture-wave.json", "seated-knee-extension.json", "side-bend-right.json", "sit-to-stand.json"]);
+      "gesture-talk.json", "gesture-wave.json", "knee-raise.json", "seated-knee-extension.json", "side-bend-right.json", "sit-to-stand.json"]);
   });
 
   for (const f of files) {

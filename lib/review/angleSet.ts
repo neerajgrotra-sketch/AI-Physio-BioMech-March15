@@ -24,7 +24,7 @@ const armFeature = (slug: string) => { const a = ruleFor(slug)?.review.angles; r
 export type Side = "right" | "left";
 export type AngleRow = {
   key: string;
-  kind: "shoulder" | "elbow" | "knee" | "trunk";
+  kind: "shoulder" | "elbow" | "knee" | "trunk" | "hip";
   side: Side | null;
   label: string;
   /** The panel's short form ("R shoulder fwd"), so it stays narrow beside the patient. */
@@ -79,6 +79,13 @@ export function angleRows(slug: string): AngleRow[] {
       at: `${s}_elbow`, from: `${s}_shoulder`, to: `${s}_wrist`, counted: worked.includes(s),
     }));
   }
+  // v0.162.0: the knee raise counts the hip (its interior angle shown, 180 standing straight).
+  if (angles?.kind === "hip") {
+    return both.map((s) => ({
+      key: `${s}_hip`, kind: "hip", side: s, label: `${SIDE_WORD[s]} hip`, short: `${S1[s]} hip`,
+      at: `${s}_hip`, from: `${s}_shoulder`, to: `${s}_knee`, counted: worked.includes(s),
+    }));
+  }
   if (angles?.kind === "trunk") {
     return [{ key: "trunk", kind: "trunk", side: null, label: "Trunk lean", short: "Trunk lean", at: "mid_hip", from: "up", to: "mid_shoulder", counted: true }];
   }
@@ -106,6 +113,8 @@ export function angleValues(slug: string, f: Features | null | undefined, w3?: {
         return num(w3?.[S]?.elbowDeg) ?? num(f[`${S}ElbowAngleDeg`]);
       case "knee":
         return num(f[`kneeAngle${Cap}`]);
+      case "hip":
+        return num(f[`${S}HipAngleDeg`]);
       case "trunk":
         return num(f.sideBendLeftDeg);
     }

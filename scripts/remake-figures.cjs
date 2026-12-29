@@ -14,7 +14,7 @@ const outDir = process.argv[3] || path.join(__dirname, "..", "lib", "pose", "lib
 const L = {
   rFlex: "Right arm: Shoulder forward (−back)", rAbd: "Right arm: Shoulder out (−across)", rElbow: "Right arm: Elbow bend",
   lFlex: "Left arm: Shoulder forward (−back)", lAbd: "Left arm: Shoulder out (−across)", lElbow: "Left arm: Elbow bend",
-  rKnee: "Right leg: Knee bend", lean: "Trunk and head: Trunk lean forward", side: "Trunk and head: Side bend (right +)",
+  rKnee: "Right leg: Knee bend", rHip: "Right leg: Hip forward (−back)", lean: "Trunk and head: Trunk lean forward", side: "Trunk and head: Side bend (right +)",
   rER: "Right arm: Rotation out (−in)", lER: "Left arm: Rotation out (−in)",
   hipsY: "Hips (whole body): Hips up (−) / down (+)", hipsZ: "Hips (whole body): Hips forward (+) / back (−)", hipsX: "Hips (whole body): Hips to the right (+)",
 };
@@ -35,6 +35,9 @@ const MOVES = [
     [2.0, { [L.side]: 20, [L.lAbd]: 175, [L.lElbow]: 25, [L.rAbd]: 30 }], [4.0, {}], [6.0, {}, true]] },
   { file: "bicep-curl", name: "Bicep curl", posture: "standing", keys: [
     [1.5, { [L.rElbow]: 130 }], [3.5, {}], [5.0, {}, true]] },
+  // E: the standing knee raise (v0.162.0): the thigh up to level, the knee bent under it, the arms by the sides.
+  { file: "knee-raise", name: "Knee raise", posture: "standing", keys: [
+    [1.5, { [L.rHip]: 90, [L.rKnee]: 90, [L.rAbd]: 12, [L.lAbd]: 12 }], [3.5, {}], [5.0, {}, true]] },
   // Leena's own gestures (PR D). lib/pose/gesturePose.ts says which keys each gesture's timing blends between.
   { file: "gesture-wave", name: "Wave", posture: "standing", keys: [
     [0.5, { [L.rAbd]: 105, [L.rFlex]: 10, [L.rER]: 90, [L.rElbow]: 43 }], [1.0, { [L.rElbow]: 87 }], [1.5, { [L.rElbow]: 43 }], [2.2, {}, true]] },
