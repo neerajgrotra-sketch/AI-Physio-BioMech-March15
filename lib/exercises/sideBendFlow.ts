@@ -7,6 +7,10 @@
 // attempt (counted or missed), once the patient is back in the middle (phase ready), the prescription switches
 // to the other side in place: `side`, the metric (sideBendLeftDeg <-> sideBendRightDeg) and that side's own
 // target. The wrong-way check (RepCoach) and the guide read `side` every frame, so they follow the switch.
+// v0.162.1 (run A-38ECBED2, the owner: "leena could not figure out alternating side bends, keep getting confused"): a
+// missed attempt is tried again on the same side, as her correction asks ("Reach your right arm up…"); the side
+// switches after a counted rep, or after `MISSES_TO_SWITCH` misses in a row on one side (so nobody is stuck). Switching
+// after every miss had her correct one side while the flow had moved to the other: "Other way!" four times.
 //
 // Forgiving (every side bend, the owner's request): a lean that gets well on the way but stops short
 // (failed_height, peak at least `REAL_TRY` of the way from the start line to the target) lowers THAT side's
@@ -43,6 +47,7 @@ export const ARM_FLOOR = 0.4;    // the hand still over the head (torso lengths 
 export const ARM_MARGIN = 0.1;   // under the hand's usual height at the top
 export const ARM_STEP = 0.1;     // each ease lowers the line at least this much
 export const ARM_LOW_MS = 500;   // under the line this long at the top for the miss to be about the arm
+export const MISSES_TO_SWITCH = 2; // v0.162.1: misses in a row on one side before an alternating exercise moves on
 
 export const isSideBend = (slug: string | null | undefined) => !!slug && slug.startsWith("standing_side_bend");
 /** Any alternating exercise (a movement's `slugs.alternating`: the side bend, the arm raise). The side switching below
@@ -55,7 +60,9 @@ export const otherSide = (s: BendSide): BendSide => (s === "left" ? "right" : "l
 
 export type SideBendEvent =
   | { kind: "ease"; side: BendSide; from: number; to: number; peak: number; base: number; n: number }
-  | { kind: "switch"; to: BendSide; target: number }
+  | { kind: "switch"; to: BendSide; target: number; afterMisses?: number }
+  /** v0.162.1: a miss on an alternating exercise, tried again on the same side. */
+  | { kind: "retry"; side: BendSide; misses: number }
   | { kind: "armEase"; from: number; to: number; usual: number; n: number };
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -93,6 +100,8 @@ export class SideBendFlow {
   private eases: Record<BendSide, number> = { left: 0, right: 0 };
   private peak: number | null = null;
   private switchDue = false;
+  private switchAfterMisses = 0;
+  private missesHere = 0;
   private armEases = 0;
   private arm: number[] = [];
   private armLowMs = 0;
@@ -161,13 +170,18 @@ export class SideBendFlow {
     }
     if (rep.justCompletedRep || rep.justFailedRep) {
       this.peak = null; this.arm = []; this.armLowMs = 0;
-      if (isAlternating(p.id) && rep.phase !== "complete") this.switchDue = true;
+      if (isAlternating(p.id) && rep.phase !== "complete") {
+        if (rep.justCompletedRep) { this.switchDue = true; this.switchAfterMisses = 0; this.missesHere = 0; }
+        else if (++this.missesHere >= MISSES_TO_SWITCH) { this.switchDue = true; this.switchAfterMisses = this.missesHere; this.missesHere = 0; }
+        else out.push({ kind: "retry", side, misses: this.missesHere });
+      }
     }
     if (this.switchDue && rep.phase === "ready" && !rep.justCompletedRep) {
       this.switchDue = false;
       const to = otherSide(side);
       pointTo(p, to, this.target[to]);
-      out.push({ kind: "switch", to, target: this.target[to] });
+      out.push(this.switchAfterMisses ? { kind: "switch", to, target: this.target[to], afterMisses: this.switchAfterMisses } : { kind: "switch", to, target: this.target[to] });
+      this.switchAfterMisses = 0;
     }
     if (rep.phase === "ready" && !rep.justFailedRep) this.peak = null;
     return out;
@@ -188,6 +202,12 @@ export function armEaseLine(n: number): string {
     : "That's fine. Keep that hand over your head while you lean, and hold it there.";
 }
 
+/** v0.162.1: moving on after misses on one side: said before the switch line. */
+export const MOVE_ON_LINE = "Let's leave that side for now.";
+
+/** v0.162.1: the switch after misses on one side: moving on, then the other side. */
+export const moveOnLine = (to: BendSide, slug: string = ALTERNATING_SLUG) => `${MOVE_ON_LINE} ${switchLine(to, slug)}`;
+
 /** What Leena says as the alternating exercise switches side (the movement's `alternate.switchLine`). */
 export const switchLine = (to: BendSide, slug: string = ALTERNATING_SLUG) =>
   ruleFor(slug)?.alternate?.switchLine(to) ?? `Now lean to your ${to}.`;
@@ -197,4 +217,5 @@ export const SIDE_BEND_LINES = [
   easeLine("left", 1), easeLine("left", 2), easeLine("right", 1), easeLine("right", 2), switchLine("left"), switchLine("right"),
   switchLine("left", "shoulder_flexion_alternating"), switchLine("right", "shoulder_flexion_alternating"),
   armEaseLine(1), armEaseLine(2),
+  ...(["left", "right"] as const).flatMap((s) => [moveOnLine(s), moveOnLine(s, "shoulder_flexion_alternating")]),
 ];

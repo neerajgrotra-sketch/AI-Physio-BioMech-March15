@@ -58,6 +58,11 @@ describe("recordings replay as they were counted", () => {
 type Refs = { right: number | null; left: number | null };
 // `review`: the replay is accepted as it is, but it may be wrong; the test says so each run, until it is looked at.
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string; review?: string }> = {
+  // v0.162.1: the run that confused Leena (the owner, 29 Dec). Live, the side switched after every miss; now a miss is
+  // tried again on the same side, two in a row move on. The patient's movements answered the old switching, so the
+  // same frames are judged on other sides: the same one rep, its misses now on the side she asked for.
+  "A-38ECBED2-9-standing_side_bend_alternating.json.gz": { repCount: 1, fails: ["failed_form", "failed_hold", "failed_form", "failed_hold", "failed_form", "failed_form", "failed_form"],
+    why: "v0.162.1: misses are retried on the same side (live switched after each, which confused the patient)" },
   // Step 3 (19 Dec, main green): seven recordings that had failed on main since later rules changed them. Each checked
   // against what the live session did.
   "A-635414C9-0d-shoulder_flexion_right.json.gz": { repCount: 6, fails: ["failed_height", "failed_height", "failed_height", "failed_height", "failed_form", "failed_form", "failed_isolation", "failed_isolation"], why: "v0.117 live: two height misses 1 s apart are now one; a short lift said as height, not form; one more form miss" },

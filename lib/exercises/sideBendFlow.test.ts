@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
 import { frameFromPixels, sideBendFront } from "@/lib/testing/poses";
 import { hold, ramp, replay, timeline } from "@/lib/testing/replay";
-import { easedTarget, easeLine, isAlternating, isSideBend, switchLine, FLOOR, MAX_EASES } from "@/lib/exercises/sideBendFlow";
+import { MISSES_TO_SWITCH, moveOnLine, easedTarget, easeLine, isAlternating, isSideBend, switchLine, FLOOR, MAX_EASES } from "@/lib/exercises/sideBendFlow";
 
 // As the templates: rom_norm 25, rom_acceptable_min 15 (start 6.75), hold 5 s.
 const sb = (slug: string, reps = 4) => {
@@ -66,19 +66,30 @@ describe("alternating side bend", () => {
     expect(r.events.filter((e) => e.kind === "fail")).toEqual([]); // leaning the wrong way is never a counted attempt
   });
 
-  it("switches after a miss too", () => {
-    const r = replay(sb("standing_side_bend_alternating", 3), frames([...still, ...lean(22, 1500), ...lean(-22)]));
-    expect(r.events.map((e) => e.kind === "fail" ? e.reason : e.kind).filter((k) => k !== "hold")).toEqual(["failed_hold", "rep"]);
+  // v0.162.1 (run A-38ECBED2): a miss is tried again on the same side, as Leena's correction asks.
+  it("a miss is tried again on the same side; the side switches after the counted rep", () => {
+    const r = replay(sb("standing_side_bend_alternating", 3), frames([...still, ...lean(22, 1500), ...lean(22), ...lean(-22)]));
+    expect(r.events.map((e) => e.kind === "fail" ? e.reason : e.kind).filter((k) => k !== "hold")).toEqual(["failed_hold", "rep", "rep"]);
+    expect(r.repCount).toBe(2);
+    expect(r.bends.filter((b) => b.kind === "retry" || b.kind === "switch").map((b) => b.kind === "retry" ? `retry ${b.side}` : `switch ${(b as { to: string }).to}`))
+      .toEqual(["retry left", "switch right", "switch left"]);
+  });
+
+  it(`after ${MISSES_TO_SWITCH} misses in a row on one side it moves on to the other, and says so`, () => {
+    const r = replay(sb("standing_side_bend_alternating", 3), frames([...still, ...lean(22, 1500), ...lean(22, 1500), ...lean(-22)]));
+    expect(r.events.map((e) => e.kind === "fail" ? e.reason : e.kind).filter((k) => k !== "hold")).toEqual(["failed_hold", "failed_hold", "rep"]);
     expect(r.repCount).toBe(1);
+    expect(r.bends.find((b) => b.kind === "switch")).toMatchObject({ to: "right", afterMisses: 2 });
+    expect(moveOnLine("right")).toBe("Let's leave that side for now. Now lean to your right.");
   });
 
   it("each side keeps its own eased target", () => {
-    // Left falls short (12 of 15): left eases to 13.5. Right reaches 22: right stays at 15.
-    const r = replay(sb("standing_side_bend_alternating", 4), frames([...still, ...lean(12), ...lean(-22), ...lean(14)]));
+    // Left falls short (12 of 15): left eases to 13.5 and is tried again, 14 counts. Right reaches 22: right stays at 15.
+    const r = replay(sb("standing_side_bend_alternating", 4), frames([...still, ...lean(12), ...lean(14), ...lean(-22)]));
     const eases = r.bends.filter((b) => b.kind === "ease");
     expect(eases).toHaveLength(1);
     expect(eases[0]).toMatchObject({ side: "left", from: 15, to: 13.5 });
-    expect(r.repCount).toBe(2); // the right, then the left at 14 against its eased 13.5
+    expect(r.repCount).toBe(2); // the left at 14 against its eased 13.5, then the right at its own 15
   });
 });
 
