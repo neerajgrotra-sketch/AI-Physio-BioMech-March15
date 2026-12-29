@@ -78,7 +78,7 @@ import { PostureLatch } from "@/lib/pose/postureLatch";
 import { demoClock, BETWEEN_REPS_REST_S, DEMO_CYCLE_S } from "@/lib/pose/ghostAnimator";
 import { demoDue } from "@/lib/coaching/demoRule";
 import { getEffectiveActiveMetricValue, pathSidewaysNow, abdFrontNow, planeLimitFor } from "@/lib/interpreter/movementInterpreter";
-import { makeForm, formOf, repLines, linesWords, type ArmRefs, type RepLines } from "@/lib/interpreter/formSettings";
+import { makeForm, formOf, sidewaysAtTop, repLines, linesWords, type ArmRefs, type RepLines } from "@/lib/interpreter/formSettings";
 import { isGoodRep } from "@/lib/coaching/repCount";
 import { pathLimit } from "@/lib/interpreter/liftPath";
 import { oppositeOf, reachSampleOf } from "@/lib/session/reachSample";
@@ -4499,7 +4499,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           elbowBent: flexion || abduction ? (feats?.[sd === "left" ? "leftElbowBent" : "rightElbowBent"] ?? null) : null,
           // Abduction: judged on the way up (liftPath.ts), not frame by frame:
           // near overhead both movements look alike.
-          wrongPlane: flexion && plane !== null ? plane > planeLimitFor(sd, formOf(sessionQueue.getActivePrescription()))
+          wrongPlane: flexion && plane !== null ? sidewaysAtTop(formOf(sessionQueue.getActivePrescription()), sd, plane, feats?.[sd === "left" ? "leftArmElevationDeg" : "rightArmElevationDeg"])
             // v0.111.0: a side bend leaning without the reaching arm up and over.
             // v0.124.0: over the head when the exercise's Watch for list asks for it (bendArmOk).
             : movementOf(ghostSlugRef.current) === "standing_side_bend" && feats
@@ -4833,7 +4833,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
         const holdLeft = ghostHoldRemRef.current;
         const wrongArm = repCoachRef.current.wrongArmNow;
         const wrongPathNow = activeRep && (frontFlexion ? pathSidewaysNow() : abdFrontNow());
-        const wrongPlaneNow = wrongPathNow || (frontFlexion && activeRep && plane !== null && plane !== undefined && plane > planeLimitFor(sideNow === "left" ? "left" : "right", formOf(sessionQueue.getActivePrescription())));
+        const elevNow = inferenceLoop.getFeatures()?.[sideNow === "left" ? "leftArmElevationDeg" : "rightArmElevationDeg"];
+        const wrongPlaneNow = wrongPathNow || (frontFlexion && activeRep && sidewaysAtTop(formOf(sessionQueue.getActivePrescription()), sideNow === "left" ? "left" : "right", plane, elevNow));
         // Label the arm to use: before the first rep, and loudly on the wrong arm.
         // v0.55.0: during an arm check, the arm being checked (it may not be the exercise's).
         const labelSide = reaching && currentReachRef.current ? currentReachRef.current.plan.side : sideNow;

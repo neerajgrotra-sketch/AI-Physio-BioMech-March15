@@ -3978,3 +3978,16 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - lib/voice/celebrate.ts plays it on an <audio> element, eased down to 35% while Leena talks. Coach Lab, Voice:
   "Celebration sounds" (on) and "Celebration volume" (60%). The log says which played and why (CHEER).
 - /dev/celebrations lists every sound with a player (served on the live site, to listen to them).
+
+## v0.164.1 — Arm raises: no "no" for going high
+
+- The owner, 29 Dec: "when user is doing flexion and they raise their hand very high, why does coach says no? Why force
+  them to bring it down? Users were confused as they thought they can go higher and stretch more." Run A-38ECBED2: at
+  148-157° the sideways reading (0 in front, 90 out to the side) jumped to 81-100° on genuine forward raises: an arm
+  pointing at the ceiling has no front or side. Leena shook her head with "Bring your arm in front of you" seven times,
+  and three high reps were missed for form. Going higher than the target was never meant to be wrong.
+- lib/interpreter/formSettings.ts: `OVERHEAD_DEG` (125) and `sidewaysAtTop`: the sideways limit at the top is judged
+  only below that height. Used by the form check (movementInterpreter), Leena's cue (RepCoach's wrongPlane) and the
+  guide's turn. A real side raise is still caught on the way up (liftPath.ts), where the two lifts read far apart.
+- Replays: five recordings judged differently, every one a high forward raise now counted or missed for its real reason
+  (recordings.test.ts EXPECT, wholeSessionBaseline.json).

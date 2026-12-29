@@ -146,6 +146,20 @@ export function planeLimit(form: FormSettings, side: Arm): number {
   return form.maxPlaneDeg + shift;
 }
 
+/** v0.164.1 (run A-38ECBED2, the owner: "when user is doing flexion and they raise their hand very high, why does
+ *  coach say no? Users were confused as they thought they can go higher and stretch more"): from this arm height up the
+ *  sideways reading means nothing (an arm pointing at the ceiling has no front or side) and jumped to 81-100° on
+ *  genuine forward raises at 148-157°, so Leena shook her head ("Bring your arm in front of you") and three high reps
+ *  were missed for form. A real side raise is caught on the way up (liftPath.ts), where the two are far apart. */
+export const OVERHEAD_DEG = 125;
+
+/** Out to the side at the top: the sideways reading past this arm's limit, judged only below `OVERHEAD_DEG`. */
+export function sidewaysAtTop(form: FormSettings, side: Arm, plane: number | null | undefined, elev: number | null | undefined): boolean {
+  if (plane === null || plane === undefined) return false;
+  if (elev !== null && elev !== undefined && elev >= OVERHEAD_DEG) return false;
+  return plane > planeLimit(form, side);
+}
+
 /** Under this 3D elbow angle the arm counts as bent. */
 export function bentLimit(form: FormSettings, side: Arm): number {
   const ref = form.straightRef[side];
