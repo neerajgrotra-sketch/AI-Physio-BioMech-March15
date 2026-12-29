@@ -58,6 +58,11 @@ describe("recordings replay as they were counted", () => {
 type Refs = { right: number | null; left: number | null };
 // `review`: the replay is accepted as it is, but it may be wrong; the test says so each run, until it is looked at.
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string; review?: string }> = {
+  // v0.164.1 (the owner: "when user is doing flexion and they raise their hand very high, why does coach say no?"):
+  // overhead the sideways reading means nothing, so it is no longer judged there (formSettings OVERHEAD_DEG).
+  "A-38ECBED2-3-shoulder_flexion_right.json.gz": { repCount: 6, fails: ["failed_form"], why: "v0.164.1: two reps raised past 145°, missed for form overhead, count" },
+  "A-38ECBED2-5-shoulder_flexion_bilateral.json.gz": { repCount: 6, fails: ["failed_bilateral_participation"], why: "v0.164.1: the first try still misses (now for one arm, judged sooner); the next rep counts at 14 s, not 18 s" },
+  "A-A80A615E-5-shoulder_flexion_bilateral.json.gz": { repCount: 6, fails: ["failed_hold"], why: "v0.164.1: the 33-36 s miss is a hold let go, not form overhead" },
   // v0.162.1: the run that confused Leena (the owner, 29 Dec). Live, the side switched after every miss; now a miss is
   // tried again on the same side, two in a row move on. The patient's movements answered the old switching, so the
   // same frames are judged on other sides: the same one rep, its misses now on the side she asked for.
@@ -72,15 +77,12 @@ const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string; 
   "A-C6F01AAD-6-knee_extension_right.json.gz": { repCount: 0, fails: ["failed_hold"], why: "v0.63 live: the first hold, started during the scan, no longer judged (v0.63.3 starts from rest)" },
   "A-22AEC991-0d-shoulder_flexion_left.json.gz": { repCount: 1, fails: ["failed_straight_arm", "failed_form", "failed_isolation"], why: "v0.117 live counted the 210 s rep",
     review: "probably a false 'other arm': its 3D reading stayed 27-37° (resting), the 2D one rose about 12° over its rest; on the list of false isolation misses" },
-  "A-C6F01AAD-3-shoulder_flexion_bilateral.json.gz": { repCount: 5, fails: ["failed_hold", "failed_hold", "failed_form", "failed_form", "failed_hold", "failed_hold", "failed_bilateral_participation", "failed_form"], why: "v0.63 live counted the 53 s rep",
-    review: "a rep the old v0.63 session counted is now an out-of-form miss; the form rules changed many times since" },
-  // v0.135.0 (run A-A80A615E): a lift out to the side peaked at 109.1° live (top: 110° less its 3° tolerance) and missed
-  // as form; the replay's reading peaks just under 107°, so the same sideways lift misses as height. Both a miss of the
-  // same lift; the live session's readings were a hair higher. (Its settings have no upright limits: as it ran.)
+  "A-C6F01AAD-3-shoulder_flexion_bilateral.json.gz": { repCount: 6, fails: ["failed_hold", "failed_hold", "failed_form", "failed_hold", "failed_hold", "failed_bilateral_participation", "failed_form"],
+    why: "v0.164.1: the sideways reading isn't judged overhead; the 34 s rep that live missed for form counts" },
   "A-A80A615E-4-shoulder_flexion_left.json.gz": { repCount: 6, fails: ["failed_height"], why: "v0.132 live: a sideways lift that peaked 2° higher live missed as form, in the replay as height" },
   // v0.125.1 (run A-C6F01AAD: knee holds lowered at 2.7-2.9 s of 3 s, all failed_hold): HOLD_END_GRACE_MS.
   "A-121F5771-2-shoulder_flexion_bilateral.json.gz": { repCount: 6, fails: [], why: "v0.125.1: a hold lowered within 0.5 s of its end counts" },
-  "A-C6F01AAD-3-shoulder_flexion_right.json.gz": { repCount: 6, fails: ["failed_height", "failed_isolation", "failed_form"], why: "v0.125.1: a hold lowered within 0.5 s of its end counts" },
+  "A-C6F01AAD-3-shoulder_flexion_right.json.gz": { repCount: 6, fails: ["failed_height", "failed_isolation"], why: "v0.164.1: the 77 s rep, missed for form at the top (overhead), counts" },
   "A-C6F01AAD-5-shoulder_flexion_bilateral.json.gz": { repCount: 6, fails: ["failed_form", "failed_bilateral_participation", "failed_hold", "failed_form"], why: "v0.125.1: a hold lowered within 0.5 s of its end counts" },
   // v0.123.0 (the owner: "elbow check on"): Arm Out checks the elbow; the 160 s miss (live: the hold) was held with the
   // elbow bent. Still 6 reps.

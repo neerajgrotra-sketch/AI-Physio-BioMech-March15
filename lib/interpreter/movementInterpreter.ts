@@ -3,7 +3,7 @@ import { ruleForMetric } from "@/lib/exercises/rulebook";
 import { nextPath, pathVerdict, nextAbdPath, abdVerdict, emptyAbdPath } from "@/lib/interpreter/liftPath";
 import { bendArmOk, leanOf } from "@/lib/exercises/bendArm";
 import { nextRest, nextResettle, restShareFor } from "@/lib/interpreter/restEstimate";
-import { DEFAULT_FORM, formOf, planeLimit, inFrontOf, type FormSettings } from "@/lib/interpreter/formSettings";
+import { DEFAULT_FORM, formOf, planeLimit, sidewaysAtTop, inFrontOf, type FormSettings } from "@/lib/interpreter/formSettings";
 import { bothKnees, bilateralKneeDeg } from "@/lib/biomechanics/legReach";
 import { updateRepState } from "@/lib/interpreter/repStateMachine";
 import type { MovementFeatures } from "@/lib/types/movement";
@@ -249,7 +249,8 @@ function getFormIssue(features: MovementFeatures, prescription: ExercisePrescrip
     prescription.side === "right" ? ["right"] : prescription.side === "left" ? ["left"] : ["right", "left"];
   const plane = (s: string) => (s === "right" ? features.rightArmPlaneDeg : features.leftArmPlaneDeg);
   const bent = (s: string) => (s === "right" ? features.rightElbowBent : features.leftElbowBent);
-  if (sides.some((s) => { const p = plane(s); return p !== null && p !== undefined && p > planeLimit(formOf(prescription), s as "right" | "left"); })) return "plane";
+  const elev = (s: string) => (s === "right" ? features.rightArmElevationDeg : features.leftArmElevationDeg);
+  if (sides.some((s) => sidewaysAtTop(formOf(prescription), s as "right" | "left", plane(s), elev(s)))) return "plane";
   if (uprightOk(features, formOf(prescription)) === false) return "upright";
   if (sides.some((s) => bent(s) === true)) return "elbow";
   return null;
