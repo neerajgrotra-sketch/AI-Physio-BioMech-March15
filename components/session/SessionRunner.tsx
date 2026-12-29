@@ -146,6 +146,8 @@ import { repeatFact } from "@/lib/session/repeats";
 import { buildHistory, historyFacts, isPersonalBest, welcomeLine, type PastSession } from "@/lib/patient/history";
 import { buttonSide, standAsk, supportLine } from "@/lib/patient/mobility";
 import CoachAvatar, { LeenaCanvas } from "@/components/session/CoachAvatar";
+import { achievementOf, pickCelebration } from "@/lib/coach/celebrations";
+import { playCelebration, preloadCelebrations, stopCelebration } from "@/lib/voice/celebrate";
 import { COACH, COACH_NAME, VARIANTS, blinkAt, cheerAt, noAt, openerFor, setCoach, setGuideFromMoves } from "@/lib/coach/leena";
 import { Nudger } from "@/lib/coach/nudge";
 import { applyTuning } from "@/lib/coach/tuning";
@@ -780,6 +782,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   /** v0.129.0 (lib/coach/nudge.ts): the head shake goes with the words, and a fault named a moment ago gets a shake alone. */
   const nudgeRef = useRef({ ex: -1, n: new Nudger() });
   const cheerStartRef = useRef(-1e9);
+  const celebrateRef = useRef<{ n: number; last: string | null }>({ n: 0, last: null });
   const cheeredForRef = useRef<string | null>(null);
   // v0.31.0 (the owner: "we should not be calibrating and scanning before every exercise"): each body group is
   // scanned once, the arm exercises share one quick check (lib/session/scanPlan.ts).
@@ -1157,6 +1160,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   useEffect(() => { setVoiceRate(coach.voiceRate * (brief?.patient.communication ? rateFactor(brief.patient.communication) : 1)); }, [coach.voiceRate, brief]);
   // v0.20.0: the natural voice (Marin); /api/tts answers only for this session's id.
   useEffect(() => { setNaturalVoice(coach.naturalVoice); }, [coach.naturalVoice]);
+  useEffect(() => { if (coach.celebrationSoundOn) preloadCelebrations(); }, [coach.celebrationSoundOn]);
+  useEffect(() => () => stopCelebration(), []);
   useEffect(() => { setVoiceSession(prescriptionId ?? null); aiSessionId = prescriptionId ?? null; }, [prescriptionId]);
   useEffect(() => {
     setNaturalLog((what) => writeDebugLog("warning", "VOICE", what));
@@ -4879,6 +4884,18 @@ The app does not record pain or symptoms: never state that pain was or was not r
           if (pr && pr.repTarget > 0 && repsDone >= pr.repTarget && cheeredForRef.current !== key) {
             cheeredForRef.current = key;
             cheerStartRef.current = now;
+            // v0.164.0: claps and a flourish with it, chosen by what was achieved (lib/coach/celebrations.ts).
+            if (coachRef.current.celebrationSoundOn) {
+              const cur = ledgerRef.current.current;
+              const misses = cur && cur.slug === slug ? cur.reps.filter((r) => !r.ok).length : 0;
+              const ach = achievementOf({ lastExercise: sessionQueue.queueIndex >= sessionQueue.queueLength - 1, misses });
+              const c = pickCelebration(ach, celebrateRef.current.n, celebrateRef.current.last);
+              if (c) {
+                celebrateRef.current = { n: celebrateRef.current.n + 1, last: c.file };
+                writeDebugLog("info", "CHEER", `Celebration: ${ach} (${misses} missed) -> ${c.file}`);
+                void playCelebration(c.file, coachRef.current.celebrationVolume / 100).then((ok) => { if (!ok) writeDebugLog("warning", "CHEER", `The browser didn't play ${c.file}`); });
+              }
+            }
           }
         }
         const cheerNow = cheerAt(now - cheerStartRef.current);

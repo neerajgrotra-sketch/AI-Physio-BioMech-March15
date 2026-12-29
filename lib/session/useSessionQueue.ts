@@ -273,6 +273,8 @@ export function useSessionQueue() {
     sessionStarted,
     sessionComplete,
     queueIndex,
+    /** v0.164.0: how many exercises the session has (the celebration knows the last one). */
+    queueLength: queueRef.current.length,
 
     // Computed (re-read queue each render)
     currentQueueItem: queueRef.current[queueIndex] ?? null,

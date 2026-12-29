@@ -3962,3 +3962,19 @@ mismatched. She does not have to speak all the time as it can get annoying."
   the other way 0.1 with the legs angled 4° so the feet stay put, the reaching arm's elbow 50 (arcing over the head), the
   other hand down the side of the leg. Seated, the hips stay on the chair (figurePose `posture`).
 - /dev/figure-sheet?only=bend shows one figure's rows, and a 15° side bend row.
+
+## v0.164.0 — Celebration sounds
+
+- The owner, 29 Dec: "do the cheapest option that does not need any special credits. If you can have a few different
+  files so that each exercise feels different in terms of achievements… we can always add more files as we go".
+- scripts/make-celebrations.mjs synthesises the sounds (filtered noise claps, bells, marimba, brass, plucks, a drum
+  roll; seeded, so it remakes the same files): no AI, no recordings, no cost. public/sounds/celebrate/ holds seven WAVs
+  (about 1.4 MB), each timed to `cheerAt`: four claps as Leena's hands meet (0, 0.375, 0.75, 1.125 s), a flourish as her
+  arms go up (1.5 s).
+- lib/coach/celebrations.ts lists them by achievement: `set` (five, in turn, never the same twice running), `perfect`
+  (no missed reps in the set: a fanfare), `final` (the session's last exercise: a grand finale); `achievementOf`,
+  `pickCelebration` (an achievement with no files borrows the next one down). A new file is dropped in the folder and
+  listed there.
+- lib/voice/celebrate.ts plays it on an <audio> element, eased down to 35% while Leena talks. Coach Lab, Voice:
+  "Celebration sounds" (on) and "Celebration volume" (60%). The log says which played and why (CHEER).
+- /dev/celebrations lists every sound with a player (served on the live site, to listen to them).

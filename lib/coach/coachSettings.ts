@@ -45,6 +45,9 @@ export type CoachSettings = {
   // Voice
   voiceRate: number;
   naturalVoice: boolean;
+  /** v0.164.0: claps and a flourish with Leena's celebration (lib/coach/celebrations.ts), and how loud (0-100). */
+  celebrationSoundOn: boolean;
+  celebrationVolume: number;
   demoNarrationOn: boolean;
   /** v0.145.0 (docs/SESSION_SPEC.md): the guide's first demonstration only for an exercise new to the patient, or
    * not done for `demoAwayDays` (lib/coaching/demoRule.ts). */
@@ -196,6 +199,8 @@ export const COACH_DEFAULTS: CoachSettings = {
   showAnglesLive: false,
   voiceRate: 0.95,
   naturalVoice: true,
+  celebrationSoundOn: true,
+  celebrationVolume: 60,
   demoNarrationOn: true,
   demoNewOnlyOn: true,
   demoAwayDays: 21,
@@ -321,6 +326,10 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "For testing and validation only, not for patients: every angle the camera measures is drawn on the picture throughout the session, with its number: both shoulders and the elbow for arm exercises, both knees for knee exercises and sit to stand, the trunk's lean for side bends, and the number the repetitions are counted with. Hold a goniometer or inclinometer on the patient and compare. The elbow says 3D (the camera's depth estimate) or 2D (the flat picture)." },
   { key: "naturalVoice", group: "Voice", kind: "boolean", label: "Natural voice (Marin)",
     help: "A natural human-sounding voice for everything the coach says. Off uses the computer's built-in voice. If the natural voice is slow or unavailable, the built-in voice says the line instead." },
+  { key: "celebrationSoundOn", group: "Voice", kind: "boolean", label: "Celebration sounds",
+    help: "When an exercise is finished, claps and a little flourish play with Leena's celebration. A finished set rotates through five sounds, a set with no missed reps gets a fanfare, and the last exercise of the session a grand finale. The sounds are made by the app (no AI, no cost) and go quieter while Leena talks." },
+  { key: "celebrationVolume", group: "Voice", kind: "number", min: 0, max: 100, step: 10, unit: "%", label: "Celebration volume",
+    help: "How loud the celebration sounds are, from 0 (silent) to 100. They always drop lower while Leena is speaking." },
   { key: "voiceRate", group: "Voice", kind: "number", min: 0.7, max: 1.2, step: 0.05, unit: "×", label: "Speaking speed",
     help: "1 is normal speed; lower is slower and clearer for older patients." },
   { key: "visionOn", group: "Coaching cues", kind: "boolean", label: "Leena looks at the set-up (AI, photo)",
