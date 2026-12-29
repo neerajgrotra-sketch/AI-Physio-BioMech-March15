@@ -40,6 +40,7 @@ export const ANGLES: AngleDef[] = [
   { path: "trunk.lean", group: "Trunk and head", label: "Trunk lean forward", min: LIMITS.lean[0], max: LIMITS.lean[1] },
   { path: "trunk.side", group: "Trunk and head", label: "Side bend (right +)", min: LIMITS.side[0], max: LIMITS.side[1] },
   { path: "trunk.turn", group: "Trunk and head", label: "Trunk turn (right +)", min: LIMITS.turn[0], max: LIMITS.turn[1] },
+  { path: "trunk.curl", group: "Trunk and head", label: "Spine curl forward (−arch back)", min: LIMITS.curl[0], max: LIMITS.curl[1] },
   { path: "neck.nod", group: "Trunk and head", label: "Head nod down", min: LIMITS.nod[0], max: LIMITS.nod[1] },
   { path: "neck.turn", group: "Trunk and head", label: "Head turn (right +)", min: LIMITS.neckTurn[0], max: LIMITS.neckTurn[1] },
   // v0.161.0 (remaking sit to stand in the lab): where the hips are, moving the whole body.

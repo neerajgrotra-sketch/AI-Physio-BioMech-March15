@@ -11,7 +11,7 @@ const files = readdirSync(DIR).filter((f) => f.endsWith(".json"));
 
 describe("the move library", () => {
   it("holds the exercise figures and Leena's four gestures", () => {
-    expect(files.sort()).toEqual(["arm-out-to-side.json", "arm-raise-forward.json", "bicep-curl.json", "cross-knee-raise.json", "gesture-cheer.json", "gesture-point.json",
+    expect(files.sort()).toEqual(["arm-out-to-side.json", "arm-raise-forward.json", "bicep-curl.json", "cross-knee-raise.json", "elbow-to-knee.json", "gesture-cheer.json", "gesture-point.json",
       "gesture-talk.json", "gesture-wave.json", "knee-raise.json", "seated-knee-extension.json", "side-bend-right.json", "sit-to-stand.json"]);
   });
 

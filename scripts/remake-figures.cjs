@@ -17,7 +17,7 @@ const L = {
   rKnee: "Right leg: Knee bend", rHip: "Right leg: Hip forward (−back)", lean: "Trunk and head: Trunk lean forward", side: "Trunk and head: Side bend (right +)",
   rER: "Right arm: Rotation out (−in)", lER: "Left arm: Rotation out (−in)",
   rLegOut: "Right leg: Hip out (−across)", lLegOut: "Left leg: Hip out (−across)",
-  rHipER: "Right leg: Hip rotation out (−in)", turn: "Trunk and head: Trunk turn (right +)", lFlex2: "Left arm: Shoulder forward (−back)",
+  rHipER: "Right leg: Hip rotation out (−in)", turn: "Trunk and head: Trunk turn (right +)", curl: "Trunk and head: Spine curl forward (−arch back)", lFlex2: "Left arm: Shoulder forward (−back)",
   hipsY: "Hips (whole body): Hips up (−) / down (+)", hipsZ: "Hips (whole body): Hips forward (+) / back (−)", hipsX: "Hips (whole body): Hips to the right (+)",
 };
 const MOVES = [
@@ -51,6 +51,19 @@ const MOVES = [
     [3.7, {}],
     [4.7, { [L.rHip]: 0, [L.rKnee]: 0, [L.rLegOut]: 0, [L.rHipER]: 0, [L.turn]: 0, [L.side]: 0, [L.lean]: 0 }],
     [5.7, {}, true]] },
+  // v0.165.0 (the owner: "is Leena able to move [the elbow] towards the [knee] as it is lifted up?"): the standing
+  // elbow-to-knee crunch: hands behind the head, then the right knee up as the spine curls, turns and bends to bring the
+  // left elbow (brought forward) down onto it; found by searching her limits for the closest touch with only a
+  // little side bend (9 cm apart at the joints, the drawn elbow and knee all but meeting; more side bend reached 7.6 cm
+  // but, facing the camera, she folded over sideways).
+  { file: "elbow-to-knee", name: "Standing elbow to knee", posture: "standing", keys: [
+    [1.0, { [L.rAbd]: 125, [L.rER]: 90, [L.rElbow]: 140, [L.rFlex]: 10, [L.lAbd]: 125, [L.lER]: 90, [L.lElbow]: 140, [L.lFlex]: 10 }],
+    [2.2, { [L.rHip]: 110, [L.rKnee]: 110, [L.rLegOut]: -5, [L.rHipER]: 10, [L.curl]: 50, [L.turn]: 40, [L.side]: 10, [L.lean]: 10,
+      [L.lFlex]: 90, [L.lAbd]: 0, [L.lER]: 0, [L.lElbow]: 145 }],
+    [3.5, {}],
+    [4.5, { [L.rHip]: 0, [L.rKnee]: 0, [L.rLegOut]: 0, [L.rHipER]: 0, [L.curl]: 0, [L.turn]: 0, [L.side]: 0, [L.lean]: 0,
+      [L.lFlex]: 10, [L.lAbd]: 125, [L.lER]: 90, [L.lElbow]: 140 }],
+    [5.5, {}, true]] },
   // Leena's own gestures (PR D). lib/pose/gesturePose.ts says which keys each gesture's timing blends between.
   { file: "gesture-wave", name: "Wave", posture: "standing", keys: [
     [0.5, { [L.rAbd]: 105, [L.rFlex]: 10, [L.rER]: 90, [L.rElbow]: 43 }], [1.0, { [L.rElbow]: 87 }], [1.5, { [L.rElbow]: 43 }], [2.2, {}, true]] },

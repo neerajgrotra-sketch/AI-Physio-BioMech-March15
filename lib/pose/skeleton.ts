@@ -39,7 +39,10 @@ export type Pose = {
   r?: Partial<SideAngles>;
   l?: Partial<SideAngles>;
   /** The trunk about the hips: forward lean, side bend (positive to the patient's right), turn (positive to the right). */
-  trunk?: { lean?: number; side?: number; turn?: number };
+  trunk?: { lean?: number; side?: number; turn?: number;
+    /** v0.165.0: the spine rounding forward (a crunch), each segment a little more, the top turned this much; negative
+     *  arches back. Not the lean, which hinges at the hips with the back straight. */
+    curl?: number };
   /** The head: nod (positive down), turn (positive to the right). */
   neck?: { nod?: number; turn?: number };
   /** Where the pelvis is, from standing tall (torso lengths: x right, y down, z forward). */
@@ -52,7 +55,7 @@ export const SIDE_JOINTS = ["shoulderFlex", "shoulderAbd", "shoulderER", "elbowF
 export const LIMITS = {
   shoulderFlex: [-50, 175], shoulderAbd: [-40, 175], shoulderER: [-70, 90], elbowFlex: [0, 145],
   hipFlex: [-25, 120], hipAbd: [-25, 45], hipER: [-35, 45], kneeFlex: [0, 135],
-  lean: [-25, 90], side: [-35, 35], turn: [-45, 45], nod: [-45, 55], neckTurn: [-70, 70],
+  lean: [-25, 90], side: [-35, 35], turn: [-45, 45], curl: [-20, 60], nod: [-45, 55], neckTurn: [-70, 70],
   // The pelvis's place, in torso lengths (not degrees): enough to stand up from a chair, shift for a side bend.
   pelvisX: [-0.4, 0.4], pelvisY: [-0.9, 0.4], pelvisZ: [-0.4, 0.9],
 } as const satisfies Record<string, readonly [number, number]>;
@@ -101,7 +104,7 @@ export function clampPose(p: Pose): Required<Pose> & { r: SideAngles; l: SideAng
     Object.fromEntries(SIDE_JOINTS.map((j) => [j, clamp(s?.[j] ?? 0, LIMITS[j])])) as SideAngles;
   return {
     r: side(p.r), l: side(p.l),
-    trunk: { lean: clamp(p.trunk?.lean ?? 0, LIMITS.lean), side: clamp(p.trunk?.side ?? 0, LIMITS.side), turn: clamp(p.trunk?.turn ?? 0, LIMITS.turn) },
+    trunk: { lean: clamp(p.trunk?.lean ?? 0, LIMITS.lean), side: clamp(p.trunk?.side ?? 0, LIMITS.side), turn: clamp(p.trunk?.turn ?? 0, LIMITS.turn), curl: clamp(p.trunk?.curl ?? 0, LIMITS.curl) },
     neck: { nod: clamp(p.neck?.nod ?? 0, LIMITS.nod), turn: clamp(p.neck?.turn ?? 0, LIMITS.neckTurn) },
     pelvis: { x: clamp(p.pelvis?.x ?? 0, LIMITS.pelvisX), y: clamp(p.pelvis?.y ?? 0, LIMITS.pelvisY), z: clamp(p.pelvis?.z ?? 0, LIMITS.pelvisZ) },
   };
@@ -120,35 +123,45 @@ export function pointsOf(pose: Pose): BodyPoints {
   const pel = { x: p.pelvis.x ?? 0, y: B.hipY + (p.pelvis.y ?? 0), z: p.pelvis.z ?? 0 };
   // The upper body turns rigidly about the hips: turn, then side bend, then lean.
   // (rotZ with -1 takes "up" toward the patient's right for a positive side bend.)
-  const trunkAt = (side: number) => (v: P3): P3 => rotX(rotZ(rotY(v, rad(p.trunk.turn ?? 0)), rad(side), -1), rad(-(p.trunk.lean ?? 0)));
+  // v0.165.0: `curl` rounds that part of the spine forward in the body's own frame (before the turn, so a turned trunk
+  // still curls toward its own front, its shoulders level).
+  const trunkAt = (side: number, curl = 0) => (v: P3): P3 =>
+    rotX(rotZ(rotY(rotX(v, rad(-curl)), rad(p.trunk.turn ?? 0)), rad(side), -1), rad(-(p.trunk.lean ?? 0)));
+  const curl = p.trunk.curl ?? 0;
   // v0.161.1: a side bend curves the spine evenly: the hips-to-neck line tilts by the angle, and the top of the spine
   // (the shoulder line, the arms, the head) turns further, `TOP_CURVE` times it.
   const trunkDir = trunkAt(p.trunk.side ?? 0);
-  const topDir = trunkAt((p.trunk.side ?? 0) * TOP_CURVE);
+  const topDir = trunkAt((p.trunk.side ?? 0) * TOP_CURVE, curl);
   // Lean forward takes the shoulders forward: rotX turns "up" (y negative) toward z when the angle is negative.
   const up = (v: P3) => add(pel, trunkDir(v));
-  const neck = up({ x: 0, y: B.shoulderY - B.hipY, z: 0 });
+  const straightNeck = up({ x: 0, y: B.shoulderY - B.hipY, z: 0 });
+
+  // v0.163.0: the spine, segment by segment, each turned a little more (an even curve from the hips' tilt
+  // (2 - TOP_CURVE) x the bend to the top's TOP_CURVE x), then scaled so that, uncurled, it ends at the neck: the
+  // hips-to-neck line (what the camera measures) keeps the bend's angle and the torso its length. v0.165.0: a curl rounds
+  // each segment forward a little more (the top by `curl`), and the neck goes where the curled spine ends.
+  const side = p.trunk.side ?? 0, seg = (B.hipY - B.shoulderY) / SPINE_SEGS;
+  const arc = (c: number) => {
+    const r: P3[] = [{ x: 0, y: 0, z: 0 }];
+    for (let i = 0; i < SPINE_SEGS; i++) {
+      const a = side * (2 - TOP_CURVE + (2 * TOP_CURVE - 2) * (i + 0.5) / SPINE_SEGS);
+      r.push(add(r[i], trunkAt(a, c * (i + 0.5) / SPINE_SEGS)({ x: 0, y: -seg, z: 0 })));
+    }
+    return r;
+  };
+  const flat = arc(0)[SPINE_SEGS], want = { x: straightNeck.x - pel.x, y: straightNeck.y - pel.y, z: straightNeck.z - pel.z };
+  const k = Math.sqrt(dot(want, want) / Math.max(1e-9, dot(flat, flat)));
+  const spine = arc(curl).map((q) => add(pel, mul(q, k)));
+  if (curl === 0) spine[SPINE_SEGS] = straightNeck;
+  const neck = spine[SPINE_SEGS];
+  const waist = spine[SPINE_SEGS / 2];
   // v0.163.0: the head turns with the upper spine but a little less than the top (people keep their eyes nearer level).
-  const headTo = trunkAt((p.trunk.side ?? 0) * (1 + (TOP_CURVE - 1) / 2));
+  const headTo = trunkAt((p.trunk.side ?? 0) * (1 + (TOP_CURVE - 1) / 2), curl * 0.8);
   const headDir = (v: P3) => headTo(rotY(rotX(v, rad(-(p.neck.nod ?? 0))), rad(p.neck.turn ?? 0)));
   const head = add(neck, headDir({ x: 0, y: -B.neckToHead, z: 0.02 }));
   // Which way the face looks: a point just in front of the head's centre.
   const nose = add(head, headDir({ x: 0, y: 0, z: B.face }));
 
-  // v0.163.0: the spine, segment by segment, each turned a little more (an even curve from the hips' tilt
-  // (2 - TOP_CURVE) x the bend to the top's TOP_CURVE x), then scaled so it ends at the neck: the hips-to-neck line
-  // (what the camera measures) keeps the bend's angle and the torso its length.
-  const side = p.trunk.side ?? 0, seg = (B.hipY - B.shoulderY) / SPINE_SEGS;
-  const raw: P3[] = [{ x: 0, y: 0, z: 0 }];
-  for (let i = 0; i < SPINE_SEGS; i++) {
-    const a = side * (2 - TOP_CURVE + (2 * TOP_CURVE - 2) * (i + 0.5) / SPINE_SEGS);
-    raw.push(add(raw[i], trunkAt(a)({ x: 0, y: -seg, z: 0 })));
-  }
-  const end = raw[SPINE_SEGS], want = { x: neck.x - pel.x, y: neck.y - pel.y, z: neck.z - pel.z };
-  const k = Math.sqrt(dot(want, want) / Math.max(1e-9, dot(end, end)));
-  const spine = raw.map((q) => add(pel, mul(q, k)));
-  spine[SPINE_SEGS] = neck;
-  const waist = spine[SPINE_SEGS / 2];
   const out = { head, nose, neck, waist, spine, pelvis: pel, sh: {}, el: {}, wr: {}, hip: {}, knee: {}, ankle: {}, toe: {} } as BodyPoints;
   for (const k of ["r", "l"] as const) {
     const s = k === "r" ? 1 : -1, a = p[k];

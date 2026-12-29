@@ -4004,3 +4004,14 @@ mismatched. She does not have to speak all the time as it can get annoying."
   10), the trunk turning 15 and bending 8 toward it; the knee down, then the arms. A move only, no exercise yet.
 - exampleCard `pose`: draws any pose from the skeleton, with no exercise highlight. /dev/figure-sheet?move=cross-knee-raise
   shows it through time from three sides.
+- Then (the owner: "Are you sure Leena is able to rotate the elbow and hip and move towards the hip as it is lifted up?
+  Have you tested the full range of motion?"): no, it hadn't been. A sweep showed hip rotation sound, the hands about
+  15 cm off the head, and the elbow unable to come within 40 cm of the knee: her lean hinges at the hips with the back
+  straight. Added `trunk.curl` (−20..60): the spine rounds forward segment by segment, in the body's own frame (turned,
+  the shoulders stay level), the neck where the curled spine ends; the lean is unchanged. Slider "Spine curl forward
+  (−arch back)". The move lab's elbow-to-knee.json (standing elbow to knee): curl 50, turn 40, side 10, lean 10, the
+  knee at 110 and the left elbow brought forward (shoulder forward 90), found by searching her limits: the elbow 9 cm
+  from the knee at the joints (more side bend reached 7.6 cm but folded her over sideways from the front).
+- lib/pose/rangeOfMotion.test.ts: every joint minimum to maximum (standing and seated), past a limit holding, rotations
+  sweeping the chord they should with the upper bone still, 1000 random mixed poses, every bone its length throughout,
+  the curl's frame, and the reaches the two moves need (elbow to knee, knee up and across, hands by the head).

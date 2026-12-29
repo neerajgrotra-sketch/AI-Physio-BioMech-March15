@@ -6,9 +6,10 @@ import { CHEER_MS, NO_MS, POINT_MS, WAVE_MS, cheerAt, gestureAt, noAt, pointAt, 
 import type { ExampleCardParams } from "@/lib/pose/exampleCard";
 import { poseAt, type Move } from "@/lib/pose/moves";
 import crossKnee from "@/lib/pose/library/cross-knee-raise.json";
+import elbowKnee from "@/lib/pose/library/elbow-to-knee.json";
 
 // v0.165.0: library moves shown on their own (?move=cross-knee-raise), through time, from three sides.
-const MOVES_SHOWN: Record<string, Move> = { "cross-knee-raise": crossKnee as unknown as Move };
+const MOVES_SHOWN: Record<string, Move> = { "cross-knee-raise": crossKnee as unknown as Move, "elbow-to-knee": elbowKnee as unknown as Move };
 function MoveCell({ move, ms, yaw }: { move: Move; ms: number; yaw: number }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {

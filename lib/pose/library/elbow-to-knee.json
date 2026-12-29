@@ -1,0 +1,113 @@
+{
+ "v": 1,
+ "name": "Standing elbow to knee",
+ "posture": "standing",
+ "keys": [
+  {
+   "at": 0,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 1000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140
+    },
+    "l": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140
+    }
+   }
+  },
+  {
+   "at": 2200,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140,
+     "hipFlex": 110,
+     "hipAbd": -5,
+     "hipER": 10,
+     "kneeFlex": 110
+    },
+    "l": {
+     "shoulderFlex": 90,
+     "elbowFlex": 145
+    },
+    "trunk": {
+     "lean": 10,
+     "side": 10,
+     "turn": 40,
+     "curl": 50
+    }
+   }
+  },
+  {
+   "at": 3500,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140,
+     "hipFlex": 110,
+     "hipAbd": -5,
+     "hipER": 10,
+     "kneeFlex": 110
+    },
+    "l": {
+     "shoulderFlex": 90,
+     "elbowFlex": 145
+    },
+    "trunk": {
+     "lean": 10,
+     "side": 10,
+     "turn": 40,
+     "curl": 50
+    }
+   }
+  },
+  {
+   "at": 4500,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140
+    },
+    "l": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140
+    }
+   }
+  },
+  {
+   "at": 5500,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  }
+ ]
+}
