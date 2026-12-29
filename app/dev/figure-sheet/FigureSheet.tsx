@@ -60,6 +60,7 @@ const ROWS: Row[] = [
   { figure: "stand", label: "Sit to stand", target: 1, rest: 0, seated: true, side: "right" },
   { figure: "bend", label: "Side bend right", target: 30, rest: 0, seated: false, side: "right" },
   { figure: "bend", label: "Side bend left, seated", target: 30, rest: 0, seated: true, side: "left" },
+  { figure: "bend", label: "Side bend right, 15° (the library's target)", target: 15, rest: 0, seated: false, side: "right" },
   { figure: "raise", label: "Knee raise (new: moves only)", target: 85, rest: 0, seated: false, side: "right" },
   { figure: "raise", label: "Knee raise left, man", target: 85, rest: 0, seated: false, side: "left", character: "man" },
   { figure: "raise", label: "Knee raise, stick", target: 85, rest: 0, seated: false, side: "right", character: "stick" },
@@ -85,10 +86,12 @@ export default function FigureSheet() {
   const q = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("yaw") : null;
   const YAWS = q !== null ? [Number(q)] : ALL_YAWS;
   if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("gestures")) return <Gestures yaw={YAWS[0]} />;
+  // ?only=bend shows one figure's rows.
+  const only = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("only") : null;
   return (
     <main data-testid="sheet" style={{ background: "#0f1420", color: "#fff", fontFamily: "sans-serif", padding: 12, width: "max-content" }}>
       <div style={{ fontSize: 14, marginBottom: 8 }}>Grey border: today&apos;s drawing. Green border: drawn from moves. Rest, half way, target; facing, three-quarter, side on.</div>
-      {ROWS.map((row) => (
+      {ROWS.filter((row) => !only || row.figure === only).map((row) => (
         <div key={row.label} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
           <div style={{ width: 120, fontSize: 12 }}>{row.label}</div>
           {YAWS.map((yaw) => STAGES.map((stage) => (

@@ -19,15 +19,20 @@
    "pose": {
     "r": {
      "shoulderFlex": 4,
-     "shoulderAbd": 30
+     "shoulderAbd": 48,
+     "hipAbd": 4
     },
     "l": {
      "shoulderFlex": 4,
      "shoulderAbd": 175,
-     "elbowFlex": 25
+     "elbowFlex": 50,
+     "hipAbd": -4
     },
     "trunk": {
-     "side": 20
+     "side": 28
+    },
+    "pelvis": {
+     "x": -0.1
     }
    }
   },
@@ -36,15 +41,20 @@
    "pose": {
     "r": {
      "shoulderFlex": 4,
-     "shoulderAbd": 30
+     "shoulderAbd": 48,
+     "hipAbd": 4
     },
     "l": {
      "shoulderFlex": 4,
      "shoulderAbd": 175,
-     "elbowFlex": 25
+     "elbowFlex": 50,
+     "hipAbd": -4
     },
     "trunk": {
-     "side": 20
+     "side": 28
+    },
+    "pelvis": {
+     "x": -0.1
     }
    }
   },

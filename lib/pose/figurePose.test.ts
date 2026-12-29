@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { figurePose, FOLLOW } from "./figurePose";
 import { getAngle } from "./moves";
-import { BONES, pointsOf, TOP_CURVE } from "./skeleton";
+import { BONES, pointsOf, SPINE_SEGS, TOP_CURVE } from "./skeleton";
 
 const fp = (over: Partial<Parameters<typeof figurePose>[0]>) =>
   figurePose({ movement: "forward", armDeg: 4, targetDeg: 150, side: "right", seated: false, ...over });
@@ -68,6 +68,27 @@ describe("the figure follows its number", () => {
     expect(tilt).toBeCloseTo(15 * TOP_CURVE, 4);
     // A left bend is the mirror image.
     expect(getAngle(fp({ movement: "bend", armDeg: 15, targetDeg: 30, side: "left" }), "trunk.side")).toBe(-15);
+  });
+
+  // v0.163.0 (the owner: "it will look more flexible, especially with the spine, but I really didn't see a huge
+  // difference"): the spine is a curve in segments, the hips shift out the other way standing (not seated).
+  it("the side bend curves the spine in segments, the hips-to-neck line keeping the angle", () => {
+    const b = pointsOf(fp({ movement: "bend", armDeg: 15, targetDeg: 15, side: "right" }));
+    expect(b.spine).toHaveLength(SPINE_SEGS + 1);
+    expect(b.spine[0]).toEqual(b.pelvis);
+    expect(b.spine[SPINE_SEGS]).toEqual(b.neck);
+    const ang = (a: { x: number; y: number }, c: { x: number; y: number }) => (Math.atan2(c.x - a.x, a.y - c.y) * 180) / Math.PI;
+    // The line the camera measures, hips to neck: the bend's angle.
+    expect(ang(b.pelvis, b.neck)).toBeCloseTo(15, 4);
+    // Each segment turns further than the one under it (a C, not a straight trunk tipping over).
+    const segs = b.spine.slice(1).map((q, i) => ang(b.spine[i], q));
+    for (let i = 1; i < segs.length; i++) expect(segs[i]).toBeGreaterThan(segs[i - 1] + 3);
+    // The hips shift out the other way (to the left for a bend to the right), the feet staying about where they were.
+    const stand = pointsOf(fp({ movement: "bend", armDeg: 0, targetDeg: 15, side: "right" }));
+    expect(b.pelvis.x).toBeLessThan(stand.pelvis.x - 0.02);
+    expect(Math.abs(b.ankle.r.x - stand.ankle.r.x)).toBeLessThan(0.04);
+    // Seated, the hips stay on the chair.
+    expect(pointsOf(fp({ movement: "bend", armDeg: 15, targetDeg: 15, side: "right", seated: true })).pelvis.x).toBe(0);
   });
 
   it("every figure draws at every number in its range", () => {

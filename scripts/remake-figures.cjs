@@ -16,6 +16,7 @@ const L = {
   lFlex: "Left arm: Shoulder forward (−back)", lAbd: "Left arm: Shoulder out (−across)", lElbow: "Left arm: Elbow bend",
   rKnee: "Right leg: Knee bend", rHip: "Right leg: Hip forward (−back)", lean: "Trunk and head: Trunk lean forward", side: "Trunk and head: Side bend (right +)",
   rER: "Right arm: Rotation out (−in)", lER: "Left arm: Rotation out (−in)",
+  rLegOut: "Right leg: Hip out (−across)", lLegOut: "Left leg: Hip out (−across)",
   hipsY: "Hips (whole body): Hips up (−) / down (+)", hipsZ: "Hips (whole body): Hips forward (+) / back (−)", hipsX: "Hips (whole body): Hips to the right (+)",
 };
 const MOVES = [
@@ -32,7 +33,9 @@ const MOVES = [
     [4.5, { [L.hipsY]: -0.38, [L.hipsZ]: 0.38, [L.lean]: 35, [L.rFlex]: 20, [L.rElbow]: 20, [L.lFlex]: 20, [L.lElbow]: 20 }],
     [5.5, {}, true]] },
   { file: "side-bend-right", name: "Side bend to the right", posture: "standing", keys: [
-    [2.0, { [L.side]: 20, [L.lAbd]: 175, [L.lElbow]: 25, [L.rAbd]: 30 }], [4.0, {}], [6.0, {}, true]] },
+    // v0.163.0: a deeper lean, the hips shifting out the other way (the legs angled so the feet stay put), the reaching
+    // arm arcing over the head, the other hand sliding down the leg.
+    [2.0, { [L.side]: 28, [L.lAbd]: 175, [L.lElbow]: 50, [L.rAbd]: 48, [L.hipsX]: -0.1, [L.rLegOut]: 4, [L.lLegOut]: -4 }], [4.0, {}], [6.0, {}, true]] },
   { file: "bicep-curl", name: "Bicep curl", posture: "standing", keys: [
     [1.5, { [L.rElbow]: 130 }], [3.5, {}], [5.0, {}, true]] },
   // E: the standing knee raise (v0.162.0): the thigh up to level, the knee bent under it, the arms by the sides.
