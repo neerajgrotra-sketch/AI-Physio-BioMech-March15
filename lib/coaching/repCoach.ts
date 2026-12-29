@@ -94,6 +94,9 @@ export const WRONG_LEG_PERSIST_MS = 700;
 // leaning the other way, past this (or the exercise's start line, if larger), for this long, is called out.
 export const WRONG_WAY_DEG = 6;
 export const WRONG_WAY_PERSIST_MS = 700;
+/** v0.162.1 (run A-38ECBED2): after an alternating exercise switches side, this long before "wrong way" or "wrong
+ *  arm" is judged, so "Now lean to your left" is heard and acted on first (it was cut off within a second). */
+export const SWITCH_GRACE_MS = 3000;
 // Where the other arm rests: lib/interpreter/restEstimate.ts (shared with the
 // isolation check; its history explains the v0.6.0 and v0.6.1 failures).
 export const WRONG_ARM_MAX_CALLS = 3;
@@ -195,6 +198,8 @@ export class RepCoach {
   wrongWayNow = false;
   private wrongWaySince: number | null = null;
   private wrongWayEpisode = false;
+  private lastSide: string | undefined = undefined;
+  private sideChangedAt: number | null = null;
   /** When the patient last moved either arm noticeably (to hold back re-demonstrations). */
   lastActivityMs = -Infinity;
   /** The kind of the line just returned ("wrongArm" is a correction: say it over anything else). */
@@ -232,6 +237,8 @@ export class RepCoach {
     this.wrongWayNow = false;
     this.wrongWaySince = null;
     this.wrongWayEpisode = false;
+    this.lastSide = undefined;
+    this.sideChangedAt = null;
     this.lastActivityMs = -Infinity;
     this.lastKind = null;
     this.wrongArmEpisode = false;
@@ -280,6 +287,9 @@ export class RepCoach {
 
   update(i: RepCoachInput): string | null {
     const now = i.nowMs;
+    // v0.162.1: the side changed (an alternating exercise switching): a moment's grace before wrong-way calls.
+    if (i.side !== this.lastSide) { if (this.lastSide !== undefined) this.sideChangedAt = now; this.lastSide = i.side; }
+    const graced = this.sideChangedAt !== null && now - this.sideChangedAt < SWITCH_GRACE_MS;
     const dt = this.lastNow === null ? 0 : Math.max(0, Math.min(500, now - this.lastNow));
     this.lastNow = now;
     this.lastKind = null;
@@ -317,7 +327,7 @@ export class RepCoach {
         this.oppResettle = rs.c;
         if (rs.adopt !== null) this.oppRest = rs.adopt;
       }
-      this.wrongArmSince = lifted && exerciseArmDown ? (this.wrongArmSince ?? now) : null;
+      this.wrongArmSince = lifted && exerciseArmDown && !graced ? (this.wrongArmSince ?? now) : null;
       // v0.149.0 (the owner: "in the one arm raise, user lifts both arms … leena keeps waiting"): both up.
       // v0.155.0 (the run on 2026-12-27, Left Leg Straighten side on: "Just your left leg. Rest your right leg down." six
       // times with the right leg down; the hidden right knee read 118-138 whenever the left straightened): not from a
@@ -359,7 +369,7 @@ export class RepCoach {
     // A side bend leaning the other way (v0.55.1): never counts, so say so, like the wrong arm.
     const bendSide = i.movement === "bend" && (i.side === "right" || i.side === "left") ? i.side : null;
     const wayAt = Math.max(WRONG_WAY_DEG, i.startThreshold ?? 0);
-    const wrongWay = bendSide !== null && i.metric !== null && i.metric <= -wayAt && i.phase !== "holding";
+    const wrongWay = bendSide !== null && i.metric !== null && i.metric <= -wayAt && i.phase !== "holding" && !graced;
     this.wrongWaySince = wrongWay ? (this.wrongWaySince ?? now) : null;
     this.wrongWayNow = this.wrongWaySince !== null && now - this.wrongWaySince >= WRONG_WAY_PERSIST_MS;
     if (!this.wrongWayNow) this.wrongWayEpisode = false;

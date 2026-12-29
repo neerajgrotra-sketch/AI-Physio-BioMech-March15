@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RepCoach, WRONG_WAY_PERSIST_MS, wrongWayLines, type RepCoachInput } from "@/lib/coaching/repCoach";
+import { RepCoach, SWITCH_GRACE_MS, WRONG_WAY_PERSIST_MS, wrongWayLines, type RepCoachInput } from "@/lib/coaching/repCoach";
 
 const base: Omit<RepCoachInput, "nowMs" | "phase" | "metric"> = {
   target: 110, repCount: 0, repTarget: 6, elbowBent: false, wrongPlane: false,
@@ -33,6 +33,20 @@ describe("RepCoach", () => {
     // a small sway the other way, or leaning the right way, says nothing
     expect(run(new RepCoach(), repeat({ ...bend, phase: "ready", metric: -5 }, 30))).toEqual([]);
     expect(run(new RepCoach(), repeat({ ...bend, side: "left" as const, phase: "lifting", metric: 14 }, 10)).map((s) => s[1])).not.toContain(wrongWayLines("left")[0]);
+  });
+
+  it("v0.162.1: just after an alternating exercise switches side, no wrong-way call for a moment (run A-38ECBED2)", () => {
+    const left = { side: "left" as const, movement: "bend" as const, startThreshold: 7.5, target: 15 };
+    const right = { ...left, side: "right" as const };
+    const c = new RepCoach();
+    run(c, repeat({ ...left, phase: "ready", metric: 0 }, 10));
+    // Switched to the right; still leaning left (still coming back, or trying the left again) for 2.5 s: nothing.
+    const early = run(c, repeat({ ...right, phase: "ready", metric: -14 }, 25), 1000);
+    expect(early).toEqual([]);
+    // Still leaning left after the grace: said.
+    const later = run(c, repeat({ ...right, phase: "ready", metric: -14 }, 20), 3500);
+    expect(later.map((s) => s[1])).toEqual([wrongWayLines("right")[0]]);
+    expect(later[0][0]).toBeGreaterThanOrEqual(1000 + SWITCH_GRACE_MS);
   });
 
   it("both legs: one knee straight and the other down says 'Straighten both legs together.' (v0.55.1)", () => {

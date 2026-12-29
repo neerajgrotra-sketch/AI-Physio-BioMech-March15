@@ -7,7 +7,7 @@
 import { bendArmOk, armUpLine } from "@/lib/exercises/bendArm";
 import { stallLine, type StallEvent } from "@/lib/session/stallWatch";
 import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
-import { easeLine, switchLine, armEaseLine, ARM_FLOOR, SIDE_BEND_LINES, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
+import { easeLine, switchLine, moveOnLine, armEaseLine, ARM_FLOOR, SIDE_BEND_LINES, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { uprightOk } from "@/lib/interpreter/upright";
 import { tuneOf, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
@@ -105,6 +105,8 @@ import BodyScanOverlay, { SCAN_MS } from "@/components/session/BodyScanOverlay";
 type Feedback = "great" | "okay" | "hard";
 import QuestionnaireOverlay from "@/components/session/QuestionnaireOverlay";
 import { feelingOf, answerWords, QUESTIONS, OVERALL_SPOKEN, type Questionnaire } from "@/lib/session/questionnaire";
+/** v0.162.1: a side bend within this many degrees of upright counts as at rest for the set-up watch. */
+const UPRIGHT_DEG = 8;
 const THUMBS_DOWN_LINE = "Thank you for being honest. I'll look back at today's session to see what I can do better, and your physio will see what you said.";
 import PatientProfileSelector from "@/components/session/PatientProfileSelector";
 
@@ -1884,8 +1886,14 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     const p = sessionQueue.getActivePrescription();
     const slug = p?.id ?? "";
     if (ev.kind === "switch") {
-      writeDebugLog("info", "BEND", `Switched to the ${ev.to} (target ${ev.target}°)`);
-      sayInSet({ kind: "again", text: switchLine(ev.to, slug), tag: "switch", maxWaitMs: 6000 }, { source: "coach", text: switchLine(ev.to, slug), maxWaitMs: 6000 });
+      writeDebugLog("info", "BEND", `Switched to the ${ev.to} (target ${ev.target}°)${ev.afterMisses ? ` after ${ev.afterMisses} misses on the other side` : ""}`);
+      const line = ev.afterMisses ? moveOnLine(ev.to, slug) : switchLine(ev.to, slug);
+      sayInSet({ kind: "again", text: line, tag: "switch", maxWaitMs: 6000 }, { source: "coach", text: line, maxWaitMs: 6000 });
+      return;
+    }
+    if (ev.kind === "retry") {
+      // v0.162.1: a miss on an alternating exercise is tried again on the same side (her correction says how).
+      writeDebugLog("info", "BEND", `Missed: the ${ev.side} side again (miss ${ev.misses} in a row there)`);
       return;
     }
     if (ev.kind === "armEase") {
@@ -3624,8 +3632,11 @@ The app does not record pain or symptoms: never state that pain was or was not r
         // It replaces v0.31.0's "away 8 s: scan everything again".
         if (sessionPhaseRef.current === "running" && !flowRef.current.over) {
           const pW = sessionQueue.getActivePrescription();
+          // v0.162.1 (run A-38ECBED2): a side bend leaning the other way reads under its start line, "ready", but the
+          // head is over to one side, and that read as turned away from the camera. At rest means upright too.
+          const lean = isSideBend(pW?.id) ? inferenceLoop.getFeatures()?.sideBendLeftDeg ?? null : null;
           const atRest = ghostPhaseInfRef.current === "ready" && !reachRef.current && !scanQRef.current && !scanHeld() && !restScreenRef.current
-            && inferenceLoop.isCalibrated();
+            && inferenceLoop.isCalibrated() && (lean === null || Math.abs(lean) <= UPRIGHT_DEG);
           // v0.102.0: calm (between reps, no check) also feeds the last steady body, for the set-up memory.
           const calm = ghostPhaseInfRef.current === "ready" && !reachRef.current && !restScreenRef.current;
           const change = setupWatchRef.current.update({
