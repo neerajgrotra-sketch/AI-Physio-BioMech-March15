@@ -128,6 +128,11 @@ export type CoachSettings = {
   gradeRaiseAfter: number;
   gradeStepPct: number;
   gradeFatiguePct: number;
+  /** v0.167.0 (step 3): Leena's words for graded reps (lib/coaching/gradeWords.ts). */
+  gradeTellPartial: boolean;
+  gradeTellEvery: number;
+  gradeSayMoves: boolean;
+  gradeNotYetReassure: number;
   /** v0.135.0: arm raises need the body upright (lib/interpreter/upright.ts). */
   uprightOn: boolean;
   uprightTiltDeg: number;
@@ -274,6 +279,10 @@ export const COACH_DEFAULTS: CoachSettings = {
   gradeRaiseAfter: 2,
   gradeStepPct: 10,
   gradeFatiguePct: 15,
+  gradeTellPartial: true,
+  gradeTellEvery: 2,
+  gradeSayMoves: true,
+  gradeNotYetReassure: 2,
   uprightOn: true,
   uprightTiltDeg: 24,
   uprightLeanDeg: 12,
@@ -454,6 +463,15 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "As a share of the way still left to the goal (at least 1°; a hold at least a quarter second)." },
   { key: "gradeFatiguePct", group: "Meeting the patient where they are", kind: "number", min: 5, max: 50, step: 5, unit: "%", label: "Don't raise when reps shrink by",
     help: "If the last two reps are this much (of the way to the goal) under their best earlier in the set, the patient is tiring: the target isn't raised." },
+  // v0.167.0 (step 3): Leena's words for graded reps.
+  { key: "gradeTellPartial", group: "Meeting the patient where they are", kind: "boolean", label: "Tell the patient a partial rep counts",
+    help: "After the usual praise, Leena adds \"That one counts\" (or \"Nearly there, that counts\" above the \"nearly there\" line). Off: partial reps get the usual praise only." },
+  { key: "gradeTellEvery", group: "Meeting the patient where they are", kind: "number", min: 1, max: 5, step: 1, label: "…on every this many partial reps",
+    help: "1: every partial rep. 2 (the default): the first, the third, the fifth… so it doesn't become a refrain." },
+  { key: "gradeSayMoves", group: "Meeting the patient where they are", kind: "boolean", label: "Say when the target moves",
+    help: "When it drops: \"That's okay, it's great that you're trying. Let's aim for about here for now.\" Going past it mid-rep: \"There you go! Higher than before.\" When it rises: \"You can do it!\", and at the goal again \"That's the full movement. Brilliant.\" Off: the target line still moves, without words." },
+  { key: "gradeNotYetReassure", group: "Meeting the patient where they are", kind: "number", min: 0, max: 5, step: 1, label: "Reassure after (tries under the lowest that counts, in a row)",
+    help: "Then Leena says \"That's okay. Just go as far as is comfortable, and take your time.\" No \"no\", no head shake for it. 0: never." },
   { key: "seeTipAfterSeconds", group: "When Leena can't see the patient", kind: "number", min: 3, max: 30, step: 1, unit: "s", label: "Give a tip after",
     help: "How long the camera must keep losing the patient during an exercise (the body points slipping off them, too faint, or jumping) before Leena says what would help: step away from the furniture on one side, turn on a light, step closer, or more light and a plain wall. Each tip is for the cause she measured." },
   { key: "seeMaxTips", group: "When Leena can't see the patient", kind: "number", min: 0, max: 4, step: 1, label: "At most this many tips per exercise",

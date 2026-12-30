@@ -4057,3 +4057,18 @@ mismatched. She does not have to speak all the time as it can get annoying."
   live-target move for the physio (adaptations "ease" / "encourage_more").
 - Over 106 saved recordings with grading on: 528 -> 538 reps; one recording one fewer (its last try, after the target
   rose to a level held earlier). Not yet: side bends, sit to stand, alternating exercises, form graded partial, words.
+
+## v0.167.0 — Leena's words for graded reps (docs/GRADED_REPS.md, step 3)
+
+- The owner, 30 Dec: "coach should encourage … oh, that's okay, you know what, great that you're trying … there you go,
+  you can do it." lib/coaching/gradeWords.ts `GradeWords` picks the words for lib/coaching/grade.ts's events, one per
+  exercise: a partial rep counted, "That one counts" (or "Nearly there") after the usual praise, on the first and every
+  `gradeTellEvery`th; the live target dropping, "That's okay, it's great that you're trying. Let's aim for about here for
+  now" (holds: "a little shorter"), at rest and kept until said; past it mid-lift, "There you go! Higher (Straighter)
+  than before"; rising, "You can do it!" / "See if you can go a touch higher", and "That's the full movement. Brilliant."
+  at the goal; `gradeNotYetReassure` tries under the floor in a row, "That's okay. Just go as far as is comfortable".
+  Never "no" (height and hold misses never had a head shake).
+- SessionRunner: the praise lines wait for the rep's own praise (onRepCompleted, later in the same frame) and join it
+  (`gradeAfterRepRef`), so the count's praise doesn't replace them; logged as GRADE "Says". Lines made ahead
+  (GRADE_LINES) with grading on. Settings (Coach Lab, voice only): gradeTellPartial, gradeTellEvery, gradeSayMoves,
+  gradeNotYetReassure.

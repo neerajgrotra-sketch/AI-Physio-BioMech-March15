@@ -10,6 +10,7 @@ import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
 import { easeLine, switchLine, moveOnLine, armEaseLine, ARM_FLOOR, SIDE_BEND_LINES, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { uprightOk } from "@/lib/interpreter/upright";
 import { gradeFromCoach, type GradeEvent } from "@/lib/coaching/grade";
+import { GradeWords, gradeMoveOf, GRADE_LINES } from "@/lib/coaching/gradeWords";
 import { tuneOf, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
 import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
@@ -1723,6 +1724,9 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         const text = EASED_LINES[easedSaidRef.current++ % EASED_LINES.length];
         sayInSet({ kind: "praise", text, tag: "eased", join: true, maxWaitMs: 5000 }, { source: "rep", text, maxWaitMs: 5000 });
       }
+      // v0.167.0: a partial rep's "That one counts", or "That's the full movement" (lib/coaching/gradeWords.ts).
+      for (const g of gradeAfterRepRef.current.splice(0))
+        sayInSet({ kind: "praise", text: g.text, tag: g.tag, join: true, maxWaitMs: 5000 }, { source: "rep", text: g.text, maxWaitMs: 5000 });
       patientContext.recordRepOutcome("success", null, holdDurationMs);
       planTrackRef.current.rep({ ok: true, reason: null, at: nowMs });
       ledgerRef.current.addRep({ ok: true, reason: null, peak: peakMetric ?? repPeakRef.current, heldMs: holdDurationMs, at: nowMs,
@@ -2059,9 +2063,26 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   // v0.166.0 (docs/GRADED_REPS.md step 2): graded reps and the live target (lib/coaching/grade.ts). Logged, and each move
   // of the live target kept for the physio with its reason. Leena's words for them come in step 3.
   const gradeEvRef = useRef<(ev: GradeEvent, nowMs: number) => void>(() => {});
+  // v0.167.0 (step 3): Leena's words for them (lib/coaching/gradeWords.ts), one picker per exercise.
+  const gradeWordsRef = useRef<{ slug: string; index: number; w: GradeWords } | null>(null);
+  const gradeAfterRepRef = useRef<Array<{ text: string; tag: string }>>([]);
   gradeEvRef.current = (ev, nowMs) => {
     const p = sessionQueue.getActivePrescription();
     const slug = p?.id ?? "";
+    {
+      const qi = sessionQueue.getActiveQueueIndex?.() ?? 0;
+      if (!gradeWordsRef.current || gradeWordsRef.current.slug !== slug || gradeWordsRef.current.index !== qi)
+        gradeWordsRef.current = { slug, index: qi, w: new GradeWords(gradeMoveOf(slug)) };
+      const c = coachRef.current;
+      const said = gradeWordsRef.current.w.say(ev, { tellPartial: c.gradeTellPartial, tellEvery: c.gradeTellEvery, sayMoves: c.gradeSayMoves, notYetReassure: c.gradeNotYetReassure });
+      if (said) {
+        writeDebugLog("info", "GRADE", `Says (${said.tag}): "${said.text}"`);
+        if (said.midLift) sayInSet({ kind: "praise", text: said.text, tag: said.tag, phases: ["lifting", "top", "holding"], maxWaitMs: 1500 }, { source: "rep", text: said.text, maxWaitMs: 1500 });
+        // Rides on the rep's own praise, which comes later in this frame (onRepCompleted): added after it there.
+        else if (said.kind === "praise") gradeAfterRepRef.current.push({ text: said.text, tag: said.tag });
+        else sayInSet({ kind: "again", text: said.text, tag: said.tag, keep: true, maxWaitMs: 8000 }, { source: "coach", text: said.text, maxWaitMs: 8000 });
+      }
+    }
     const cur = ledgerRef.current.current;
     const index = cur?.index ?? sessionQueue.getActiveQueueIndex?.() ?? 0;
     const push = (action: string, detail: Record<string, number | string>, why: string) =>
@@ -3167,6 +3188,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
       [...wrongArmLines("right"), ...wrongArmLines("left"), wrongArmMirrorLine("right"), wrongArmMirrorLine("left"), pathAgainLine("forward", "right"), pathAgainLine("side", "right"), pathAgainLine("side", "both"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left"), armUpLine("left"), armUpLine("right")].forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => movementOf(q.prescription.id) === "standing_side_bend")) SIDE_BEND_LINES.forEach((t) => lines.add(t));
       if (coachRef.current.struggleOn) STRUGGLE_LINES.forEach((t) => lines.add(t));
+      if (coachRef.current.gradeOn) GRADE_LINES.forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => q.prescription.brief?.ceiling != null)) HIGH_ENOUGH_LINES.forEach((t) => lines.add(t));
       {
         // v0.25.2: the stand question is made ahead too (made on the spot, it played garbled as the camera started).

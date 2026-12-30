@@ -38,7 +38,9 @@ export const TUNING_KEYS: Array<keyof CoachSettings> = ["stallReleaseSeconds", "
 /** Changed settings a replay can't show. */
 export const VOICE_ONLY: Array<keyof CoachSettings> = ["quietCorrectionSeconds", "shakeGapSeconds", "holdCountFinishSeconds", "greetingMaxWords",
   // v0.133.0: the replay doesn't pause the reps for a breather, so its length shows only live.
-  "struggleBreatherSeconds"];
+  "struggleBreatherSeconds",
+  // v0.167.0: Leena's words for graded reps (lib/coaching/gradeWords.ts).
+  "gradeTellPartial", "gradeTellEvery", "gradeSayMoves", "gradeNotYetReassure"];
 
 /** The settings changed between the saved ones and the draft, split by what the preview can show. */
 export function changedKeys(saved: CoachSettings, draft: CoachSettings) {
