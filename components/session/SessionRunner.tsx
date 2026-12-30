@@ -51,7 +51,7 @@ import { armLine, restLine, changeLine as learnedChangeLine, type Learned, type 
 import { changeLine as stationChangeLine, changesPosition, CHANGE_LINES } from "@/lib/plan/sessionPlan";
 import { calibrationKindFor } from "@/lib/engine/calibration";
 import type { ExercisePrescription } from "@/lib/types/exercise";
-import { REST_FIRST_LINE, REST_FIRST_SAY_MS, SCAN_STILL_AGAIN_LINE, SCAN_STILL_LINE } from "@/lib/session/scanHold";
+import { REST_FIRST_ARM_LINE, REST_FIRST_LINE, REST_FIRST_SAY_MS, SCAN_STILL_AGAIN_LINE, SCAN_STILL_LINE, restFirstApplies, restFirstLine } from "@/lib/session/scanHold";
 import { SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_START_LINE, ScanQuality, lightingOf, scanLine, type ScanSummary } from "@/lib/session/scanQuality";
 import { SCAN, ScanGoal } from "@/lib/conductor/goals/scan";
 import { PROBLEM_WORDS, SetupCheckGoal } from "@/lib/conductor/goals/setupCheck";
@@ -709,8 +709,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const introAskedRef = useRef(false);
   const introSkipUntilRef = useRef(0);
   const startedSinceRef = useRef<number | null>(null);
+  // v0.167.1: for a movement that starts from rest (knee, curl), "started" needs the joint seen below the start line in
+  // this exercise first: an arm resting bent on the lap sat past the curl's start line, so the opening took it as a
+  // start and cut the intro (the owner's Test 001).
+  const restSeenRef = useRef<{ slug: string; seen: boolean }>({ slug: "", seen: false });
   const startedNow = (now: number): boolean => {
     const m = ghostActiveMetricRef.current, p = ghostPrescriptionRef.current;
+    if (restSeenRef.current.slug !== ghostSlugRef.current) restSeenRef.current = { slug: ghostSlugRef.current, seen: false };
+    if (typeof m === "number" && p && m < p.startThreshold) restSeenRef.current.seen = true;
+    if (p && restFirstApplies(p.target.metric) && !restSeenRef.current.seen) { startedSinceRef.current = null; return false; }
     const past = typeof m === "number" && !!p && guidePhase(ghostSlugRef.current, "lifting", m, p.startThreshold) !== "ready"
       && m > p.startThreshold;
     if (!past) { startedSinceRef.current = null; return false; }
@@ -3182,7 +3189,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
       for (const k of ["forward", "side"] as const) for (const sd of ["right", "left", "both"] as const) reachLines(k, sd).forEach((t) => lines.add(t));
       CHANGE_LINES.forEach((t) => lines.add(t)); // v0.55.0: a change of position, and a re-check's reason
       recheckLines().forEach((t) => lines.add(t));
-      [SCAN_START_LINE, SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_STILL_LINE, SCAN_STILL_AGAIN_LINE, REST_FIRST_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
+      [SCAN_START_LINE, SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_STILL_LINE, SCAN_STILL_AGAIN_LINE, REST_FIRST_LINE, REST_FIRST_ARM_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
       [...wrongArmLines("right"), ...wrongArmLines("left"), wrongArmMirrorLine("right"), wrongArmMirrorLine("left"), pathAgainLine("forward", "right"), pathAgainLine("side", "right"), pathAgainLine("side", "both"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left"), armUpLine("left"), armUpLine("right")].forEach((t) => lines.add(t));
@@ -4132,8 +4139,9 @@ The app does not record pain or symptoms: never state that pain was or was not r
         if (coachable && sessionPhaseRef.current === "running" && w !== null && w > REST_FIRST_SAY_MS
           && Date.now() - restSaidAtRef.current > 12000) {
           restSaidAtRef.current = Date.now();
-          writeDebugLog("info", "COACHING", "Knee not seen at rest yet: asked to rest the foot down");
-          sayInSet({ kind: "again", text: REST_FIRST_LINE, tag: "rest_first", phases: ["ready", "lifting", "top", "holding", "lowering"] }, { source: "coach", text: REST_FIRST_LINE });
+          const restLine = restFirstLine(ghostPrescriptionRef.current?.target.metric ?? "");
+          writeDebugLog("info", "COACHING", `Not seen at rest yet: asked to rest first ("${restLine}")`);
+          sayInSet({ kind: "again", text: restLine, tag: "rest_first", phases: ["ready", "lifting", "top", "holding", "lowering"] }, { source: "coach", text: restLine });
         }
       }
       const placedForCoaching = coachable && !pendingIntroRef.current &&

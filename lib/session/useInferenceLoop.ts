@@ -50,7 +50,7 @@ import { POSE_MODELS } from "@/lib/library/recordingContext";
 import { formOf, settingsOf } from "@/lib/interpreter/formSettings";
 import { versionLabel } from "@/lib/app/version";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
-import { RestFirst, restFirstApplies } from "@/lib/session/scanHold";
+import { RestFirst, restFirstApplies, restNeedsMove, restRecentMs } from "@/lib/session/scanHold";
 import { calibrationKindFor, calibrateThresholds, applyThresholds, FeatureSpikeFilter } from "@/lib/engine/calibration";
 import { RestSettle, applySettled, type Settled } from "@/lib/engine/restSettle";
 
@@ -674,7 +674,7 @@ export function useInferenceLoop() {
               (!!framingCallbacks.setupCheckedFor && framingCallbacks.setupCheckedFor() !== (activePrescription.id ?? null)) ||
               !calibrationCompleteRef.current || !!frozenRef.current || standingNow || peopleUnsure;
             const restRule = restFirstRef.current.rule.update(nowMs, heldNow, output.activeMetricValue,
-              activePrescription.startThreshold, restFirstApplies(activeMetric)) && repStateRef.current.phase === "ready";
+              activePrescription.startThreshold, restFirstApplies(activeMetric), restRecentMs(activeMetric)) && repStateRef.current.phase === "ready";
             // v0.125.0, the stall watchdog (lib/session/stallWatch.ts): which holds are on while the patient tries.
             if (stallRef.current.slug !== slugNow) { stallRef.current.slug = slugNow; stallRef.current.watch.reset(); }
             const sw = stallRef.current.watch;
@@ -689,7 +689,9 @@ export function useInferenceLoop() {
             if (standingNow) holdsNow.push("standing");
             if (peopleUnsure) holdsNow.push("people");
             if (restRule) holdsNow.push("restFirst");
-            const trying = output.repState.phase !== "ready" && output.repState.phase !== "complete";
+            // v0.167.1: a limb that isn't moving isn't trying while rest-first holds (an arm resting bent on the lap).
+            const trying = output.repState.phase !== "ready" && output.repState.phase !== "complete"
+              && !(restRule && restNeedsMove(activeMetric) && !restFirstRef.current.rule.moving());
             for (const ev of sw.update(nowMs, holdsNow, trying, othersRef.current.length)) coachingCallbacks.onStall?.(ev, nowMs);
             const restBlock = restRule && !sw.released("restFirst");
             if ((frozenRef.current || standingNow || peopleUnsure) && repStateRef.current.phase !== "complete") {

@@ -4072,3 +4072,26 @@ mismatched. She does not have to speak all the time as it can get annoying."
   (`gradeAfterRepRef`), so the count's praise doesn't replace them; logged as GRADE "Says". Lines made ahead
   (GRADE_LINES) with grading on. Settings (Coach Lab, voice only): gradeTellPartial, gradeTellEvery, gradeSayMoves,
   gradeNotYetReassure.
+
+## v0.167.1 — the curl starts from the arm hanging (the owner's Test 001)
+- The owner, 30 Dec: "when Leena switched to third one, somehow the user was resting their arm and elbow on their lap
+  and it counted it. It also did not explain properly what the exercise is." An arm resting bent on the lap reads about
+  70°, past the curl's 40° start line: the rep counter took it as a curl under way, the struggle rule eased the target to
+  just under it, and a rep counted without moving; the opening took the same reading as "the patient started" and cut
+  the intro.
+- lib/session/scanHold.ts: rest-first (`restFirstApplies`) covers elbow flexion as well as the knee: a curl starts only
+  after the arm is seen below the start line, with its own words (`restFirstLine`: "Before we start, let your arm hang
+  straight down by your side"). A rest seen while held counts for 5 s for the curl (`restRecentMs`, the knee keeps
+  1.2 s: A-0CE95CA1-1 curled again as the words ended). `RestFirst.moving()`: for the curl (`restNeedsMove`), the stall watch
+  may let rest-first go only while the limb moves (MOVING_DEG 10 in MOVING_MS 3 s), so a still arm on the lap isn't a
+  patient trying; not for the knee, whose patients hold a straight leg still while trying (A-C6F01AAD).
+- SessionRunner `startedNow`: for a movement that starts from rest, "the patient started" needs the joint seen below the
+  start line in this exercise first, so a bent resting arm doesn't cut the intro.
+- lib/coaching/grade.ts: a try short of the live target is held for the time it stayed within NEAR_PEAK_DEG 8° of its
+  peak (`nearPeakMs`), and needs the hold floor like any other (the rep's grade is its lowest criterion). Before, any
+  short try above the floor counted, held or not (Test 001: an arm flicked to 93° and back counted, "held 0 s of 2 s").
+  Over the recordings as they ran: no change except Test 001's curl (6 reps to its 4 real curls). With grading on:
+  544 -> 550 reps (551 before), 16 partial counted (36 before), the rest held near their peak under 1.2 s.
+- `fatigued` caps each peak at the goal: Test 001's first arm raise went to 139° of 110°, so every later rep looked tired
+  and the eased target never rose again, even after a full 127° rep. Now it rises (to 102.6°). Raises over the
+  recordings 12 -> 20, no rep count changed.
