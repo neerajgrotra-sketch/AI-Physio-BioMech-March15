@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { existsSync } from "fs";
-import { SeeWatch, neededFor, neededForSlug, TIP_LINES, BETTER_LINE, skipLine, retryLine, type SeeFrame, type Pt } from "./seeWatch";
+import { SeeWatch, neededFor, neededForSlug, seeSpecFor, TIP_LINES, BETTER_LINE, skipLine, retryLine, type SeeFrame, type Pt } from "./seeWatch";
 import { loadRecording } from "../testing/loadRecording";
 import { REC_LANDMARKS, FLAG } from "../testing/recording";
 
@@ -164,3 +164,47 @@ describe("SeeWatch (v0.136.0: when Leena can't see the patient)", () => {
     expect(tip.t).toBeLessThan(85000);
   });
 });
+
+// v0.165.1 (run A-38ECBED2): the alternating side bend skipped twice for "can't see you" with tracking 96% sure: both
+// arms were required, and the arm hanging by the side reads faintly. Side on, curls gave false "more light" tips.
+describe("what the watch looks at (v0.165.1)", () => {
+  it("alternating side bend: either arm is enough; one-sided: the reaching arm, as before", () => {
+    expect(seeSpecFor("standing_side_bend_alternating")).toMatchObject({ facing: true, eitherArm: true });
+    expect(seeSpecFor("standing_side_bend_right")).toMatchObject({ needed: neededFor("upper", ["left"]), facing: true, eitherArm: false });
+    expect(seeSpecFor("shoulder_abduction_bilateral")).toMatchObject({ needed: neededFor("upper", ["left", "right"]), eitherArm: false });
+  });
+  it("a faint hanging arm is no trouble in the alternating side bend, but both arms faint still are", () => {
+    const spec = seeSpecFor("standing_side_bend_alternating");
+    const hang = () => { const b = body(); b.left_elbow.score = 0.2; b.left_wrist.score = 0.2; return b; };
+    const w = new SeeWatch();
+    expect(feed(w, 0, 90000, hang, spec)).toEqual([]);
+    const v = new SeeWatch();
+    const kinds = feed(v, 0, 90000, () => body({ score: 0.2 }), spec).map((x) => x.e.kind);
+    expect(kinds).toContain("tip");
+    expect(kinds).toContain("skip");
+  });
+  it("curls are watched side on: the near arm's points, the better-seen side enough", () => {
+    expect(seeSpecFor("elbow_flexion_right")).toEqual({ needed: ["right_shoulder", "right_hip", "right_elbow", "right_wrist"], facing: false, eitherArm: false });
+    const both = seeSpecFor("elbow_flexion_bilateral");
+    expect(both.facing).toBe(false);
+    // Side on, the far arm hidden behind the body: no trouble.
+    const w = new SeeWatch();
+    const far = () => { const b = body(); b.left_elbow.score = 0.1; b.left_wrist.score = 0.1; return b; };
+    expect(feed(w, 0, 90000, far, both)).toEqual([]);
+  });
+  const rec = "lib/testing/recordings/A-38ECBED2-10-standing_side_bend_alternating.json.gz";
+  it.runIf(existsSync(rec))("the run's last side bend: no tips or skip now", () => {
+    const r = loadRecording(rec);
+    const w = new SeeWatch(); const kinds: string[] = [];
+    const N = REC_LANDMARKS.length;
+    for (const row of r.frames) {
+      const lm: Record<string, Pt> = {};
+      REC_LANDMARKS.forEach((k, i) => { const sc = row[4 + i * 3 + 2]; if (sc >= 0) lm[k] = { x: row[4 + i * 3] / 1e4, y: row[4 + i * 3 + 1] / 1e4, score: sc / 100 }; });
+      const active = (row[1] & FLAG.positioned) !== 0 && (row[1] & FLAG.repHold) === 0;
+      for (const e of w.update({ t: row[0], active, lm, ...seeSpecFor(r.slug) })) kinds.push(e.kind);
+      void N;
+    }
+    expect(kinds).toEqual([]);
+  });
+});
+

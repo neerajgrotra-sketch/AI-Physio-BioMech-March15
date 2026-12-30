@@ -390,3 +390,29 @@ describe("v0.128.0 (run A-E8A38423, the owner: \"still said 3, 2 but one was mis
   });
 });
 
+// v0.165.1 (run A-38ECBED2): "Now lean to your left" was replaced by "Let's go again", and "Let's leave that side for
+// now. Now lean to your left." dropped as the next lean started: the patient never heard the side change.
+describe("a line that must be said (keep)", () => {
+  const sw = "Now lean to your left.";
+  it("isn't replaced by a newer line of its kind; a word or two goes in front of it", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "praise", text: sw, keep: true }, 0);
+    v.propose({ kind: "praise", text: "Down." }, 10);
+    v.propose({ kind: "praise", text: "Reach your right arm up and over your head as you lean." }, 20);
+    expect(v.step(m(30, "ready"))!.line.text).toBe(`Down. ${sw}`);
+  });
+  it("survives the next lift and the attempt ending, and isn't cut as the patient lifts", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "praise", text: sw, keep: true, phases: ["ready", "lifting", "top", "lowering", "complete"], maxWaitMs: 8000 }, 0);
+    v.attemptEnded(10, false);
+    expect(v.step(m(20, "lifting", { voiceBusy: true }))!.line.text).toBe(sw); // praise may cut what's playing
+    expect(v.stale(m(500, "lifting", { voiceBusy: true }))).toBeNull();
+  });
+  it("without keep, as before: the newer line replaces it", () => {
+    const v = new SetVoice();
+    v.propose({ kind: "again", text: sw }, 0);
+    v.propose({ kind: "again", text: "And again." }, 10);
+    expect(v.step(m(20, "ready"))!.line.text).toBe("And again.");
+  });
+});
+

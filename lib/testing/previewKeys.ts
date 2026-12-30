@@ -7,6 +7,10 @@
 
 import type { CoachSettings } from "@/lib/coach/coachSettings";
 
+/** v0.166.0: the Coach Lab's graded-reps settings (lib/coaching/grade.ts gradeFromCoach). */
+export const GRADE_KEYS: Array<keyof CoachSettings> = ["gradeOn", "gradeFloorPct", "gradeAcceptablePct", "gradeHoldFloorPct", "gradePartialCounts",
+  "gradeDropAfter", "gradeDropMarginDeg", "gradeRaiseByPct", "gradeRaiseAfter", "gradeStepPct", "gradeFatiguePct"];
+
 /** Coach Lab settings the replay uses, and how each goes into the recording's form settings. */
 export const FORM_KEYS: Partial<Record<keyof CoachSettings, (v: number | boolean) => Record<string, unknown>>> = {
   sidewaysAllowanceDeg: (v) => ({ maxPlaneDeg: v }),
@@ -26,6 +30,8 @@ export const FORM_KEYS: Partial<Record<keyof CoachSettings, (v: number | boolean
   uprightOn: (v) => (v ? {} : { uprightTiltDeg: null, uprightLeanDeg: null }),
   uprightTiltDeg: (v) => ({ uprightTiltDeg: v }),
   uprightLeanDeg: (v) => ({ uprightLeanDeg: v }),
+  // v0.166.0: graded reps (lib/coaching/grade.ts). Any one changed sends the whole set (lib/testing/preview.ts).
+  ...Object.fromEntries(GRADE_KEYS.map((k) => [k, () => ({})])),
 };
 /** Coach Lab settings that act through the replayed watchdogs (lib/coach/tuning.ts). */
 export const TUNING_KEYS: Array<keyof CoachSettings> = ["stallReleaseSeconds", "stuckExplainOn", "stuckTriedSeconds", "notStartedSeconds", "explainEverySeconds", "explainSayMax"];

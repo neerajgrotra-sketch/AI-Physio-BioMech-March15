@@ -116,14 +116,22 @@ export class StruggleWatch {
       const stalledFor = now - a.anchorAt;
       if (!a.fired && real && stillUp && stalledFor >= tune.stallMs) {
         a.fired = true;
-        this.struggles += 1;
         const form = formOf(p);
+        // v0.166.0 (docs/GRADED_REPS.md): with graded reps on (lib/coaching/grade.ts), lowering here is the live
+        // target's drop mid-lift: down to grading's floor (not the AI's ease floor), as often as needed (the live
+        // target rises again when they can do more), and only a stall under the floor counts as a struggle (a breather,
+        // fewer reps, moving on).
+        const graded = form.gradeOn === true;
         const base = this.base;
-        const floor = r1(struggleFloor(base, start, p.target.metric, form.easeFloorPct));
+        const floorPct = graded ? Math.max(30, Math.min(100, Number(form.grade?.floorPct ?? 60))) : form.easeFloorPct;
+        const floor = r1(struggleFloor(base, start, p.target.metric, floorPct));
         const to = r1(Math.min(a.best, metric) - MARGIN_DEG);
         const peak = r1(a.best);
-        if (form.easeFloorPct >= 100) out.push({ kind: "breather", peak, base, floor, why: "no_lowering" });
-        else if (this.eases >= tune.maxEases) out.push({ kind: "breather", peak, base, floor, why: "eased_enough" });
+        // Graded, and already within a degree of the live target: nothing to lower, and no struggle.
+        if (graded && to >= floor && target - to < MIN_STEP) return out;
+        if (!graded || to < floor || target - to < MIN_STEP) this.struggles += 1;
+        if (floorPct >= 100) out.push({ kind: "breather", peak, base, floor, why: "no_lowering" });
+        else if (!graded && this.eases >= tune.maxEases) out.push({ kind: "breather", peak, base, floor, why: "eased_enough" });
         else if (to < floor || target - to < MIN_STEP) out.push({ kind: "breather", peak, base, floor, why: "below_floor" });
         else {
           this.eases += 1;

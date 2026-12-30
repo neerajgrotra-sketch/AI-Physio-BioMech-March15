@@ -4015,3 +4015,45 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - lib/pose/rangeOfMotion.test.ts: every joint minimum to maximum (standing and seated), past a limit holding, rotations
   sweeping the chord they should with the upper bone still, 1000 random mixed poses, every bone its length throughout,
   the curl's frame, and the reaches the two moves need (elbow to knee, knee up and across, hands by the head).
+
+## v0.165.1 — The alternating side bend can be finished, its side changes are heard, and an honest ending
+
+- The owner, 29 Dec (run A-38ECBED2, continued): "Leena could not finish the alternating side bends. It skipped it …
+  at the end the side bends came back, leena understanding of left and right was messed up … It abruptly ended the
+  session. It should say that she is still having difficulty so lets end the session now and physio will investigate."
+- Can't-see skip (lib/session/seeWatch.ts `seeSpecFor`): the alternating side bend required both arms; the arm hanging by
+  the side reads faintly, so 300-700 frames were "bad" and it was skipped twice (tracking 96% sure, reps counting).
+  Either arm is now enough there (`eitherArm`). Upper-body exercises filmed side on (the curls) are watched side on (the
+  near arm, the better-seen side enough, no shoulder squash), which gave false "more light" tips. Replayed over every
+  recording: tips 13 -> 1, only those exercises changed.
+- The side change heard (lib/conductor/setVoice.ts `keep`): "Now lean to your left" was replaced by "Let's go again", and
+  the move-on line after two misses was dropped as the next lean began, so the patient kept leaning the old way and was
+  told "Other way!". The switch line is now ranked with praise, kept against newer lines (a word or two goes in front),
+  not dropped or cut by the next lean, and said at any moment but the hold.
+- The ending (lib/session/closing.ts `closingLine`): an exercise still undone after its retry is said plainly ("I still
+  couldn't get … working properly for you today, so let's end the session here … I'll let your physio know"), in place
+  of the fixed celebration; its own apology had been cut as the session closed.
+- Not changed, for the owner to decide: the side bend's arm-over-head check. The run's video shows the arm arched over
+  the head on the "missed" reps (hand 0.25-0.38 torso lengths over the nose, 0.20-0.27 past it toward the lean), but the
+  owner's own v0.124.0 run (A-C6F01AAD-6), judged then "not proper over the head", looks the same.
+
+## v0.166.0 — Graded reps and the live target (docs/GRADED_REPS.md, step 2)
+
+- The owner, 29-30 Dec: "It cannot be a yes or no … coach should encourage … and then from there maybe even dynamically
+  drop the level … if they're able to push themselves higher … readjust it … and increase it to go higher."
+- lib/coaching/grade.ts `GradeWatch` (pure; after the rep machine in the loop and the replay): each try graded on height
+  and hold, full / partial / not yet (a miss for form, balance, the other arm or both arms: "form", unchanged). A
+  partial try (a height or hold miss above the floor) counts (`partialCounts`): the rep state is turned into a counted
+  rep in the frame it was judged. The live target drops after `dropAfter` short tries to just under them, rises to just
+  under the height they held when they go past it, steps up after `raiseAfter` steady reps (never above what they've
+  held, less the margin), never below the floor or above the goal, not raised while reps shrink; a change waits until
+  the rep is over. Holds the same way (to 5% of the goal's time under what they held). "beyond": past a lowered target
+  mid-rep (for step 3's words).
+- With grading on, lib/coaching/struggle.ts's mid-lift lowering uses grading's floor with no limit of two; only stalls
+  under the floor count as struggles (breather, fewer reps, moving on).
+- Settings: Coach Lab group "Meeting the patient where they are" (gradeOn, on by default, and ten numbers), carried in
+  each exercise's form settings (`gradeOn`, `grade`), kept in recordings (old ones replay as they ran: off), previewed by
+  Try on recordings (partial tries counted, live target lowered / raised). SessionRunner logs GRADE lines and keeps each
+  live-target move for the physio (adaptations "ease" / "encourage_more").
+- Over 106 saved recordings with grading on: 528 -> 538 reps; one recording one fewer (its last try, after the target
+  rose to a level held earlier). Not yet: side bends, sit to stand, alternating exercises, form graded partial, words.

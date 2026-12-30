@@ -68,6 +68,8 @@ export type Recording = {
     struggleFewerAfter?: number; struggleMaxFewer?: number; struggleMoveOnAfter?: number;
     // v0.135.0: the body upright in arm raises (absent before: not judged)
     uprightTiltDeg?: number; uprightLeanDeg?: number;
+    // v0.166.0: graded reps and the live target (absent before: off, lib/coaching/grade.ts)
+    gradeOn?: boolean; grade?: Record<string, number | boolean>;
   };
   frames: number[][];
   live: { events: RecEvent[]; repCount: number };
