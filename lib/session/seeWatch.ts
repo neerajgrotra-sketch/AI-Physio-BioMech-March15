@@ -26,6 +26,7 @@
 
 import { ruleFor, sideOf } from "@/lib/exercises/rulebook";
 import { isSideBend } from "@/lib/exercises/sideBendFlow";
+import { REGISTRY } from "@/lib/exercises/movements";
 
 export const WINDOW_MS = 10000;
 export const TROUBLE_SHARE = 0.25;    // this share of the window's frames bad: trouble (slips come in bursts)
@@ -58,6 +59,11 @@ export type SeeFrame = {
   slip?: boolean;
   /** The body points this exercise needs (`neededFor`); default the arms', shoulders' and hips'. */
   needed?: readonly string[];
+  /** v0.165.1: facing the camera (default: the points name a left shoulder); side on, the better-seen side is enough. */
+  facing?: boolean;
+  /** v0.165.1: facing, the better-seen of the two arms is enough (an alternating side bend: one arm reaches at a time,
+   *  the other hangs by the side and reads faintly). */
+  eitherArm?: boolean;
   /** The picture's brightness (0-255), when sampled. */
   brightness?: number | null;
 };
@@ -88,6 +94,23 @@ export function neededForSlug(slug: string | null | undefined): string[] {
   if (isSideBend(slug)) return neededFor("upper", side === "right" ? ["left"] : side === "left" ? ["right"] : both);
   return neededFor("upper", side === "left" || side === "right" ? [side] : both);
 }
+/** v0.165.1 (run A-38ECBED2 on 29 Dec, the owner: "Leena could not finish the alternating side bends. It skipped it"):
+ *  what the watch looks at for an exercise. The alternating side bend listed both arms, so the hanging arm, faint
+ *  against the body, made 300-700 frames "bad" and skipped it twice while the tracking was 96% sure and reps counted
+ *  (watching only the raised arm: none bad). Now either arm is enough there. And an upper-body exercise filmed side on
+ *  (the curls) is watched side on: the near side's points, the better-seen side enough, no "the shoulders squashed"
+ *  (side on they always overlap), which gave false "more light" tips through curls whose every rep counted. */
+export function seeSpecFor(slug: string | null | undefined): { needed: string[]; facing: boolean; eitherArm: boolean } {
+  const rule = ruleFor(slug), side = slug ? sideOf(slug) : null;
+  const def = slug ? REGISTRY.find((m) => Object.values(m.slugs).includes(slug)) : undefined;
+  const arms: ("left" | "right")[] = side === "left" || side === "right" ? [side] : ["left", "right"];
+  if (rule?.group === "upper" && def?.camera.view === "side")
+    return { needed: arms.flatMap((a) => [`${a}_shoulder`, `${a}_hip`, `${a}_elbow`, `${a}_wrist`]), facing: false, eitherArm: false };
+  const needed = neededForSlug(slug);
+  return { needed, facing: needed.includes("left_shoulder") && needed.includes("right_shoulder") || rule?.group !== "lower" && !!rule,
+    eitherArm: isSideBend(slug) && side !== "left" && side !== "right" };
+}
+
 /** In the picture (a point past its edge is a framing matter: the placement check says so itself). */
 const inside = (p?: Pt) => !!p && p.x >= 0.01 && p.x <= 0.99 && p.y >= 0.01 && p.y <= 0.99;
 const seen = (p?: Pt) => !!p && (p.score ?? 1) >= LOW_SCORE;
@@ -150,11 +173,15 @@ export class SeeWatch {
     const torso = sh && hp && seen(lm.left_shoulder) && seen(lm.right_shoulder) && seen(lm.left_hip) && seen(lm.right_hip)
       ? Math.hypot(sh.x - hp.x, sh.y - hp.y) : null;
     const need = f.needed ?? NEEDED;
-    const facing = need.includes("left_shoulder");
+    const facing = f.facing ?? need.includes("left_shoulder");
     const lowIn = (ks: readonly string[]) => ks.filter((k) => !seen(lm[k]) && (!lm[k] || inside(lm[k]))).length;
-    // Side on with both legs to watch, the far leg hides behind the near one: the better-seen leg is enough.
-    const low = facing ? lowIn(need) : Math.min(...["left", "right"].map((x) => need.filter((k) => k.startsWith(x)))
-      .filter((ks) => ks.length).map(lowIn));
+    const sides = (ks: readonly string[]) => ["left", "right"].map((x) => ks.filter((k) => k.startsWith(x))).filter((g) => g.length);
+    const armPt = (k: string) => /_(elbow|wrist)$/.test(k);
+    // Side on with both legs (or arms) to watch, the far one hides behind the near one: the better-seen side is enough.
+    // Facing with `eitherArm`: the trunk's points, and the better-seen arm.
+    const low = !facing ? Math.min(...sides(need).map(lowIn))
+      : f.eitherArm ? lowIn(need.filter((k) => !armPt(k))) + Math.min(...sides(need.filter(armPt)).map(lowIn), Infinity)
+      : lowIn(need);
     // The shoulders' span (not just across: in a side bend the shoulder line tilts, and that is no squash).
     const shW = seen(lm.left_shoulder) && seen(lm.right_shoulder) ? Math.hypot(lm.left_shoulder!.x - lm.right_shoulder!.x, lm.left_shoulder!.y - lm.right_shoulder!.y) : null;
     const ratio = shW !== null && torso ? shW / torso : null;

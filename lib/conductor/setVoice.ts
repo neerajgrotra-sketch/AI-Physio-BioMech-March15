@@ -74,6 +74,12 @@ export type SetLine = {
   maxWaitMs?: number;
   /** Join the line of the same kind still waiting instead of replacing it. */
   join?: boolean;
+  /** v0.165.1 (run A-38ECBED2, the owner: "leena understanding of left and right was messed up"): a line that must be
+   *  said (the side changing in an alternating exercise). A newer line of its kind doesn't replace it: a word or two
+   *  ("Down.") goes in front of it, anything longer is dropped; the next lift doesn't drop or cut it. Twice "Now lean
+   *  to your left" was lost (replaced by "Let's go again", then dropped as the next lean began), so the patient kept
+   *  leaning the old way and was told "Other way!". */
+  keep?: boolean;
   /** Short name for the log ("higher", "wrongArm", "count"). */
   tag?: string;
   /** Extra condition, asked with the latest moment (e.g. the arm still up for "and down"). */
@@ -127,7 +133,7 @@ export class SetVoice {
   private attempt = 0;
   private endedAt = -Infinity;
   private endedCounted = false;
-  private playing: { kind: SetKind; source: VoiceSource; attempt: number; text: string; whileHeld?: boolean; over?: (s: SetMoment) => boolean; overSince: number | null } | null = null;
+  private playing: { kind: SetKind; source: VoiceSource; attempt: number; text: string; whileHeld?: boolean; keep?: boolean; over?: (s: SetMoment) => boolean; overSince: number | null } | null = null;
   private exercise: number | undefined = undefined;
 
   /** A part asks to say something. The newest of a kind replaces the one waiting. */
@@ -136,6 +142,11 @@ export class SetVoice {
     if (old && line.join) {
       // Added to the line waiting (a personal best after the rep's praise), said together.
       this.waiting.set(line.kind, { ...old, text: `${old.text} ${line.text}`, tag: [old.tag, line.tag].filter(Boolean).join("+") || undefined });
+      return;
+    }
+    if (old?.keep && !line.keep) {
+      if (line.text.trim().split(/\s+/).length <= 2) this.waiting.set(line.kind, { ...old, text: `${line.text} ${old.text}` });
+      else this.drop({ ...line, at: now, id: ++this.ids }, "a line that must be said is waiting");
       return;
     }
     if (old) this.drop(old, "replaced by a newer line");
@@ -150,7 +161,7 @@ export class SetVoice {
     // v0.108.1: a correction still waiting was about that attempt too (unless it is about a hold: a breather, sit back).
     for (const k of ["hold", "cue", "correction"] as SetKind[]) {
       const w = this.waiting.get(k);
-      if (w && !(k === "correction" && w.whileHeld)) { this.waiting.delete(k); this.drop(w, counted ? "rep counted" : "rep missed"); }
+      if (w && !w.keep && !(k === "correction" && w.whileHeld)) { this.waiting.delete(k); this.drop(w, counted ? "rep counted" : "rep missed"); }
     }
   }
 
@@ -184,7 +195,7 @@ export class SetVoice {
     }
     for (const w of [...this.waiting.values()]) {
       // Praise and a word between reps are about the rep before: once the next lift starts they are late.
-      if (s.phase === "lifting" && (w.kind === "praise" || w.kind === "again" || w.kind === "remark") && !(w.phases ?? PHASES[w.kind]).includes("lifting")) {
+      if (s.phase === "lifting" && !w.keep && (w.kind === "praise" || w.kind === "again" || w.kind === "remark") && !(w.phases ?? PHASES[w.kind]).includes("lifting")) {
         this.waiting.delete(w.kind); this.drop(w, "the next lift started"); continue;
       }
       const wait = w.maxWaitMs ?? MAX_WAIT[w.kind];
@@ -213,7 +224,7 @@ export class SetVoice {
       // with both arms still up): a wrong movement still held (whileHeld) is about now, and is not stopped.
       const stop = w.kind === "hold" && s.voiceBusy && p && p.kind === "correction" && !p.whileHeld && p.attempt < this.attempt ? [p.source] : undefined;
       if (stop) this.events.push({ what: "dropped", kind: "correction", text: "(the one still playing)", why: "about the last attempt; the next one's hold started" });
-      this.playing = { kind: w.kind, source: w.source ?? DEFAULT_SOURCE[w.kind], attempt: this.attempt, text: w.text, whileHeld: w.whileHeld, over: w.over, overSince: null };
+      this.playing = { kind: w.kind, source: w.source ?? DEFAULT_SOURCE[w.kind], attempt: this.attempt, text: w.text, whileHeld: w.whileHeld, keep: w.keep, over: w.over, overSince: null };
       this.events.push({ what: "said", kind: w.kind, tag: w.tag, text: w.text });
       w.onDone?.(true);
       return { line: w, stillWanted: () => this.latest === null || this.fits(w, this.latest), stop };
@@ -237,7 +248,7 @@ export class SetVoice {
     if (!why && p.kind === "correction" && !p.whileHeld && s.phase === "holding") why = "they are doing it right: the hold started";
     // v0.147.0 (the run on 2026-12-22: the rep's line was still being said as the next lift began): the patient starting
     // the next rep stops the last rep's line (spec R4: a line is cut by the patient starting).
-    if (!why && p.kind === "praise" && p.attempt === this.attempt && s.phase === "lifting") why = "the next lift started";
+    if (!why && p.kind === "praise" && !p.keep && p.attempt === this.attempt && s.phase === "lifting") why = "the next lift started";
     // v0.120.0 (run A-635414C9: the browser's voice takes 4.2 s for "Hold… 2… 1.", the hold 2 s): the count went on past
     // the counted rep, and the praise waited behind it and expired, six times ("That's your best yet!" among them). The
     // attempt it counted for is over: it stops, and the praise is said.

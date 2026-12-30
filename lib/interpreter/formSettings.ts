@@ -59,6 +59,19 @@ export type FormSettings = {
    *  judged (recordings made before). */
   uprightTiltDeg?: number;
   uprightLeanDeg?: number;
+  /** v0.166.0 (docs/GRADED_REPS.md, the owner: "It cannot be a yes or no"): graded reps and the live target
+   *  (lib/coaching/grade.ts), from the Coach Lab ("Meeting the patient where they are"). Unset: off, so recordings made
+   *  before replay as they ran. `grade` holds its numbers (lib/coaching/grade.ts GradeTune; clamped where used). */
+  gradeOn?: boolean;
+  grade?: Record<string, number | boolean>;
+};
+
+/** A grade settings object, keeping only numbers and booleans (clamped by lib/coaching/grade.ts makeGradeTune). */
+const gradeOf = (v: unknown): Record<string, number | boolean> | undefined => {
+  if (!v || typeof v !== "object") return undefined;
+  const out: Record<string, number | boolean> = {};
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (typeof x === "boolean" || num(x) !== null) out[k] = x as number | boolean;
+  return out;
 };
 
 const STRUGGLE_RANGES = {
@@ -133,6 +146,8 @@ export function makeForm(p: Partial<FormSettings> = {}): FormSettings {
     })),
     ...(num(p.uprightTiltDeg) !== null ? { uprightTiltDeg: Math.max(5, Math.min(60, num(p.uprightTiltDeg)!)) } : {}),
     ...(num(p.uprightLeanDeg) !== null ? { uprightLeanDeg: Math.max(3, Math.min(45, num(p.uprightLeanDeg)!)) } : {}),
+    ...(p.gradeOn === true ? { gradeOn: true } : {}),
+    ...(gradeOf(p.grade) ? { grade: gradeOf(p.grade) } : {}),
   };
 }
 
@@ -270,4 +285,6 @@ export const settingsOf = (f: FormSettings) => ({
   ...Object.fromEntries(STRUGGLE_KEYS.filter((k) => f[k] !== undefined).map((k) => [k, f[k]])),
   ...(f.uprightTiltDeg !== undefined ? { uprightTiltDeg: f.uprightTiltDeg } : {}),
   ...(f.uprightLeanDeg !== undefined ? { uprightLeanDeg: f.uprightLeanDeg } : {}),
+  ...(f.gradeOn ? { gradeOn: true } : {}),
+  ...(f.grade ? { grade: { ...f.grade } } : {}),
 });

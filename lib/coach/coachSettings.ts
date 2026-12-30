@@ -115,6 +115,19 @@ export type CoachSettings = {
   struggleFewerAfter: number;
   struggleMaxFewer: number;
   struggleMoveOnAfter: number;
+  /** v0.166.0 (docs/GRADED_REPS.md): graded reps and the live target (lib/coaching/grade.ts), carried in each
+   *  exercise's form settings. */
+  gradeOn: boolean;
+  gradeFloorPct: number;
+  gradeAcceptablePct: number;
+  gradeHoldFloorPct: number;
+  gradePartialCounts: boolean;
+  gradeDropAfter: number;
+  gradeDropMarginDeg: number;
+  gradeRaiseByPct: number;
+  gradeRaiseAfter: number;
+  gradeStepPct: number;
+  gradeFatiguePct: number;
   /** v0.135.0: arm raises need the body upright (lib/interpreter/upright.ts). */
   uprightOn: boolean;
   uprightTiltDeg: number;
@@ -163,7 +176,7 @@ export type CoachSettings = {
 
 export type SettingDef = {
   key: keyof CoachSettings;
-  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "When a patient struggles" | "When Leena can't see the patient" | "When tries keep not counting" | "Patient portal" | "Set-up check" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
+  group: "Guide figure" | "Before the exercise" | "On the camera" | "Voice" | "Holding at the target" | "Other arm" | "Coaching cues" | "How Leena coaches" | "When a patient struggles" | "Meeting the patient where they are" | "When Leena can't see the patient" | "When tries keep not counting" | "Patient portal" | "Set-up check" | "Walking away" | "Session screen" | "Session video" | "Movement Library";
   label: string;
   help: string;
   kind: "number" | "boolean" | "choice" | "text";
@@ -250,6 +263,17 @@ export const COACH_DEFAULTS: CoachSettings = {
   struggleFewerAfter: 3,
   struggleMaxFewer: 2,
   struggleMoveOnAfter: 4,
+  gradeOn: true,
+  gradeFloorPct: 60,
+  gradeAcceptablePct: 80,
+  gradeHoldFloorPct: 60,
+  gradePartialCounts: true,
+  gradeDropAfter: 2,
+  gradeDropMarginDeg: 3,
+  gradeRaiseByPct: 5,
+  gradeRaiseAfter: 2,
+  gradeStepPct: 10,
+  gradeFatiguePct: 15,
   uprightOn: true,
   uprightTiltDeg: 24,
   uprightLeanDeg: 12,
@@ -407,6 +431,29 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "Never fewer than the reps already counted plus one. 0: she never lowers the rep target." },
   { key: "struggleMoveOnAfter", group: "When a patient struggles", kind: "number", min: 2, max: 8, step: 1, label: "Move on after (struggles in an exercise)",
     help: "Once this many struggles have happened and at least half the reps were tried, Leena moves to the next exercise. Never fewer than the fewer-reps count above." },
+  // v0.166.0 (docs/GRADED_REPS.md, the owner: "It cannot be a yes or no"): graded reps and the live target.
+  { key: "gradeOn", group: "Meeting the patient where they are", kind: "boolean", label: "Grade reps and follow the patient's level",
+    help: "Each try is graded on how far and how long it was held: full (the physio's goal), partial (between the lowest that counts and the goal) or not yet. Leena keeps a live target between those two that drops after honest tries that fall short and rises again as soon as the patient does more. Off: today's pass or fail. For arm raises, arm out, knee straightening, curls and knee raises; not yet side bends, sit to stand or the alternating exercises. With this on, \"Count a rep at their limit\" in When a patient struggles is replaced by it (a breather still comes under the lowest that counts)." },
+  { key: "gradeFloorPct", group: "Meeting the patient where they are", kind: "number", min: 30, max: 100, step: 5, unit: "%", label: "The least that counts",
+    help: "As a share of the way from rest to the physio's goal (a knee from bent at 90°, an arm from hanging down). Leena never accepts less, and the live target never drops below it. 100: only the goal counts." },
+  { key: "gradeAcceptablePct", group: "Meeting the patient where they are", kind: "number", min: 50, max: 100, step: 5, unit: "%", label: "\"Nearly there\" from",
+    help: "A partial rep at or above this share of the goal is marked \"nearly there\" for the physio (and, in the next step, in Leena's words)." },
+  { key: "gradeHoldFloorPct", group: "Meeting the patient where they are", kind: "number", min: 30, max: 100, step: 5, unit: "%", label: "The least of the hold that counts",
+    help: "As a share of the physio's hold time. A hold let go before this isn't counted, and the live hold never drops below it." },
+  { key: "gradePartialCounts", group: "Meeting the patient where they are", kind: "boolean", label: "Partial reps count toward the reps",
+    help: "On: a partial rep counts, and is recorded as partial for the physio. Off: it's recorded but not counted, so the patient does more tries for the same reps." },
+  { key: "gradeDropAfter", group: "Meeting the patient where they are", kind: "number", min: 1, max: 5, step: 1, label: "Lower the target after (short tries in a row)",
+    help: "Tries in a row that fall short of the live target (not high enough, or the hold let go) before it drops to just under what they reached." },
+  { key: "gradeDropMarginDeg", group: "Meeting the patient where they are", kind: "number", min: 0, max: 10, step: 1, unit: "°", label: "The lowered target sits under what they reached by",
+    help: "So the next honest try succeeds. (A lowered hold sits 5% of the physio's hold time under what they held.)" },
+  { key: "gradeRaiseByPct", group: "Meeting the patient where they are", kind: "number", min: 1, max: 25, step: 1, unit: "%", label: "Raise to their new best when they go past it by",
+    help: "As a share of the way from rest to the goal. A rep that goes this far past the live target raises it to just under that rep. Never above the goal." },
+  { key: "gradeRaiseAfter", group: "Meeting the patient where they are", kind: "number", min: 0, max: 5, step: 1, label: "Step up after (reps in a row at the target)",
+    help: "Reps in a row at the live target before it rises a step on its own, so Leena invites a little more. 0: only when they go past it." },
+  { key: "gradeStepPct", group: "Meeting the patient where they are", kind: "number", min: 0, max: 50, step: 5, unit: "%", label: "One step up is",
+    help: "As a share of the way still left to the goal (at least 1°; a hold at least a quarter second)." },
+  { key: "gradeFatiguePct", group: "Meeting the patient where they are", kind: "number", min: 5, max: 50, step: 5, unit: "%", label: "Don't raise when reps shrink by",
+    help: "If the last two reps are this much (of the way to the goal) under their best earlier in the set, the patient is tiring: the target isn't raised." },
   { key: "seeTipAfterSeconds", group: "When Leena can't see the patient", kind: "number", min: 3, max: 30, step: 1, unit: "s", label: "Give a tip after",
     help: "How long the camera must keep losing the patient during an exercise (the body points slipping off them, too faint, or jumping) before Leena says what would help: step away from the furniture on one side, turn on a light, step closer, or more light and a plain wall. Each tip is for the cause she measured." },
   { key: "seeMaxTips", group: "When Leena can't see the patient", kind: "number", min: 0, max: 4, step: 1, label: "At most this many tips per exercise",

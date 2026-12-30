@@ -26,6 +26,7 @@
 import { VerdictWatch } from "@/lib/review/coachReadout";
 import { SideBendFlow, isSideBend, isAlternating, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { StruggleWatch, type StruggleEvent } from "@/lib/coaching/struggle";
+import { GradeWatch, type GradeEvent } from "@/lib/coaching/grade";
 import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
 import { useRef, useState, useCallback } from "react";
 import { voice } from "@/lib/voice/voice";
@@ -33,7 +34,7 @@ import { voice } from "@/lib/voice/voice";
 import { createPoseSource } from "@/lib/pose/createPoseDetector";
 import type { PoseSource } from "@/lib/pose/multiPoseDetector";
 import { PersonLock, lockLine, UNSURE_GRACE_MS, type LockState, type AskWhy } from "@/lib/people/personLock";
-import { SeeWatch, neededForSlug, type SeeEvent, type SeeTune } from "@/lib/session/seeWatch";
+import { SeeWatch, seeSpecFor, type SeeEvent, type SeeTune } from "@/lib/session/seeWatch";
 import { NoCountWatch, type NoCountEvent, type NoCountTune } from "@/lib/session/noCountWatch";
 import { StallWatch, healthLine, type HoldReason, type StallEvent } from "@/lib/session/stallWatch";
 import { StuckExplainer, type Explain } from "@/lib/session/stuckExplain";
@@ -231,6 +232,8 @@ export type CoachingEventCallbacks = {
   onSideBend?: (event: SideBendEvent, nowMs: number) => void;
   /** v0.88.0: a lift stalled short: counted at their limit, a breather, fewer reps or moving on (lib/coaching/struggle.ts). */
   onStruggle?: (event: StruggleEvent, nowMs: number) => void;
+  /** v0.166.0: graded reps and the live target (lib/coaching/grade.ts). */
+  onGrade?: (event: GradeEvent, nowMs: number) => void;
   /** v0.71.0: the arm settled at a new resting place after a rep; the finish and start lines moved up to it (lib/engine/restSettle.ts). */
   onRestSettled?: (event: Settled, nowMs: number) => void;
   /** v0.125.0: the stall watchdog let a hold go, or a needed hold keeps holding a patient who is trying (lib/session/stallWatch.ts). */
@@ -353,6 +356,7 @@ export function useInferenceLoop() {
   const seatedGuardRef = useRef<{ slug: string; guard: SeatedGuard } | null>(null);
   const sideBendRef = useRef<SideBendFlow | null>(null);
   const struggleRef = useRef<StruggleWatch | null>(null);
+  const gradeRef = useRef<GradeWatch | null>(null);
   /** v0.51.0: when the prerequisite gate last held the rep counter (Date.now ms); the Playbook's placement ladder reads it. */
   const gateHeldAtRef = useRef(0);
   // Recordings for replay tests (lib/testing/recording.ts): one per exercise,
@@ -703,6 +707,19 @@ export function useInferenceLoop() {
               };
             }
 
+            // v0.166.0 (docs/GRADED_REPS.md): each attempt graded; a partial one above the floor counts, and the live
+            // target follows the patient between reps (lib/coaching/grade.ts). The replay does the same.
+            if (!gradeRef.current || !gradeRef.current.isFor(activePrescription)) gradeRef.current = new GradeWatch(activePrescription);
+            {
+              const g = gradeRef.current.update(output.repState, activePrescription, output.activeMetricValue, nowMs);
+              if (g.rep !== output.repState) {
+                // A partial attempt counted: it's a good rep now, not the miss the interpreter saw.
+                output.primaryIssue = g.rep.phase === "complete" ? "exercise_complete" : "good_rep";
+                output.isComplete = g.rep.phase === "complete";
+              }
+              output.repState = g.rep;
+              for (const ev of g.events) coachingCallbacks.onGrade?.(ev, nowMs);
+            }
             repStateRef.current = output.repState;
             // v0.127.0: can't get going? Leena says why and it is recorded (lib/session/stuckExplain.ts).
             if (stuckRef.current.slug !== slugNow) { stuckRef.current.slug = slugNow; stuckRef.current.x.reset(); stuckRef.current.peak = null; }
@@ -774,7 +791,7 @@ export function useInferenceLoop() {
               if (sw.slug !== slug) { sw.slug = slug; sw.watch.reset(sw.tune ?? undefined); sw.events = []; }
               const active = positioned && !repHoldRef.current && frozenRef.current === null && prevPhaseRef.current !== "complete";
               for (const e of sw.watch.update({ t: nowMs, active, lm: normalized.personDetected ? normalized.landmarks : null,
-                slip: peopleUnsure && lock.others === 0, needed: neededForSlug(slug), brightness: sw.light }))
+                slip: peopleUnsure && lock.others === 0, ...seeSpecFor(slug), brightness: sw.light }))
                 sw.events.push(e);
               // v0.155.0: tries that keep not counting, with the same reps-open signal.
               const nc = noCountRef.current;
@@ -1118,6 +1135,7 @@ export function useInferenceLoop() {
     setFrozen: (why: null | "away" | "reposition" | "scan" | "safety" | "breather") => { frozenRef.current = why; },
     /** v0.88.0: the struggle watch for the exercise under way (straining now, struggles so far, an eased rep pending). */
     struggle: () => struggleRef.current,
+    grade: () => gradeRef.current,
     /** v0.61.0: track several people (MediaPipe's Pose Landmarker) and follow only the patient; read when tracking
      *  starts (Coach Lab `multiPerson`). Off: the single-person detector, with the person lock as a jump guard. */
     setMultiPerson: (on: boolean) => { multiPersonRef.current = on; },

@@ -17,13 +17,16 @@ import { applyTuning, resetTuning, TUNING } from "@/lib/coach/tuning";
 import { replayRecording } from "@/lib/testing/replay";
 import type { Recording } from "@/lib/testing/recording";
 
-import { FORM_KEYS, changedKeys } from "@/lib/testing/previewKeys";
+import { FORM_KEYS, GRADE_KEYS, changedKeys } from "@/lib/testing/previewKeys";
+import { gradeFromCoach } from "@/lib/coaching/grade";
 export { changedKeys, VOICE_ONLY } from "@/lib/testing/previewKeys";
 
 export type Outcome = {
   reps: number; misses: Record<string, number>; eases: number; explains: number; letGo: number;
   /** v0.133.0: the struggle rule (lib/coaching/struggle.ts): reps counted at their limit, breathers, fewer reps, moved on. */
   atLimit: number; breathers: number; fewer: number; movedOn: number;
+  /** v0.166.0: graded reps (lib/coaching/grade.ts): tries counted as partial, live target lowered and raised. */
+  partial: number; lowered: number; raised: number;
 };
 export type PreviewRow = { slug: string; label: string; before: Outcome; after: Outcome; changed: boolean };
 
@@ -42,6 +45,15 @@ function outcome(r: ReturnType<typeof replayRecording>): Outcome {
     explains: (r.explains ?? []).length,
     letGo: (r.stalls ?? []).filter((s: { action?: string }) => s.action === "released").length,
     ...struggleCounts(r.struggles ?? []),
+    ...gradeCounts(r.grades ?? []),
+  };
+}
+
+function gradeCounts(evs: Array<{ kind: string; grade?: string; converted?: boolean }>) {
+  return {
+    partial: evs.filter((e) => e.kind === "graded" && e.grade === "partial" && e.converted).length,
+    lowered: evs.filter((e) => e.kind === "lower").length,
+    raised: evs.filter((e) => e.kind === "raise").length,
   };
 }
 
@@ -52,6 +64,8 @@ export function previewOne(rec: Recording, saved: CoachSettings, draft: CoachSet
   const { replayed } = changedKeys(saved, draft);
   const over: Record<string, unknown> = {};
   for (const k of replayed) { const f = FORM_KEYS[k]; if (f) Object.assign(over, f(draft[k] as number | boolean)); }
+  // v0.166.0: graded reps changed: the draft's whole set (on or off, and every number).
+  if (replayed.some((k) => GRADE_KEYS.includes(k))) Object.assign(over, { gradeOn: draft.gradeOn, grade: gradeFromCoach(draft) });
   const keep = { ...TUNING };
   try {
     applyTuning(saved);
@@ -78,6 +92,9 @@ export function diffWords(r: PreviewRow): string {
   if (r.before.letGo !== r.after.letGo) out.push(`guesses let go ${r.before.letGo} → ${r.after.letGo}`);
   if (r.before.atLimit !== r.after.atLimit) out.push(`counted at their limit ${r.before.atLimit} → ${r.after.atLimit}`);
   if (r.before.breathers !== r.after.breathers) out.push(`breathers ${r.before.breathers} → ${r.after.breathers}`);
+  if (r.before.partial !== r.after.partial) out.push(`partial tries counted ${r.before.partial} → ${r.after.partial}`);
+  if (r.before.lowered !== r.after.lowered) out.push(`live target lowered ${r.before.lowered} → ${r.after.lowered}`);
+  if (r.before.raised !== r.after.raised) out.push(`live target raised ${r.before.raised} → ${r.after.raised}`);
   if (r.before.fewer !== r.after.fewer) out.push(r.after.fewer ? "fewer reps asked" : "no fewer reps asked");
   if (r.before.movedOn !== r.after.movedOn) out.push(r.after.movedOn ? "moved on early" : "not moved on early");
   return out.join("; ") || "no change";

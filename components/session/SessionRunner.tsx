@@ -9,6 +9,7 @@ import { stallLine, type StallEvent } from "@/lib/session/stallWatch";
 import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
 import { easeLine, switchLine, moveOnLine, armEaseLine, ARM_FLOOR, SIDE_BEND_LINES, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { uprightOk } from "@/lib/interpreter/upright";
+import { gradeFromCoach, type GradeEvent } from "@/lib/coaching/grade";
 import { tuneOf, breatherLine, AGAIN_LINES, EASED_LINES, fewerLine, MOVE_ON_LINE, STRUGGLE_LINES, moveOf, type StruggleEvent } from "@/lib/coaching/struggle";
 import { CAPTURE_BAR_PX, CaptureBanner, CaptureCheck, type VideoUi } from "@/components/session/CaptureOverlay";
 import { scriptAttempts, type CaptureInfo } from "@/lib/library/captureScripts";
@@ -71,6 +72,7 @@ import { ReentryGoal, NOBODY_LINE, NOBODY_RETRY } from "@/lib/conductor/goals/re
 import { SetVoice, setEventLine, repCueOf, DEFAULT_SOURCE, ANY_PHASE, type RepPhase, type SetKind } from "@/lib/conductor/setVoice";
 import { bindSetVoice, sayInSet } from "@/lib/voice/setChannel";
 import { skipLine, retryLine, SPACE_LINE, type SeeEvent } from "@/lib/session/seeWatch";
+import { closingLine } from "@/lib/session/closing";
 import { noCountSkipLine, noCountRetryLine, type NoCountEvent } from "@/lib/session/noCountWatch";
 import { stuckRecord, type Explain } from "@/lib/session/stuckExplain";
 import type { SessionState } from "@/lib/conductor/state";
@@ -1455,6 +1457,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         struggleFewerAfter: c.struggleFewerAfter, struggleMaxFewer: c.struggleMaxFewer, struggleMoveOnAfter: c.struggleMoveOnAfter,
         // v0.135.0: arm raises need the body upright (Coach Lab; off: not judged).
         ...(c.uprightOn ? { uprightTiltDeg: c.uprightTiltDeg, uprightLeanDeg: c.uprightLeanDeg } : {}),
+        // v0.166.0: graded reps and the live target (Coach Lab, "Meeting the patient where they are").
+        gradeOn: c.gradeOn, grade: gradeFromCoach(c),
         forwardRef: { ...r.forwardRef }, sideRef: { ...r.sideRef }, straightRef: { ...r.straightRef } });
     }
   };
@@ -1893,7 +1897,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     if (ev.kind === "switch") {
       writeDebugLog("info", "BEND", `Switched to the ${ev.to} (target ${ev.target}°)${ev.afterMisses ? ` after ${ev.afterMisses} misses on the other side` : ""}`);
       const line = ev.afterMisses ? moveOnLine(ev.to, slug) : switchLine(ev.to, slug);
-      sayInSet({ kind: "again", text: line, tag: "switch", maxWaitMs: 6000 }, { source: "coach", text: line, maxWaitMs: 6000 });
+      // v0.165.1 (run A-38ECBED2): the new side must be heard: ranked with praise (it may cut a lower line), at any
+      // moment but the hold, kept against newer lines and the next lean (SetLine.keep), and in place of a miss's line.
+      sayInSet({ kind: "praise", text: line, tag: "switch", keep: true, maxWaitMs: 8000, phases: ["ready", "lifting", "top", "lowering", "complete"] },
+        { source: "coach", text: line, maxWaitMs: 8000 });
       return;
     }
     if (ev.kind === "retry") {
@@ -2049,6 +2056,37 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       }
     }
   };
+  // v0.166.0 (docs/GRADED_REPS.md step 2): graded reps and the live target (lib/coaching/grade.ts). Logged, and each move
+  // of the live target kept for the physio with its reason. Leena's words for them come in step 3.
+  const gradeEvRef = useRef<(ev: GradeEvent, nowMs: number) => void>(() => {});
+  gradeEvRef.current = (ev, nowMs) => {
+    const p = sessionQueue.getActivePrescription();
+    const slug = p?.id ?? "";
+    const cur = ledgerRef.current.current;
+    const index = cur?.index ?? sessionQueue.getActiveQueueIndex?.() ?? 0;
+    const push = (action: string, detail: Record<string, number | string>, why: string) =>
+      brainRef.current.adaptations.push({ at: new Date().toISOString(), exercise: slug, index, situations: ["struggling"], action, detail, say: null, why } as any);
+    const s = (ms: number) => `${Math.round(ms / 100) / 10} s`;
+    switch (ev.kind) {
+      case "graded":
+        writeDebugLog("info", "GRADE", `Try ${ev.n}: ${ev.grade.replace("_", " ")}${ev.converted ? " (counted)" : ""}, reached ${ev.peak}° = ${ev.pct}% of the way to the goal ${ev.goal}° (live target ${ev.target}°${ev.goalHoldMs ? `, held ${s(ev.heldMs ?? 0)} of ${s(ev.holdMs)}, goal ${s(ev.goalHoldMs)}` : ""})${ev.reason ? `, the miss: ${ev.reason}` : ""}`);
+        break;
+      case "lower":
+      case "raise": {
+        const what = ev.what === "hold" ? `hold ${s(ev.from)} -> ${s(ev.to)} (goal ${s(ev.goal)})` : `target ${ev.from}° -> ${ev.to}° (goal ${ev.goal}°)`;
+        const why = ev.kind === "lower" ? "short tries in a row" : ev.why === "beat" ? "went past it" : "steady at it";
+        writeDebugLog("info", "GRADE", `Live ${what}: ${why}`);
+        if (ev.what === "height" && cur && cur.slug === slug) cur.target = ev.to;
+        if (ev.what === "height") planTrackRef.current.adapt({ type: "ease", target: ev.to }, nowMs);
+        push(ev.kind === "lower" ? "ease" : "encourage_more", { [ev.what === "hold" ? "holdMs" : "target"]: ev.to,
+          note: `live ${what}, because of ${why}` }, ev.kind === "lower" ? "graded: target lowered" : "graded: target raised");
+        break;
+      }
+      case "beyond":
+        writeDebugLog("info", "GRADE", `Past the live target ${ev.target}° at ${ev.value}°`);
+        break;
+    }
+  };
   useEffect(() => {
     coachingCallbacksRef.current = coachingCallbacks;
   }, [coachingCallbacks]);
@@ -2060,6 +2098,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     onSideBend: (ev: SideBendEvent, nowMs: number) => sideBendRef.current(ev, nowMs),
     // v0.88.0 (lib/coaching/struggle.ts): a lift that stalled short of the target.
     onStruggle: (ev: StruggleEvent, nowMs: number) => struggleEvRef.current(ev, nowMs),
+    onGrade: (ev: GradeEvent, nowMs: number) => gradeEvRef.current(ev, nowMs),
     // v0.125.0: the stall watchdog (lib/session/stallWatch.ts): a hold let go, or a needed one holding a patient who tries.
     onStall: (ev: StallEvent) => writeDebugLog("warning", "STALL", stallLine(ev)),
     onStuck: (ex: Explain) => explainRef.current(ex),
@@ -2381,7 +2420,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           // word). The AI writes it from the whole session's record; if it is
           // not back in 4 s, a fixed line is said instead.
           const first = patientName ? patientName.split(" ")[0] : "";
-          const fixed = `And that's your whole session done${first ? `, ${first}` : ""}! Brilliant work today. Your physio will see how you got on.`;
+          // v0.165.1 (lib/session/closing.ts, run A-38ECBED2): exercises still undone (skipped, the retry too) are said
+          // plainly, with the physio following up; the last one's own apology was cut as the session closed.
+          const undone = [...seeSkipRef.current.skipped].sort((x, y) => x - y).map((i) => fullQueue[i]?.displayName).filter((x): x is string => !!x);
+          const fixed = closingLine({ first, skipped: undone });
+          if (undone.length) writeDebugLog("warning", "SESSION", `Ended with ${undone.length} exercise(s) not done: ${undone.join(", ")}; the physio is told`);
           let said = false;
           const finale = (text: string, from: string) => {
             if (said) return;
@@ -2409,8 +2452,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           resultIdRef.current = null;
           setFeedbackListen(false);
           setFeedbackAsk(true); // the questions end themselves (answered, or IDLE_MS with nothing tapped)
-          const timer = window.setTimeout(() => finale(fixed, "fixed: the AI took too long"), 4000);
-          fetch("/api/coach", {
+          const timer = window.setTimeout(() => finale(fixed, "fixed: the AI took too long"), undone.length ? 0 : 4000);
+          if (!undone.length) fetch("/api/coach", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

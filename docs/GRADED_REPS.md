@@ -307,9 +307,14 @@ video where there is one, before being accepted.
 ## Steps (one PR each, merged when the owner says)
 
 1. **This design**, approved.
-2. **The grading core and its settings** (pure, no screen): criteria from the movement files, grades per rep, the
+2. **Built in v0.166.0.** The grading core and its settings (pure, no screen): criteria from the movement files, grades per rep, the
    working level, and the clinic-wide and per-criterion settings in the Coach Lab with **Try on recordings**, so they can
    be tried from the first working version. Proven on every saved recording. Partial reps count.
+   What v0.166.0 covers: arm raises, arm out, knee straightening, curls and knee raises, graded on height and hold.
+   Not yet: side bends (the arm over the head), sit to stand and the alternating exercises, form criteria graded
+   partial, and the per-exercise and per-criterion settings. With grading on, the struggle rule's mid-lift lowering
+   becomes the live target's (grading's floor, no limit of two). A raise goes to the height the patient *held* (not a
+   brief peak), and a step up never goes above what they've held less the margin, so the count stays fair.
 3. **Words by grade**: Leena's lines and gestures follow the grades and their settings. No more "no" for a partial rep,
    and no correction for what the patient is already doing.
 4. **Carry-over and the physio's assessment**: the migration, the saved levels, the review page's assessment and

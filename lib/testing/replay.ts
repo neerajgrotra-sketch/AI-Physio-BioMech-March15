@@ -10,6 +10,7 @@
 import { SeatedGuard, seatedOnly } from "@/lib/interpreter/seatedGuard";
 import { SideBendFlow, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { StruggleWatch, type StruggleEvent } from "@/lib/coaching/struggle";
+import { GradeWatch, type GradeEvent } from "@/lib/coaching/grade";
 import { extractMovementFeatures, emptyMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 import { smoothMovementFeatures } from "@/lib/biomechanics/smoothMovementFeatures";
 import { FlexionViewEstimator } from "@/lib/biomechanics/flexionView";
@@ -86,6 +87,9 @@ export function replay(
   // v0.88.0: a lift that stalls short may count at the patient's limit, as in the loop (lib/coaching/struggle.ts).
   const struggle = new StruggleWatch(p);
   const struggles: Array<StruggleEvent & { t: number }> = [];
+  // v0.166.0: graded reps and the live target, as in the loop (lib/coaching/grade.ts).
+  const grade = new GradeWatch(p);
+  const grades: Array<GradeEvent & { t: number }> = [];
   const samples: number[] = [];
   let calibStart: number | null = null;
   let calibrated = false;
@@ -181,6 +185,11 @@ export function replay(
     const restBlock = restRule && !stall.released("restFirst");
     rep = (frozen(i) || standing) && rep.phase !== "complete" ? dropRepInProgress(rep)
       : gateClosed || restBlock ? { ...rep, justCompletedRep: false, justFailedRep: false, justCompletedHold: false, abdPath: out.repState.abdPath } : out.repState;
+    {
+      const g = grade.update(rep, p, out.activeMetricValue, now);
+      rep = g.rep;
+      for (const e of g.events) grades.push({ ...e, t: now });
+    }
     // v0.71.0, as in the loop: the resting place follows the patient after each rep (lib/engine/restSettle.ts).
     if (calibrationKindFor(p.target.metric) === "arm" && calibrated) {
       const st = restSettle.update(now, rep.phase, out.activeMetricValue, p);
@@ -212,7 +221,7 @@ export function replay(
     if (rep.phase === "complete" && completeAt === null) completeAt = now;
   }
 
-  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, stalls, explains, stallTotals: stall.totals(), heldTrying, longestStuckMs: stuck.longest, bends, struggles, settles, metric, sides, readings, elbow3d, coach, verdicts, lineNotes: lineWatch.all(), prescription: p, view: view.currentView() };
+  return { repCount: rep.repCount, phase: rep.phase, completeAt, events, stalls, explains, stallTotals: stall.totals(), heldTrying, longestStuckMs: stuck.longest, bends, struggles, grades, settles, metric, sides, readings, elbow3d, coach, verdicts, lineNotes: lineWatch.all(), prescription: p, view: view.currentView() };
 }
 
 /** A timeline of [durationMs, value-or-function-of-progress] segments, sampled at `fps`. */
