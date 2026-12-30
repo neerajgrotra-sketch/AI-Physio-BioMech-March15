@@ -102,6 +102,58 @@ Criteria are of three kinds:
   struggle steps, which this folds in) rather than more corrections.
 - None of this changes the physio's prescription. It's Leena's working note for this session, and it's reported.
 
+## The live target: down when they struggle, up when they can
+
+The owner, on 30 Dec: "Let's say somebody is trying and they're not reaching the prescribed level. They try one time,
+they try 2 times, or they can't hold it for that long. Well, coach should encourage … great that you're trying … and
+then from there maybe even dynamically drop the level. But then during the rep, if they're able to push themselves
+higher, then dynamically, coach should readjust it to say, there you go, you can do it … and then able to actually
+increase it to go higher dynamically."
+
+Leena keeps a **live target** for each amount criterion (how high, how far, how long the hold). It starts at the goal (or
+at last session's working level, with `gradeCarryOver`), and moves both ways during the set, always between the floor
+and the goal.
+
+**Down, after honest tries that fall short**
+
+- After `gradeDropAfter` attempts in a row short of the live target (default 2), Leena reassures first, then lowers it:
+  "That's okay, it's great that you're trying. Let's aim for about here for now."
+- The new target sits just under what they actually reached (`gradeDropMargin`, default 3° or 5% of the hold), so the
+  next honest try succeeds. The reps they already tried count as partial if they were above the floor.
+- The hold drops the same way: two holds let go at 3 s of 5 s make the live hold 3 s.
+- It never drops below the floor. Under the floor, the "not yet" steps apply instead (breather, fewer reps, moving on).
+
+**Up, the moment they can do more**
+
+- **During a rep:** when they go past the live target, Leena says so as it happens ("There you go! Higher than before")
+  and the rep counts. The rep is never failed for the target moving under it: it's judged against the target it started
+  with, and going past is praised.
+- **For the next reps:** once a rep goes past the live target by `gradeRaiseBy` (default 5% of the way to the goal), the
+  live target rises to just under that rep (`gradeRaiseTo`: their new best, less the margin). After `gradeRaiseAfter`
+  reps in a row at the live target (default 2), it also rises by `gradeStepPct` on its own, so Leena invites a little
+  more: "You've got that one. Let's see if you can go a touch higher."
+- It never rises above the goal. Reaching the goal again is celebrated: "That's the full movement. Brilliant."
+- Fatigue is handled first: if the reps are getting smaller late in the set (`gradeFatigueDropPct`), Leena doesn't raise
+  the target, and offers a breather instead.
+
+**How the patient sees it.** The target line on the screen moves with the live target, smoothly, so the patient sees
+the goal come within reach and then move up as they improve. Leena's figure shows the same height.
+
+**An example: knee straightening, goal 0° (straight), floor 60% of the way from 90°**
+
+| Attempt | Reached | Live target before | What happens |
+|---|---|---|---|
+| 1 | 30° short | 0° | Partial. "Good effort, a little straighter if you can." |
+| 2 | 28° short | 0° | Partial. Two short: "That's okay, it's great that you're trying. Let's aim for here." Live target 31° short. |
+| 3 | 30° short | 31° short | Full at the live target. "That's it." |
+| 4 | 22° short | 31° short | Past it by 9°: "There you go, straighter than before!" Live target rises to 25° short. |
+| 5 | 24° short | 25° short | Full. |
+| 6 | 23° short | 25° short | Full; two in a row, so the target rises a step: "Let's see if you can go a touch further." |
+| 7 | 26° short | 22° short | Partial (above the floor). Leena stays here and encourages; she doesn't repeat the correction. |
+
+The physio's review shows the live target over the set as a line under the reps, with the start, the lowest point and the
+highest point it reached.
+
 ## What Leena says, by grade
 
 Lines come from each movement's file, as today, grouped by grade:
@@ -203,6 +255,12 @@ and are marked so, as voice-only settings are today.
 | `gradeExtraMax` | With partial reps not counting: the most extra reps asked for | 2 | 0-5 | Yes |
 | `gradeLearnAfter` | Attempts before Leena sets a working level | 3 | 1-10 | Yes |
 | `gradeLearnWindow` | Recent attempts the working level is taken from | 5 | 3-10 | Yes |
+| `gradeDropAfter` | Attempts in a row short of the live target before it's lowered | 2 | 1-5 | Yes |
+| `gradeDropMargin` | How far under what they reached the lowered target sits | 3° / 5% of the hold | 0-10° / 0-20% | Yes |
+| `gradeRaiseBy` | A rep past the live target by this much raises it to their new best | 5% of the way to the goal | 1-25% | Yes |
+| `gradeRaiseAfter` | Reps in a row at the live target before it rises a step on its own | 2 | 1-5 (0: never) | Yes |
+| `gradeRaiseLive` | Praise going past the target as it happens ("There you go!") | On | On / off | Live only |
+| `gradeTargetShown` | The target line on screen moves with the live target (off: it stays at the goal) | On | On / off | Live only |
 | `gradeStepPct` | The step above the working level Leena coaches toward, as a share of the way left to the goal | 10% | 0-50% | Yes |
 | `gradeQuietAfter` | Partial form this many times in a row: stop correcting it every rep | 3 | 1-10 | Live only |
 | `gradeRemindEvery` | After that, mention the fuller form at most every this many reps | 3 | 0 (never) - 10 | Live only |
