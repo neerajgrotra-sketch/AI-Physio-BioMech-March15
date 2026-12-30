@@ -315,8 +315,13 @@ video where there is one, before being accepted.
    partial, and the per-exercise and per-criterion settings. With grading on, the struggle rule's mid-lift lowering
    becomes the live target's (grading's floor, no limit of two). A raise goes to the height the patient *held* (not a
    brief peak), and a step up never goes above what they've held less the margin, so the count stays fair.
-3. **Words by grade**: Leena's lines and gestures follow the grades and their settings. No more "no" for a partial rep,
+3. **Built in v0.167.0.** Words by grade: Leena's lines and gestures follow the grades and their settings. No more "no" for a partial rep,
    and no correction for what the patient is already doing.
+   What v0.167.0 covers (lib/coaching/gradeWords.ts, four Coach Lab settings): "That one counts" on partial reps (the
+   first and every second after); "That's okay, it's great that you're trying. Let's aim for about here for now" when
+   the target drops; "There you go! Higher (straighter) than before" mid-lift past it; "You can do it!" when it rises
+   and "That's the full movement. Brilliant." back at the goal; "That's okay. Just go as far as is comfortable" after two
+   tries under the floor. Not yet: form corrections going quiet after repeated partial form (form isn't graded yet).
 4. **Carry-over and the physio's assessment**: the migration, the saved levels, the review page's assessment and
    suggestions, and their settings.
 5. **The physio's per-exercise settings** in the exercise settings.
