@@ -79,6 +79,24 @@ describe("graded reps (v0.166.0)", () => {
     expect(r.rep.repCount).toBe(1);
   });
 
+  it("v0.167.1: a short try counts only if held near its own peak for the hold's floor (Test 001's flick)", () => {
+    const flick: Array<[number, number]> = [[0, 15], [300, 85], [600, 15], [1600, 15]];
+    const r = run(rx({ dropAfter: 5 }), [lift(80, 1500), lift(80, 600), flick]);
+    expect(r.grades).toEqual(["partial", "not_yet", "not_yet"]);
+    expect(r.graded.map((g) => g.reason)).toEqual(["failed_height", "failed_height", "failed_height"]);
+    expect(r.graded[0].heldMs).toBeGreaterThanOrEqual(1200);
+    expect(r.graded[1].heldMs).toBeLessThan(1200);
+    expect(r.rep.repCount).toBe(1);
+  });
+
+  it("v0.167.1: a first rep far past the goal doesn't make later full reps look tired (Test 001's arm raise)", () => {
+    const p = rx();
+    const r = run(p, [lift(139), lift(85), lift(78), lift(104), lift(128), lift(100)]);
+    expect(r.evs.some((e) => e.kind === "lower")).toBe(true);
+    expect(r.evs.some((e) => e.kind === "raise" && e.what === "height")).toBe(true);
+    expect(r.targets[r.targets.length - 1]).toBe(100);
+  });
+
   it("the owner's example: short twice, the target drops to just under them; past it, it rises; never past the goal", () => {
     const p = rx();
     const r = run(p, [lift(80), lift(82), lift(81), lift(92), lift(93), lift(103)]);
@@ -193,4 +211,18 @@ describe.skipIf(!recs.length)("graded reps over the saved recordings", () => {
     expect(raised).toBeGreaterThan(0);
     expect(worse).toBeLessThanOrEqual(2);
   }, 300000);
+});
+
+// v0.167.1, the owner's Test 001 (not committed): the arm resting bent on the lap (elbow about 70°, past the 40° start
+// line) counted a curl at 18 s without moving; the patient's first real curl came at 76 s.
+const test001 = `${dir}/A-7A5054F8-2-elbow_flexion_right.json.gz`;
+describe.skipIf(!existsSync(test001))("Test 001's curl", () => {
+  it("an arm resting bent on the lap, or flicked and dropped back, isn't a rep", () => {
+    const rec = loadRecording(test001);
+    const r = replayRecording(rec);
+    const t0 = rec.frames[0][0];
+    const reps = r.events.filter((e) => e.kind === "rep").map((e) => (e.t - t0) / 1000);
+    expect(reps[0]).toBeGreaterThan(75);
+    expect(reps.length).toBe(4);
+  });
 });

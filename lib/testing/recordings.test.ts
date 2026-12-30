@@ -58,6 +58,12 @@ describe("recordings replay as they were counted", () => {
 type Refs = { right: number | null; left: number | null };
 // `review`: the replay is accepted as it is, but it may be wrong; the test says so each run, until it is looked at.
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string; review?: string }> = {
+  // v0.167.1 (the owner's Test 001): a curl starts only after the arm is seen hanging (rest-first), and a short try
+  // counts as partial only if held near its peak for the hold's floor.
+  "A-7A5054F8-2-elbow_flexion_right.json.gz": { repCount: 4, fails: ["failed_height", "failed_height", "failed_hold"],
+    why: "v0.167.1: the arm resting bent on the lap (18 s) and a flick back to it (60 s) aren't reps, nor a 0 s curl at 85 s; the 4 real curls count" },
+  "A-38ECBED2-7-elbow_flexion_bilateral.json.gz": { repCount: 8, fails: ["failed_hold", "failed_bilateral_participation", "failed_bilateral_participation"],
+    why: "v0.167.1: the arms hovered at 41-64° (never hanging) with a one-frame 158° blip at 24 s: no longer a hold miss, held until rest; same 8 reps" },
   // v0.164.1 (the owner: "when user is doing flexion and they raise their hand very high, why does coach say no?"):
   // overhead the sideways reading means nothing, so it is no longer judged there (formSettings OVERHEAD_DEG).
   "A-38ECBED2-3-shoulder_flexion_right.json.gz": { repCount: 6, fails: ["failed_form"], why: "v0.164.1: two reps raised past 145°, missed for form overhead, count" },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_STILL_RESTARTS, RestFirst, STILL_DEG, ScanStill, restFirstApplies } from "@/lib/session/scanHold";
+import { MAX_STILL_RESTARTS, REST_FIRST_ARM_LINE, REST_FIRST_LINE, RestFirst, STILL_DEG, ScanStill, restFirstApplies, restFirstLine, restNeedsMove, restRecentMs } from "@/lib/session/scanHold";
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
 import { replay } from "@/lib/testing/replay";
 import { frameFromPixels, seatedSide } from "@/lib/testing/poses";
@@ -32,10 +32,14 @@ describe("ScanStill", () => {
 });
 
 describe("RestFirst", () => {
-  it("only knee metrics", () => {
+  it("knee and curl metrics, each with its own words", () => {
     expect(restFirstApplies("rightKneeExtensionDeg")).toBe(true);
     expect(restFirstApplies("bilateralKneeExtensionDeg")).toBe(true);
     expect(restFirstApplies("rightArmElevationDeg")).toBe(false);
+    expect(restFirstApplies("rightElbowFlexionDeg")).toBe(true);
+    expect(restFirstApplies("bilateralElbowFlexionDeg")).toBe(true);
+    expect(restFirstLine("leftElbowFlexionDeg")).toBe(REST_FIRST_ARM_LINE);
+    expect(restFirstLine("rightKneeExtensionDeg")).toBe(REST_FIRST_LINE);
     expect(restFirstApplies("sitToStand")).toBe(false);
   });
   it("a leg straight when the reps open waits until it is seen bent", () => {
@@ -46,6 +50,26 @@ describe("RestFirst", () => {
     expect(r.update(200, false, 95, 105, true)).toBe(false); // seen bent
     expect(r.update(300, false, 160, 105, true)).toBe(false); // now a lift is a rep
     expect(r.waitingMs(400)).toBeNull();
+  });
+  it("v0.167.1: an arm resting bent on the lap waits, and isn't moving (Test 001)", () => {
+    const r = new RestFirst();
+    let t = 0;
+    for (; t < 1000; t += 33) r.update(t, true, 70 + (t % 3), 40, true, restRecentMs("rightElbowFlexionDeg")); // held, on the lap
+    for (; t < 16000; t += 33) expect(r.update(t, false, 70 + (t % 3), 40, true, restRecentMs("rightElbowFlexionDeg"))).toBe(true);
+    expect(r.moving()).toBe(false); // so the stall watch doesn't let the hold go
+    expect([restNeedsMove("rightElbowFlexionDeg"), restNeedsMove("rightKneeExtensionDeg")]).toEqual([true, false]);
+    for (; t < 17000; t += 33) r.update(t, false, 70 + 40 * Math.sin((t - 16000) / 160), 40, true);
+    expect(r.moving()).toBe(true);
+    expect(r.update(t, false, 20, 40, true)).toBe(false); // hanging: a curl now counts
+  });
+  it("v0.167.1: a curl's rest seen up to 5 s before the words end still counts (A-0CE95CA1-1)", () => {
+    const arm = restRecentMs("rightElbowFlexionDeg"), knee = restRecentMs("rightKneeExtensionDeg");
+    expect([arm, knee]).toEqual([5000, 1200]);
+    const a = new RestFirst(), k = new RestFirst();
+    a.update(0, true, 30, 40, true, arm); a.update(1000, true, 110, 40, true, arm);
+    expect(a.update(2000, false, 115, 40, true, arm)).toBe(false);
+    k.update(0, true, 95, 105, true, knee); k.update(1000, true, 160, 105, true, knee);
+    expect(k.update(2000, false, 160, 105, true, knee)).toBe(true);
   });
   it("held again (a freeze) asks for rest again", () => {
     const r = new RestFirst();

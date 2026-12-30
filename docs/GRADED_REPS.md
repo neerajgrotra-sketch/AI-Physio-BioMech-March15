@@ -77,7 +77,9 @@ Each attempt is judged on each of its criteria, and each criterion gets one grad
 | **Not yet** | Under the floor | No, but it's not called a failure | Reassures, says what to try, offers a breather |
 | **Unsafe** | A safety rule | No | The present safety handling, unchanged |
 
-The rep's grade is its lowest criterion. A rep with full depth and a partial hold is partial.
+The rep's grade is its lowest criterion. A rep with full depth and a partial hold is partial. A try short of the live
+target is held for the time it stays within 8° of its own peak, and needs the hold's floor like any other (v0.167.1:
+an arm flicked up and dropped back counted as a partial curl).
 
 Criteria are of three kinds:
 

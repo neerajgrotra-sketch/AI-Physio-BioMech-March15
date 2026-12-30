@@ -107,8 +107,21 @@ export type GradeEvent =
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** `level`: the lowest reading while held (after HOLD_SETTLE_MS), the height they could keep; null before a hold. */
-type Attempt = { peak: number; heldMs: number; beyondSaid: boolean; level: number | null };
+type Attempt = { peak: number; heldMs: number; beyondSaid: boolean; level: number | null; path: Array<[number, number]> };
 export const HOLD_SETTLE_MS = 300;
+/** v0.167.1: an attempt short of the live target is held while it stays within this of its own peak (the owner's
+ *  Test 001: an arm flicked to 93° and dropped back to the lap counted as a partial curl, held 0 s of 2 s). */
+export const NEAR_PEAK_DEG = 8;
+const PATH_MAX = 2000;
+/** The longest time a try stayed within NEAR_PEAK_DEG of its peak. */
+export function nearPeakMs(path: Array<[number, number]>, peak: number): number {
+  let best = 0, from: number | null = null;
+  for (const [t, v] of path) {
+    if (v >= peak - NEAR_PEAK_DEG) { from ??= t; best = Math.max(best, t - from); }
+    else from = null;
+  }
+  return best;
+}
 
 export class GradeWatch {
   private readonly p: ExercisePrescription;
@@ -150,8 +163,9 @@ export class GradeWatch {
     const active = rep.phase === "lifting" || rep.phase === "top" || rep.phase === "holding";
     if (active && metric !== null && Number.isFinite(metric)) {
       if (this.goal === null) { this.goal = p.targetThreshold; this.goalHold = p.hold?.required ? p.hold.durationMs : 0; }
-      const a = this.attempt ?? (this.attempt = { peak: metric, heldMs: 0, beyondSaid: false, level: null });
+      const a = this.attempt ?? (this.attempt = { peak: metric, heldMs: 0, beyondSaid: false, level: null, path: [] });
       a.peak = Math.max(a.peak, metric);
+      if (a.path.length < PATH_MAX) a.path.push([now, metric]);
       if ((rep.phase === "holding" || rep.phase === "top") && rep.enteredTopAtMs !== null) {
         a.heldMs = Math.max(a.heldMs, (rep.dipStartedAtMs ?? now) - rep.enteredTopAtMs); // a dip's grace isn't held
         if (rep.phase === "holding" && now - rep.enteredTopAtMs >= HOLD_SETTLE_MS) a.level = Math.min(a.level ?? metric, metric);
@@ -170,7 +184,7 @@ export class GradeWatch {
     }
 
     // ── Grade the attempt ──
-    const a = this.attempt ?? { peak: metric ?? p.targetThreshold, heldMs: 0, beyondSaid: false, level: null };
+    const a = this.attempt ?? { peak: metric ?? p.targetThreshold, heldMs: 0, beyondSaid: false, level: null, path: [] };
     this.attempt = null;
     this.n += 1;
     const goal = this.goal, span = Math.max(1e-6, goal - z);
@@ -180,7 +194,9 @@ export class GradeWatch {
     const peak = rep.justCompletedRep ? Math.max(a.peak, p.targetThreshold) : a.peak;
     const pct = Math.max(0, Math.min(1.5, (peak - z) / span)) * 100;
     const reason = rep.justFailedRep ? rep.lastRepEvaluation.reason ?? null : null;
-    const heldMs = holdOn ? (rep.justCompletedRep ? Math.max(a.heldMs, p.hold.durationMs) : a.heldMs) : null;
+    // A try short of the live target never reached the hold: its hold is the time it stayed near its own peak.
+    const heldMs = holdOn ? (rep.justCompletedRep ? Math.max(a.heldMs, p.hold.durationMs)
+      : reason === "failed_height" ? nearPeakMs(a.path, a.peak) : a.heldMs) : null;
 
     let grade: Grade, converted = false;
     if (rep.justCompletedRep) {
@@ -189,7 +205,8 @@ export class GradeWatch {
       grade = fullH && fullT ? "full" : "partial";
     } else if (reason === "failed_height" || reason === "failed_hold") {
       const heightOk = peak >= floor;
-      const holdOk = reason === "failed_height" || !holdOn || (heldMs ?? 0) >= holdFloor;
+      // The rep's grade is its lowest criterion (docs/GRADED_REPS.md): a hold under the floor is not yet, short or not.
+      const holdOk = !holdOn || (heldMs ?? 0) >= holdFloor;
       grade = heightOk && holdOk ? "partial" : "not_yet";
       if (grade === "partial" && tune.partialCounts) converted = true;
     } else grade = "form";
@@ -274,9 +291,12 @@ export class GradeWatch {
     return Math.max(z + (tune.floorPct / 100) * (goal - z), p.startThreshold + 2);
   }
 
-  /** The reps getting smaller: the last two well under the best before them. */
+  /** The reps getting smaller: the last two well under the best before them. v0.167.1: a rep past the goal counts as
+   *  the goal (Test 001's arm raise: a first rep to 139° of 110° made every later rep look tired, so a lowered target
+   *  never rose again, even after a full 127° rep). */
   private fatigued(span: number, tune: GradeTune): boolean {
-    const k = this.peaks;
+    const cap = this.goal ?? Infinity;
+    const k = this.peaks.map((v) => Math.min(v, cap));
     if (k.length < 4) return false;
     const best = Math.max(...k.slice(0, -2));
     const recent = (k[k.length - 1] + k[k.length - 2]) / 2;

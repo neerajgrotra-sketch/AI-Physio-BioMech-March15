@@ -20,7 +20,7 @@ import { formOf, makeForm } from "@/lib/interpreter/formSettings";
 import { applyWorld3DForm, type Arm3D } from "@/lib/biomechanics/world3d";
 import { decodeFrames, type Recording, type RecEvent } from "@/lib/testing/recording";
 import { interpretMovement, getEffectiveActiveMetricValue } from "@/lib/interpreter/movementInterpreter";
-import { RestFirst, restFirstApplies } from "@/lib/session/scanHold";
+import { RestFirst, restFirstApplies, restNeedsMove, restRecentMs } from "@/lib/session/scanHold";
 import { StallWatch, type HoldReason, type StallEvent } from "@/lib/session/stallWatch";
 import { StuckExplainer, type Explain } from "@/lib/session/stuckExplain";
 import { RestSettle, applySettled } from "@/lib/engine/restSettle";
@@ -161,7 +161,7 @@ export function replay(
     const standing = seatedGuard.update(now, f.thighDrop ?? null);
     // v0.63.3, as in the loop: a knee exercise starts only from rest (lib/session/scanHold.ts).
     const restRule = restFirst.update(now, !positioned(i) || repHold(i) || !calibrated || frozen(i) || standing,
-      out.activeMetricValue, p.startThreshold, restFirstApplies(p.target.metric)) && rep.phase === "ready";
+      out.activeMetricValue, p.startThreshold, restFirstApplies(p.target.metric), restRecentMs(p.target.metric)) && rep.phase === "ready";
     const firstRep = rep.phase === "ready" && rep.repCount === 0;
     const holds: HoldReason[] = [];
     if (firstRep && !positioned(i)) holds.push("placement");
@@ -171,7 +171,8 @@ export function replay(
     if (standing) holds.push("standing");
     if (people(i)) holds.push("people");
     if (restRule) holds.push("restFirst");
-    const trying = out.repState.phase !== "ready" && out.repState.phase !== "complete";
+    // v0.167.1: a limb that isn't moving isn't trying while rest-first holds (an arm resting bent on the lap).
+    const trying = out.repState.phase !== "ready" && out.repState.phase !== "complete" && !(restRule && restNeedsMove(p.target.metric) && !restFirst.moving());
     for (const e of stall.update(now, holds, trying, 0)) stalls.push({ ...e, t: now });
     const holding = holds.filter((h) => !stall.released(h));
     const dtT = prevT === null ? 0 : Math.min(500, Math.max(0, now - prevT));
