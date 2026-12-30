@@ -30,7 +30,8 @@ import PositionGuideOverlay, { POSITION_ICON, POSITION_COLOR } from "@/component
 import { positioningSteps } from "@/lib/positioning/positioningSteps";
 import { drawArmLabel, drawReachGuide, reachLineY, handTargetPoint, drawHandTarget, handOffset, medianOffset, targetFromOffset } from "@/lib/pose/reachGuide";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { RepCoach, pathAgainLine, wrongArmLines, wrongArmMirrorLine, wrongLegLines, wrongWayLines } from "@/lib/coaching/repCoach";
+import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion } from "@/lib/coaching/peakHold";
+import { RepCoach, pathAgainLine, wrongArmLines, wrongArmMirrorLine, wrongCurlLine, wrongLegLines, wrongWayLines } from "@/lib/coaching/repCoach";
 import { bothKnees } from "@/lib/biomechanics/legReach";
 import { guideFrame, guideOf, guideYaw, type GuideFrameIn } from "@/lib/session/guideFrame";
 import { guidePhase } from "@/lib/session/guidePhase";
@@ -754,6 +755,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const ghostReadyStartRef = useRef<number>(0);
   const lastTraceMsRef = useRef<number>(0);
   const repCoachRef = useRef(new RepCoach());  // coaching through the rep
+  // v0.167.3: a one-arm curl's far arm, side on, held at its highest reading over FAR_ARM_HOLD_MS (lib/coaching/peakHold.ts).
+  const farArmRef = useRef(new PeakHold(FAR_ARM_HOLD_MS));
   // The clinic's coach settings (Coach Lab in /admin; lib/coach/coachSettings.ts).
   const coach = useMemo(() => resolveCoachSettings(savedCoach), [savedCoach]);
   const coachRef = useRef(coach);
@@ -3192,7 +3195,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
       [SCAN_START_LINE, SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_STILL_LINE, SCAN_STILL_AGAIN_LINE, REST_FIRST_LINE, REST_FIRST_ARM_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
-      [...wrongArmLines("right"), ...wrongArmLines("left"), wrongArmMirrorLine("right"), wrongArmMirrorLine("left"), pathAgainLine("forward", "right"), pathAgainLine("side", "right"), pathAgainLine("side", "both"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left"), armUpLine("left"), armUpLine("right")].forEach((t) => lines.add(t));
+      [...wrongArmLines("right"), ...wrongArmLines("left"), wrongArmMirrorLine("right"), wrongArmMirrorLine("left"), wrongCurlLine("right"), wrongCurlLine("left"), pathAgainLine("forward", "right"), pathAgainLine("side", "right"), pathAgainLine("side", "both"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left"), armUpLine("left"), armUpLine("right")].forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => movementOf(q.prescription.id) === "standing_side_bend")) SIDE_BEND_LINES.forEach((t) => lines.add(t));
       if (coachRef.current.struggleOn) STRUGGLE_LINES.forEach((t) => lines.add(t));
       if (coachRef.current.gradeOn) GRADE_LINES.forEach((t) => lines.add(t));
@@ -4562,6 +4565,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
         const mustR = ruleFor(ghostSlugRef.current)?.direction?.must ?? null;
         const flexion = mustR === "forward";
         const abduction = mustR === "out_to_side";
+        const oneArmCurl = movementOf(ghostSlugRef.current) === "elbow_flexion" && (p?.side === "right" || p?.side === "left");
         const line = repCoachRef.current.update({
           nowMs: snapNow,
           phase: ghostPhaseInfRef.current,
@@ -4586,9 +4590,13 @@ The app does not record pain or symptoms: never state that pain was or was not r
           // v0.45.1: one-leg extensions call the wrong knee too (the other knee's interior angle).
           oppositeMetric: (flexion || abduction) && p?.side !== "both" ? oppositeOf(feats, abduction ? "side" : "forward", sd)
             : movementOf(ghostSlugRef.current) === "knee_extension" && p?.side !== "both" ? (feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)
+            // v0.167.3 (Test 003: the left arm curled three times and nothing was said): a one-arm curl's other elbow.
+            : oneArmCurl ? farArmRef.current.push(snapNow, farElbowFlexion(feats, sd))
             : null,
-          // v0.155.0: a one-leg extension is filmed side on, the other leg behind it (repCoach `oppositeHidden`).
-          oppositeHidden: movementOf(ghostSlugRef.current) === "knee_extension" && p?.side !== "both",
+          oppositeLiftDeg: oneArmCurl ? FAR_CURL_DEG : undefined,
+          // v0.155.0: a one-leg extension is filmed side on, the other leg behind it (repCoach `oppositeHidden`); a curl's
+          // far arm too (v0.167.3): only the wrong arm alone is called, not "both up".
+          oppositeHidden: (movementOf(ghostSlugRef.current) === "knee_extension" || oneArmCurl) && p?.side !== "both",
           startThreshold: p?.startThreshold,
           oneArmOnly: (flexion || abduction) && p?.side === "both" ? (() => {
             const r = feats?.[abduction ? "rightShoulderAbductionDeg" : "rightArmElevationDeg"] ?? null;
@@ -4937,7 +4945,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
           wrongArm, wrongPath: wrongPathNow, wrongPlane: wrongPlaneNow, bent,
           orbit, clockT: clockNow ? clockNow.t : null, seatedNow,
         });
-        guideYawRef.current += (guideYaw(guideDef!, { both: bothArms, wrongPlane: wrongPlaneNow, clockT: clockNow ? clockNow.t : null, orbit }) - guideYawRef.current) * 0.05;
+        guideYawRef.current += (guideYaw(guideDef!, { both: bothArms, wrongPlane: wrongPlaneNow, clockT: clockNow ? clockNow.t : null, orbit, orbitNear: coachRef.current.guideOrbitNearDeg, orbitFar: coachRef.current.guideOrbitFarDeg }) - guideYawRef.current) * 0.05;
         // Seated or standing like the patient (kept when the legs are hidden).
         // Steady, not per frame: the reading flickers when the legs are half
         // hidden (lib/pose/postureLatch.ts).

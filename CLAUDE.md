@@ -4108,3 +4108,22 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - Not fixed here (Test 002): telling the left leg from the right side on (the tracker labels the leg nearest the camera
   "right"; every counted rep read the right knee at 140-150° with full confidence, so the wrong-leg check had nothing to
   catch), and the knee set-up's 98 s. Next: an angled view, checked on recordings first.
+
+## v0.167.3 — the guide turns on side-on exercises; a curl with the wrong arm is named (the owner's Test 003)
+- The owner, 30 Dec: "Coach did not correct, wave hand, rotate to show the proper extension. Right arm curl … coach again
+  did not rotate to show, neither she corrected when wrong arm was lifted." The walk-round only ever existed for the
+  forward arm raise (`yaw: "orbit"`); knee extension, the curl, sit to stand and the knee raise were fixed side on.
+- lib/session/guideFrame.ts `turnedYaw`: a one-side movement with a fixed side-on view (TURN_MIN_FIXED 60° and more,
+  not both sides) starts each showing nearly facing the patient (TURN_FROM_DEG 25°), so the side that moves is plain, and
+  turns side on over TURN_S 2.8 s (the rise and into the hold); between showings and during reps it walks up to
+  TURN_SWING_DEG 35° off side on with the orbit's rhythm (side on when the orbit is off). Checked on the figure sheet.
+- lib/coaching/peakHold.ts: a one-arm curl's far arm, side on, is hidden while it hangs and flickers while it curls.
+  `farElbowFlexion` reads its bend only with the hand up near the shoulder (wrist no more than FAR_DROP_MAX 0.35 torso
+  lengths below it: a hand resting on the lap, seated, reads 80-126° bent but 0.42+ below), `PeakHold` keeps its highest
+  reading over FAR_ARM_HOLD_MS 1.5 s, and repCoach `oppositeLiftDeg` (FAR_CURL_DEG 60) judges it on that angle alone (no
+  learned rest). Words: `wrongCurlLine`, then the mirror line; the head shake comes with them. Only the wrong arm alone
+  is called (`oppositeHidden`), not "both up". On the recordings: Test 003's three left curls are named (7, 15.6, 27 s),
+  Test 002's left curls at 62-70 s too (no rep counted there, the right hand down), nothing in Test 001 (hand on the lap)
+  or the four other one-arm curls.
+- Still open: the left knee from the right, side on (both knees read straight together when one lifts, Test 003
+  right/left 146.6/141.7°): Test 004 with the patient turned halfway, checked on its recording before anything is built.

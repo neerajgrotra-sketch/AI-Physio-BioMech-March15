@@ -1,0 +1,73 @@
+// v0.167.3: the far arm of a one-arm curl, held at its highest reading (peakHold.ts), and the wrong-arm call it drives.
+import { describe, expect, it } from "vitest";
+import { existsSync, readFileSync } from "fs";
+import { gunzipSync } from "zlib";
+import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion } from "./peakHold";
+import { RepCoach } from "./repCoach";
+import { replayRecording } from "@/lib/testing/replay";
+
+describe("PeakHold", () => {
+  it("keeps the highest reading in the window through frames where it isn't seen", () => {
+    const h = new PeakHold(1500);
+    expect(h.push(0, null)).toBeNull();
+    expect(h.push(100, 80)).toBe(80);
+    expect(h.push(200, null)).toBe(80);
+    expect(h.push(300, 20)).toBe(80);
+    expect(h.push(1700, null)).toBe(20);
+    expect(h.push(1900, null)).toBeNull();
+  });
+});
+
+describe("farElbowFlexion", () => {
+  it("reads the other arm's bend only with its hand up near the shoulder", () => {
+    expect(farElbowFlexion({ leftElbowAngleDeg: 60, leftWristDrop: 0.1 }, "right")).toBe(120);
+    expect(farElbowFlexion({ rightElbowAngleDeg: 70, rightWristDrop: 0.2 }, "left")).toBe(110);
+    expect(farElbowFlexion({ leftElbowAngleDeg: 90, leftWristDrop: 0.47 }, "right")).toBeNull();  // a hand on the lap
+    expect(farElbowFlexion({ leftElbowAngleDeg: null, leftWristDrop: 0.1 }, "right")).toBeNull();
+    expect(farElbowFlexion({ leftElbowAngleDeg: 60, leftWristDrop: null }, "right")).toBeNull();
+  });
+});
+
+describe("a one-arm curl with the other arm", () => {
+  const input = (now: number, opp: number | null, metric = 20) => ({ nowMs: now, phase: metric >= 40 ? "lifting" : "ready", metric, target: 100,
+    repCount: 0, repTarget: 8, elbowBent: null, wrongPlane: null, side: "right" as const, movement: "curl" as const,
+    oppositeMetric: opp, oppositeLiftDeg: FAR_CURL_DEG, oppositeHidden: true, startThreshold: 40 });
+  it("is named with the curl's words once the far arm stays curled, judged on its angle alone (no learned rest)", () => {
+    const c = new RepCoach(); const said: string[] = [];
+    for (let t = 0; t <= 2000; t += 50) { const l = c.update(input(t, t >= 500 ? 110 : null)); if (l) said.push(l); }
+    expect(said).toEqual(["That's your left arm. Rest it down and curl your right arm."]);
+  });
+  it("isn't while the right arm is curling too, nor below the line", () => {
+    const c = new RepCoach(); const said: string[] = [];
+    for (let t = 0; t <= 3000; t += 50) { const l = c.update(input(t, 110, 100)); if (l && /left arm|mirror|Just your/.test(l)) said.push(l); }
+    for (let t = 3000; t <= 6000; t += 50) { const l = c.update(input(t, 55)); if (l && /left arm|mirror/.test(l)) said.push(l); }
+    expect(said).toEqual([]);
+  });
+});
+
+// The owner's runs (recordings stay local, never in the repository; skipped without them).
+const REC = "lib/testing/recordings";
+function wrongCalls(file: string): number[] {
+  const rec = JSON.parse(gunzipSync(readFileSync(`${REC}/${file}`)).toString());
+  const side = rec.prescription.side, st = rec.prescription.startThreshold ?? 40;
+  const c = new RepCoach(), hold = new PeakHold(FAR_ARM_HOLD_MS), at: number[] = [];
+  replayRecording(rec, { onFrame: (_i, ft, ctx) => {
+    if (!ctx.calibrated) return;
+    const m = ctx.metric;
+    const l = c.update({ nowMs: ctx.now, phase: m !== null && m >= st ? "lifting" : "ready", metric: m, target: 100, repCount: 0, repTarget: 8,
+      elbowBent: null, wrongPlane: null, side, movement: "curl", oppositeMetric: hold.push(ctx.now, farElbowFlexion(ft as never, side)),
+      oppositeLiftDeg: FAR_CURL_DEG, oppositeHidden: true, startThreshold: st });
+    if (l && /arm\. Rest|like a mirror/.test(l)) at.push(ctx.now / 1000);
+  }});
+  return at;
+}
+describe("on the owner's curls", () => {
+  const T3 = "A-628E9F97-2-elbow_flexion_right.json.gz", T1 = "A-7A5054F8-2-elbow_flexion_right.json.gz";
+  it.skipIf(!existsSync(`${REC}/${T3}`))("Test 003: each of the three left curls is named (about 7 s, 15 s and 27 s)", () => {
+    const at = wrongCalls(T3);
+    for (const [a, b] of [[5.5, 9], [14, 17.5], [25.5, 29]]) expect(at.some((t) => t >= a && t <= b), `${a}-${b} in ${at}`).toBe(true);
+  }, 30000);
+  it.skipIf(!existsSync(`${REC}/${T1}`))("Test 001: a hand resting on the lap is not called the wrong arm", () => {
+    expect(wrongCalls(T1)).toEqual([]);
+  }, 30000);
+});

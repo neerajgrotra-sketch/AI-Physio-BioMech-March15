@@ -1,7 +1,7 @@
 // Step 3 (docs/NEW_EXERCISE.md): the guide reads each movement's `guide` part. `before` is SessionRunner's inline code as
 // it was in v0.154.0 (choosing by the exercise's name), kept here so the two can be compared on many frames.
 import { describe, expect, it } from "vitest";
-import { guideFrame, guideOf } from "./guideFrame";
+import { guideFrame, guideOf, turnedYaw, TURN_FROM_DEG, TURN_S } from "./guideFrame";
 import { heightPhrase, liftCaption } from "@/lib/coaching/plainHeight";
 import { movementOf } from "@/lib/exercises/rulebook";
 import type { GuideFrameIn } from "./guideFrame";
@@ -11,7 +11,9 @@ function before(slug: string, o: GuideFrameIn) {
   const abductionGuide = moveG === "shoulder_abduction", legGuide = moveG === "knee_extension";
   const standGuide = moveG === "sit_to_stand", bendGuide = moveG === "standing_side_bend";
   const { phase: infPhase, metric: metricNow, target, both: bothArms, holdLeft, feats: featsNow, reachLift, active: activeRep } = o;
-  const yawTarget = legGuide ? (bothArms ? 70 : 90) : standGuide ? 90 : abductionGuide || bendGuide ? 0
+  // v0.167.3: side-on movements, on one side, turn as they are shown (turnedYaw).
+  const yawTarget = (legGuide || standGuide) && !bothArms ? turnedYaw(90, o.clockT, o.orbit, 18, 62)
+    : legGuide ? 70 : standGuide ? 90 : abductionGuide || bendGuide ? 0
     : o.wrongPlane ? 25 : o.clockT !== null && o.clockT < 2 && !bothArms ? 90 - (90 - o.orbit) * (o.clockT / 2) : o.orbit;
   const seatedNow = o.seatedNow || legGuide || standGuide;
   const legSide = o.side;
@@ -80,5 +82,30 @@ describe("the guide, from each movement's file", () => {
       }
     }
     expect(n).toBeGreaterThan(50000);
+  });
+});
+
+describe("v0.167.3: side-on exercises turn as they are shown", () => {
+  const knee = guideOf("knee_extension_right")!, curl = guideOf("elbow_flexion_right")!;
+  const yaw = (g: typeof knee, clockT: number | null, orbit = 62, both = false) => guideFrame(g, {
+    phase: "ready", active: false, metric: null, target: 150, t: 0, both, side: both ? "both" : "right", armSide: "right", holdLeft: null,
+    feats: {}, reachLift: null, reachBoth: false, reaching: false, reachCaption: "", wrongArm: false, wrongPath: false, wrongPlane: false,
+    bent: false, orbit, clockT, seatedNow: true } as GuideFrameIn).yawTarget;
+  it("a showing starts nearly facing the patient and ends side on", () => {
+    for (const g of [knee, curl]) {
+      expect(yaw(g, 0)).toBeCloseTo(TURN_FROM_DEG);
+      expect(yaw(g, TURN_S / 2)).toBeGreaterThan(TURN_FROM_DEG);
+      expect(yaw(g, TURN_S / 2)).toBeLessThan(90);
+      expect(yaw(g, TURN_S)).toBeCloseTo(90);
+    }
+  });
+  it("between showings it walks a little way round with the orbit, and stays side on when the orbit is off", () => {
+    expect(yaw(knee, null, 62)).toBe(90);   // the orbit's far end (also its value when switched off)
+    expect(yaw(knee, null, 18)).toBe(55);   // the near end: 35 off side on
+    expect(yaw(curl, null, 40)).toBeCloseTo(72.5);
+  });
+  it("both legs, and exercises seen from the front, don't turn", () => {
+    expect(yaw(guideOf("knee_extension_bilateral")!, 0, 18, true)).toBe(70);
+    expect(yaw(guideOf("shoulder_abduction_right")!, 0, 18)).toBe(0);
   });
 });
