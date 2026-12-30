@@ -67,6 +67,7 @@ import { alsoSeen, cleanWatch, defaultWatch, SAY_MAX, tallyLine, watchFor, watch
 import { cleanCommunication, communicationSummary, COMMUNICATION_OPTIONS, type Communication } from "@/lib/brief/communication";
 import { linesWords, type RepLines } from "@/lib/interpreter/formSettings";
 import { cleanRepeat, DEFAULT_REPEATS, LIMIT_CHOICES, repeatBadge, repeatWords, type RepeatSetting } from "@/lib/session/repeats";
+import { isReady } from "@/lib/library/notReady";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -2044,7 +2045,8 @@ function SessionTemplatesTab({ showToast }: { showToast: (msg: string, ok?: bool
       supabase.from("exercise_templates").select("*").order("display_name"),
       supabase.from("protocols").select("*, protocol_exercises(*, exercise_templates(id, slug, clinical_name, display_name, default_reps, default_hold_ms, rom_start_degrees, rom_norm_degrees, rom_max_degrees, rom_acceptable_min, clinical_objective, camera_position))").order("created_at", { ascending: false }),
     ]);
-    if (et) { setExerciseTemplates(et); const first = groupTemplates(et as ExerciseTemplate[])[0]?.items[0]; if (first) setSelectedExTemplateId(first.id); }
+    // v0.167.2: exercises not ready to check properly can't be picked for a new protocol (lib/library/notReady.ts).
+    if (et) { setExerciseTemplates(et.filter((t: { slug?: string }) => isReady(t.slug))); const first = groupTemplates((et as ExerciseTemplate[]).filter((t) => isReady(t.slug)))[0]?.items[0]; if (first) setSelectedExTemplateId(first.id); }
     if (st) setSavedTemplates(st.map((t: Record<string, unknown>) => ({
       id: t.id as string, title: t.title as string, objective: t.objective as string | null,
       session_coaching_context: (t.session_coaching_context as string | null) ?? null,

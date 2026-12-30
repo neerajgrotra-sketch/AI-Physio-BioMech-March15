@@ -220,7 +220,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   celebrationSoundOn: true,
   celebrationVolume: 60,
   demoNarrationOn: true,
-  demoNewOnlyOn: true,
+  demoNewOnlyOn: false, // v0.167.2: off (the owner's Test 002: no demonstration, no turning, on exercises done daily)
   demoAwayDays: 21,
   brainOn: true,
   visionOn: true,

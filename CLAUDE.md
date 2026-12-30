@@ -4095,3 +4095,16 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - `fatigued` caps each peak at the goal: Test 001's first arm raise went to 139° of 110°, so every later rep looked tired
   and the eased target never rose again, even after a full 127° rep. Now it rises (to 102.6°). Raises over the
   recordings 12 -> 20, no rep count changed.
+
+## v0.167.2 — every exercise demonstrated again; Both Arms Bicep Curl not offered (the owner's Test 002)
+- The owner, 30 Dec: "coach took forever to show what the exercise is, there is also no rotation so that user can see
+  exactly what is needed". Since v0.145.0 the guide demonstrated only exercises new to the patient (`demoNewOnlyOn`, on),
+  so a tester doing them daily never saw a demonstration or the guide turning (the log: "no first demonstration (done 7
+  times before)"). The default is now off: the guide demonstrates every exercise first, every session. The Coach Lab
+  switch still turns the new-only rule back on (the clinic's saved settings didn't hold it, so the default applies).
+- lib/library/notReady.ts `NOT_READY`, `isReady`: exercises the protocol builder can't pick until the coach can check
+  them, each with its reason. Both Arms Bicep Curl: side on the far arm hides behind the body, and Test 002 counted six
+  one-arm curls as full. Old protocols and sessions still name it.
+- Not fixed here (Test 002): telling the left leg from the right side on (the tracker labels the leg nearest the camera
+  "right"; every counted rep read the right knee at 140-150° with full confidence, so the wrong-leg check had nothing to
+  catch), and the knee set-up's 98 s. Next: an angled view, checked on recordings first.
