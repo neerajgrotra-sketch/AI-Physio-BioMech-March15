@@ -2,6 +2,10 @@
 
 Status: **design, for the owner's approval.** Nothing here is built yet. Steps and PRs are at the end.
 
+Every number and choice below is a **setting** (listed in full under [Settings](#settings)), so the coach's behaviour
+can be tried and tuned in the Coach Lab, and previewed on saved recordings, without a code change. The owner, on
+30 Dec: "I think these needs to be actual settings that we can play around with in how the coach behaves."
+
 ## Why
 
 The owner, on 29 Dec 2026, after run A-38ECBED2:
@@ -52,11 +56,11 @@ The gaps:
 
 ## The three levels (set by the physio, per exercise)
 
-| Level | Meaning | Default |
+| Level | Meaning | Default (setting) |
 |---|---|---|
 | **Goal** | The full rep: today's prescription | The physio's target |
-| **Acceptable** | A partial rep that still counts | 80% of the goal |
-| **Floor** | The least that counts at all | 60% of the goal |
+| **Acceptable** | A partial rep at this level or above is "nearly there" in Leena's words and the physio's review | 80% of the goal (`gradeAcceptablePct`) |
+| **Floor** | The least that counts at all | 60% of the goal (`gradeFloorPct`) |
 
 Percentages are of the way from rest to the goal, the way the struggle watch measures today. For a knee, that's from
 bent at 90°; for an arm, from hanging down. A hold's levels are a share of its time. Each criterion below has its own
@@ -86,14 +90,14 @@ Criteria are of three kinds:
 
 ## The patient's working level, learned as they go
 
-- After the first **3 attempts**, Leena has a working level for each amount criterion: the middle of the best values of
-  the last 5 attempts.
-- She coaches toward **one step above the working level** (10% of the remaining way to the goal), never above the goal
-  and never below the floor. If they reach it, the step moves up; if they don't, she stays and encourages, and doesn't
+- After the first **3 attempts** (`gradeLearnAfter`), Leena has a working level for each amount criterion: the middle
+  of the best values of the last 5 attempts (`gradeLearnWindow`).
+- She coaches toward **one step above the working level** (10% of the remaining way to the goal, `gradeStepPct`),
+  never above the goal and never below the floor. If they reach it, the step moves up; if they don't, she stays and encourages, and doesn't
   keep repeating a correction they can't meet.
-- A form criterion the patient keeps meeting only partly (3 in a row) stops being corrected each rep. Leena says it
-  once more, kindly, and from then on praises the partial form, mentioning the fuller form now and then (at most every
-  3rd rep).
+- A form criterion the patient keeps meeting only partly (3 in a row, `gradeQuietAfter`) stops being corrected each
+  rep. Leena says it once more, kindly, and from then on praises the partial form, mentioning the fuller form now and
+  then (at most every 3rd rep, `gradeRemindEvery`).
 - Fatigue shows as the working level dropping late in a set. Leena then offers a breather or fewer reps (the present
   struggle steps, which this folds in) rather than more corrections.
 - None of this changes the physio's prescription. It's Leena's working note for this session, and it's reported.
@@ -152,7 +156,8 @@ encourages a fuller reach, and the physio sees how often it happened.
   `supabase/migrations/`. It holds only numbers and grades, no video or names.
 - The next session starts Leena's coaching from that working level (still inside the physio's floor and goal), so a
   patient who reached 80% last time isn't pushed to 100% from the first rep.
-- If the working level falls between sessions by more than 15%, the physio is flagged (pain, a setback).
+- If the working level falls between sessions by more than 15% (`gradeDropFlagPct`), the physio is flagged (pain, a
+  setback).
 
 ## What the physio sees
 
@@ -168,14 +173,71 @@ Per exercise, at the top of the session review:
   - "Not yet on most reps: review the exercise with the patient."
   - "Working level dropped 20% since last session: check for pain."
 
-## The physio's controls
+## Settings
 
-In each exercise's settings (the Coach Lab groups as today), all optional, with the defaults above:
+Built the way the Coach Lab already works (`lib/coach/coachSettings.ts`): each setting has a default, limits and a help
+line; only values that differ from the defaults are saved, so a later change of default still reaches everyone who
+didn't change it. Each recording keeps the settings it ran with, so a replay judges a session exactly as it ran.
 
-- Acceptable and floor, as a percentage of the goal (or per criterion).
-- Which criteria are **must** (never partial).
-- Whether Leena may adapt at all (off: today's pass or fail, for exercises the physio wants judged strictly).
-- Whether to start from last session's working level.
+Three layers, each overriding the one above it:
+
+1. **Clinic-wide**: the Coach Lab, a new group "Meeting the patient where they are".
+2. **Per exercise**: the exercise's settings, set by the physio (the form settings carried in the prescription, as the
+   side bend's arm line is today).
+3. **Per criterion**: where a percentage doesn't fit (for example what counts as a partial arm over the head).
+
+"Preview" says whether the Coach Lab's **Try on recordings** can show the change on saved sessions (it replays them with
+the new value and lists what differs). Settings that change only Leena's words, or the next session, show in a live run
+and are marked so, as voice-only settings are today.
+
+### Clinic-wide (Coach Lab)
+
+| Setting | What it does | Default | Range | Preview |
+|---|---|---|---|---|
+| `gradeOn` | Grading on; off is today's pass or fail | On | On / off | Yes |
+| `gradeAcceptablePct` | "Nearly there": at or above this share of the goal | 80% | 50-100% | Yes |
+| `gradeFloorPct` | The least that counts, as a share of the goal (replaces `easeFloorPct`) | 60% | 30-100% | Yes |
+| `gradeHoldFloorPct` | The least of the hold's time that counts | 60% | 30-100% | Yes |
+| `gradeCompLoose` | How much looser than the allowance a compensation may be and still be partial | 1.5× | 1-3× | Yes |
+| `gradePartialCounts` | A partial rep counts toward the prescribed reps (off: recorded, and an extra rep asked for) | On | On / off | Yes |
+| `gradeExtraMax` | With partial reps not counting: the most extra reps asked for | 2 | 0-5 | Yes |
+| `gradeLearnAfter` | Attempts before Leena sets a working level | 3 | 1-10 | Yes |
+| `gradeLearnWindow` | Recent attempts the working level is taken from | 5 | 3-10 | Yes |
+| `gradeStepPct` | The step above the working level Leena coaches toward, as a share of the way left to the goal | 10% | 0-50% | Yes |
+| `gradeQuietAfter` | Partial form this many times in a row: stop correcting it every rep | 3 | 1-10 | Live only |
+| `gradeRemindEvery` | After that, mention the fuller form at most every this many reps | 3 | 0 (never) - 10 | Live only |
+| `gradeNotYetBreather` | "Not yet" this many times in a row: offer a breather | 2 | 1-5 | Yes |
+| `gradeTellPartial` | Tell the patient a rep was partial ("That one counts"), or only praise it | Tell | Tell / praise only | Live only |
+| `gradeFatigueDropPct` | The working level falling this much late in a set: offer a breather or fewer reps | 15% | 5-50% | Yes |
+| `gradeCarryOver` | The next session starts from the last working level (off: from the goal every time) | On | On / off | Live only |
+| `gradeDropFlagPct` | A working level this much lower than last session's flags the physio | 15% | 5-50% | Live only |
+| `gradeSuggestAfter` | Sessions in a row before the review suggests progressing or lowering a target | 3 | 1-10 | Live only |
+
+The present struggle settings (stall time, the breather's length, fewer reps after, move on after) stay as they are and
+become this approach's steps for "not yet". The side bend's arm line and floor (`armOverLine`, `armOverFloor`) become the
+side bend arm criterion's full and partial levels.
+
+### Per exercise (the physio)
+
+| Setting | What it does | Default |
+|---|---|---|
+| Acceptable, floor, hold floor | The clinic-wide values for this exercise only | The clinic's |
+| Must criteria | Criteria that are never partial (all or nothing) | Leaning back on the standing knee raise |
+| Judge strictly | Today's pass or fail for this exercise | Off |
+| Start from last time | Overrides `gradeCarryOver` for this exercise | The clinic's |
+
+### Per criterion (where a percentage doesn't fit)
+
+| Movement | Criterion | Setting | Default |
+|---|---|---|---|
+| Side Bend | Arm over the head | Full: the hand above the nose by | 0.55 torso lengths (today's `armOverLine`) |
+| | | Partial: arched over, the hand above the nose by at least | 0.15 |
+| | | … and past it toward the lean by at least | 0.12 |
+| | | Partial also: above the shoulder | On |
+| Arm Raise / Arm Out | Out to the side / in front | Partial up to this much past the allowance | 15° |
+| | Straight elbow | Partial up to this bend | 25° |
+| Both-sides exercises | Together | Partial: the other side at least this share of the way | 50% |
+| Sit to Stand | Hands pushing | Allowed as partial | On |
 
 ## What this replaces
 
@@ -186,19 +248,24 @@ video where there is one, before being accepted.
 
 ## Steps (one PR each, merged when the owner says)
 
-1. **This design**, approved, with the owner's answers to the questions below.
-2. **The grading core** (pure, no screen): criteria from the movement files, grades per rep, the working level. Proven
-   on every saved recording. Partial reps count.
-3. **Words by grade**: Leena's lines and gestures follow the grades. No more "no" for a partial rep, and no correction
-   for what the patient is already doing.
+1. **This design**, approved.
+2. **The grading core and its settings** (pure, no screen): criteria from the movement files, grades per rep, the
+   working level, and the clinic-wide and per-criterion settings in the Coach Lab with **Try on recordings**, so they can
+   be tried from the first working version. Proven on every saved recording. Partial reps count.
+3. **Words by grade**: Leena's lines and gestures follow the grades and their settings. No more "no" for a partial rep,
+   and no correction for what the patient is already doing.
 4. **Carry-over and the physio's assessment**: the migration, the saved levels, the review page's assessment and
-   suggestions.
-5. **The physio's controls** in the exercise settings.
+   suggestions, and their settings.
+5. **The physio's per-exercise settings** in the exercise settings.
 
-## Questions for the owner
+## The owner's questions, now settings
 
-1. Are the default levels right: acceptable 80%, floor 60%, a hold at 60%?
-2. Should a partial rep count toward the reps prescribed (as proposed), or only be recorded and an extra rep asked for?
-3. Which compensations should be **must** by default? Proposed: leaning back on the standing knee raise only.
-4. Should the next session start from the last working level by default, or from the physio's goal every time?
-5. Should Leena tell the patient when a rep was partial ("that one counts"), or only praise it?
+The five open questions are settings with proposed defaults, to be tried rather than decided up front:
+
+| Question | Setting | Default |
+|---|---|---|
+| Are 80% acceptable, 60% floor and a 60% hold right? | `gradeAcceptablePct`, `gradeFloorPct`, `gradeHoldFloorPct` | 80%, 60%, 60% |
+| Does a partial rep count toward the reps, or ask for an extra one? | `gradePartialCounts`, `gradeExtraMax` | Counts |
+| Which compensations are never partial? | Per exercise: must criteria | Leaning back on the knee raise |
+| Start the next session from the last working level, or the goal? | `gradeCarryOver` | Last working level |
+| Tell the patient a rep was partial, or only praise? | `gradeTellPartial` | Tell |
