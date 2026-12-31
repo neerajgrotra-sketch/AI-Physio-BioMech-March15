@@ -226,8 +226,25 @@ export type Rule = {
   measure: MovementMeasure;
   /** Leena's guide figure (./guide.ts). */
   guide: MovementGuide;
+  /** Engine step 1: what the coach does for it, for each kind of side it has (lib/exercises/behaviours.ts). */
+  behaviours: Partial<Record<SideKind, Behaviours>>;
 };
 
+
+/** Engine step 1 (docs/EXERCISE_AUDIT.md): the coach behaviours every exercise must answer for. */
+export const BEHAVIOUR_KEYS = ["demo", "turn", "wrongSide", "bothTogether", "gesture", "restFirst", "graded", "camera"] as const;
+export type BehaviourKey = (typeof BEHAVIOUR_KEYS)[number];
+/** Where it was seen working: in the owner's live runs, on their recordings, or only in tests. */
+export type Proof = "live" | "recordings" | "tests";
+/** One behaviour's state. `works` and `unreliable` are built (behaviours.test.ts checks the code has them), `missing` and
+ *  `n/a` aren't; anything short of `works` says why. */
+export type BehaviourDecl =
+  | { s: "works"; proof: Proof; why?: string }
+  | { s: "unreliable"; proof: Proof; why: string }
+  | { s: "missing" | "n/a"; why: string };
+export type Behaviours = Record<BehaviourKey, BehaviourDecl>;
+/** Which declaration a slug reads: one side (right and left), both sides, or alternating. */
+export type SideKind = "one" | "both" | "alternating";
 
 /** A movement's whole definition. */
 export type MovementDef = Rule;

@@ -10,6 +10,7 @@
 // ============================================================
 
 import type { MovementDef } from "./types";
+import { works, unreliable, missing, na, ONE_LIMB } from "./behaviourHelpers";
 import { ONE, height, holdW, balance } from "./shared";
 import { guideHelpers } from "./guide";
 const { clamp, holdWords } = guideHelpers;
@@ -23,6 +24,13 @@ export const hipFlexion: MovementDef = {
     seatedNote: "Standing only for now: hold on to a chair back or a counter for balance." },
   group: "lower",
   struggle: true,
+  // Engine step 1 (docs/EXERCISE_AUDIT.md): what the coach does for it; behaviours.test.ts holds this to the code.
+  behaviours: {
+    one: { demo: works("live"), turn: works("tests", "new in v0.167.3: starts facing, turns side on"),
+      wrongSide: missing("no check: side on the far leg is hidden"), bothTogether: ONE_LIMB,
+      gesture: missing("no shaking correction"), restFirst: na("it starts standing, the leg down"), graded: works("tests", "run once per side"),
+      camera: unreliable("live", "side on, the far leg is hidden") },
+  },
   name: "Knee Raise",
   slugs: { right: "hip_flexion_right", left: "hip_flexion_left" },
   metric: { right: "rightHipFlexionDeg", left: "leftHipFlexionDeg" },

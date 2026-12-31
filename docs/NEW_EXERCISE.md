@@ -123,6 +123,11 @@ exercise (`prescribe`), its words (`words`: the session panel, the announcement,
    lib/testing/poses.ts if no existing pose fits). The build fails until it has one.
 4. **Run the checklist**: `npx vitest run lib/exercises`. It plays good reps, short ones, cut holds and the other limb,
    and checks that each part of the file reaches the app.
+4b. **Answer for every coach behaviour** (engine step 1, 31 Dec): the movement's `behaviours`, one set for each kind of
+   side it has (one, both, alternating), saying whether it demonstrates, turns, catches the wrong side, checks both
+   sides together, shakes her head with corrections, catches resting, grades reps and is seen by the camera, with the
+   proof (live, recordings, tests) or the reason it doesn't. lib/exercises/behaviours.test.ts fails until every answer
+   is given and agrees with the code. Then `npm run matrix` rewrites docs/EXERCISE_MATRIX.md.
 5. **Generate the template**:
    `npx vite-node --config vitest.config.ts scripts/template-sql.ts <movement> "<what and why>" > supabase/migrations/<date>_<name>.sql`.
    Its values are the ones the pretend patient was tested with.
