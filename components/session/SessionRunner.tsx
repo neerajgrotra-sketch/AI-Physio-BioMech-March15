@@ -31,6 +31,7 @@ import { positioningSteps } from "@/lib/positioning/positioningSteps";
 import { drawArmLabel, drawReachGuide, reachLineY, handTargetPoint, drawHandTarget, handOffset, medianOffset, targetFromOffset } from "@/lib/pose/reachGuide";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
 import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion } from "@/lib/coaching/peakHold";
+import { coachChecks } from "@/lib/coaching/limbChecks";
 import { RepCoach, pathAgainLine, wrongArmLines, wrongArmMirrorLine, wrongCurlLine, wrongLegLines, wrongWayLines } from "@/lib/coaching/repCoach";
 import { bothKnees } from "@/lib/biomechanics/legReach";
 import { guideFrame, guideOf, guideYaw, type GuideFrameIn } from "@/lib/session/guideFrame";
@@ -4565,7 +4566,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
         const mustR = ruleFor(ghostSlugRef.current)?.direction?.must ?? null;
         const flexion = mustR === "forward";
         const abduction = mustR === "out_to_side";
-        const oneArmCurl = movementOf(ghostSlugRef.current) === "elbow_flexion" && (p?.side === "right" || p?.side === "left");
+        // Engine step 1: which checks run comes from the exercise's movement file (lib/coaching/limbChecks.ts).
+        const checks = coachChecks(ghostSlugRef.current, p?.side);
         const line = repCoachRef.current.update({
           nowMs: snapNow,
           phase: ghostPhaseInfRef.current,
@@ -4587,23 +4589,23 @@ The app does not record pain or symptoms: never state that pain was or was not r
           side: p?.side === "both" ? "both" : sd,
           // v0.122.0 (rulebook R2): the exercise's rule says the coach's movement.
           movement: ruleFor(ghostSlugRef.current)?.coach ?? "forward",
-          // v0.45.1: one-leg extensions call the wrong knee too (the other knee's interior angle).
-          oppositeMetric: (flexion || abduction) && p?.side !== "both" ? oppositeOf(feats, abduction ? "side" : "forward", sd)
-            : movementOf(ghostSlugRef.current) === "knee_extension" && p?.side !== "both" ? (feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)
+          oppositeMetric: checks.opposite === "arm_forward" || checks.opposite === "arm_side" ? oppositeOf(feats, checks.opposite === "arm_side" ? "side" : "forward", sd)
+            // v0.45.1: one-leg extensions call the wrong knee too (the other knee's interior angle).
+            : checks.opposite === "knee" ? (feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)
             // v0.167.3 (Test 003: the left arm curled three times and nothing was said): a one-arm curl's other elbow.
-            : oneArmCurl ? farArmRef.current.push(snapNow, farElbowFlexion(feats, sd))
+            : checks.opposite === "far_curl" ? farArmRef.current.push(snapNow, farElbowFlexion(feats, sd))
             : null,
-          oppositeLiftDeg: oneArmCurl ? FAR_CURL_DEG : undefined,
+          oppositeLiftDeg: checks.opposite === "far_curl" ? FAR_CURL_DEG : undefined,
           // v0.155.0: a one-leg extension is filmed side on, the other leg behind it (repCoach `oppositeHidden`); a curl's
           // far arm too (v0.167.3): only the wrong arm alone is called, not "both up".
-          oppositeHidden: (movementOf(ghostSlugRef.current) === "knee_extension" || oneArmCurl) && p?.side !== "both",
+          oppositeHidden: checks.oppositeHidden,
           startThreshold: p?.startThreshold,
-          oneArmOnly: (flexion || abduction) && p?.side === "both" ? (() => {
+          oneArmOnly: checks.oneSideOnly === "arms" ? (() => {
             const r = feats?.[abduction ? "rightShoulderAbductionDeg" : "rightArmElevationDeg"] ?? null;
             const l = feats?.[abduction ? "leftShoulderAbductionDeg" : "leftArmElevationDeg"] ?? null;
             const st = p?.startThreshold ?? 40;
             return r !== null && l !== null && Math.max(r, l) >= st + 25 && Math.min(r, l) < st;
-          })() : movementOf(ghostSlugRef.current) === "knee_extension" && p?.side === "both" && feats ? (() => {
+          })() : checks.oneSideOnly === "knees" && feats ? (() => {
             // v0.55.1 (run A-80B599BE): one knee straight, the other down (or not believed: legReach.ts).
             const { right: r, left: l } = bothKnees(feats);
             const st = p?.startThreshold ?? 105;

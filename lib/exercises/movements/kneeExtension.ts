@@ -7,6 +7,7 @@
 // ============================================================
 
 import type { MovementDef } from "./types";
+import { works, unreliable, ONE_LIMB, BOTH_MOVE, STAYS_SIDE_ON } from "./behaviourHelpers";
 import { ALL, BOTH, height, holdW, balance, unevenLegs } from "./shared";
 import { targetPhrase } from "@/lib/coaching/plainHeight";
 import { guideHelpers } from "./guide";
@@ -18,6 +19,17 @@ export const kneeExtension: MovementDef = {
   camera: { view: "side", physioPicksView: false, posture: "seated", coverage: "torso_and_hips", reach: "leg_forward", centered: false, seatedNote: null },
   group: "lower",
   struggle: true,
+  // Engine step 1 (docs/EXERCISE_AUDIT.md): what the coach does for it; behaviours.test.ts holds this to the code.
+  behaviours: {
+    one: { demo: works("live"), turn: works("tests", "new in v0.167.3: starts facing, turns side on"),
+      wrongSide: unreliable("live", "side on, both knees read straight when one lifts (Test 003: 146.6/141.7°): the wrong leg isn't caught"),
+      bothTogether: ONE_LIMB, gesture: unreliable("live", "its only shaking correction is the wrong leg, which side on isn't caught"),
+      restFirst: works("live"), graded: works("live"), camera: unreliable("live", "side on, the far leg is hidden") },
+    both: { demo: works("live"), turn: STAYS_SIDE_ON, wrongSide: BOTH_MOVE,
+      bothTogether: unreliable("tests", "one leg only is checked, but side on the far knee is unreliable"),
+      gesture: unreliable("tests", "only for one leg only"), restFirst: works("tests"), graded: works("tests"),
+      camera: unreliable("live", "side on, the far leg is hidden") },
+  },
   name: "Knee Straightening",
   slugs: { right: "knee_extension_right", left: "knee_extension_left", both: "knee_extension_bilateral" },
   metric: { right: "rightKneeExtensionDeg", left: "leftKneeExtensionDeg", both: "bilateralKneeExtensionDeg" },

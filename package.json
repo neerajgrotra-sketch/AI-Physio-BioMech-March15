@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "matrix": "vite-node --config vitest.config.ts scripts/exercise-matrix.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

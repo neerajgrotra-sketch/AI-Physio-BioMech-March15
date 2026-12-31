@@ -7,6 +7,7 @@
 // ============================================================
 
 import type { MovementDef } from "./types";
+import { works, ONE_LIMB, BOTH_MOVE, FROM_HANGING, FACES_ONLY } from "./behaviourHelpers";
 import { ONE, ALL, BOTH, height, holdW, balance, isolation, unevenArms, straightArm } from "./shared";
 import { heightPhrase } from "@/lib/coaching/plainHeight";
 import { armCaption, armDrive, armDriveLeft } from "./guide";
@@ -17,6 +18,13 @@ export const shoulderAbduction: MovementDef = {
   camera: { view: "front", physioPicksView: false, posture: "prescribed", coverage: "upper_body", reach: "arm_up_side", centered: false, seatedNote: null },
   group: "upper",
   struggle: true,
+  // Engine step 1 (docs/EXERCISE_AUDIT.md): what the coach does for it; behaviours.test.ts holds this to the code.
+  behaviours: {
+    one: { demo: works("live"), turn: FACES_ONLY, wrongSide: works("live"), bothTogether: ONE_LIMB,
+      gesture: works("live"), restFirst: FROM_HANGING, graded: works("live"), camera: works("live", "from the front") },
+    both: { demo: works("live"), turn: FACES_ONLY, wrongSide: BOTH_MOVE, bothTogether: works("live", "one arm only"),
+      gesture: works("live"), restFirst: FROM_HANGING, graded: works("live"), camera: works("live", "from the front") },
+  },
   name: "Arm Out",
   slugs: { right: "shoulder_abduction_right", left: "shoulder_abduction_left", both: "shoulder_abduction_bilateral" },
   metric: { right: "rightShoulderAbductionDeg", left: "leftShoulderAbductionDeg", both: "bilateralShoulderAbductionDeg" },

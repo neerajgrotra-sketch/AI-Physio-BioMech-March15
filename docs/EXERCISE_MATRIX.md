@@ -1,0 +1,117 @@
+# Exercise matrix
+
+Generated from the movement files by `npm run matrix` (lib/exercises/behaviours.ts). Don't edit it by hand: change
+the movement's `behaviours`, then run it. behaviours.test.ts fails when this file is out of date, and when a
+declaration disagrees with what the code does. Background, and how it was first worked out: docs/EXERCISE_AUDIT.md.
+
+✅ works, seen in the owner's live runs · 🟢 works, proven on recordings or tests only · 🟡 unreliable · ❌ missing · — doesn't apply
+
+Offered: whether the protocol builder offers it (lib/library/notReady.ts: held back by hand, or missing one of the owner's must-haves: none chosen yet).
+
+| Exercise | Offered | Demonstrates | Turns to show | Wrong side caught | Both sides together | Head shake with corrections | Resting caught | Reps graded | Camera can see it |
+|---|---|---|---|---|---|---|---|---|---|
+| Arm Raise, right | yes | ✅ | ✅ | ✅ | — | ✅ | — | ✅ | ✅ |
+| Arm Raise, left | yes | ✅ | ✅ | ✅ | — | ✅ | — | ✅ | ✅ |
+| Arm Raise, both sides | yes | ✅ | ✅ | — | ✅ | ✅ | — | ✅ | 🟡 |
+| Arm Raise Right and Left | yes | ✅ | ✅ | 🟢 | — | ✅ | — | ❌ | ✅ |
+| Arm Out, right | yes | ✅ | ❌ | ✅ | — | ✅ | — | ✅ | ✅ |
+| Arm Out, left | yes | ✅ | ❌ | ✅ | — | ✅ | — | ✅ | ✅ |
+| Arm Out, both sides | yes | ✅ | ❌ | — | ✅ | ✅ | — | ✅ | ✅ |
+| Knee Straightening, right | yes | ✅ | 🟢 | 🟡 | — | 🟡 | ✅ | ✅ | 🟡 |
+| Knee Straightening, left | yes | ✅ | 🟢 | 🟡 | — | 🟡 | ✅ | ✅ | 🟡 |
+| Knee Straightening, both sides | yes | ✅ | ❌ | — | 🟡 | 🟡 | 🟢 | 🟢 | 🟡 |
+| Side Bend, right | yes | ✅ | ❌ | ✅ | — | ✅ | — | ❌ | ✅ |
+| Side Bend, left | yes | ✅ | ❌ | ✅ | — | ✅ | — | ❌ | ✅ |
+| Side Bend, right and left in turn | yes | ✅ | ❌ | ✅ | — | ✅ | — | ❌ | ✅ |
+| Sit to Stand, both sides | yes | ✅ | ❌ | — | ❌ | ❌ | — | ❌ | ✅ |
+| Right Bicep Curl | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
+| Left Bicep Curl | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
+| Both Arms Bicep Curl | **no** | ✅ | ❌ | — | ❌ | ❌ | 🟢 | 🟢 | 🟡 |
+| Right Knee Raise | yes | ✅ | 🟢 | ❌ | — | ❌ | — | 🟢 | 🟡 |
+| Left Knee Raise | yes | ✅ | 🟢 | ❌ | — | ❌ | — | 🟢 | 🟡 |
+
+## Why
+
+- **Arm Raise, one side**
+  - Turns to show ✅, live: walks round the patient
+  - Both sides together —: one side: there's no second side to keep together
+  - Resting caught —: it starts from the arm hanging, so nothing starts bent
+  - Camera can see it ✅, live: side on
+- **Arm Raise, both sides**
+  - Turns to show ✅, live: walks round the patient
+  - Wrong side caught —: both sides move: there's no wrong side
+  - Both sides together ✅, live: one arm only
+  - Resting caught —: it starts from the arm hanging, so nothing starts bent
+  - Camera can see it 🟡, live: side on, the far arm hides behind the body
+- **Arm Raise, alternating**
+  - Turns to show ✅, live: walks round the patient
+  - Wrong side caught 🟢, tests: the side in turn
+  - Both sides together —: one side: there's no second side to keep together
+  - Resting caught —: it starts from the arm hanging, so nothing starts bent
+  - Reps graded ❌: not graded yet (docs/GRADED_REPS.md step 5)
+  - Camera can see it ✅, live: side on
+- **Arm Out, one side**
+  - Turns to show ❌: she faces the patient throughout (it reads best from the front) and doesn't walk round
+  - Both sides together —: one side: there's no second side to keep together
+  - Resting caught —: it starts from the arm hanging, so nothing starts bent
+  - Camera can see it ✅, live: from the front
+- **Arm Out, both sides**
+  - Turns to show ❌: she faces the patient throughout (it reads best from the front) and doesn't walk round
+  - Wrong side caught —: both sides move: there's no wrong side
+  - Both sides together ✅, live: one arm only
+  - Resting caught —: it starts from the arm hanging, so nothing starts bent
+  - Camera can see it ✅, live: from the front
+- **Knee Straightening, one side**
+  - Turns to show 🟢, tests: new in v0.167.3: starts facing, turns side on
+  - Wrong side caught 🟡, live: side on, both knees read straight when one lifts (Test 003: 146.6/141.7°): the wrong leg isn't caught
+  - Both sides together —: one side: there's no second side to keep together
+  - Head shake with corrections 🟡, live: its only shaking correction is the wrong leg, which side on isn't caught
+  - Camera can see it 🟡, live: side on, the far leg is hidden
+- **Knee Straightening, both sides**
+  - Turns to show ❌: a both-sides exercise: she stays side on
+  - Wrong side caught —: both sides move: there's no wrong side
+  - Both sides together 🟡, tests: one leg only is checked, but side on the far knee is unreliable
+  - Head shake with corrections 🟡, tests: only for one leg only
+  - Camera can see it 🟡, live: side on, the far leg is hidden
+- **Side Bend, one side**
+  - Turns to show ❌: she faces the patient throughout (it reads best from the front) and doesn't walk round
+  - Wrong side caught ✅, live: leaning the wrong way
+  - Both sides together —: one side: there's no second side to keep together
+  - Resting caught —: it starts standing straight
+  - Reps graded ❌: not graded yet (docs/GRADED_REPS.md step 5)
+  - Camera can see it ✅, live: from the front
+- **Side Bend, alternating**
+  - Turns to show ❌: she faces the patient throughout (it reads best from the front) and doesn't walk round
+  - Wrong side caught ✅, live: leaning the wrong way, the side in turn
+  - Both sides together —: one side: there's no second side to keep together
+  - Resting caught —: it starts standing straight
+  - Reps graded ❌: not graded yet (docs/GRADED_REPS.md step 5)
+  - Camera can see it ✅, live: from the front
+- **Sit to Stand, both sides**
+  - Turns to show ❌: a both-sides exercise: she stays side on
+  - Wrong side caught —: both sides move: there's no wrong side
+  - Both sides together ❌: standing up on one leg isn't judged
+  - Head shake with corrections ❌: no corrections, and a half stand is neither counted nor missed
+  - Resting caught —: it starts seated
+  - Reps graded ❌: not graded yet (docs/GRADED_REPS.md step 5)
+  - Camera can see it ✅, live: side on
+- **Bicep Curl, one side**
+  - Turns to show 🟢, tests: new in v0.167.3: starts facing, turns side on
+  - Wrong side caught 🟢, recordings: new in v0.167.3: the far hand curled up near the shoulder
+  - Both sides together —: one side: there's no second side to keep together
+  - Head shake with corrections 🟢, recordings: the wrong arm only; a swinging body is missed after the rep, without a shake
+  - Camera can see it 🟡, live: side on, the far arm is hidden while it hangs and flickers while it curls
+- **Bicep Curl, both sides**
+  - Turns to show ❌: a both-sides exercise: she stays side on
+  - Wrong side caught —: both sides move: there's no wrong side
+  - Both sides together ❌: side on the far arm is hidden: one arm curling alone isn't caught (Test 002)
+  - Head shake with corrections ❌: no shaking correction
+  - Camera can see it 🟡, live: side on, the far arm is hidden
+- **Knee Raise, one side**
+  - Turns to show 🟢, tests: new in v0.167.3: starts facing, turns side on
+  - Wrong side caught ❌: no check: side on the far leg is hidden
+  - Both sides together —: one side: there's no second side to keep together
+  - Head shake with corrections ❌: no shaking correction
+  - Resting caught —: it starts standing, the leg down
+  - Reps graded 🟢, tests: run once per side
+  - Camera can see it 🟡, live: side on, the far leg is hidden

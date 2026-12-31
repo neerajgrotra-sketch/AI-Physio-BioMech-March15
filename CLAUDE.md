@@ -4127,3 +4127,21 @@ mismatched. She does not have to speak all the time as it can get annoying."
   or the four other one-arm curls.
 - Still open: the left knee from the right, side on (both knees read straight together when one lifts, Test 003
   right/left 146.6/141.7°): Test 004 with the patient turned halfway, checked on its recording before anything is built.
+
+## Engine step 1 — the behaviour contract (31 Dec; no version: nothing changes on screen)
+- The owner, after Test 003: "we keep fixing things that should have been done by now as part of the delivery engine";
+  the audit (docs/EXERCISE_AUDIT.md) showed why: each coach behaviour was built for whichever exercise last failed.
+- lib/coaching/limbChecks.ts `coachChecks(slug, side)`: which checks run (the other limb and how it's read, far limb
+  hidden, one side only, wrong way, wrong plane, straight arm, upright), from the movement file, where SessionRunner
+  worked them out inline by name (limbChecks.test.ts keeps the old answers). `shakeFaults`: the head-shake faults.
+- Every movement file declares `behaviours` (types.ts `BEHAVIOUR_KEYS`: demo, turn, wrongSide, bothTogether, gesture,
+  restFirst, graded, camera) per kind of side: works (with proof: live, recordings, tests), unreliable, missing or n/a,
+  with a reason short of works (helpers in behaviourHelpers.ts).
+- lib/exercises/behaviours.ts `built` works each one out from the code the session runs (guideYaw, coachChecks,
+  restFirstApplies, gradeApplies, COACH_DEFAULTS.demoNewOnlyOn); behaviours.test.ts fails when a declaration and the
+  code disagree, and when docs/EXERCISE_MATRIX.md isn't what `npm run matrix` writes. Checked by planting false claims
+  (the knee raise's wrong leg, the arm out's turn) and v0.145's default: each failed.
+- lib/library/notReady.ts `MUST_HAVES` (empty: the owner's choice to make) and `whyNotReady`: the builder holds back an
+  exercise missing a must-have, saying why.
+- Next: the mistake recordings (the owner records each deliberate mistake once per exercise; each becomes a permanent
+  test and turns its cell's proof into recordings), and set-up time budgets per exercise.

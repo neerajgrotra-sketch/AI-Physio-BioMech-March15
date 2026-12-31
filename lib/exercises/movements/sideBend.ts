@@ -7,6 +7,7 @@
 // ============================================================
 
 import type { MovementDef } from "./types";
+import { works, na, ONE_LIMB, FACES_ONLY, NOT_GRADED } from "./behaviourHelpers";
 import { ONE, height, holdW } from "./shared";
 import { armUpLine } from "@/lib/exercises/bendArm";
 import { guideHelpers } from "./guide";
@@ -18,6 +19,13 @@ export const sideBend: MovementDef = {
   camera: { view: "front", physioPicksView: false, posture: "prescribed", coverage: "torso_and_hips", reach: "arm_up_side", centered: false, seatedNote: "Side bends are done sitting tall: the profile says the patient can't stand." },
   group: "upper",
   struggle: false,
+  // Engine step 1 (docs/EXERCISE_AUDIT.md): what the coach does for it; behaviours.test.ts holds this to the code.
+  behaviours: {
+    one: { demo: works("live"), turn: FACES_ONLY, wrongSide: works("live", "leaning the wrong way"), bothTogether: ONE_LIMB,
+      gesture: works("live"), restFirst: na("it starts standing straight"), graded: NOT_GRADED, camera: works("live", "from the front") },
+    alternating: { demo: works("live"), turn: FACES_ONLY, wrongSide: works("live", "leaning the wrong way, the side in turn"), bothTogether: ONE_LIMB,
+      gesture: works("live"), restFirst: na("it starts standing straight"), graded: NOT_GRADED, camera: works("live", "from the front") },
+  },
   name: "Side Bend",
   slugs: { right: "standing_side_bend_right", left: "standing_side_bend_left", alternating: "standing_side_bend_alternating" },
   alternate: {

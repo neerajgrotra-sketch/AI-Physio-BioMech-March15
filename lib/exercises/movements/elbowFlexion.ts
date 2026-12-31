@@ -9,6 +9,7 @@
 // ============================================================
 
 import type { MovementDef } from "./types";
+import { works, unreliable, missing, ONE_LIMB, BOTH_MOVE, STAYS_SIDE_ON } from "./behaviourHelpers";
 import { ALL, BOTH, height, holdW, balance } from "./shared";
 import { guideHelpers } from "./guide";
 const { clamp, holdWords } = guideHelpers;
@@ -19,6 +20,18 @@ export const elbowFlexion: MovementDef = {
   camera: { view: "side", physioPicksView: false, posture: "prescribed", coverage: "upper_body", reach: "curl", centered: false, seatedNote: null },
   group: "upper",
   struggle: true,
+  // Engine step 1 (docs/EXERCISE_AUDIT.md): what the coach does for it; behaviours.test.ts holds this to the code.
+  behaviours: {
+    one: { demo: works("live"), turn: works("tests", "new in v0.167.3: starts facing, turns side on"),
+      wrongSide: works("recordings", "new in v0.167.3: the far hand curled up near the shoulder"), bothTogether: ONE_LIMB,
+      gesture: works("recordings", "the wrong arm only; a swinging body is missed after the rep, without a shake"),
+      restFirst: works("live"), graded: works("live"),
+      camera: unreliable("live", "side on, the far arm is hidden while it hangs and flickers while it curls") },
+    both: { demo: works("live"), turn: STAYS_SIDE_ON, wrongSide: BOTH_MOVE,
+      bothTogether: missing("side on the far arm is hidden: one arm curling alone isn't caught (Test 002)"),
+      gesture: missing("no shaking correction"), restFirst: works("tests"), graded: works("tests"),
+      camera: unreliable("live", "side on, the far arm is hidden") },
+  },
   name: "Bicep Curl",
   // v0.160.0 (the owner, after the curl run on 2026-12-28): both arms together. Side on, as one arm: the arm nearer the
   // camera is measured; the far arm hides behind the body (seen in 1-2% of the owner's side-on frames), so it is

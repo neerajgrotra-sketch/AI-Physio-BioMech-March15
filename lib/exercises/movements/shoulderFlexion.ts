@@ -7,6 +7,7 @@
 // ============================================================
 
 import type { MovementDef } from "./types";
+import { works, unreliable, ONE_LIMB, BOTH_MOVE, FROM_HANGING, NOT_GRADED } from "./behaviourHelpers";
 import { ONE, ALL, BOTH, height, holdW, balance, isolation, unevenArms, all3, straightArm } from "./shared";
 import { heightPhrase } from "@/lib/coaching/plainHeight";
 import { armCaption, armDrive, armDriveLeft } from "./guide";
@@ -18,6 +19,16 @@ export const shoulderFlexion: MovementDef = {
   camera: { view: "side", physioPicksView: true, posture: "prescribed", coverage: "upper_body", reach: "arm_up_forward", centered: false, seatedNote: null },
   group: "upper",
   struggle: true,
+  // Engine step 1 (docs/EXERCISE_AUDIT.md): what the coach does for it; behaviours.test.ts holds this to the code.
+  behaviours: {
+    one: { demo: works("live"), turn: works("live", "walks round the patient"), wrongSide: works("live"), bothTogether: ONE_LIMB,
+      gesture: works("live"), restFirst: FROM_HANGING, graded: works("live"), camera: works("live", "side on") },
+    both: { demo: works("live"), turn: works("live", "walks round the patient"), wrongSide: BOTH_MOVE, bothTogether: works("live", "one arm only"),
+      gesture: works("live"), restFirst: FROM_HANGING, graded: works("live"),
+      camera: unreliable("live", "side on, the far arm hides behind the body") },
+    alternating: { demo: works("live"), turn: works("live", "walks round the patient"), wrongSide: works("tests", "the side in turn"), bothTogether: ONE_LIMB,
+      gesture: works("live"), restFirst: FROM_HANGING, graded: NOT_GRADED, camera: works("live", "side on") },
+  },
   name: "Arm Raise",
   slugs: { right: "shoulder_flexion_right", left: "shoulder_flexion_left", both: "shoulder_flexion_bilateral", alternating: "shoulder_flexion_alternating" },
   // The owner's request (27 Dec): one arm, then the other. Starts on the right, as the one-arm raises are usually done.

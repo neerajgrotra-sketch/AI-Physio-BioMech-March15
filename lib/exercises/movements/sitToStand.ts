@@ -7,6 +7,7 @@
 // ============================================================
 
 import type { MovementDef } from "./types";
+import { works, missing, na, BOTH_MOVE, STAYS_SIDE_ON, NOT_GRADED } from "./behaviourHelpers";
 import { BOTH, height, holdW, unevenStand } from "./shared";
 import { guideHelpers } from "./guide";
 const { clamp, holdWords } = guideHelpers;
@@ -17,6 +18,13 @@ export const sitToStand: MovementDef = {
   camera: { view: "side", physioPicksView: false, posture: "seated", coverage: "full_body", reach: "stand_up", centered: true, seatedNote: null },
   group: "lower",
   struggle: false,
+  // Engine step 1 (docs/EXERCISE_AUDIT.md): what the coach does for it; behaviours.test.ts holds this to the code.
+  behaviours: {
+    both: { demo: works("live"), turn: STAYS_SIDE_ON, wrongSide: BOTH_MOVE,
+      bothTogether: missing("standing up on one leg isn't judged"),
+      gesture: missing("no corrections, and a half stand is neither counted nor missed"), restFirst: na("it starts seated"),
+      graded: NOT_GRADED, camera: works("live", "side on") },
+  },
   name: "Sit to Stand",
   slugs: { both: "sit_to_stand" },
   metric: { both: "kneeToHipExtensionScore" },
