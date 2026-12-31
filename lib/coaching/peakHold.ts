@@ -1,0 +1,39 @@
+// ============================================================
+// lib/coaching/peakHold.ts
+// ============================================================
+// v0.167.3 (Test 003, the owner: "neither she corrected when wrong arm was lifted"): in a one-arm curl, filmed side on,
+// the far arm is hidden while it hangs and flickers in and out of view while it curls (seen for a frame or two, then
+// lost, A-628E9F97-2). Its highest reading over the last `windowMs` stands for it, so a curl of the wrong arm reads as
+// one steady lift instead of flickers too short to call. Pure. peakHold.test.ts.
+// ============================================================
+
+export class PeakHold {
+  private seen: { t: number; v: number }[] = [];
+  constructor(private windowMs: number) {}
+  /** Add this frame's reading (null: not seen) and get the highest one within the window, or null. */
+  push(t: number, v: number | null): number | null {
+    if (v !== null && Number.isFinite(v)) this.seen.push({ t, v });
+    while (this.seen.length && t - this.seen[0].t > this.windowMs) this.seen.shift();
+    return this.seen.length ? Math.max(...this.seen.map((s) => s.v)) : null;
+  }
+  reset() { this.seen = []; }
+}
+
+/** How long the far arm's highest reading stands, and the curl past which it counts as curling: the elbow bent at
+ *  least FAR_CURL_DEG with the hand up near the shoulder (its wrist no more than FAR_DROP_MAX torso lengths below it).
+ *  Bend alone isn't enough: seated, a hand resting on the lap reads 80-126° bent side on (Test 001, A-7A5054F8-2), but
+ *  its wrist stays 0.42 and more below the shoulder; the left curls in Test 003 (A-628E9F97-2) came to 0.33 and less. */
+export const FAR_ARM_HOLD_MS = 1500;
+export const FAR_CURL_DEG = 60;
+export const FAR_DROP_MAX = 0.35;
+
+type ArmFeats = { rightElbowAngleDeg?: number | null; leftElbowAngleDeg?: number | null; rightWristDrop?: number | null; leftWristDrop?: number | null };
+/** The other arm's elbow flexion (180 - its interior angle) when its hand is up near the shoulder, else null (not seen,
+ *  or hanging or resting low). */
+export function farElbowFlexion(f: ArmFeats | null | undefined, side: "right" | "left" | string | undefined): number | null {
+  const left = side !== "left";
+  const a = left ? f?.leftElbowAngleDeg : f?.rightElbowAngleDeg;
+  const drop = left ? f?.leftWristDrop : f?.rightWristDrop;
+  if (typeof a !== "number" || typeof drop !== "number" || drop > FAR_DROP_MAX) return null;
+  return 180 - a;
+}

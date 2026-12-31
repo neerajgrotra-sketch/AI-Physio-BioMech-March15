@@ -61,6 +61,9 @@ export type RepCoachInput = {
   /** v0.155.0: the other limb is the far one, side on (hidden behind the exercising one): its reading follows the near
    *  limb, so "both up" (otherUp) isn't judged from it. The other limb alone up (wrongArm) still is. */
   oppositeHidden?: boolean;
+  /** v0.167.3: the other limb counts as lifted at or above this angle, instead of against where it was seen resting (a
+   *  one-arm curl side on: the far arm is only seen when it curls, so its rest can't be learned). */
+  oppositeLiftDeg?: number;
   startThreshold?: number;     // the exercise arm counts as down below this
   /** v0.18.0, both-arms exercises: one arm is up and the other still down (the owner's run: no word was said).
    *  v0.55.1: both-legs extensions too, one knee straight and the other down ("Straighten both legs together."). */
@@ -120,6 +123,10 @@ export function wrongArmLines(side: "right" | "left"): string[] {
     `Oops, other arm! Rest your ${other} arm and lift your ${side} one.`,
     `Not that one, that's your ${other} arm. Your ${side} arm, please.`,
   ];
+}
+/** v0.167.3: a one-arm curl with the other arm. */
+export function wrongCurlLine(side: "right" | "left"): string {
+  return `That's your ${side === "right" ? "left" : "right"} arm. Rest it down and curl your ${side} arm.`;
 }
 /** v0.120.0 (run A-635414C9: the left arm went up four times in a right-arm set): from the second call in a set, which
  *  arm, as they see it on the screen (the picture is a mirror). Exported for preloading. */
@@ -318,7 +325,8 @@ export class RepCoach {
     const persist = leg ? Math.max(this.opt.wrongArmPersistMs, WRONG_LEG_PERSIST_MS) : this.opt.wrongArmPersistMs;
     if (oneArm && opp !== null) {
       // A leg also has to be past the exercise's start line (a knee straightened, not just shifted).
-      const lifted = this.oppRest !== null && opp > this.oppRest + rise && (!leg || opp >= (i.startThreshold ?? 0));
+      const lifted = i.oppositeLiftDeg !== undefined ? opp >= i.oppositeLiftDeg
+        : this.oppRest !== null && opp > this.oppRest + rise && (!leg || opp >= (i.startThreshold ?? 0));
       // Learned slowly while waiting between reps (lib/interpreter/restEstimate.ts).
       if (this.oppRest === null) this.oppRest = opp;
       else if (i.phase === "ready") {
@@ -356,6 +364,7 @@ export class RepCoach {
       return this.say("wrongArm", now, leg
         ? `That's your ${other} leg. Rest it down and straighten your ${i.side} leg.`
         : this.wrongArmSet > 1 ? wrongArmMirrorLine(i.side as "right" | "left")
+        : i.movement === "curl" ? wrongCurlLine(i.side as "right" | "left")
         : `That's your ${other} arm. Rest it down and lift your ${i.side} arm.`);
     }
 
