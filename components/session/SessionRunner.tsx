@@ -7,7 +7,7 @@
 import { bendArmOk, armUpLine } from "@/lib/exercises/bendArm";
 import { stallLine, type StallEvent } from "@/lib/session/stallWatch";
 import { ResumeGate, RESUME_LINE, RESUME_KEY } from "@/lib/session/resumeGate";
-import { easeLine, switchLine, moveOnLine, armEaseLine, ARM_FLOOR, SIDE_BEND_LINES, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
+import { easeLine, liveEaseLine, switchLine, moveOnLine, armEaseLine, ARM_FLOOR, SIDE_BEND_LINES, isSideBend, type SideBendEvent } from "@/lib/exercises/sideBendFlow";
 import { uprightOk } from "@/lib/interpreter/upright";
 import { gradeFromCoach, type GradeEvent } from "@/lib/coaching/grade";
 import { GradeWords, gradeMoveOf, GRADE_LINES } from "@/lib/coaching/gradeWords";
@@ -30,7 +30,7 @@ import PositionGuideOverlay, { POSITION_ICON, POSITION_COLOR } from "@/component
 import { positioningSteps } from "@/lib/positioning/positioningSteps";
 import { drawArmLabel, drawReachGuide, reachLineY, handTargetPoint, drawHandTarget, handOffset, medianOffset, targetFromOffset } from "@/lib/pose/reachGuide";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, FarLegWatch } from "@/lib/coaching/peakHold";
+import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, farCurlHeld, FarLegWatch } from "@/lib/coaching/peakHold";
 import { coachChecks } from "@/lib/coaching/limbChecks";
 import { RepCoach, pathAgainLine, wrongArmLines, wrongArmMirrorLine, wrongCurlLine, wrongLegLines, wrongWayLines, SIT_DOWN_LINE } from "@/lib/coaching/repCoach";
 import { bothKnees } from "@/lib/biomechanics/legReach";
@@ -1934,13 +1934,15 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       sayInSet({ kind: "praise", text: armEaseLine(ev.n), tag: "armEase", maxWaitMs: 4000 }, { source: "rep", text: armEaseLine(ev.n), maxWaitMs: 4000 });
       return;
     }
-    writeDebugLog("info", "BEND", `Eased the ${ev.side} target ${ev.from}° -> ${ev.to}° (reached ${ev.peak}°, physio's ${ev.base}°, ease ${ev.n})`);
+    writeDebugLog("info", "BEND", `Eased the ${ev.side} target ${ev.from}° -> ${ev.to}° ${ev.live ? "during the lean (held short)" : "after a miss"} (reached ${ev.peak}°, physio's ${ev.base}°, ease ${ev.n})`);
+    // v0.169.0: eased during the lean: the hold starts now, so she says so (the after-miss words ask for more).
+    const easeSay = ev.live ? liveEaseLine(ev.n) : easeLine(ev.side, ev.n);
     const cur = ledgerRef.current.current;
     if (cur && cur.slug === slug) cur.target = ev.to;
     brainRef.current.adaptations.push({ at: new Date(Date.now()).toISOString(), exercise: slug, index: cur?.index ?? 0, situations: ["stopped_short"], action: "ease",
       detail: { target: ev.to, side: ev.side, note: `the ${ev.side} lean stopped short (${ev.peak}° of ${ev.from}°), so its target was eased to ${ev.to}° (the physio's ${ev.base}°, never below ${Math.round(ev.base * 75) / 100}°)` },
-      say: easeLine(ev.side, ev.n), why: "near miss on a side bend" });
-    sayInSet({ kind: "praise", text: easeLine(ev.side, ev.n), tag: "ease", maxWaitMs: 4000 }, { source: "rep", text: easeLine(ev.side, ev.n), maxWaitMs: 4000 });
+      say: easeSay, why: ev.live ? "a side bend held short of the target" : "near miss on a side bend" });
+    sayInSet({ kind: "praise", text: easeSay, tag: "ease", maxWaitMs: 4000 }, { source: "rep", text: easeSay, maxWaitMs: 4000 });
     void nowMs;
   };
   // v0.88.0 (lib/coaching/struggle.ts, the owner after run A-25DE63B1: "what will a real physio do … it's ok, you are
@@ -4595,7 +4597,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
             // v0.168.0 (Test 004: the wrong leg lifted side on, nothing said): the far leg up alone (FarLegWatch), 1 or 0.
             : checks.opposite === "knee" ? farLegRef.current.push(snapNow, feats?.[sd === "left" ? "kneeAngleLeft" : "kneeAngleRight"] ?? null, feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)
             // v0.167.3 (Test 003: the left arm curled three times and nothing was said): a one-arm curl's other elbow.
-            : checks.opposite === "far_curl" ? farArmRef.current.push(snapNow, farElbowFlexion(feats, sd))
+            : checks.opposite === "far_curl" ? farCurlHeld(farArmRef.current, snapNow, ghostActiveMetricRef.current, p?.startThreshold ?? 40, farElbowFlexion(feats, sd))
             : null,
           oppositeLiftDeg: checks.opposite === "far_curl" ? FAR_CURL_DEG : checks.opposite === "knee" ? 1 : undefined,
           // v0.155.0: a one-leg extension is filmed side on, the other leg behind it (repCoach `oppositeHidden`); a curl's

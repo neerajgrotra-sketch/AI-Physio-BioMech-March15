@@ -84,8 +84,9 @@ describe("alternating side bend", () => {
   });
 
   it("each side keeps its own eased target", () => {
-    // Left falls short (12 of 15): left eases to 13.5 and is tried again, 14 counts. Right reaches 22: right stays at 15.
-    const r = replay(sb("standing_side_bend_alternating", 4), frames([...still, ...lean(12), ...lean(14), ...lean(-22)]));
+    // Left falls short (12 of 15, up 2 s and down: too quick for the live ease): left eases to 13.5 and is tried again,
+    // 14 counts. Right reaches 22: right stays at 15.
+    const r = replay(sb("standing_side_bend_alternating", 4), frames([...still, ...lean(12, 2000), ...lean(14), ...lean(-22)]));
     const eases = r.bends.filter((b) => b.kind === "ease");
     expect(eases).toHaveLength(1);
     expect(eases[0]).toMatchObject({ side: "left", from: 15, to: 13.5 });
@@ -95,10 +96,24 @@ describe("alternating side bend", () => {
 
 describe("forgiving target on one-side bends", () => {
   it("two near misses ease the target, then a lean a little short of the physio's target counts", () => {
-    const r = replay(sb("standing_side_bend_left"), frames([...still, ...lean(12), ...lean(12), ...lean(13)]));
+    const r = replay(sb("standing_side_bend_left"), frames([...still, ...lean(12, 2000), ...lean(12, 2000), ...lean(13)]));
     const eases = r.bends.filter((b) => b.kind === "ease");
     expect(eases.map((e) => (e as { to: number }).to)).toEqual([13.5, 12.8]);
     expect(r.repCount).toBe(1);
+  });
+
+  // v0.169.0 (Test 005: held 13-14.4 of 15 for 20 s, then missed): a lean held short is eased while it is held.
+  it("a lean held steady short of the target eases to just under it there and then, and counts", () => {
+    const r = replay(sb("standing_side_bend_left"), frames([...still, ...lean(13, 9000)]));
+    const eases = r.bends.filter((b) => b.kind === "ease");
+    expect(eases).toHaveLength(1);
+    expect(eases[0]).toMatchObject({ side: "left", from: 15, to: 12.5, live: true });
+    expect(r.events.filter((e) => e.kind === "fail")).toEqual([]);
+    expect(r.repCount).toBe(1);
+  });
+  it("never eases live below the floor: a lean held at 10 of 15 isn't counted", () => {
+    const r = replay(sb("standing_side_bend_left"), frames([...still, ...lean(10, 9000)]));
+    expect(r.repCount).toBe(0);
   });
 
   it("at most two eases per side, and never below 75%", () => {
