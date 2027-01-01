@@ -65,6 +65,10 @@ export type RuntimeRepState = {
   /** v0.18.0: abduction, each arm's sideways readings on the way up (liftPath.ts). */
   abdPath?: import("@/lib/interpreter/liftPath").AbdPath;
 
+  /** v0.168.0, Sit to Stand: the hips' height (picture y) seated at rest and standing at the top (sitDepth.ts). */
+  seatHipY?: number | null;
+  standHipY?: number | null;
+
   lastRepEvaluation: RepEvaluation;
 };
 

@@ -17,13 +17,13 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
 | Arm Out, right | yes | ✅ | ❌ | ✅ | — | ✅ | — | ✅ | ✅ |
 | Arm Out, left | yes | ✅ | ❌ | ✅ | — | ✅ | — | ✅ | ✅ |
 | Arm Out, both sides | yes | ✅ | ❌ | — | ✅ | ✅ | — | ✅ | ✅ |
-| Knee Straightening, right | yes | ✅ | 🟢 | 🟡 | — | 🟡 | ✅ | ✅ | 🟡 |
-| Knee Straightening, left | yes | ✅ | 🟢 | 🟡 | — | 🟡 | ✅ | ✅ | 🟡 |
+| Knee Straightening, right | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
+| Knee Straightening, left | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
 | Knee Straightening, both sides | yes | ✅ | ❌ | — | 🟡 | 🟡 | 🟢 | 🟢 | 🟡 |
 | Side Bend, right | yes | ✅ | ❌ | ✅ | — | ✅ | — | ❌ | ✅ |
 | Side Bend, left | yes | ✅ | ❌ | ✅ | — | ✅ | — | ❌ | ✅ |
 | Side Bend, right and left in turn | yes | ✅ | ❌ | ✅ | — | ✅ | — | ❌ | ✅ |
-| Sit to Stand, both sides | yes | ✅ | ❌ | — | ❌ | ❌ | — | ❌ | ✅ |
+| Sit to Stand, both sides | yes | ✅ | ❌ | — | ❌ | 🟢 | — | ❌ | ✅ |
 | Right Bicep Curl | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
 | Left Bicep Curl | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
 | Both Arms Bicep Curl | **no** | ✅ | ❌ | — | ❌ | ❌ | 🟢 | 🟢 | 🟡 |
@@ -63,9 +63,9 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
   - Camera can see it ✅, live: from the front
 - **Knee Straightening, one side**
   - Turns to show 🟢, tests: new in v0.167.3: starts facing, turns side on
-  - Wrong side caught 🟡, live: side on, both knees read straight when one lifts (Test 003: 146.6/141.7°): the wrong leg isn't caught
+  - Wrong side caught 🟢, recordings: v0.168.0: the far leg up while this one is down (FarLegWatch); caught in Test 004 and an earlier run, nothing called in the ten others
   - Both sides together —: one side: there's no second side to keep together
-  - Head shake with corrections 🟡, live: its only shaking correction is the wrong leg, which side on isn't caught
+  - Head shake with corrections 🟢, recordings: with the wrong-leg call (v0.168.0)
   - Camera can see it 🟡, live: side on, the far leg is hidden
 - **Knee Straightening, both sides**
   - Turns to show ❌: a both-sides exercise: she stays side on
@@ -91,7 +91,7 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
   - Turns to show ❌: a both-sides exercise: she stays side on
   - Wrong side caught —: both sides move: there's no wrong side
   - Both sides together ❌: standing up on one leg isn't judged
-  - Head shake with corrections ❌: no corrections, and a half stand is neither counted nor missed
+  - Head shake with corrections 🟢, recordings: v0.168.0: a dip while standing is called out (sit all the way down); other faults are still words only
   - Resting caught —: it starts seated
   - Reps graded ❌: not graded yet (docs/GRADED_REPS.md step 5)
   - Camera can see it ✅, live: side on

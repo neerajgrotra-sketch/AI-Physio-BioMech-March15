@@ -1,8 +1,8 @@
 // v0.167.3: the far arm of a one-arm curl, held at its highest reading (peakHold.ts), and the wrong-arm call it drives.
 import { describe, expect, it } from "vitest";
-import { existsSync, readFileSync } from "fs";
+import { existsSync, readFileSync, readdirSync } from "fs";
 import { gunzipSync } from "zlib";
-import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion } from "./peakHold";
+import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, FarLegWatch } from "./peakHold";
 import { RepCoach } from "./repCoach";
 import { replayRecording } from "@/lib/testing/replay";
 
@@ -70,4 +70,48 @@ describe("on the owner's curls", () => {
   it.skipIf(!existsSync(`${REC}/${T1}`))("Test 001: a hand resting on the lap is not called the wrong arm", () => {
     expect(wrongCalls(T1)).toEqual([]);
   }, 30000);
+});
+
+// v0.168.0: the far leg of a one-leg straighten, side on (FarLegWatch).
+describe("FarLegWatch", () => {
+  it("is up only while the other knee is straight and this one is down, for most of two seconds", () => {
+    const w = new FarLegWatch();
+    let v = 0;
+    for (let t = 0; t <= 2000; t += 100) v = w.push(t, 95, 130);
+    expect(v).toBe(1);
+    const both = new FarLegWatch();
+    for (let t = 0; t <= 2000; t += 100) v = both.push(t, 160, 150);  // both read straight: the near leg's copy
+    expect(v).toBe(0);
+    const flick = new FarLegWatch();
+    for (let t = 0; t <= 2000; t += 100) v = flick.push(t, 95, t % 500 === 0 ? 130 : 80);
+    expect(v).toBe(0);
+  });
+});
+
+function wrongLegCalls(file: string): number[] {
+  const rec = JSON.parse(gunzipSync(readFileSync(`${REC}/${file}`)).toString());
+  const side = rec.prescription.side as "right" | "left", st = rec.prescription.startThreshold ?? 120;
+  const c = new RepCoach(), w = new FarLegWatch(), at: number[] = [];
+  replayRecording(rec, { onFrame: (_i, ft, ctx) => {
+    if (!ctx.calibrated) return;
+    const f = ft as { kneeAngleLeft?: number | null; kneeAngleRight?: number | null };
+    const m = ctx.metric;
+    const l = c.update({ nowMs: ctx.now, phase: m !== null && m >= st ? "lifting" : "ready", metric: m, target: 160, repCount: 0, repTarget: 8,
+      elbowBent: null, wrongPlane: null, side, movement: "knee",
+      oppositeMetric: w.push(ctx.now, (side === "left" ? f.kneeAngleLeft : f.kneeAngleRight) ?? null, (side === "left" ? f.kneeAngleRight : f.kneeAngleLeft) ?? null),
+      oppositeLiftDeg: 1, oppositeHidden: true, startThreshold: st });
+    if (l && /leg\. Rest it down/.test(l)) at.push(ctx.now / 1000);
+  }});
+  return at;
+}
+describe("on the owner's one-leg straightens", () => {
+  const files = existsSync(REC) ? readdirSync(REC).filter((f) => /knee_extension_(left|right)/.test(f)) : [];
+  const REAL: Record<string, [number, number]> = { "A-EFF2B059-7-knee_extension_left.json.gz": [22, 31], "A-80B599BE-9-knee_extension_left.json.gz": [46, 50] };
+  for (const f of files) {
+    it(REAL[f] ? `${f}: the wrong leg lifted is named` : `${f}: nothing is called`, () => {
+      const at = wrongLegCalls(f);
+      if (REAL[f]) { expect(at.length, `${at}`).toBeGreaterThan(0); expect(at.every((t) => t >= REAL[f][0] && t <= REAL[f][1]), `${at}`).toBe(true); }
+      else expect(at).toEqual([]);
+    }, 30000);
+  }
 });

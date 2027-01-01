@@ -28,6 +28,8 @@ export type CoachChecks = {
   /** Arm raises: the elbow bent, and the body leaning or the shoulders tilted. */
   straightArm: boolean;
   upright: boolean;
+  /** v0.168.0, Sit to Stand: sitting all the way down between stands (repCoach sitCheck). */
+  sitBetween: boolean;
 };
 
 /** The checks for an exercise; `side` is the prescription's side (an alternating exercise judges the side in turn). */
@@ -50,6 +52,7 @@ export function coachChecks(slug: string | null | undefined, side: string | null
     plane: must === "forward" ? "sideways" : mv === "standing_side_bend" ? "bend_arm" : null,
     straightArm: arm,
     upright: arm,
+    sitBetween: mv === "sit_to_stand",
   };
 }
 
@@ -63,6 +66,7 @@ export function shakeFaults(c: CoachChecks): string[] {
   if (c.straightArm) t.push("straight");
   if (c.oneSideOnly) t.push("both");
   if (c.upright) t.push("upright");
-  if (c.plane || c.straightArm) t.push("held");   // a wrong way up still held is named again, with a shake
+  if (c.plane || c.straightArm) t.push("held");
+  if (c.sitBetween) t.push("sitDown");   // a wrong way up still held is named again, with a shake
   return t.filter((x) => SHAKE_TAGS.has(x));
 }

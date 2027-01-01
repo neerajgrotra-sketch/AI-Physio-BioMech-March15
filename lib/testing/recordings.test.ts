@@ -58,6 +58,10 @@ describe("recordings replay as they were counted", () => {
 type Refs = { right: number | null; left: number | null };
 // `review`: the replay is accepted as it is, but it may be wrong; the test says so each run, until it is looked at.
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string; review?: string }> = {
+  // v0.168.0 (the owner's Test 004: "even slight bends while standing was counted"): Sit to Stand counts only back on the chair.
+  "A-EFF2B059-6-sit_to_stand.json.gz": { repCount: 0, fails: [], why: "v0.168.0: stood once, then three dips (knees 134-160°, hips half way) and never sat back down" },
+  "A-38ECBED2-8-sit_to_stand.json.gz": { repCount: 0, fails: [], why: "v0.168.0: half sits, knees to 128-139° (sitting read 99-109°) and the hips 40-67% of the way down" },
+  "A-AF4BADA2-12-sit_to_stand.json.gz": { repCount: 5, fails: [], why: "v0.168.0: the first 'rep' (39 s) was a dip to knee 140° and hips a third of the way; the five real sits count" },
   // v0.167.1 (the owner's Test 001): a curl starts only after the arm is seen hanging (rest-first), and a short try
   // counts as partial only if held near its peak for the hold's floor.
   "A-7A5054F8-2-elbow_flexion_right.json.gz": { repCount: 4, fails: ["failed_height", "failed_height", "failed_hold"],
