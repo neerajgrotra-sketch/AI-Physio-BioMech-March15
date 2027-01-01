@@ -58,3 +58,11 @@ export class FarLegWatch {
   }
   reset() { this.seen = []; }
 }
+
+/** v0.169.0 (Test 005: "that's your left arm" just after the first right curl, with the left arm down): side on, the far
+ *  arm's reading curls along with the near arm, and the hold carried that into the moment the near arm came down. The
+ *  far arm is held only while the exercising arm is down (below the start line); while it curls the hold is cleared. */
+export function farCurlHeld(hold: PeakHold, t: number, near: number | null, start: number, far: number | null): number | null {
+  if (near !== null && near >= start) { hold.reset(); return null; }
+  return hold.push(t, far);
+}

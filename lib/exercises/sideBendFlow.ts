@@ -47,7 +47,17 @@ export const ARM_FLOOR = 0.4;    // the hand still over the head (torso lengths 
 export const ARM_MARGIN = 0.1;   // under the hand's usual height at the top
 export const ARM_STEP = 0.1;     // each ease lowers the line at least this much
 export const ARM_LOW_MS = 500;   // under the line this long at the top for the miss to be about the arm
-export const MISSES_TO_SWITCH = 2; // v0.162.1: misses in a row on one side before an alternating exercise moves on
+export const MISSES_TO_SWITCH = 2;
+// v0.169.0 (Test 005, the owner: "if the user was struggling and not able to hit 100%, similar to real time adjustment
+// we have for other exercises, I did not see that behaviour"): the last left bend held 13-14.4° against 15° for about
+// 20 s, then missed; the ease after a miss moved the target half way (to 14.8), under MIN_STEP, so nothing changed. Now a
+// lean that stalls (no new best by LIVE_RISE for LIVE_STALL_MS), well on the way (REAL_TRY) and still held (within
+// LIVE_SAG of its best) lowers that side's target to just under it (LIVE_MARGIN) there and then, so the hold starts;
+// never below the floor, within MAX_EASES per side (shared with the eases after a miss).
+export const LIVE_STALL_MS = 2500;
+export const LIVE_RISE = 1;
+export const LIVE_SAG = 1;
+export const LIVE_MARGIN = 0.5; // v0.162.1: misses in a row on one side before an alternating exercise moves on
 
 export const isSideBend = (slug: string | null | undefined) => !!slug && slug.startsWith("standing_side_bend");
 /** Any alternating exercise (a movement's `slugs.alternating`: the side bend, the arm raise). The side switching below
@@ -59,7 +69,7 @@ export const metricFor = (s: BendSide) => (s === "left" ? "sideBendLeftDeg" : "s
 export const otherSide = (s: BendSide): BendSide => (s === "left" ? "right" : "left");
 
 export type SideBendEvent =
-  | { kind: "ease"; side: BendSide; from: number; to: number; peak: number; base: number; n: number }
+  | { kind: "ease"; side: BendSide; from: number; to: number; peak: number; base: number; n: number; live?: boolean }
   | { kind: "switch"; to: BendSide; target: number; afterMisses?: number }
   /** v0.162.1: a miss on an alternating exercise, tried again on the same side. */
   | { kind: "retry"; side: BendSide; misses: number }
@@ -106,6 +116,7 @@ export class SideBendFlow {
   private arm: number[] = [];
   private armLowMs = 0;
   private lastT: number | null = null;
+  private anchor: { v: number; at: number; best: number } | null = null;
 
   private readonly p: ExercisePrescription;
 
@@ -156,6 +167,26 @@ export class SideBendFlow {
     if (rep.phase === "lifting" || rep.phase === "top" || rep.phase === "holding") {
       if (metric !== null && Number.isFinite(metric)) this.peak = this.peak === null ? metric : Math.max(this.peak, metric);
     }
+    // v0.169.0: live, while the lean is held short of the target (LIVE_STALL_MS above).
+    if (bend && rep.phase === "lifting" && metric !== null && Number.isFinite(metric) && now !== undefined) {
+      const a = this.anchor ?? (this.anchor = { v: metric, at: now, best: metric });
+      a.best = Math.max(a.best, metric);
+      if (metric >= a.v + LIVE_RISE) { a.v = metric; a.at = now; }
+      const from = p.targetThreshold, start = p.startThreshold;
+      const floorShare = formOf(p).easeFloorPct / 100;
+      if (floorShare < 1 && this.eases[side] < MAX_EASES && now - a.at >= LIVE_STALL_MS && a.best < from
+          && a.best >= start + REAL_TRY * (from - start) && metric >= a.best - LIVE_SAG) {
+        const floor = Math.max(floorShare * this.base[side], start + 2);
+        const to = r1(Math.max(floor, Math.min(a.best - LIVE_MARGIN, metric)));
+        if (from - to >= MIN_STEP / 2 && to <= metric) {
+          this.eases[side] += 1;
+          this.target[side] = to;
+          p.targetThreshold = to;
+          out.push({ kind: "ease", side, from, to, peak: r1(a.best), base: this.base[side], n: this.eases[side], live: true });
+        }
+        this.anchor = null;
+      }
+    } else if (rep.phase !== "lifting") this.anchor = null;
     // The other movements' near misses are the struggle watch's (lib/coaching/struggle.ts).
     if (bend && rep.justFailedRep && rep.lastRepEvaluation.reason === "failed_height" && this.peak !== null
         && this.eases[side] < MAX_EASES) {
@@ -195,6 +226,11 @@ export function easeLine(side: BendSide, n: number): string {
     : `Nearly there. Just bend a little bit more to your ${side}, as far as is comfortable.`;
 }
 
+/** v0.169.0: what Leena says when she eases a side during the lean (the hold starts with it). */
+export function liveEaseLine(n: number): string {
+  return n === 1 ? "That's your stretch today, and that's fine. Hold it right there." : "That's plenty. Hold it there.";
+}
+
 /** v0.128.0: what Leena says when she eases the arm over the head. */
 export function armEaseLine(n: number): string {
   return n === 1
@@ -216,6 +252,6 @@ export const switchLine = (to: BendSide, slug: string = ALTERNATING_SLUG) =>
 export const SIDE_BEND_LINES = [
   easeLine("left", 1), easeLine("left", 2), easeLine("right", 1), easeLine("right", 2), switchLine("left"), switchLine("right"),
   switchLine("left", "shoulder_flexion_alternating"), switchLine("right", "shoulder_flexion_alternating"),
-  armEaseLine(1), armEaseLine(2),
+  armEaseLine(1), armEaseLine(2), liveEaseLine(1), liveEaseLine(2),
   ...(["left", "right"] as const).flatMap((s) => [moveOnLine(s), moveOnLine(s, "shoulder_flexion_alternating")]),
 ];

@@ -58,6 +58,11 @@ describe("recordings replay as they were counted", () => {
 type Refs = { right: number | null; left: number | null };
 // `review`: the replay is accepted as it is, but it may be wrong; the test says so each run, until it is looked at.
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string; review?: string }> = {
+  // v0.169.0 (the owner's Test 005: "if the user was struggling and not able to hit 100% … I did not see that behaviour"):
+  // a side bend held steady short of the target is eased while it is held, so the hold starts instead of a miss.
+  "A-26BC1624-3-standing_side_bend_alternating.json.gz": { repCount: 4, fails: ["failed_form", "failed_form", "failed_form"], why: "v0.169.0: the last left lean, held at 13-14.4 of 15 for 20 s and missed, is eased to 13.4 as she holds it" },
+  "A-80B599BE-7-standing_side_bend_left.json.gz": { repCount: 6, fails: [], why: "v0.169.0: the lean held at about 12.4 of 15 is eased to 11.9 while held, instead of a miss" },
+  "A-E8A38423-6-standing_side_bend_right.json.gz": { repCount: 6, fails: ["failed_hold", "failed_height", "failed_height", "failed_hold", "failed_height", "failed_form"], why: "v0.169.0: the patient who couldn't reach 15 (held 13) is eased live twice (12, then 11.3): two misses fewer" },
   // v0.168.0 (the owner's Test 004: "even slight bends while standing was counted"): Sit to Stand counts only back on the chair.
   "A-EFF2B059-6-sit_to_stand.json.gz": { repCount: 0, fails: [], why: "v0.168.0: stood once, then three dips (knees 134-160°, hips half way) and never sat back down" },
   "A-38ECBED2-8-sit_to_stand.json.gz": { repCount: 0, fails: [], why: "v0.168.0: half sits, knees to 128-139° (sitting read 99-109°) and the hips 40-67% of the way down" },

@@ -295,9 +295,7 @@
  },
  "A-80B599BE-7-standing_side_bend_left.json.gz": {
   "reps": 6,
-  "fails": [
-   "failed_height"
-  ],
+  "fails": [],
   "finished": false,
   "stuckS": 0
  },
@@ -1000,13 +998,11 @@
    "failed_hold",
    "failed_height",
    "failed_height",
+   "failed_hold",
    "failed_height",
-   "failed_height",
-   "failed_form",
-   "failed_form",
-   "failed_height"
+   "failed_form"
   ],
-  "finished": false,
+  "finished": true,
   "stuckS": 2
  },
  "A-38ECBED2-0-standing_side_bend_alternating.json.gz": {
@@ -1264,5 +1260,87 @@
   ],
   "finished": true,
   "stuckS": 11
+ },
+ "A-26BC1624-0-shoulder_abduction_right.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_form",
+   "failed_form"
+  ],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-26BC1624-1-shoulder_flexion_right.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_isolation",
+   "failed_isolation",
+   "failed_straight_arm",
+   "failed_height",
+   "failed_height"
+  ],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-26BC1624-2-shoulder_abduction_bilateral.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_form",
+   "failed_bilateral_participation"
+  ],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-26BC1624-3-standing_side_bend_alternating.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_form",
+   "failed_form",
+   "failed_form"
+  ],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-26BC1624-4-hip_flexion_right.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_hold"
+  ],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-26BC1624-5-sit_to_stand.json.gz": {
+  "reps": 4,
+  "fails": [],
+  "finished": true,
+  "stuckS": 19
+ },
+ "A-26BC1624-6-elbow_flexion_right.json.gz": {
+  "reps": 5,
+  "fails": [
+   "failed_hold",
+   "failed_hold"
+  ],
+  "finished": true,
+  "stuckS": 15
+ },
+ "A-26BC1624-7-knee_extension_right.json.gz": {
+  "reps": 5,
+  "fails": [
+   "failed_height",
+   "failed_height",
+   "failed_hold",
+   "failed_height"
+  ],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-26BC1624-8-knee_extension_bilateral.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_hold"
+  ],
+  "finished": true,
+  "stuckS": 0
  }
 }

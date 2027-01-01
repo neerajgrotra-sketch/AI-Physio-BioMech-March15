@@ -4162,3 +4162,12 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - The behaviour contract made both declare it: knee one side wrongSide/gesture works (recordings), Sit to Stand gesture works.
 - Side bends in Test 004: the recording, video and log show all four leans the way asked (left, right, left, right), with
   her figure leaning the same way; the owner's report of the wrong direction is still to be understood.
+
+## v0.169.0 — side bends ease while held; no false "wrong arm" after a curl (Test 005)
+- Side bends (lib/exercises/sideBendFlow.ts `LIVE_*`): a lean held steady short of the target (no new best by 1° for
+  2.5 s, at least half way, within 1° of its best) lowers that side's target to just under it there and then, so the
+  hold starts; never below the 75% floor, at most `MAX_EASES` per side, shared with the ease after a miss. Leena says
+  `liveEaseLine`; logged as "during the lean (held short)". Before, only a miss eased it, and a near miss (14.4 of 15)
+  moved it less than `MIN_STEP`, so nothing changed while the owner held for 20 s.
+- Curl far arm (peakHold.ts `farCurlHeld`): the far arm is read only while the exercising arm is down; its hold is
+  cleared while the near arm curls, so a side-on right curl no longer gets "that's your left arm" as it comes down.

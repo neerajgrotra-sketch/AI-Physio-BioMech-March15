@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { gunzipSync } from "zlib";
-import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, FarLegWatch } from "./peakHold";
+import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, farCurlHeld, FarLegWatch } from "./peakHold";
 import { RepCoach } from "./repCoach";
 import { replayRecording } from "@/lib/testing/replay";
 
@@ -55,7 +55,7 @@ function wrongCalls(file: string): number[] {
     if (!ctx.calibrated) return;
     const m = ctx.metric;
     const l = c.update({ nowMs: ctx.now, phase: m !== null && m >= st ? "lifting" : "ready", metric: m, target: 100, repCount: 0, repTarget: 8,
-      elbowBent: null, wrongPlane: null, side, movement: "curl", oppositeMetric: hold.push(ctx.now, farElbowFlexion(ft as never, side)),
+      elbowBent: null, wrongPlane: null, side, movement: "curl", oppositeMetric: farCurlHeld(hold, ctx.now, m, st, farElbowFlexion(ft as never, side)),
       oppositeLiftDeg: FAR_CURL_DEG, oppositeHidden: true, startThreshold: st });
     if (l && /arm\. Rest|like a mirror/.test(l)) at.push(ctx.now / 1000);
   }});
@@ -66,6 +66,12 @@ describe("on the owner's curls", () => {
   it.skipIf(!existsSync(`${REC}/${T3}`))("Test 003: each of the three left curls is named (about 7 s, 15 s and 27 s)", () => {
     const at = wrongCalls(T3);
     for (const [a, b] of [[5.5, 9], [14, 17.5], [25.5, 29]]) expect(at.some((t) => t >= a && t <= b), `${a}-${b} in ${at}`).toBe(true);
+  }, 30000);
+  const T5 = "A-26BC1624-6-elbow_flexion_right.json.gz";
+  it.skipIf(!existsSync(`${REC}/${T5}`))("Test 005: no call as the first right curl comes down; the left curls (64-90 s) are named", () => {
+    const at = wrongCalls(T5);
+    expect(at.filter((t) => t < 62), `${at}`).toEqual([]);
+    expect(at.some((t) => t >= 62 && t <= 90), `${at}`).toBe(true);
   }, 30000);
   it.skipIf(!existsSync(`${REC}/${T1}`))("Test 001: a hand resting on the lap is not called the wrong arm", () => {
     expect(wrongCalls(T1)).toEqual([]);
@@ -106,7 +112,7 @@ function wrongLegCalls(file: string): number[] {
 }
 describe("on the owner's one-leg straightens", () => {
   const files = existsSync(REC) ? readdirSync(REC).filter((f) => /knee_extension_(left|right)/.test(f)) : [];
-  const REAL: Record<string, [number, number]> = { "A-EFF2B059-7-knee_extension_left.json.gz": [22, 31], "A-80B599BE-9-knee_extension_left.json.gz": [46, 50] };
+  const REAL: Record<string, [number, number]> = { "A-EFF2B059-7-knee_extension_left.json.gz": [22, 31], "A-80B599BE-9-knee_extension_left.json.gz": [46, 50], "A-26BC1624-7-knee_extension_right.json.gz": [32, 45] };
   for (const f of files) {
     it(REAL[f] ? `${f}: the wrong leg lifted is named` : `${f}: nothing is called`, () => {
       const at = wrongLegCalls(f);
