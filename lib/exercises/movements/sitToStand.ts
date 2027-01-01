@@ -22,7 +22,7 @@ export const sitToStand: MovementDef = {
   behaviours: {
     both: { demo: works("live"), turn: STAYS_SIDE_ON, wrongSide: BOTH_MOVE,
       bothTogether: missing("standing up on one leg isn't judged"),
-      gesture: missing("no corrections, and a half stand is neither counted nor missed"), restFirst: na("it starts seated"),
+      gesture: works("recordings", "v0.168.0: a dip while standing is called out (sit all the way down); other faults are still words only"), restFirst: na("it starts seated"),
       graded: NOT_GRADED, camera: works("live", "side on") },
   },
   name: "Sit to Stand",

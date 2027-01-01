@@ -93,6 +93,11 @@ export const WRONG_ARM_MIN_GAP_MS = 2000;
 // are judged on the other knee's interior angle; side on the far knee is noisier, so the margin and the wait are larger.
 export const WRONG_LEG_RISE_DEG = 35;   // the other knee this much straighter than where it rests
 export const WRONG_LEG_PERSIST_MS = 700;
+/** v0.168.0, Sit to Stand: a dip to this score or lower (standing reads 165-175, seated 80-100; Test 004's dips 107-147)
+ *  that comes back within STAND_BACK_UP of the target without sitting is called out (sitCheck). */
+export const STAND_DIP_SCORE = 150;
+export const STAND_BACK_UP = 12;
+export const SIT_DOWN_LINE = "Sit all the way down on the chair each time, then stand up again.";
 // v0.55.1 (run A-80B599BE: the owner leaned the wrong way in Side Bend Right for 9 s and nothing was said): a side bend
 // leaning the other way, past this (or the exercise's start line, if larger), for this long, is called out.
 export const WRONG_WAY_DEG = 6;
@@ -284,6 +289,18 @@ export class RepCoach {
     return text;
   }
 
+  private standLow: number | null = null;
+  /** v0.168.0 (Test 004: dips while standing, never sitting back down): in Sit to Stand, after standing, coming part way
+   *  down (the score to STAND_DIP_SCORE or lower) and back up without sitting. Sitting ends the lowering phase, so a
+   *  real sit never gets here. */
+  private sitCheck(i: RepCoachInput): string | null {
+    if (i.movement !== "stand" || i.phase !== "lowering" || i.metric === null) { this.standLow = null; return null; }
+    this.standLow = this.standLow === null ? i.metric : Math.min(this.standLow, i.metric);
+    if (this.standLow > STAND_DIP_SCORE || i.metric < i.target - STAND_BACK_UP) return null;
+    this.standLow = null;
+    return this.can("sitDown", i.nowMs) ? this.say("sitDown", i.nowMs, SIT_DOWN_LINE) : null;
+  }
+
   /** v0.149.0: the line just returned wasn't said (the nudge held it back): it may be returned again. */
   retract(kind: string | null): void {
     if (!kind) return;
@@ -294,6 +311,8 @@ export class RepCoach {
 
   update(i: RepCoachInput): string | null {
     const now = i.nowMs;
+    const sat = this.sitCheck(i);
+    if (sat) return sat;
     // v0.162.1: the side changed (an alternating exercise switching): a moment's grace before wrong-way calls.
     if (i.side !== this.lastSide) { if (this.lastSide !== undefined) this.sideChangedAt = now; this.lastSide = i.side; }
     const graced = this.sideChangedAt !== null && now - this.sideChangedAt < SWITCH_GRACE_MS;

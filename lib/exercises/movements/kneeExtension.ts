@@ -22,8 +22,8 @@ export const kneeExtension: MovementDef = {
   // Engine step 1 (docs/EXERCISE_AUDIT.md): what the coach does for it; behaviours.test.ts holds this to the code.
   behaviours: {
     one: { demo: works("live"), turn: works("tests", "new in v0.167.3: starts facing, turns side on"),
-      wrongSide: unreliable("live", "side on, both knees read straight when one lifts (Test 003: 146.6/141.7°): the wrong leg isn't caught"),
-      bothTogether: ONE_LIMB, gesture: unreliable("live", "its only shaking correction is the wrong leg, which side on isn't caught"),
+      wrongSide: works("recordings", "v0.168.0: the far leg up while this one is down (FarLegWatch); caught in Test 004 and an earlier run, nothing called in the ten others"),
+      bothTogether: ONE_LIMB, gesture: works("recordings", "with the wrong-leg call (v0.168.0)"),
       restFirst: works("live"), graded: works("live"), camera: unreliable("live", "side on, the far leg is hidden") },
     both: { demo: works("live"), turn: STAYS_SIDE_ON, wrongSide: BOTH_MOVE,
       bothTogether: unreliable("tests", "one leg only is checked, but side on the far knee is unreliable"),

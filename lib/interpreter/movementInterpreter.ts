@@ -6,6 +6,7 @@ import { nextRest, nextResettle, restShareFor } from "@/lib/interpreter/restEsti
 import { DEFAULT_FORM, formOf, planeLimit, sidewaysAtTop, inFrontOf, type FormSettings } from "@/lib/interpreter/formSettings";
 import { bothKnees, bilateralKneeDeg } from "@/lib/biomechanics/legReach";
 import { updateRepState } from "@/lib/interpreter/repStateMachine";
+import { sitsDown } from "@/lib/interpreter/sitDepth";
 import type { MovementFeatures } from "@/lib/types/movement";
 import type { CoachingCode } from "@/lib/types/coaching";
 import type { ExercisePrescription, MetricSource } from "@/lib/types/exercise";
@@ -475,8 +476,15 @@ function interpretRiseHoldLower(
     return buildResult(repState, activeMetricValue, null, "exercise_complete");
   }
 
+  // v0.168.0 (Test 004: three dips while standing each counted as a rep): seated also means the hips back down near
+  // the seat (sitDepth.ts). The seat's height is learned while sitting at rest, standing's at the top.
+  const hipY = features.hipCenterY ?? null;
+  const seated = sitsDown(features.isSeated, hipY, repState);
+  if (hipY !== null && (repState.phase === "ready" || repState.phase === "idle") && features.isSeated) repState.seatHipY = hipY;
+  if (hipY !== null && repState.phase === "holding" && features.isStanding) repState.standHipY = repState.standHipY == null ? hipY : Math.min(repState.standHipY, hipY);
+
   if (repState.phase === "ready" || repState.phase === "idle") {
-    if (features.isSeated) {
+    if (seated) {
       repState.phase = "lifting";
       return buildResult(repState, activeMetricValue, null, "start_exercise");
     }
@@ -516,7 +524,7 @@ function interpretRiseHoldLower(
 
     // Sat back down before the hold finished: the rep fails on the hold.
     // (It used to pass on time alone, whatever the patient did.)
-    if (features.isSeated) {
+    if (seated) {
       repState.justFailedRep = true;
       repState.lastRepEvaluation = { outcome: "failed", reason: "failed_hold" };
       repState.phase = "ready";
@@ -541,7 +549,7 @@ function interpretRiseHoldLower(
   }
 
   if (repState.phase === "lowering") {
-    if (features.isSeated) {
+    if (seated) {
       if (!repState.everReachedTarget) {
         repState.justFailedRep = true;
         repState.lastRepEvaluation = {

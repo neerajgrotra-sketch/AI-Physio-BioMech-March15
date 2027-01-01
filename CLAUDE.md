@@ -4145,3 +4145,20 @@ mismatched. She does not have to speak all the time as it can get annoying."
   exercise missing a must-have, saying why.
 - Next: the mistake recordings (the owner records each deliberate mistake once per exercise; each becomes a permanent
   test and turns its cell's proof into recordings), and set-up time budgets per exercise.
+
+## v0.168.0 — Test 004 fixes: Sit to Stand sits, the far leg is caught (1 Jan)
+- The owner's Test 004 (A-EFF2B059): "Sit to stand did not care how the exercise was done. Even slight bends while
+  standing was counted"; "no correction from coach with hand and head moves for knee extensions, sit to stand".
+- Sit to Stand: the tracker's seated flag comes on once the knees bend, so dips while standing (knees 134-160°, hips
+  half way down) ended reps. lib/interpreter/sitDepth.ts `sitsDown`: seated also needs the hips at least SIT_SHARE (75%)
+  of the way from standing to the seat seen at the start (movementInterpreter learns both heights). The hips' height is
+  now smoothed to 3 decimals (it was rounded to 0.1, useless for this). Over the owner's four runs: Test 004 0 reps
+  (stood once, then three dips), A-38ECBED2 0 (half sits), A-80B599BE 6 and A-AF4BADA2 5 (real sits; the sixth was a dip).
+  repCoach `sitCheck`: a dip and back up without sitting says SIT_DOWN_LINE with a head shake (nudge "sitDown").
+- One-leg straighten, side on: peakHold.ts `FarLegWatch`: the far knee ≥ 115° while the exercising knee ≤ 110°, for 60%
+  of 2 s, drives the wrong-leg call (and its head shake). The far reading copies the near one when both are up, which is
+  why it was switched off in v0.155.0. Over the twelve one-leg recordings: Test 004's deliberate wrong leg (23 s) and a
+  real one in A-80B599BE-9 (47 s), nothing else (peakHold.test.ts).
+- The behaviour contract made both declare it: knee one side wrongSide/gesture works (recordings), Sit to Stand gesture works.
+- Side bends in Test 004: the recording, video and log show all four leans the way asked (left, right, left, right), with
+  her figure leaning the same way; the owner's report of the wrong direction is still to be understood.

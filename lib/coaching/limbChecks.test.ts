@@ -34,7 +34,7 @@ describe("coachChecks", () => {
   it("lists the faults she shakes her head at", () => {
     expect(shakeFaults(coachChecks("shoulder_flexion_right", "right"))).toEqual(["wrongArm", "otherUp", "plane", "straight", "upright", "held"]);
     expect(shakeFaults(coachChecks("elbow_flexion_right", "right"))).toEqual(["wrongArm"]);
-    expect(shakeFaults(coachChecks("sit_to_stand", "both"))).toEqual([]);
+    expect(shakeFaults(coachChecks("sit_to_stand", "both"))).toEqual(["sitDown"]);   // v0.168.0
     expect(shakeFaults(coachChecks("hip_flexion_left", "left"))).toEqual([]);
   });
 });

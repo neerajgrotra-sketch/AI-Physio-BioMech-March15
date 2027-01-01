@@ -21,8 +21,9 @@ describe("engine step 1: the owner's must-haves", () => {
     const { isReady, whyNotReady } = await import("./notReady");
     const { allExercises } = await import("@/lib/exercises/behaviours");
     const held = allExercises().filter((e) => !isReady(e.slug, ["wrongSide"])).map((e) => e.slug);
-    expect(held).toEqual(expect.arrayContaining(["knee_extension_right", "knee_extension_left", "hip_flexion_right", "hip_flexion_left"]));
+    expect(held).toEqual(expect.arrayContaining(["hip_flexion_right", "hip_flexion_left"]));
     expect(held).not.toContain("shoulder_flexion_right");
+    expect(held).not.toContain("knee_extension_left");   // v0.168.0: the far leg is caught now
     expect(whyNotReady("hip_flexion_left", ["wrongSide"])).toBe("Wrong side caught: no check: side on the far leg is hidden");
   });
 });

@@ -537,9 +537,9 @@
   "stuckS": 0
  },
  "A-AF4BADA2-12-sit_to_stand.json.gz": {
-  "reps": 6,
+  "reps": 5,
   "fails": [],
-  "finished": true,
+  "finished": false,
   "stuckS": 29
  },
  "A-C6F01AAD-0-shoulder_abduction_bilateral.json.gz": {
@@ -1008,5 +1008,261 @@
   ],
   "finished": false,
   "stuckS": 2
+ },
+ "A-38ECBED2-0-standing_side_bend_alternating.json.gz": {
+  "reps": 2,
+  "fails": [
+   "failed_form",
+   "failed_form"
+  ],
+  "finished": false,
+  "stuckS": 0
+ },
+ "A-38ECBED2-1-elbow_flexion_left.json.gz": {
+  "reps": 8,
+  "fails": [],
+  "finished": true,
+  "stuckS": 20
+ },
+ "A-38ECBED2-2-knee_extension_left.json.gz": {
+  "reps": 6,
+  "fails": [
+   "failed_hold"
+  ],
+  "finished": true,
+  "stuckS": 31
+ },
+ "A-38ECBED2-3-knee_extension_bilateral.json.gz": {
+  "reps": 6,
+  "fails": [],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-38ECBED2-4-hip_flexion_left.json.gz": {
+  "reps": 8,
+  "fails": [
+   "failed_height",
+   "failed_hold"
+  ],
+  "finished": true,
+  "stuckS": 5
+ },
+ "A-38ECBED2-5-elbow_flexion_right.json.gz": {
+  "reps": 8,
+  "fails": [],
+  "finished": true,
+  "stuckS": 2
+ },
+ "A-38ECBED2-6-knee_extension_right.json.gz": {
+  "reps": 6,
+  "fails": [],
+  "finished": true,
+  "stuckS": 10
+ },
+ "A-38ECBED2-7-elbow_flexion_bilateral.json.gz": {
+  "reps": 8,
+  "fails": [
+   "failed_hold",
+   "failed_bilateral_participation",
+   "failed_bilateral_participation"
+  ],
+  "finished": true,
+  "stuckS": 6
+ },
+ "A-38ECBED2-8-sit_to_stand.json.gz": {
+  "reps": 0,
+  "fails": [],
+  "finished": false,
+  "stuckS": 12
+ },
+ "A-38ECBED2-9-hip_flexion_right.json.gz": {
+  "reps": 8,
+  "fails": [
+   "failed_hold"
+  ],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-38ECBED2-10-standing_side_bend_alternating.json.gz": {
+  "reps": 2,
+  "fails": [
+   "failed_form",
+   "failed_form",
+   "failed_form",
+   "failed_form",
+   "failed_form"
+  ],
+  "finished": false,
+  "stuckS": 0
+ },
+ "A-628E9F97-0-shoulder_flexion_right.json.gz": {
+  "reps": 6,
+  "fails": [
+   "failed_height",
+   "failed_straight_arm",
+   "failed_height"
+  ],
+  "finished": true,
+  "stuckS": 7
+ },
+ "A-628E9F97-1-knee_extension_right.json.gz": {
+  "reps": 6,
+  "fails": [
+   "failed_height",
+   "failed_hold",
+   "failed_hold"
+  ],
+  "finished": true,
+  "stuckS": 18
+ },
+ "A-628E9F97-2-elbow_flexion_right.json.gz": {
+  "reps": 6,
+  "fails": [
+   "failed_height"
+  ],
+  "finished": true,
+  "stuckS": 2
+ },
+ "A-7A5054F8-0-shoulder_flexion_right.json.gz": {
+  "reps": 6,
+  "fails": [],
+  "finished": true,
+  "stuckS": 4
+ },
+ "A-7A5054F8-1-knee_extension_right.json.gz": {
+  "reps": 6,
+  "fails": [
+   "failed_height",
+   "failed_height"
+  ],
+  "finished": true,
+  "stuckS": 6
+ },
+ "A-7A5054F8-2-elbow_flexion_right.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_height",
+   "failed_height",
+   "failed_hold"
+  ],
+  "finished": false,
+  "stuckS": 1
+ },
+ "A-8C138F64-0-shoulder_flexion_right.json.gz": {
+  "reps": 6,
+  "fails": [
+   "failed_hold",
+   "failed_height"
+  ],
+  "finished": true,
+  "stuckS": 6
+ },
+ "A-8C138F64-1-knee_extension_right.json.gz": {
+  "reps": 6,
+  "fails": [
+   "failed_height",
+   "failed_height",
+   "failed_height",
+   "failed_hold"
+  ],
+  "finished": true,
+  "stuckS": 22
+ },
+ "A-8C138F64-2-elbow_flexion_right.json.gz": {
+  "reps": 6,
+  "fails": [
+   "failed_hold"
+  ],
+  "finished": true,
+  "stuckS": 8
+ },
+ "A-8C138F64-3-elbow_flexion_bilateral.json.gz": {
+  "reps": 6,
+  "fails": [
+   "failed_hold"
+  ],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-EFF2B059-0-shoulder_abduction_left.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_straight_arm"
+  ],
+  "finished": true,
+  "stuckS": 1
+ },
+ "A-EFF2B059-1-shoulder_flexion_bilateral.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_bilateral_participation",
+   "failed_bilateral_participation",
+   "failed_bilateral_participation",
+   "failed_bilateral_participation",
+   "failed_straight_arm",
+   "failed_straight_arm"
+  ],
+  "finished": true,
+  "stuckS": 1
+ },
+ "A-EFF2B059-2-shoulder_flexion_alternating.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_height"
+  ],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-EFF2B059-3-standing_side_bend_alternating.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_form"
+  ],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-EFF2B059-4-hip_flexion_left.json.gz": {
+  "reps": 3,
+  "fails": [
+   "failed_height",
+   "failed_hold"
+  ],
+  "finished": false,
+  "stuckS": 0
+ },
+ "A-EFF2B059-5-elbow_flexion_left.json.gz": {
+  "reps": 6,
+  "fails": [],
+  "finished": true,
+  "stuckS": 0
+ },
+ "A-EFF2B059-6-sit_to_stand.json.gz": {
+  "reps": 0,
+  "fails": [],
+  "finished": false,
+  "stuckS": 8
+ },
+ "A-EFF2B059-7-knee_extension_left.json.gz": {
+  "reps": 6,
+  "fails": [],
+  "finished": true,
+  "stuckS": 7
+ },
+ "A-EFF2B059-8-knee_extension_bilateral.json.gz": {
+  "reps": 4,
+  "fails": [
+   "failed_bilateral_participation",
+   "failed_hold",
+   "failed_hold",
+   "failed_hold",
+   "failed_bilateral_participation",
+   "failed_bilateral_participation",
+   "failed_bilateral_participation",
+   "failed_bilateral_participation",
+   "failed_bilateral_participation",
+   "failed_hold"
+  ],
+  "finished": true,
+  "stuckS": 11
  }
 }

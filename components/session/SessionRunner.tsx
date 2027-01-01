@@ -30,9 +30,9 @@ import PositionGuideOverlay, { POSITION_ICON, POSITION_COLOR } from "@/component
 import { positioningSteps } from "@/lib/positioning/positioningSteps";
 import { drawArmLabel, drawReachGuide, reachLineY, handTargetPoint, drawHandTarget, handOffset, medianOffset, targetFromOffset } from "@/lib/pose/reachGuide";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion } from "@/lib/coaching/peakHold";
+import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, FarLegWatch } from "@/lib/coaching/peakHold";
 import { coachChecks } from "@/lib/coaching/limbChecks";
-import { RepCoach, pathAgainLine, wrongArmLines, wrongArmMirrorLine, wrongCurlLine, wrongLegLines, wrongWayLines } from "@/lib/coaching/repCoach";
+import { RepCoach, pathAgainLine, wrongArmLines, wrongArmMirrorLine, wrongCurlLine, wrongLegLines, wrongWayLines, SIT_DOWN_LINE } from "@/lib/coaching/repCoach";
 import { bothKnees } from "@/lib/biomechanics/legReach";
 import { guideFrame, guideOf, guideYaw, type GuideFrameIn } from "@/lib/session/guideFrame";
 import { guidePhase } from "@/lib/session/guidePhase";
@@ -758,6 +758,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const repCoachRef = useRef(new RepCoach());  // coaching through the rep
   // v0.167.3: a one-arm curl's far arm, side on, held at its highest reading over FAR_ARM_HOLD_MS (lib/coaching/peakHold.ts).
   const farArmRef = useRef(new PeakHold(FAR_ARM_HOLD_MS));
+  const farLegRef = useRef(new FarLegWatch());
   // The clinic's coach settings (Coach Lab in /admin; lib/coach/coachSettings.ts).
   const coach = useMemo(() => resolveCoachSettings(savedCoach), [savedCoach]);
   const coachRef = useRef(coach);
@@ -3196,7 +3197,7 @@ The app does not record pain or symptoms: never state that pain was or was not r
       [SCAN_START_LINE, SCAN_AGAIN_LINE, SCAN_DONE_LINE, SCAN_STILL_LINE, SCAN_STILL_AGAIN_LINE, REST_FIRST_LINE, REST_FIRST_ARM_LINE].forEach((t) => lines.add(t)); // v0.31.0: the once-per-group scan
       // v0.30.0: every wording the coach rotates through, made ahead too.
       Object.values(VARIANTS).flat().forEach((t) => lines.add(t));
-      [...wrongArmLines("right"), ...wrongArmLines("left"), wrongArmMirrorLine("right"), wrongArmMirrorLine("left"), wrongCurlLine("right"), wrongCurlLine("left"), pathAgainLine("forward", "right"), pathAgainLine("side", "right"), pathAgainLine("side", "both"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left"), armUpLine("left"), armUpLine("right")].forEach((t) => lines.add(t));
+      [...wrongArmLines("right"), ...wrongArmLines("left"), wrongArmMirrorLine("right"), wrongArmMirrorLine("left"), wrongCurlLine("right"), wrongCurlLine("left"), pathAgainLine("forward", "right"), pathAgainLine("side", "right"), pathAgainLine("side", "both"), ...wrongLegLines("right"), ...wrongLegLines("left"), ...wrongWayLines("right"), ...wrongWayLines("left"), armUpLine("left"), armUpLine("right"), SIT_DOWN_LINE].forEach((t) => lines.add(t));
       if (combinedQueue.some((q) => movementOf(q.prescription.id) === "standing_side_bend")) SIDE_BEND_LINES.forEach((t) => lines.add(t));
       if (coachRef.current.struggleOn) STRUGGLE_LINES.forEach((t) => lines.add(t));
       if (coachRef.current.gradeOn) GRADE_LINES.forEach((t) => lines.add(t));
@@ -4591,11 +4592,12 @@ The app does not record pain or symptoms: never state that pain was or was not r
           movement: ruleFor(ghostSlugRef.current)?.coach ?? "forward",
           oppositeMetric: checks.opposite === "arm_forward" || checks.opposite === "arm_side" ? oppositeOf(feats, checks.opposite === "arm_side" ? "side" : "forward", sd)
             // v0.45.1: one-leg extensions call the wrong knee too (the other knee's interior angle).
-            : checks.opposite === "knee" ? (feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)
+            // v0.168.0 (Test 004: the wrong leg lifted side on, nothing said): the far leg up alone (FarLegWatch), 1 or 0.
+            : checks.opposite === "knee" ? farLegRef.current.push(snapNow, feats?.[sd === "left" ? "kneeAngleLeft" : "kneeAngleRight"] ?? null, feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)
             // v0.167.3 (Test 003: the left arm curled three times and nothing was said): a one-arm curl's other elbow.
             : checks.opposite === "far_curl" ? farArmRef.current.push(snapNow, farElbowFlexion(feats, sd))
             : null,
-          oppositeLiftDeg: checks.opposite === "far_curl" ? FAR_CURL_DEG : undefined,
+          oppositeLiftDeg: checks.opposite === "far_curl" ? FAR_CURL_DEG : checks.opposite === "knee" ? 1 : undefined,
           // v0.155.0: a one-leg extension is filmed side on, the other leg behind it (repCoach `oppositeHidden`); a curl's
           // far arm too (v0.167.3): only the wrong arm alone is called, not "both up".
           oppositeHidden: checks.oppositeHidden,

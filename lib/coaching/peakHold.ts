@@ -37,3 +37,24 @@ export function farElbowFlexion(f: ArmFeats | null | undefined, side: "right" | 
   if (typeof a !== "number" || typeof drop !== "number" || drop > FAR_DROP_MAX) return null;
   return 180 - a;
 }
+
+/** v0.168.0 (Test 004, the owner: no correction when the wrong leg was lifted): a one-leg straighten, side on. The far
+ *  knee's reading copies the near one (both read straight together, v0.155.0), so the far leg alone counts only while
+ *  the exercising knee is down: the other knee at least FAR_LEG_UP_DEG with this one at most FAR_LEG_DOWN_DEG, for most
+ *  (FAR_LEG_SHARE) of the last FAR_LEG_WINDOW_MS (the far knee flickers out of view as it lifts). Over the twelve one-leg
+ *  recordings it calls the two real wrong-leg lifts (Test 004 at 23 s, A-80B599BE-9 at 47 s) and nothing else. */
+export const FAR_LEG_UP_DEG = 115;
+export const FAR_LEG_DOWN_DEG = 110;
+export const FAR_LEG_WINDOW_MS = 2000;
+export const FAR_LEG_SHARE = 0.6;
+export class FarLegWatch {
+  private seen: { t: number; up: boolean }[] = [];
+  /** This frame's knee angles (interior, 180 straight; null when not seen); 1 while the far leg is up alone, else 0. */
+  push(t: number, exercising: number | null, other: number | null): number {
+    if (exercising !== null && other !== null) this.seen.push({ t, up: other >= FAR_LEG_UP_DEG && exercising <= FAR_LEG_DOWN_DEG });
+    while (this.seen.length && t - this.seen[0].t > FAR_LEG_WINDOW_MS) this.seen.shift();
+    if (this.seen.length < 5) return 0;
+    return this.seen.filter((s) => s.up).length / this.seen.length >= FAR_LEG_SHARE ? 1 : 0;
+  }
+  reset() { this.seen = []; }
+}

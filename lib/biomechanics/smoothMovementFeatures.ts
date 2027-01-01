@@ -116,8 +116,8 @@ export function smoothMovementFeatures(history: MovementFeatures[]): MovementFea
     rightWristOverHead: average(history.map((item) => item.rightWristOverHead ?? null)),
     leftWristOverHead: average(history.map((item) => item.leftWristOverHead ?? null)),
 
-    hipCenterY: average(history.map((item) => item.hipCenterY)),
-    hipHeightNormalized: average(history.map((item) => item.hipHeightNormalized)),
+    hipCenterY: average3(history.map((item) => item.hipCenterY)),  // v0.168.0: 3 decimals (sitDepth.ts needs them)
+    hipHeightNormalized: average3(history.map((item) => item.hipHeightNormalized)),
 
     kneeAngleLeft: average(history.map((item) => item.kneeAngleLeft)),
     kneeAngleRight: average(history.map((item) => item.kneeAngleRight)),
