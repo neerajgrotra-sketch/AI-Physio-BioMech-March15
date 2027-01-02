@@ -133,6 +133,10 @@ export function wrongArmLines(side: "right" | "left"): string[] {
 export function wrongCurlLine(side: "right" | "left"): string {
   return `That's your ${side === "right" ? "left" : "right"} arm. Rest it down and curl your ${side} arm.`;
 }
+/** v0.170.0: a one-side Knee Raise with the other knee. */
+export function wrongKneeLine(side: "right" | "left"): string {
+  return `That's your ${side === "right" ? "left" : "right"} leg. Rest it down and lift your ${side} knee.`;
+}
 /** v0.120.0 (run A-635414C9: the left arm went up four times in a right-arm set): from the second call in a set, which
  *  arm, as they see it on the screen (the picture is a mirror). Exported for preloading. */
 export function wrongArmMirrorLine(side: "right" | "left"): string {
@@ -382,8 +386,9 @@ export class RepCoach {
       const other = i.side === "right" ? "left" : "right";
       return this.say("wrongArm", now, leg
         ? `That's your ${other} leg. Rest it down and straighten your ${i.side} leg.`
-        : this.wrongArmSet > 1 ? wrongArmMirrorLine(i.side as "right" | "left")
+        : this.wrongArmSet > 1 && i.movement !== "raise" ? wrongArmMirrorLine(i.side as "right" | "left")
         : i.movement === "curl" ? wrongCurlLine(i.side as "right" | "left")
+        : i.movement === "raise" ? wrongKneeLine(i.side as "right" | "left")
         : `That's your ${other} arm. Rest it down and lift your ${i.side} arm.`);
     }
 

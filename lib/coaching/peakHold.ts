@@ -49,15 +49,26 @@ export const FAR_LEG_WINDOW_MS = 2000;
 export const FAR_LEG_SHARE = 0.6;
 export class FarLegWatch {
   private seen: { t: number; up: boolean }[] = [];
+  /** v0.170.0: the lines, so a Knee Raise can use it with hip flexion (0 standing, 90 thigh level; KNEE_RAISE_*). */
+  constructor(private upDeg = FAR_LEG_UP_DEG, private downDeg = FAR_LEG_DOWN_DEG) {}
   /** This frame's knee angles (interior, 180 straight; null when not seen); 1 while the far leg is up alone, else 0. */
   push(t: number, exercising: number | null, other: number | null): number {
-    if (exercising !== null && other !== null) this.seen.push({ t, up: other >= FAR_LEG_UP_DEG && exercising <= FAR_LEG_DOWN_DEG });
+    if (exercising !== null && other !== null) this.seen.push({ t, up: other >= this.upDeg && exercising <= this.downDeg });
     while (this.seen.length && t - this.seen[0].t > FAR_LEG_WINDOW_MS) this.seen.shift();
     if (this.seen.length < 5) return 0;
     return this.seen.filter((s) => s.up).length / this.seen.length >= FAR_LEG_SHARE ? 1 : 0;
   }
   reset() { this.seen = []; }
 }
+
+/** v0.170.0 (Test 004, Left Knee Raise: the right knee raised to 81-95° four times with the left leg down, and nothing
+ *  was said): a Knee Raise's far leg comes out from behind the body when it lifts. Called when its hip flexion is at
+ *  least KNEE_RAISE_UP_DEG while the exercising one is at most KNEE_RAISE_DOWN_DEG (normal reps: the far leg read no
+ *  more than 27° with the exercising leg down). */
+export const KNEE_RAISE_UP_DEG = 50;
+export const KNEE_RAISE_DOWN_DEG = 25;
+/** Hip flexion from the hip's interior angle (hipFlexion.ts reads it the same way). */
+export const hipFlex = (a: number | null | undefined): number | null => (a === null || a === undefined ? null : 180 - a);
 
 /** v0.169.0 (Test 005: "that's your left arm" just after the first right curl, with the left arm down): side on, the far
  *  arm's reading curls along with the near arm, and the hold carried that into the moment the near arm came down. The

@@ -2,8 +2,8 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { gunzipSync } from "zlib";
-import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, farCurlHeld, FarLegWatch } from "./peakHold";
-import { RepCoach } from "./repCoach";
+import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, farCurlHeld, FarLegWatch, KNEE_RAISE_UP_DEG, KNEE_RAISE_DOWN_DEG, hipFlex } from "./peakHold";
+import { RepCoach, wrongKneeLine } from "./repCoach";
 import { replayRecording } from "@/lib/testing/replay";
 
 describe("PeakHold", () => {
@@ -120,4 +120,36 @@ describe("on the owner's one-leg straightens", () => {
       else expect(at).toEqual([]);
     }, 30000);
   }
+});
+
+// v0.170.0: a one-side Knee Raise lifting the other knee (Test 004 did it four times, 28-46 s, and nothing was said).
+function wrongKneeCalls(file: string): number[] {
+  const rec = JSON.parse(gunzipSync(readFileSync(`${REC}/${file}`)).toString());
+  const side = rec.prescription.side as "right" | "left", st = rec.prescription.startThreshold ?? 30;
+  const c = new RepCoach(), w = new FarLegWatch(KNEE_RAISE_UP_DEG, KNEE_RAISE_DOWN_DEG), at: number[] = [];
+  replayRecording(rec, { onFrame: (_i, ft, ctx) => {
+    if (!ctx.calibrated) return;
+    const f = ft as { leftHipAngleDeg?: number | null; rightHipAngleDeg?: number | null };
+    const m = ctx.metric;
+    const l = c.update({ nowMs: ctx.now, phase: m !== null && m >= st ? "lifting" : "ready", metric: m, target: 80, repCount: 0, repTarget: 8,
+      elbowBent: null, wrongPlane: null, side, movement: "raise",
+      oppositeMetric: w.push(ctx.now, hipFlex(side === "left" ? f.leftHipAngleDeg : f.rightHipAngleDeg), hipFlex(side === "left" ? f.rightHipAngleDeg : f.leftHipAngleDeg)),
+      oppositeLiftDeg: 1, oppositeHidden: true, startThreshold: st });
+    if (l && /leg\. Rest it down and lift your (left|right) knee/.test(l)) at.push(ctx.now / 1000);
+  }});
+  return at;
+}
+
+describe("Knee Raise: the other knee", () => {
+  const WRONG: Record<string, [number, number]> = { "A-EFF2B059-4-hip_flexion_left.json.gz": [27, 47] };
+  const files = existsSync(REC) ? readdirSync(REC).filter((f) => /hip_flexion_(left|right)\.json\.gz$/.test(f)) : [];
+  it.each(files.length ? files : ["(none)"])("%s", (f) => {
+    if (f === "(none)") return;
+    const at = wrongKneeCalls(f), win = WRONG[f];
+    if (win) {
+      expect(at.length, `${at}`).toBeGreaterThan(0);
+      expect(at.every((t) => t >= win[0] && t <= win[1]), `${at}`).toBe(true);
+    } else expect(at, `${at}`).toEqual([]);
+  }, 30000);
+  it("says lift your knee, not straighten", () => expect(wrongKneeLine("right")).toBe("That's your left leg. Rest it down and lift your right knee."));
 });

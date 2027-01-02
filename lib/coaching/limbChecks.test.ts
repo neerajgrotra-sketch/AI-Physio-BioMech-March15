@@ -10,10 +10,11 @@ function before(slug: string, side: string) {
   const flexion = must === "forward", abduction = must === "out_to_side";
   const oneArmCurl = movementOf(slug) === "elbow_flexion" && (side === "right" || side === "left");
   const knee = movementOf(slug) === "knee_extension";
+  const kneeRaise = movementOf(slug) === "hip_flexion" && (side === "right" || side === "left");   // v0.170.0
   return {
     opposite: (flexion || abduction) && side !== "both" ? (abduction ? "arm_side" : "arm_forward")
-      : knee && side !== "both" ? "knee" : oneArmCurl ? "far_curl" : null,
-    oppositeHidden: (knee || oneArmCurl) && side !== "both",
+      : knee && side !== "both" ? "knee" : oneArmCurl ? "far_curl" : kneeRaise ? "knee_raise" : null,
+    oppositeHidden: (knee || oneArmCurl || kneeRaise) && side !== "both",
     oneSideOnly: (flexion || abduction) && side === "both" ? "arms" : knee && side === "both" ? "knees" : null,
   };
 }
@@ -35,6 +36,6 @@ describe("coachChecks", () => {
     expect(shakeFaults(coachChecks("shoulder_flexion_right", "right"))).toEqual(["wrongArm", "otherUp", "plane", "straight", "upright", "held"]);
     expect(shakeFaults(coachChecks("elbow_flexion_right", "right"))).toEqual(["wrongArm"]);
     expect(shakeFaults(coachChecks("sit_to_stand", "both"))).toEqual(["sitDown"]);   // v0.168.0
-    expect(shakeFaults(coachChecks("hip_flexion_left", "left"))).toEqual([]);
+    expect(shakeFaults(coachChecks("hip_flexion_left", "left"))).toEqual(["wrongArm"]);   // v0.170.0
   });
 });
