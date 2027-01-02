@@ -203,6 +203,11 @@ export type Rule = {
   group: "upper" | "lower";
   /** v0.123.0 (R3): a lift that stalls short may count at the patient's limit (lib/coaching/struggle.ts). */
   struggle: boolean;
+  /** v0.171.0: how its reps are graded (lib/coaching/grade.ts), when it differs from the usual. `target: "flow"`: its
+   *  own flow sets the live target (the side bend's easing), so grading only judges each rep and never moves it; the
+   *  alternating exercises are always like this. `partialCounts: false`: a partial rep is graded, not counted (a half
+   *  stand isn't a sit to stand). `zero`: the reading at rest, "0% of the way" (when it isn't the metric's usual). */
+  grading?: { target?: "flow"; partialCounts?: boolean; zero?: number };
   /** The rep coach's movement (lib/coaching/repCoach.ts `movement`). */
   coach: Figure;
   /** Calibration: `arm` takes the resting position and the range check (the lift it asks for); `none` uses fixed lines. */

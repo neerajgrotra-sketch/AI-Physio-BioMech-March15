@@ -179,9 +179,9 @@ describe("graded reps (v0.166.0)", () => {
     expect(settingsOf(form)).toMatchObject({ gradeOn: true, grade: GRADE_DEFAULTS });
     expect(settingsOf(makeForm({}))).not.toHaveProperty("gradeOn");
     expect(gradeApplies("knee_extension_left")).toBe(true);
-    expect(gradeApplies("standing_side_bend_right")).toBe(false);
-    expect(gradeApplies("shoulder_flexion_alternating")).toBe(false);
-    expect(gradeApplies("sit_to_stand")).toBe(false);
+    expect(gradeApplies("standing_side_bend_right")).toBe(true);    // v0.171.0
+    expect(gradeApplies("shoulder_flexion_alternating")).toBe(true);
+    expect(gradeApplies("sit_to_stand")).toBe(true);
   });
 });
 
@@ -224,5 +224,37 @@ describe.skipIf(!existsSync(test001))("Test 001's curl", () => {
     const reps = r.events.filter((e) => e.kind === "rep").map((e) => (e.t - t0) / 1000);
     expect(reps[0]).toBeGreaterThan(75);
     expect(reps.length).toBe(4);
+  });
+});
+
+// v0.171.0: side bends, Sit to Stand and the alternating exercises are graded too, as their movement files say.
+describe("graded reps on the exercises with their own flow (v0.171.0)", () => {
+  // A one-side bend: 0 upright, start 5, goal 15 (the flow's target), hold 2 s. Floor 60%: 9.
+  const bend = (slug = "standing_side_bend_left") => ({
+    ...rx(), id: slug, side: "left", name: "Side Bend", startThreshold: 5, targetThreshold: 15, finishThreshold: 3,
+    target: { metric: "sideBendLeftDeg", tolerance: 1, targetValue: 15 },
+  }) as unknown as ExercisePrescription;
+  const bendLift = (peak: number, holdMs = 2600): Array<[number, number]> => [[0, 1], [1000, peak], [1000 + holdMs, peak], [2000 + holdMs, 1], [3000 + holdMs, 1]];
+
+  it("every exercise with a movement file is graded", () => {
+    for (const s of ["standing_side_bend_left", "standing_side_bend_alternating", "sit_to_stand", "shoulder_flexion_alternating"]) expect(gradeApplies(s), s).toBe(true);
+  });
+  it("a side bend short of its target is graded and counted partial, but grading never moves the target (the flow does)", () => {
+    const p = bend();
+    const r = run(p, [bendLift(12), bendLift(12), bendLift(12)]);
+    expect(r.grades).toEqual(["partial", "partial", "partial"]);
+    expect(r.rep.repCount).toBe(3);
+    expect(r.evs.filter((e) => e.kind === "lower" || e.kind === "raise")).toEqual([]);
+    expect(p.targetThreshold).toBe(15);
+  });
+  it("Sit to Stand: graded from the seat (95), and a half stand is partial but never counted", async () => {
+    const { flowOwnsTarget, partialMayCount, gradeZero } = await import("./grade");
+    expect(partialMayCount("sit_to_stand")).toBe(false);
+    expect(gradeZero("sit_to_stand", "kneeToHipExtensionScore")).toBe(95);
+    expect(flowOwnsTarget("sit_to_stand")).toBe(false);
+    expect(flowOwnsTarget("standing_side_bend_right")).toBe(true);
+    expect(flowOwnsTarget("shoulder_flexion_alternating")).toBe(true);
+    expect(flowOwnsTarget("shoulder_flexion_right")).toBe(false);
+    expect(partialMayCount("standing_side_bend_left")).toBe(true);
   });
 });

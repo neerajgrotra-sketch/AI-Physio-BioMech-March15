@@ -58,6 +58,8 @@ describe("recordings replay as they were counted", () => {
 type Refs = { right: number | null; left: number | null };
 // `review`: the replay is accepted as it is, but it may be wrong; the test says so each run, until it is looked at.
 const EXPECT: Record<string, { repCount: number; fails?: string[]; why: string; review?: string }> = {
+  // v0.171.0: the alternating raise is graded; its one try at 90% of the way is a partial rep, counted (not a miss).
+  "A-EFF2B059-2-shoulder_flexion_alternating.json.gz": { repCount: 4, fails: [], why: "v0.171.0: graded; the 90% try counts as partial instead of failing on height" },
   // v0.169.0 (the owner's Test 005: "if the user was struggling and not able to hit 100% … I did not see that behaviour"):
   // a side bend held steady short of the target is eased while it is held, so the hold starts instead of a miss.
   "A-26BC1624-3-standing_side_bend_alternating.json.gz": { repCount: 4, fails: ["failed_form", "failed_form", "failed_form"], why: "v0.169.0: the last left lean, held at 13-14.4 of 15 for 20 s and missed, is eased to 13.4 as she holds it" },

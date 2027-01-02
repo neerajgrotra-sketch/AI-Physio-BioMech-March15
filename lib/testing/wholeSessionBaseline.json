@@ -1203,9 +1203,7 @@
  },
  "A-EFF2B059-2-shoulder_flexion_alternating.json.gz": {
   "reps": 4,
-  "fails": [
-   "failed_height"
-  ],
+  "fails": [],
   "finished": true,
   "stuckS": 0
  },

@@ -27,7 +27,7 @@ export const shoulderFlexion: MovementDef = {
       gesture: works("live"), restFirst: FROM_HANGING, graded: works("live"),
       camera: unreliable("live", "side on, the far arm hides behind the body") },
     alternating: { demo: works("live"), turn: works("live", "walks round the patient"), wrongSide: works("tests", "the side in turn"), bothTogether: ONE_LIMB,
-      gesture: works("live"), restFirst: FROM_HANGING, graded: NOT_GRADED, camera: works("live", "side on") },
+      gesture: works("live"), restFirst: FROM_HANGING, graded: works("recordings", "v0.171.0: judged only, the side in turn keeps its own target; Test 004's 90% rep counted partial"), camera: works("live", "side on") },
   },
   name: "Arm Raise",
   slugs: { right: "shoulder_flexion_right", left: "shoulder_flexion_left", both: "shoulder_flexion_bilateral", alternating: "shoulder_flexion_alternating" },

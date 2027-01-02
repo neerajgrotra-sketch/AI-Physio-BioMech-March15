@@ -2,9 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "fs";
 import { gunzipSync } from "zlib";
-import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, farCurlHeld, FarLegWatch, KNEE_RAISE_UP_DEG, KNEE_RAISE_DOWN_DEG, hipFlex } from "./peakHold";
+import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, farCurlHeld, FarLegWatch, KNEE_RAISE_UP_DEG, KNEE_RAISE_DOWN_DEG, hipFlex, OneLegWatch } from "./peakHold";
 import { RepCoach, wrongKneeLine } from "./repCoach";
 import { replayRecording } from "@/lib/testing/replay";
+import { bothKnees } from "@/lib/biomechanics/legReach";
 
 describe("PeakHold", () => {
   it("keeps the highest reading in the window through frames where it isn't seen", () => {
@@ -152,4 +153,39 @@ describe("Knee Raise: the other knee", () => {
     } else expect(at, `${at}`).toEqual([]);
   }, 30000);
   it("says lift your knee, not straighten", () => expect(wrongKneeLine("right")).toBe("That's your left leg. Rest it down and lift your right knee."));
+});
+
+// v0.171.0: Both Legs Straight, one leg only ("Straighten both legs together"), through the coach as the screen runs it.
+describe("Both Legs Straight: one leg only", () => {
+  function bothCalls(file: string): number[] {
+    const rec = JSON.parse(gunzipSync(readFileSync(`${REC}/${file}`)).toString());
+    const st = rec.prescription.startThreshold ?? 105, c = new RepCoach(), w = new OneLegWatch(), at: number[] = [];
+    replayRecording(rec, { onFrame: (_i, ft, ctx) => {
+      if (!ctx.calibrated) return;
+      const m = ctx.metric, b = bothKnees(ft as never);
+      const l = c.update({ nowMs: ctx.now, phase: m !== null && m >= st ? "lifting" : "ready", metric: m, target: 150, repCount: 0, repTarget: 8,
+        elbowBent: null, wrongPlane: null, side: "both", movement: "knee", startThreshold: st, oneArmOnly: w.push(ctx.now, b.right, b.left, st) });
+      if (c.lastKind === "both" && l) at.push(ctx.now / 1000);
+    }});
+    return at;
+  }
+  const T5 = "A-26BC1624-8-knee_extension_bilateral.json.gz", CLEAN = "A-38ECBED2-3-knee_extension_bilateral.json.gz";
+  it.skipIf(!existsSync(`${REC}/${T5}`))("Test 005: the left leg alone (19-26 s) is named", () => {
+    const at = bothCalls(T5);
+    expect(at.some((t) => t >= 19 && t <= 26), `${at}`).toBe(true);
+    expect(at.every((t) => t >= 19 && t <= 26), `${at}`).toBe(true);
+  }, 30000);
+  it.skipIf(!existsSync(`${REC}/${CLEAN}`))("six clean reps: nothing said", () => expect(bothCalls(CLEAN)).toEqual([]), 30000);
+  it("a lagging leg for a moment isn't called; held, it is", () => {
+    const w = new OneLegWatch();
+    let v = false, any = false;
+    for (let t = 0; t <= 800; t += 50) v = w.push(t, 170, 168, 105);        // both straight
+    for (let t = 850; t <= 1100; t += 50) { v = w.push(t, 170, 100, 105); any ||= v; }   // one drops first, lowering
+    expect(any).toBe(false);
+    for (let t = 1150; t <= 2500; t += 50) v = w.push(t, 170, 100, 105);    // and stays down
+    expect(v).toBe(true);
+    const x = new OneLegWatch();
+    for (let t = 0; t <= 1500; t += 50) v = x.push(t, 170, t % 300 === 0 ? 100 : 165, 105);
+    expect(v).toBe(false);
+  });
 });

@@ -29,8 +29,9 @@
 // ============================================================
 
 import { formOf, type FormSettings } from "@/lib/interpreter/formSettings";
-import { appliesTo, zeroOf } from "@/lib/coaching/struggle";
+import { zeroOf } from "@/lib/coaching/struggle";
 import { isAlternating } from "@/lib/exercises/sideBendFlow";
+import { ruleFor } from "@/lib/exercises/rulebook";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { RuntimeRepState } from "@/lib/engine/runtimeTypes";
 import type { CoachSettings } from "@/lib/coach/coachSettings";
@@ -92,8 +93,15 @@ export function gradeTuneOf(p: { form?: FormSettings | null } | null | undefined
   return f.gradeOn ? makeGradeTune(f.grade) : null;
 }
 
-/** Exercises graded here (one angle, no flow of their own). */
-export const gradeApplies = (slug: string | null | undefined) => appliesTo(slug) && !isAlternating(slug);
+/** Exercises graded here: every one with a movement file (v0.171.0: side bends, Sit to Stand and the alternating
+ *  exercises too; until then, only one angle with no flow of its own). */
+export const gradeApplies = (slug: string | null | undefined) => !!slug && ruleFor(slug) !== null;
+/** v0.171.0: its own flow sets the live target (side bends, alternating exercises): grading judges, never moves it. */
+export const flowOwnsTarget = (slug: string | null | undefined) => isAlternating(slug) || ruleFor(slug)?.grading?.target === "flow";
+/** v0.171.0: a partial rep counts (the clinic's setting), unless the movement says it never does (Sit to Stand). */
+export const partialMayCount = (slug: string | null | undefined) => ruleFor(slug)?.grading?.partialCounts !== false;
+/** Where "0% of the way" is: the movement's own, or the metric's usual (struggle.ts zeroOf). */
+export const gradeZero = (slug: string | null | undefined, metric: string) => ruleFor(slug)?.grading?.zero ?? zeroOf(metric);
 
 export type GradeEvent =
   | { kind: "graded"; n: number; grade: Grade; counted: boolean; converted: boolean; near: boolean; peak: number; pct: number;
@@ -147,7 +155,7 @@ export class GradeWatch {
     const tune = gradeTuneOf(p);
     if (!tune || !gradeApplies(p.id)) return { rep, events: [] };
     const out: GradeEvent[] = [];
-    const z = zeroOf(p.target.metric);
+    const z = gradeZero(p.id, p.target.metric);
 
     // A change waits until the rep is over: back at rest, or starting the next one.
     if (this.pending && (rep.phase === "ready" || rep.phase === "lifting") && !rep.justFailedRep && !rep.justCompletedRep) {
@@ -208,7 +216,7 @@ export class GradeWatch {
       // The rep's grade is its lowest criterion (docs/GRADED_REPS.md): a hold under the floor is not yet, short or not.
       const holdOk = !holdOn || (heldMs ?? 0) >= holdFloor;
       grade = heightOk && holdOk ? "partial" : "not_yet";
-      if (grade === "partial" && tune.partialCounts) converted = true;
+      if (grade === "partial" && tune.partialCounts && partialMayCount(p.id)) converted = true;
     } else grade = "form";
 
     let next = rep;
@@ -230,6 +238,8 @@ export class GradeWatch {
 
     // ── Move the live target ──
     if (grade === "form") return { rep: next, events: out };
+    // v0.171.0: a side bend or an alternating exercise eases its own targets (sideBendFlow.ts): judged only.
+    if (flowOwnsTarget(p.id)) return { rep: next, events: out };
     this.peaks.push(peak);
     const live = this.pending?.target ?? p.targetThreshold;
     const liveHold = this.pending?.holdMs ?? (holdOn ? p.hold.durationMs : 0);
@@ -287,7 +297,7 @@ export class GradeWatch {
 
   /** The least that counts, in the metric's units: `floorPct` of the way from rest to the goal, above the start line. */
   floorOf(p: ExercisePrescription, tune: GradeTune): number {
-    const z = zeroOf(p.target.metric), goal = this.goal ?? p.targetThreshold;
+    const z = gradeZero(p.id, p.target.metric), goal = this.goal ?? p.targetThreshold;
     return Math.max(z + (tune.floorPct / 100) * (goal - z), p.startThreshold + 2);
   }
 
