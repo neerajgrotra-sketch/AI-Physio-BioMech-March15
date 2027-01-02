@@ -4203,3 +4203,9 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - Every live session logs `TRANSITION <exercise>: N s from the last exercise's end to the first try (R3: at most 15 s)`,
   a warning over budget. The set-up limits already checked on every recording (R2 placed to reps open 60 s, R7
   announcement 12 s, R13 set-up check 15 s) are unchanged.
+
+## v0.172.1 — the free voice by default
+- The owner: "I don't want to add any credits, we will develop a low cost solution." The paid natural voice (OpenAI,
+  `naturalVoice`) is off by default; the browser's own voice speaks, at 1.1 (0.95 made Test 005's announcements
+  18-19.5 s). A clinic can still switch it on in the Coach Lab, now labelled "paid". Next: a pre-recorded line library
+  made once with a free open-source voice, played first, the browser voice as the fallback.
