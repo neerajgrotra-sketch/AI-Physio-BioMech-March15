@@ -10,7 +10,7 @@ const bend = "A-E8A38423-6-standing_side_bend_right.json.gz";
 
 describe("v0.132.0 (step 3): the Coach Lab's preview on recordings", () => {
   it("sorts changed settings by what the replay can show", () => {
-    const c = changedKeys(COACH_DEFAULTS, { ...COACH_DEFAULTS, armOverFloor: 0.55, quietCorrectionSeconds: 5, voiceRate: 1.1, stallReleaseSeconds: 30 });
+    const c = changedKeys(COACH_DEFAULTS, { ...COACH_DEFAULTS, armOverFloor: 0.55, quietCorrectionSeconds: 5, voiceRate: 1.0, stallReleaseSeconds: 30 });
     expect(c.replayed.sort()).toEqual(["armOverFloor", "stallReleaseSeconds"]);
     expect(c.voiceOnly).toEqual(["quietCorrectionSeconds"]);
     expect(c.other).toEqual(["voiceRate"]);
