@@ -1,0 +1,66 @@
+{
+ "v": 1,
+ "name": "Mini squat",
+ "posture": "standing",
+ "plant": true,
+ "keys": [
+  {
+   "at": 0,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  },
+  {
+   "at": 1500,
+   "pose": {
+    "r": {
+     "shoulderFlex": 70
+    },
+    "l": {
+     "shoulderFlex": 70
+    },
+    "trunk": {
+     "lean": 25
+    },
+    "pelvis": {
+     "y": 0.22,
+     "z": -0.18
+    }
+   }
+  },
+  {
+   "at": 3500,
+   "pose": {
+    "r": {
+     "shoulderFlex": 70
+    },
+    "l": {
+     "shoulderFlex": 70
+    },
+    "trunk": {
+     "lean": 25
+    },
+    "pelvis": {
+     "y": 0.22,
+     "z": -0.18
+    }
+   }
+  },
+  {
+   "at": 5000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 4
+    },
+    "l": {
+     "shoulderFlex": 4
+    }
+   }
+  }
+ ]
+}

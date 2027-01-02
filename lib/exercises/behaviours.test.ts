@@ -8,7 +8,7 @@ import { BEHAVIOUR_KEYS } from "@/lib/exercises/movements/types";
 const EX = allExercises();
 
 describe("the behaviour contract", () => {
-  it("covers every exercise in the registry", () => expect(EX.length).toBe(19));
+  it("covers every exercise in the registry", () => expect(EX.length).toBe(20));
   for (const e of EX) {
     describe(e.slug, () => {
       it("declares every behaviour, and gives a reason for anything short of working", () => {

@@ -175,6 +175,33 @@ export function kneeRaiseSide(deg: number, side: "right" | "left" = "right"): Pi
   return Object.assign(b, { [`${side}_knee`]: knee, [`${side}_ankle`]: fromDown(knee, 0, 140, true) });
 }
 
+/** v0.174.0: a mini squat seen from the side, both knees bent `deg` (knee flexion): the feet stay, the shins tip
+ *  forward half the bend, the thighs back the other half, the trunk leans forward a little, the arms reach forward. */
+export function squatSide(deg: number): PixelBody {
+  const b = standingSide();
+  const rd = (d: number) => (d * Math.PI) / 180;
+  const shin = 140, thigh = 140, torso = 210;
+  const out: PixelBody = { ...b };
+  let hipTop: Px = b.right_hip!;
+  for (const [k, dx] of [["right", 0], ["left", 4]] as const) {
+    const an = b[`${k}_ankle`]!;
+    const kn = { x: an.x + dx * 0 + shin * Math.sin(rd(deg / 2)), y: an.y - shin * Math.cos(rd(deg / 2)) };
+    const hp = { x: kn.x - thigh * Math.sin(rd(deg / 2)), y: kn.y - thigh * Math.cos(rd(deg / 2)) };
+    Object.assign(out, { [`${k}_knee`]: kn, [`${k}_hip`]: hp });
+    if (k === "right") hipTop = hp;
+  }
+  const lean = rd(deg * 0.4);
+  const sh = { x: hipTop.x + torso * Math.sin(lean), y: hipTop.y - torso * Math.cos(lean) };
+  const arm = rd(Math.min(70, deg * 1.2));
+  const el = { x: sh.x + 110 * Math.sin(arm), y: sh.y + 110 * Math.cos(arm) };
+  const wr = { x: el.x + 100 * Math.sin(arm), y: el.y + 100 * Math.cos(arm) };
+  return Object.assign(out, {
+    nose: { x: sh.x + 20 + 80 * Math.sin(lean), y: sh.y - 80 * Math.cos(lean) },
+    right_shoulder: sh, left_shoulder: { x: sh.x + 4, y: sh.y + 2 },
+    right_elbow: el, left_elbow: { x: el.x + 4, y: el.y + 2 }, right_wrist: wr, left_wrist: { x: wr.x + 4, y: wr.y + 2 },
+  });
+}
+
 /**
  * Scales a body about its own centre and moves that centre to (cx, cy) px.
  * Lets a test put the same pose near, far, or off to one side.

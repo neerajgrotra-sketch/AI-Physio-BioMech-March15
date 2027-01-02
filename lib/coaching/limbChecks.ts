@@ -52,7 +52,8 @@ export function coachChecks(slug: string | null | undefined, side: string | null
     wrongWay: mv === "standing_side_bend" && !both,
     plane: must === "forward" ? "sideways" : mv === "standing_side_bend" ? "bend_arm" : null,
     straightArm: arm,
-    upright: arm,
+    // v0.174.0: the mini squat's chest up (leaning far forward at the bottom).
+    upright: arm || mv === "mini_squat",
     sitBetween: mv === "sit_to_stand",
   };
 }

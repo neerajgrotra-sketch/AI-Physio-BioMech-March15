@@ -9,7 +9,7 @@ import type { ExercisePrescription, MetricSource } from "@/lib/types/exercise";
 import type { MovementFeatures } from "@/lib/types/movement";
 import type { Figure, MovementGuide } from "./guide";
 
-export type Movement = "shoulder_flexion" | "shoulder_abduction" | "knee_extension" | "standing_side_bend" | "sit_to_stand" | "elbow_flexion" | "hip_flexion";
+export type Movement = "shoulder_flexion" | "shoulder_abduction" | "knee_extension" | "standing_side_bend" | "sit_to_stand" | "elbow_flexion" | "hip_flexion" | "mini_squat";
 export type Side = "right" | "left" | "both";
 export type MissReason =
   | "failed_height" | "failed_hold" | "failed_form" | "failed_straight_arm"
@@ -51,6 +51,8 @@ export type Cues = {
   higher?: string;
   slower?: string;
   down?: string;
+  /** v0.174.0 (the mini squat): the movement's own line for the body not upright (leaning), with the head shake. */
+  upright?: string;
 };
 
 /** How a movement is counted. Every movement today is `rep` (lift, hold, lower); `speed` (as many as you can in a time,
@@ -64,7 +66,7 @@ export type MovementCamera = {
   physioPicksView: boolean;
   posture: "seated" | "standing" | "prescribed";
   coverage: "upper_body" | "torso_and_hips" | "full_body";
-  reach: "arm_up_forward" | "arm_up_side" | "leg_forward" | "stand_up" | "curl";
+  reach: "arm_up_forward" | "arm_up_side" | "leg_forward" | "stand_up" | "curl" | "squat";
   /** Step 2f: the whole body is the one side (sit to stand: side "center", one knee drawn on the Library video). */
   centered: boolean;
   /** Step 2f: the session plan's note when the patient can't stand, or null (side bends are done sitting tall). */
@@ -117,7 +119,7 @@ export type MovementAI = {
  *  `restDeg`: where a rep starts from, for a % of the target (a seated knee is 90). `norms`: the published shoulder
  *  norms it is compared with (lib/clinical/referenceValues.ts), or null. */
 export type MovementMeasure = {
-  angle: "arm" | "knee_interior" | "trunk" | "posture" | "elbow" | "hip";
+  angle: "arm" | "knee_interior" | "trunk" | "posture" | "elbow" | "hip" | "knee_flexion";
   restDeg: number;
   norms: "flexion" | "abduction" | null;
 };

@@ -4249,3 +4249,11 @@ mismatched. She does not have to speak all the time as it can get annoying."
   different standing ("not built like the patient", three times). Once placed, `sit_down` is soft for an exercise that
   stands up (`reach: "stand_up"`); and in sit to stand the people check doesn't judge by build
   (`PersonLock.setPostureMoves`, set as each exercise starts). Three more lines recorded.
+
+## v0.174.0 — Mini Squat (the investor demo's lower body batch, 1 of 3)
+- `lib/exercises/movements/miniSquat.ts`: side on, standing, both knees; measured as knee flexion (`kneeFlexionDeg`,
+  180 - hip-knee-ankle, both averaged); target 45°, hold 2 s, 8 reps; misses: not bent enough, leaning far forward,
+  hold cut short. Leena's figure is a move as data (`lib/pose/library/mini-squat.json`, planted feet, hips down and
+  back, arms forward; figure `squat`, drawn from the skeleton like the knee raise). Once placed, bent knees that read
+  "seated" are soft (`reach: "squat"`), and the people check doesn't judge by build during it. Template:
+  supabase/migrations/20270108000000_mini_squat.sql (generated). Not yet seen live.

@@ -26,6 +26,31 @@ The plan, in order:
 
 Parked ideas and decisions waiting on something. Newest first.
 
+## The investor demo: what the coach must show (the owner, 2027-01-02; the measure we refer back to as the product grows)
+
+The owner's list, in their words, with where each stood on 2 Jan 2027 (v0.173.1; see the session notes for proof):
+
+1. **Can the coach guide the patient to do the rep.** Ready: Leena demonstrates, announces, counts and corrects; Test
+   007 finished all 8 exercises. Weak: 18-45 s between exercises (R3 wants 15 s), mostly the set-up checks.
+2. **Can the coach reliably detect that the patient is struggling and encourage them to meet the target, but if the
+   patient continues to struggle, adjust in real time.** Built (the struggle watch, graded reps and the live target
+   since v0.166-0.171, moving on after repeated struggles); proven in tests and recordings, not yet shown live on
+   purpose. Next: a test protocol where the patient deliberately falls short.
+3. **Does the coach show full mobility like a real human, with joints and motion that reliably show the exercises.**
+   Partly: Leena's skeleton moves the shoulders, elbows, hips (with rotation), knees, trunk (lean, side, turn, curl),
+   neck and pelvis, all from move-lab data. No wrists, ankles or hands; a clean figure, not a lifelike human.
+4. **Rehab needs object detection (a chair or other objects): can the coach reliably deliver the exercise using the
+   objects.** Not built: seated or standing is read from the body's angles; the chair itself is never seen. An object
+   detector in the browser (chair, and later steps, walls, bands) is the way.
+5. **Can the coach reliably show a sense of a safe environment.** Partly: whole body in view, nobody else in the
+   frame, "hold on to a chair back". No check for clear space or trip hazards (builds on 4).
+6. **Can it provide accurate AI-assisted session commentary for the physio.** At risk: the AI lines need Anthropic
+   credits, which ran out (every call 400). The counts, misses and angles on the review screens don't depend on it.
+7. **Can the physio review the sessions, add commentary, and use the sessions to refine the protocol.** To check:
+   review screens and the protocol builder exist; comments on a session feeding back into the protocol need auditing.
+
+More points are to come from the owner.
+
 ## The whole shoulder: the six movements (the physio's feedback, the owner, 2026-12-28; gap analysis, waiting on the owner's sessions)
 
 The physio: the shoulder moves in six ways (flexion, extension, abduction, adduction, internal rotation, external

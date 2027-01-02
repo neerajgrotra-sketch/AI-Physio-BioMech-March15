@@ -35,7 +35,7 @@ export type GuideIn = {
 };
 
 /** The figures Leena can demonstrate (lib/pose/exampleCard.ts `movement`), also the rep coach's movements. */
-export type Figure = "forward" | "side" | "knee" | "stand" | "bend" | "curl" | "raise";
+export type Figure = "forward" | "side" | "knee" | "stand" | "bend" | "curl" | "raise" | "squat";
 
 export type MovementGuide = {
   /** The figure that draws it (exampleCard `movement`). */

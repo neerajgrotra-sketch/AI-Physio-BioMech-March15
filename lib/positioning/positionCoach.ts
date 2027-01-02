@@ -40,7 +40,7 @@ export const POSITION_MIN_SCORE = 0.5;
 export type CameraView = "front" | "side" | "either";
 export type Coverage = "upper_body" | "torso_and_hips" | "full_body";
 // v0.158.0: "curl", the bicep curl: the hand stays under the shoulder, so it needs no room above.
-export type Reach = "arm_up_forward" | "arm_up_side" | "leg_forward" | "stand_up" | "curl" | "none";
+export type Reach = "arm_up_forward" | "arm_up_side" | "leg_forward" | "stand_up" | "curl" | "squat" | "none";
 export type Silhouette = "front_upper" | "front_standing" | "front_seated" | "side_upper" | "side_seated" | "side_standing";
 
 export type PositionSetup = {
@@ -423,7 +423,7 @@ export function assessPosition(
   // feet" for 20 s before "Please stand up"): a standing exercise asks a seated patient to stand first; the framing
   // for the standing body comes after (standing changes where the head and feet are anyway).
   if (setup.posture === "standing" && f.isSeated) {
-    return { ok: false, body: null, issue: issue("stand_up", "Please stand up.", "Stand up tall before we start.", "stand") };
+    return { ok: false, body: null, issue: { ...issue("stand_up", "Please stand up.", "Stand up tall before we start.", "stand"), soft: setup.reach === "squat" && placed } };
   }
   // v0.45.1 (run A-F5D18BAB, sit to stand): room to stand up was added above the head of a patient already standing,
   // which no placement could give ("move further from the camera, so I can see room to stand up", again and again).
@@ -571,7 +571,7 @@ export function assessPosition(
     return { ok: false, body: null, issue: { ...issue("sit_down", "Please sit down on your chair.", "Sit down on the chair before we start.", "sit"), soft: setup.reach === "stand_up" && placed } };
   }
   if (setup.posture === "standing" && f.isSeated) {
-    return { ok: false, body: null, issue: issue("stand_up", "Please stand up.", "Stand up tall before we start.", "stand") };
+    return { ok: false, body: null, issue: { ...issue("stand_up", "Please stand up.", "Stand up tall before we start.", "stand"), soft: setup.reach === "squat" && placed } };
   }
   // v0.42.3 (the owner: "it can enforce the requirement"): when the whole body is wanted and the session needs one
   // posture, it must be SEEN before placement locks; with the legs not readable, nothing says they are seated or standing.

@@ -13,7 +13,8 @@ import { sideBend } from "./sideBend";
 import { sitToStand } from "./sitToStand";
 import { elbowFlexion } from "./elbowFlexion";
 import { hipFlexion } from "./hipFlexion";
+import { miniSquat } from "./miniSquat";
 
-export const REGISTRY: readonly MovementDef[] = [shoulderFlexion, shoulderAbduction, kneeExtension, sideBend, sitToStand, elbowFlexion, hipFlexion];
+export const REGISTRY: readonly MovementDef[] = [shoulderFlexion, shoulderAbduction, kneeExtension, sideBend, sitToStand, elbowFlexion, hipFlexion, miniSquat];
 
 export * from "./types";

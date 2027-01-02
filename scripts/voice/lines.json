@@ -786,6 +786,24 @@
   "from": "const REST_FIRST_LINE"
  },
  {
+  "hash": "293sadxabbo",
+  "text": "Bend both knees and sit back a little, as if onto a high stool.",
+  "speak": "Bend both knees and sit back a little, as if onto a high stool.",
+  "from": "announce"
+ },
+ {
+  "hash": "2byb5h34ndn",
+  "text": "Bend your knees a little more, sitting back.",
+  "speak": "Bend your knees a little more, sitting back.",
+  "from": "coaching mini_squat"
+ },
+ {
+  "hash": "7u5b9ihpgi",
+  "text": "Bend your knees, chest up.",
+  "speak": "Bend your knees, chest up.",
+  "from": "coaching mini_squat"
+ },
+ {
   "hash": "1hvoz73aw59",
   "text": "Both Arms Bicep Curl, that's elbow flexion.",
   "speak": "Both Arms Bicep Curl, that's elbow flexion.",
@@ -904,6 +922,12 @@
   "text": "Bring your arm in front of you.",
   "speak": "Bring your arm in front of you.",
   "from": "log correction"
+ },
+ {
+  "hash": "1atdde4dbbr",
+  "text": "Chest up, and hold.",
+  "speak": "Chest up, and hold.",
+  "from": "coaching mini_squat"
  },
  {
   "hash": "ipxf9b5jld",
@@ -2496,6 +2520,12 @@
   "from": "const UPRIGHT_LINE"
  },
  {
+  "hash": "nit7qpsbdh",
+  "text": "Keep your chest up, and sit back rather than leaning forward.",
+  "speak": "Keep your chest up, and sit back rather than leaning forward.",
+  "from": "coaching mini_squat"
+ },
+ {
   "hash": "66yogwt25x",
   "text": "Keep your hips level — avoid tilting.",
   "speak": "Keep your hips level — avoid tilting.",
@@ -3070,6 +3100,18 @@
   "text": "Lower your leg slowly.",
   "speak": "Lower your leg slowly.",
   "from": "coaching knee_extension_left"
+ },
+ {
+  "hash": "2f7xog0pt3g",
+  "text": "Mini Squat, that's partial squat.",
+  "speak": "Mini Squat, that's partial squat.",
+  "from": "announce"
+ },
+ {
+  "hash": "1yttqw8huj7",
+  "text": "Mini Squat.",
+  "speak": "Mini Squat.",
+  "from": "announce"
  },
  {
   "hash": "1a6mkq8y47y",
@@ -4836,6 +4878,12 @@
   "from": "coaching elbow_flexion_left"
  },
  {
+  "hash": "sxxj9j4ppb",
+  "text": "Stand back up tall, slowly.",
+  "speak": "Stand back up tall, slowly.",
+  "from": "coaching mini_squat"
+ },
+ {
   "hash": "2d2oyk45qlb",
   "text": "Stand tall, and keep your body still as the knee lifts.",
   "speak": "Stand tall, and keep your body still as the knee lifts.",
@@ -4884,6 +4932,12 @@
   "from": "announce"
  },
  {
+  "hash": "2du6e0a30n5",
+  "text": "Stand tall, then bend your knees and sit back a little.",
+  "speak": "Stand tall, then bend your knees and sit back a little.",
+  "from": "coaching mini_squat"
+ },
+ {
   "hash": "1tje1dpmnhr",
   "text": "Stand tall. Hold.",
   "speak": "Stand tall. Hold.",
@@ -4912,6 +4966,12 @@
   "text": "Stand up if you can, or raise a hand to stay seated.",
   "speak": "Stand up if you can, or raise a hand to stay seated.",
   "from": "stand"
+ },
+ {
+  "hash": "jo2psz672h",
+  "text": "Stay down for the whole count.",
+  "speak": "Stay down for the whole count.",
+  "from": "coaching mini_squat"
  },
  {
   "hash": "14zbitfux1e",

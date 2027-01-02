@@ -18,6 +18,7 @@ import knee from "./library/seated-knee-extension.json";
 import stand from "./library/sit-to-stand.json";
 import bend from "./library/side-bend-right.json";
 import raise from "./library/knee-raise.json";
+import squat from "./library/mini-squat.json";
 
 const load = (j: unknown): Move => {
   const r = fromJSON(JSON.stringify(j));
@@ -52,6 +53,9 @@ export const FOLLOW: Record<Figure, Follow> = {
     lead: { joints: ["l.shoulderFlex", "l.shoulderAbd", "l.shoulderER", "l.elbowFlex"], share: (d, t) => d / Math.max(1, t * 0.5) } },
   // v0.162.0 (step E): the standing knee raise, the first figure made only in the lab. The number is the hip's flexion.
   raise: { move: load(raise), peak: 1, mode: "angle", joint: "r.hipFlex" },
+  // v0.174.0: the mini squat, made as a move (feet planted, hips down and back, arms forward). Its number is 0..1 of
+  // the way down to the target.
+  squat: { move: load(squat), peak: 1, mode: "progress" },
 };
 
 const ARM: (keyof SideAngles)[] = ["shoulderFlex", "shoulderAbd", "shoulderER", "elbowFlex"];

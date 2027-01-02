@@ -29,6 +29,7 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
 | Both Arms Bicep Curl | **no** | ✅ | ❌ | — | ❌ | ❌ | 🟢 | 🟢 | 🟡 |
 | Right Knee Raise | yes | ✅ | 🟢 | 🟢 | — | 🟢 | — | 🟢 | 🟡 |
 | Left Knee Raise | yes | ✅ | 🟢 | 🟢 | — | 🟢 | — | 🟢 | 🟡 |
+| Mini Squat | yes | 🟢 | ❌ | — | ❌ | 🟢 | ❌ | 🟢 | 🟡 |
 
 ## Why
 
@@ -114,3 +115,12 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
   - Resting caught —: it starts standing, the leg down
   - Reps graded 🟢, tests: run once per side
   - Camera can see it 🟡, live: side on, the far leg is hidden
+- **Mini Squat, both sides**
+  - Demonstrates 🟢, tests: new in v0.174.0: Leena's figure is the mini-squat move
+  - Turns to show ❌: a both-sides exercise: she stays side on
+  - Wrong side caught —: both sides move: there's no wrong side
+  - Both sides together ❌: side on, the far knee is behind the near one: one knee lagging isn't judged
+  - Head shake with corrections 🟢, tests: leaning far forward at the bottom: chest up, with the head shake
+  - Resting caught ❌: it starts standing; a patient already bent isn't asked to stand tall first
+  - Reps graded 🟢, tests: how far the knees bend, against the target
+  - Camera can see it 🟡, tests: side on; not yet seen live
