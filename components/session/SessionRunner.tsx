@@ -159,7 +159,7 @@ import { applyTuning } from "@/lib/coach/tuning";
 import { demoHeldByMovement } from "@/lib/coaching/demoHold";
 import { setFullBody } from "@/lib/positioning/positionCoach";
 import { cameraWords, fallbackGreeting, greetingOk, greetingPrompt, openingPoint } from "@/lib/coach/opening";
-import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog, resetVariety, setVoiceGender } from "@/lib/voice/voice";
+import { voice, primeAudio, mouthLevel, setVoiceRate, setNaturalVoice, setVoiceSession, preloadLines, setNaturalLog, resetVariety, setVoiceGender, setVoiceLibrary, loadVoiceLibrary } from "@/lib/voice/voice";
 import { allVariantLines } from "@/lib/voice/lineVariants";
 import type { VoiceStage } from "@/lib/voice/director";
 import { SessionLedger, NOTE_ASK } from "@/lib/coaching/sessionLedger";
@@ -1190,6 +1190,8 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   useEffect(() => { setVoiceRate(coach.voiceRate * (brief?.patient.communication ? rateFactor(brief.patient.communication) : 1)); }, [coach.voiceRate, brief]);
   // v0.20.0: the natural voice (Marin); /api/tts answers only for this session's id.
   useEffect(() => { setNaturalVoice(coach.naturalVoice); }, [coach.naturalVoice]);
+  // v0.173.0: the recorded voice (public/voice/), free; the natural or browser voice says what it hasn't recorded.
+  useEffect(() => { setVoiceLibrary(coach.recordedVoice); if (coach.recordedVoice) loadVoiceLibrary(); }, [coach.recordedVoice]);
   useEffect(() => { if (coach.celebrationSoundOn) preloadCelebrations(); }, [coach.celebrationSoundOn]);
   useEffect(() => () => stopCelebration(), []);
   useEffect(() => { setVoiceSession(prescriptionId ?? null); aiSessionId = prescriptionId ?? null; }, [prescriptionId]);

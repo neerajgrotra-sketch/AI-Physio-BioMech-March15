@@ -4222,3 +4222,23 @@ mismatched. She does not have to speak all the time as it can get annoying."
   A standing exercise asks a seated patient to stand first.
 - A skipped exercise tried again at the end was announced "Next, exercise 11 of 9"; now "Once more: …". Its retry line
   and the change of position are said together (the "turn to face the camera" was dropped, waited too long).
+
+## v0.173.0 — the recorded voice (free, no service)
+- The owner: "I don't want to add any credits, we will develop a low cost solution." Leena's lines are recorded once
+  with Kokoro (82M, Apache 2.0, voice `af_heart`), made on our own machine, and kept as small mp3s in public/voice/
+  (`<hash>.mp3`, `manifest.json`): no cost per session, no wait, the same voice on every device. Only Leena's (female)
+  voice is recorded; Shawn uses the browser voice.
+- lib/voice/library.ts (pure): `lineKey`, `keyHash`, `piecesOf`, `planLine`: a line plays whole if recorded, else from
+  recorded pieces (sentences, and the announcement's lead-in before the colon), else the whole line goes to the other
+  voice (natural if on, else the browser's): never half one voice, half the other. lib/voice/libraryEngine.ts plays the
+  clips; a countdown plays recorded beat words ("Hold", "3", "2", "1") on its seconds. Lines it couldn't say are logged
+  once each ("recorded voice: not recorded …"). Coach Lab `recordedVoice` (on).
+- The line list: `NODE_USE_ENV_PROXY=1 npx vite-node --config vitest.config.ts scripts/voice-lines.ts` writes
+  scripts/voice/lines.json (exported `…_LINE(S)` constants, the line builders, the exercise library's coaching strings,
+  the announcement and watch line in pieces for every exercise, place up to 15 and dose, the opener without a name, and
+  what the saved logs say was said, without AI lines, greetings or names). Then `scripts/make-voice.py --model DIR`
+  records the new ones (set-up in its header; about 14 min for all 1,137). `scripts/voice-coverage.ts` reports how much
+  of what the logs say was said the library covers (98% of 3,874 lines in 42 logs; the misses are AI lines and
+  greetings with a name). After changing wording: run both scripts and commit public/voice. library.test.ts fails if a
+  listed line has no file.
+- The recorded announcement takes about 8 s (the browser voice took 18-19.5 s in Test 005).

@@ -45,6 +45,8 @@ export type CoachSettings = {
   // Voice
   voiceRate: number;
   naturalVoice: boolean;
+  /** v0.173.0: the recorded voice (lib/voice/library.ts). */
+  recordedVoice: boolean;
   /** v0.164.0: claps and a flourish with Leena's celebration (lib/coach/celebrations.ts), and how loud (0-100). */
   celebrationSoundOn: boolean;
   celebrationVolume: number;
@@ -220,6 +222,7 @@ export const COACH_DEFAULTS: CoachSettings = {
   // 18-19.5 s). A clinic can still switch the natural voice on in the Coach Lab.
   voiceRate: 1.1,
   naturalVoice: false,
+  recordedVoice: true,
   celebrationSoundOn: true,
   celebrationVolume: 60,
   demoNarrationOn: true,
@@ -360,6 +363,8 @@ export const COACH_SETTING_DEFS: SettingDef[] = [
     help: "On the camera picture: a short bar at the height the elbow must reach, with a dot on the patient's elbow (labelled only when the hand circle is off)." },
   { key: "showAnglesLive", group: "On the camera", kind: "boolean", label: "Show the measured angles (for checking)",
     help: "For testing and validation only, not for patients: every angle the camera measures is drawn on the picture throughout the session, with its number: both shoulders and the elbow for arm exercises, both knees for knee exercises and sit to stand, the trunk's lean for side bends, and the number the repetitions are counted with. Hold a goniometer or inclinometer on the patient and compare. The elbow says 3D (the camera's depth estimate) or 2D (the flat picture)." },
+  { key: "recordedVoice", group: "Voice", kind: "boolean", label: "Recorded voice (free)",
+    help: "Leena's lines were recorded once with a free, natural-sounding voice and play from the app's own files: no cost per session, no wait, the same voice on every device. A line that wasn't recorded (a name, an unusual number) is said by the natural voice if it is on, otherwise by the device's built-in voice; a line is never half one voice, half the other. Only Leena's voice is recorded so far." },
   { key: "naturalVoice", group: "Voice", kind: "boolean", label: "Natural voice (Marin, paid)",
     help: "A natural human-sounding voice for everything the coach says, from OpenAI: each session costs money, and it needs credits on the account. Off (the default) uses the device's built-in voice, free. If the natural voice is slow or unavailable, the built-in voice says the line instead." },
   { key: "celebrationSoundOn", group: "Voice", kind: "boolean", label: "Celebration sounds",
