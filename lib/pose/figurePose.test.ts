@@ -101,3 +101,17 @@ describe("the figure follows its number", () => {
     }
   });
 });
+
+describe("v0.175.0: the elbow to knee figure", () => {
+  it("starts with the hands behind the head and ends knee to elbow, mirrored for the left", () => {
+    const at = (armDeg: number, side: "right" | "left") => figurePose({ movement: "cross", armDeg, targetDeg: 1, side, seated: false });
+    const rest = at(0, "right"), top = at(1, "right"), left = at(1, "left");
+    expect(rest.r?.shoulderAbd).toBeGreaterThan(100);          // hands up behind the head
+    expect(rest.r?.hipFlex ?? 0).toBeLessThan(5);                // standing
+    expect(top.r?.hipFlex).toBeGreaterThan(100);                 // the right knee up
+    expect(top.r?.hipER).toBeGreaterThan(0);                     // with the hip rotation
+    expect(top.trunk?.turn).toBeGreaterThan(30);                 // the trunk turned
+    expect(left.l?.hipFlex).toBeGreaterThan(100);
+    expect(left.trunk?.turn).toBeLessThan(-30);
+  });
+});

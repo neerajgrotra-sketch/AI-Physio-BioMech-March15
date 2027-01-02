@@ -4257,3 +4257,16 @@ mismatched. She does not have to speak all the time as it can get annoying."
   back, arms forward; figure `squat`, drawn from the skeleton like the knee raise). Once placed, bent knees that read
   "seated" are soft (`reach: "squat"`), and the people check doesn't judge by build during it. Template:
   supabase/migrations/20270108000000_mini_squat.sql (generated). Not yet seen live.
+
+## v0.175.0 — Standing Elbow to Knee (the full-body exercise for the investor demo)
+- The owner: "a full body exercise that shows the upper and lower body motion together ... including hip rotation".
+  `lib/exercises/movements/elbowToKnee.ts`: facing the camera, standing, hands behind the head; one knee up and across
+  to the opposite elbow, held 2 s, back to standing tall. Right, left and alternating (right first).
+- Measured as the knee-to-opposite-elbow gap in torso lengths (`rightKneeToLeftElbow`, `leftKneeToRightElbow`, in
+  extractMovementFeatures and smoothMovementFeatures), turned into a score 0 (standing tall, 2.2) to 100 (touching,
+  0.4) by `crossScore`; target 60 (rom_unit "normalised"). A hand dropped (the wrist below its elbow) reads far, so an
+  arm hanging by the side can't count, and `handsUp` false gets "Keep your hands behind your head, elbows out wide"
+  with the head shake. The other knee to the other elbow is the wrong side (`cross_knee`, `wrongCrossLine`).
+- Leena's figure is the move-lab move `elbow-to-knee.json` (hip rotation, trunk turn and curl), played from the hands
+  up (key 1) to knee and elbow together (key 2) (`FOLLOW.cross`, `from`). Template: 20270109000000_elbow_to_knee.sql
+  (generated). Not yet seen live.

@@ -60,6 +60,12 @@ export type MovementFeatures = {
   /** v0.162.0 (the knee raise): the hip's interior angle, shoulder-hip-knee on the same side, 180 standing straight. */
   rightHipAngleDeg?: number | null;
   leftHipAngleDeg?: number | null;
+  /** v0.175.0 (Standing Elbow to Knee): each knee to the opposite elbow, in torso lengths; about 2.3 standing with the
+   *  hands behind the head, under 0.5 touching. */
+  rightKneeToLeftElbow?: number | null;
+  leftKneeToRightElbow?: number | null;
+  /** v0.175.0: both wrists above their elbows (hands behind the head); null when not seen. */
+  handsUp?: boolean | null;
 
   torsoLeanDeg: number | null;
   shoulderTiltDeg: number | null;

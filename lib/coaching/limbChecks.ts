@@ -12,7 +12,7 @@ import { SHAKE_TAGS } from "@/lib/coach/nudge";
 
 /** How the other limb is read for "that's your other arm/leg": the other arm's height going forward or out to the
  *  side, the other knee's angle, or (a one-arm curl side on) the far hand curled up near the shoulder. */
-export type OppositeKind = "arm_forward" | "arm_side" | "knee" | "far_curl" | "knee_raise";
+export type OppositeKind = "arm_forward" | "arm_side" | "knee" | "far_curl" | "knee_raise" | "cross_knee";
 
 export type CoachChecks = {
   /** The other limb, on one-side and alternating exercises; null when it isn't judged. */
@@ -44,6 +44,7 @@ export function coachChecks(slug: string | null | undefined, side: string | null
     : mv === "knee_extension" ? "knee"
     : mv === "elbow_flexion" && oneSide ? "far_curl"
     : mv === "hip_flexion" && oneSide ? "knee_raise"
+    : mv === "elbow_to_knee" && oneSide ? "cross_knee"
     : null;
   return {
     opposite,
@@ -53,7 +54,7 @@ export function coachChecks(slug: string | null | undefined, side: string | null
     plane: must === "forward" ? "sideways" : mv === "standing_side_bend" ? "bend_arm" : null,
     straightArm: arm,
     // v0.174.0: the mini squat's chest up (leaning far forward at the bottom).
-    upright: arm || mv === "mini_squat",
+    upright: arm || mv === "mini_squat" || mv === "elbow_to_knee",
     sitBetween: mv === "sit_to_stand",
   };
 }

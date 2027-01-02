@@ -19,6 +19,7 @@ import stand from "./library/sit-to-stand.json";
 import bend from "./library/side-bend-right.json";
 import raise from "./library/knee-raise.json";
 import squat from "./library/mini-squat.json";
+import cross from "./library/elbow-to-knee.json";
 
 const load = (j: unknown): Move => {
   const r = fromJSON(JSON.stringify(j));
@@ -32,6 +33,8 @@ type Follow = {
   peak: number;
   /** "angle": the number is the joint's angle (`toAngle` converts it); "progress": the number is 0..1 of the way. */
   mode: "angle" | "progress";
+  /** "progress": the key it starts from (default the first); v0.175.0: the elbow to knee starts with the hands up. */
+  from?: number;
   joint?: string;
   toAngle?: (armDeg: number) => number;
   /** Joints that lead, going their own share of the way (`share`); the rest go the driven joint's share. The side
@@ -56,6 +59,8 @@ export const FOLLOW: Record<Figure, Follow> = {
   // v0.174.0: the mini squat, made as a move (feet planted, hips down and back, arms forward). Its number is 0..1 of
   // the way down to the target.
   squat: { move: load(squat), peak: 1, mode: "progress" },
+  // v0.175.0: the standing elbow to knee, from the hands behind the head (key 1) to the knee and elbow together (key 2).
+  cross: { move: load(cross), peak: 2, mode: "progress", from: 1 },
 };
 
 const ARM: (keyof SideAngles)[] = ["shoulderFlex", "shoulderAbd", "shoulderER", "elbowFlex"];
@@ -99,7 +104,8 @@ export function figurePose(i: FigureIn): Pose {
   let p: Pose;
   if (f.mode === "progress") {
     const t = Math.max(0, Math.min(1, i.armDeg));
-    p = poseAt(m, t * m.keys[f.peak].at, false);
+    const a = m.keys[f.from ?? 0].at;
+    p = poseAt(m, a + t * (m.keys[f.peak].at - a), false);
   } else {
     const v = (f.toAngle ?? ((d: number) => d))(i.armDeg);
     const v0 = getAngle(rest, f.joint!), v1 = getAngle(peak, f.joint!);

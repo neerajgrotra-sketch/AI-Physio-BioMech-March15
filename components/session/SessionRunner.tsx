@@ -41,6 +41,7 @@ import { SessionFlow } from "@/lib/conductor/flow";
 import { DemoNarrator } from "@/lib/coaching/demoNarrator";
 import { PresenceTracker, seenInFrame } from "@/lib/session/presence";
 import { movementOf, ruleFor, reachOf, sideOf } from "@/lib/exercises/rulebook";
+import { crossScore } from "@/lib/exercises/movements/elbowToKnee";
 import { ScanPlan, planFor, reachChecksFor, scanGroupOf, scanKeyOf, type ReachPlan, type ScanGroup } from "@/lib/session/scanPlan";
 import { SetupWatch, readBody, recheckLines, type Change } from "@/lib/session/setupWatch";
 import { MemoryRecorder, briefFromMemory, fallbackRefs, knownScene, memoryLines, roomFrom, stationKey, type SetupMemory } from "@/lib/setup/setupMemory";
@@ -2421,7 +2422,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           // v0.173.0 (Test 006: standing, then seated side on in the same position; the build learned standing read 0.15-0.18
           // different seated, "not built like the patient", and Left Leg Straighten held its reps 52 s asking "raise a hand",
           // then was skipped): a new set-up (sitting down, standing up) is a new position for the build too.
-          inferenceLoop.setPostureMoves(["sit_to_stand", "mini_squat"].includes(movementOf(nextItem.prescription.id) ?? ""));
+          inferenceLoop.setPostureMoves(["sit_to_stand", "mini_squat", "elbow_to_knee"].includes(movementOf(nextItem.prescription.id) ?? ""));
           if (!placeKeptRef.current && !changesPosition(prevStation, nextStation)) {
             inferenceLoop.newPosition();
             writeDebugLog("info", "PEOPLE", "new set-up in the same position: the patient's build is learned again");
@@ -4629,7 +4630,9 @@ The app does not record pain or symptoms: never state that pain was or was not r
           wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
           // v0.135.0: the body leaning or the shoulders tilted in an arm raise (lib/interpreter/upright.ts).
           // v0.174.0: the mini squat leaning far forward (side on, the torso's lean past the exercise's limit).
-          notUpright: movementOf(ghostSlugRef.current) === "mini_squat" ? (feats?.torsoLeanDeg == null ? null : feats.torsoLeanDeg > (p?.qualityLimits?.maxTorsoLeanDeg ?? 45))
+          // v0.175.0: Elbow to Knee with a hand dropped from behind the head.
+          notUpright: movementOf(ghostSlugRef.current) === "elbow_to_knee" ? (feats?.handsUp == null ? null : !feats.handsUp)
+            : movementOf(ghostSlugRef.current) === "mini_squat" ? (feats?.torsoLeanDeg == null ? null : feats.torsoLeanDeg > (p?.qualityLimits?.maxTorsoLeanDeg ?? 45))
             : (flexion || abduction) && feats ? (() => { const u = uprightOk(feats, formOf(sessionQueue.getActivePrescription())); return u === null ? null : !u; })() : null,
           side: p?.side === "both" ? "both" : sd,
           // v0.122.0 (rulebook R2): the exercise's rule says the coach's movement.
@@ -4639,6 +4642,8 @@ The app does not record pain or symptoms: never state that pain was or was not r
             // v0.168.0 (Test 004: the wrong leg lifted side on, nothing said): the far leg up alone (FarLegWatch), 1 or 0.
             : checks.opposite === "knee" ? farLegRef.current.push(snapNow, feats?.[sd === "left" ? "kneeAngleLeft" : "kneeAngleRight"] ?? null, feats?.[sd === "left" ? "kneeAngleRight" : "kneeAngleLeft"] ?? null)
             // v0.167.3 (Test 003: the left arm curled three times and nothing was said): a one-arm curl's other elbow.
+            // v0.175.0: Elbow to Knee, the other knee to the other elbow (the other side's score).
+            : checks.opposite === "cross_knee" ? crossScore(feats?.[sd === "left" ? "rightKneeToLeftElbow" : "leftKneeToRightElbow"])
             : checks.opposite === "knee_raise" ? kneeRaiseRef.current.push(snapNow, hipFlex(feats?.[sd === "left" ? "leftHipAngleDeg" : "rightHipAngleDeg"]), hipFlex(feats?.[sd === "left" ? "rightHipAngleDeg" : "leftHipAngleDeg"]))
             : checks.opposite === "far_curl" ? farCurlHeld(farArmRef.current, snapNow, ghostActiveMetricRef.current, p?.startThreshold ?? 40, farElbowFlexion(feats, sd))
             : null,

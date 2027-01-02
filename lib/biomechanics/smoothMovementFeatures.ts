@@ -94,6 +94,11 @@ export function smoothMovementFeatures(history: MovementFeatures[]): MovementFea
     leftElbowAngleDeg: average(history.map((item) => item.leftElbowAngleDeg)),
     rightHipAngleDeg: average(history.map((item) => item.rightHipAngleDeg ?? null)),
     leftHipAngleDeg: average(history.map((item) => item.leftHipAngleDeg ?? null)),
+    // v0.175.0 (Standing Elbow to Knee).
+    rightKneeToLeftElbow: average(history.map((item) => item.rightKneeToLeftElbow ?? null)),
+    leftKneeToRightElbow: average(history.map((item) => item.leftKneeToRightElbow ?? null)),
+    handsUp: (() => { const v = history.map((item) => item.handsUp).filter((x): x is boolean => typeof x === "boolean");
+      return v.length ? v.filter(Boolean).length * 2 >= v.length : null; })(),
 
     torsoLeanDeg: average(history.map((item) => item.torsoLeanDeg)),
     shoulderTiltDeg: average(history.map((item) => item.shoulderTiltDeg)),
