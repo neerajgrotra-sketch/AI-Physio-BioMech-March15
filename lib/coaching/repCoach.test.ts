@@ -390,3 +390,18 @@ describe("v0.174.0: the mini squat's chest up", () => {
     expect(said.map((s) => s[1])).toContain("Keep your chest up, and sit back rather than leaning forward.");
   });
 });
+
+describe("v0.175.0: Elbow to Knee", () => {
+  it("the other knee coming up to the other elbow is called out by name", () => {
+    const c = new RepCoach();
+    const f = (opp: number) => ({ phase: "ready", metric: 3, oppositeMetric: opp, movement: "cross" as const, side: "right" as const, target: 60, startThreshold: 27, elbowBent: null, wrongPlane: null });
+    const said = run(c, [...repeat(f(3), 30), ...repeat(f(70), 40)]);
+    expect(said.map((s) => s[1])).toContain("That's your left knee. Lower it, and bring your right knee up to your left elbow.");
+  });
+  it("a hand dropped from behind the head: hands behind the head, said with the movement's own words", () => {
+    const c = new RepCoach();
+    const said = run(c, [...repeat({ phase: "lifting", metric: 30 }, 5), ...repeat({ phase: "holding", metric: 70, notUpright: true }, 40)]
+      .map((x) => ({ ...x, movement: "cross" as const, side: "right" as const, target: 60, elbowBent: null, wrongPlane: null })));
+    expect(said.map((s) => s[1])).toContain("Keep your hands behind your head, elbows out wide.");
+  });
+});

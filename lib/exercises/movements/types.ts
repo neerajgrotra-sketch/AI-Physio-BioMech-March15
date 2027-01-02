@@ -9,7 +9,7 @@ import type { ExercisePrescription, MetricSource } from "@/lib/types/exercise";
 import type { MovementFeatures } from "@/lib/types/movement";
 import type { Figure, MovementGuide } from "./guide";
 
-export type Movement = "shoulder_flexion" | "shoulder_abduction" | "knee_extension" | "standing_side_bend" | "sit_to_stand" | "elbow_flexion" | "hip_flexion" | "mini_squat";
+export type Movement = "shoulder_flexion" | "shoulder_abduction" | "knee_extension" | "standing_side_bend" | "sit_to_stand" | "elbow_flexion" | "hip_flexion" | "mini_squat" | "elbow_to_knee";
 export type Side = "right" | "left" | "both";
 export type MissReason =
   | "failed_height" | "failed_hold" | "failed_form" | "failed_straight_arm"

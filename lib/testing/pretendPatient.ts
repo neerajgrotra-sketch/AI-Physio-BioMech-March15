@@ -11,10 +11,12 @@
 // ============================================================
 
 import { buildPrescription } from "@/lib/sessions/buildSessionPrescription";
-import { curlBoth, curlSide, kneeRaiseSide, squatSide, frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody, type Px } from "@/lib/testing/poses";
+import { crossFront, curlBoth, curlSide, kneeRaiseSide, squatSide, frameFromPixels, flexionFront, flexionSide, seatedSide, sideBendFront, standingFront, standingSide, type PixelBody, type Px } from "@/lib/testing/poses";
 import { hold, ramp, replay, timeline } from "@/lib/testing/replay";
 import { ruleFor, sideOf as slugSide } from "@/lib/exercises/rulebook";
 import type { Movement } from "@/lib/exercises/movements/types";
+import { crossScore } from "@/lib/exercises/movements/elbowToKnee";
+import { extractMovementFeatures } from "@/lib/biomechanics/extractMovementFeatures";
 import type { ExercisePrescription } from "@/lib/types/exercise";
 import type { PoseFrame } from "@/lib/types/pose";
 
@@ -41,6 +43,15 @@ const sideOf = (slug: string): "right" | "left" | "both" => (slug.endsWith("_rig
 const lerp = (a: Px, b: Px, u: number): Px => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
 const blend = (a: PixelBody, b: PixelBody, u: number): PixelBody =>
   Object.fromEntries(Object.keys(a).map((k) => [k, lerp(a[k as keyof PixelBody]!, b[k as keyof PixelBody] ?? a[k as keyof PixelBody]!, u)])) as PixelBody;
+
+/** The elbow-to-knee body whose score reads `v` (found by halving the gap: the score rises with the way up). */
+function crossAt(v: number, side: "right" | "left"): PixelBody {
+  const read = (u: number) => { const f = extractMovementFeatures(frameFromPixels(crossFront(u, side), 1280, 720, {}));
+    return crossScore(side === "right" ? f.rightKneeToLeftElbow : f.leftKneeToRightElbow) ?? 0; };
+  let lo = 0, hi = 1.1;
+  for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (read(m) < v) lo = m; else hi = m; }
+  return crossFront((lo + hi) / 2, side);
+}
 
 export const PRETEND: Record<Movement, Pretend> = {
   shoulder_flexion: {
@@ -78,6 +89,12 @@ export const PRETEND: Record<Movement, Pretend> = {
     rest: 3, peak: 90, low: 55,
     body: (s, v) => kneeRaiseSide(v, sideOf(s) === "left" ? "left" : "right"),
     other: (s, v) => kneeRaiseSide(v, sideOf(s) === "left" ? "right" : "left"),
+  },
+  elbow_to_knee: {
+    // The score is about 107 x the way up (crossFront); the alternating one starts on the right and switches each rep.
+    rest: 3, peak: 85, low: 38,
+    body: (s, v, rep) => crossAt(v, s.endsWith("_left") || (s.endsWith("alternating") && rep % 2 === 1) ? "left" : "right"),
+    other: (s, v) => crossAt(v, s.endsWith("_left") ? "right" : "left"),
   },
   mini_squat: {
     rest: 3, peak: 55, low: 35,

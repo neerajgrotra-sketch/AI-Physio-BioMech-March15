@@ -376,6 +376,15 @@ export function extractMovementFeatures(frame: PoseFrame): MovementFeatures {
   const rightHipAngleDeg = rSh && rHip && rKn ? angleDeg(rSh, rHip, rKn) : null;
   const leftHipAngleDeg = lSh && lHip && lKn ? angleDeg(lSh, lHip, lKn) : null;
   const kneeAngleRight = rHip && rKn && rAn ? angleDeg(rHip, rKn, rAn) : null;
+  // v0.175.0 (Standing Elbow to Knee): each knee to the opposite elbow, in torso lengths (shoulders' middle to hips').
+  const crossLen = shoulderMid && hipMid ? Math.hypot(shoulderMid.x - hipMid.x, shoulderMid.y - hipMid.y) : 0;
+  // The hand must stay up by the head (the wrist above its elbow): an arm hanging down doesn't count, reading far.
+  const up = (w: P | null, e: P | null) => (w && e ? w.y < e.y : null);
+  const cross = (k: P | null, e: P | null, w: P | null) => (k && e && crossLen > 0.02
+    ? (up(w, e) === false ? 3 : round3(Math.hypot(k.x - e.x, k.y - e.y) / crossLen)) : null);
+  const rightKneeToLeftElbow = cross(rKn, lEl, lWr);
+  const leftKneeToRightElbow = cross(lKn, rEl, rWr);
+  const handsUp = up(rWr, rEl) === null || up(lWr, lEl) === null ? null : !!(up(rWr, rEl) && up(lWr, lEl));
 
   const ratio = (hip: P | null, knee: P | null, ankle: P | null): number | null => {
     if (!hip || !knee || !ankle) return null;
@@ -430,6 +439,9 @@ export function extractMovementFeatures(frame: PoseFrame): MovementFeatures {
     rightElbowAngleDeg,
     leftElbowAngleDeg,
     rightHipAngleDeg,
+    rightKneeToLeftElbow,
+    leftKneeToRightElbow,
+    handsUp,
     leftHipAngleDeg,
     torsoLeanDeg,
     shoulderTiltDeg,

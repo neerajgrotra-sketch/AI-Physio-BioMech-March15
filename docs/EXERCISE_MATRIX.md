@@ -30,6 +30,9 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
 | Right Knee Raise | yes | ✅ | 🟢 | 🟢 | — | 🟢 | — | 🟢 | 🟡 |
 | Left Knee Raise | yes | ✅ | 🟢 | 🟢 | — | 🟢 | — | 🟢 | 🟡 |
 | Mini Squat | yes | 🟢 | ❌ | — | ❌ | 🟢 | ❌ | 🟢 | 🟡 |
+| Right Knee to Elbow | yes | 🟢 | ❌ | 🟢 | — | 🟢 | ❌ | 🟢 | 🟡 |
+| Left Knee to Elbow | yes | 🟢 | ❌ | 🟢 | — | 🟢 | ❌ | 🟢 | 🟡 |
+| Elbow to Knee Right and Left | yes | 🟢 | ❌ | 🟢 | — | 🟢 | ❌ | 🟢 | 🟡 |
 
 ## Why
 
@@ -124,3 +127,21 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
   - Resting caught ❌: it starts standing; a patient already bent isn't asked to stand tall first
   - Reps graded 🟢, tests: how far the knees bend, against the target
   - Camera can see it 🟡, tests: side on; not yet seen live
+- **Elbow to Knee, one side**
+  - Demonstrates 🟢, tests: new in v0.175.0: the elbow-to-knee move
+  - Turns to show ❌: she faces the patient throughout (it reads best from the front) and doesn't walk round
+  - Wrong side caught 🟢, tests: the other knee coming up to the other elbow
+  - Both sides together —: one side: there's no second side to keep together
+  - Head shake with corrections 🟢, tests: hands dropped from behind the head
+  - Resting caught ❌: it starts standing; not checked before the first rep
+  - Reps graded 🟢, tests: how close the knee comes, against the target
+  - Camera can see it 🟡, tests: facing; not yet seen live
+- **Elbow to Knee, alternating**
+  - Demonstrates 🟢, tests: new in v0.175.0: the elbow-to-knee move
+  - Turns to show ❌: she faces the patient throughout (it reads best from the front) and doesn't walk round
+  - Wrong side caught 🟢, tests: the side in turn
+  - Both sides together —: one side: there's no second side to keep together
+  - Head shake with corrections 🟢, tests: hands dropped from behind the head
+  - Resting caught ❌: it starts standing; not checked before the first rep
+  - Reps graded 🟢, tests: judged only, the side in turn keeps its own target
+  - Camera can see it 🟡, tests: facing; not yet seen live

@@ -202,6 +202,29 @@ export function squatSide(deg: number): PixelBody {
   });
 }
 
+/** v0.175.0: Standing Elbow to Knee, facing the camera, hands behind the head: `u` 0 standing tall .. 1 the `side`
+ *  knee up and across to the opposite elbow (the patient's right is image-left). */
+export function crossFront(u: number, side: "right" | "left" = "right", cx = 640): PixelBody {
+  const t = Math.max(0, Math.min(1.1, u));
+  const m = side === "right" ? 1 : -1; // the lifting knee's side: right is image-left (-x), crossing towards +x
+  const L = (a: Px, b: Px): Px => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  const b = standingFront({ cx });
+  const kneeK = side === "right" ? "right_knee" : "left_knee", ankK = side === "right" ? "right_ankle" : "left_ankle";
+  const elK = side === "right" ? "left_elbow" : "right_elbow", shK = side === "right" ? "left_shoulder" : "right_shoulder";
+  const knee = L(b[kneeK]!, { x: cx + m * 10, y: 420 });
+  const el = L({ x: cx + m * 130, y: 170 }, { x: cx + m * 20, y: 380 });
+  const sh = L(b[shK]!, { x: cx + m * 55, y: 250 });
+  const nose = L(b.nose!, { x: cx + m * 20, y: 200 });
+  return {
+    ...b, nose,
+    right_elbow: side === "right" ? b.right_elbow && { x: cx - 130, y: 170 } : el,
+    left_elbow: side === "right" ? el : { x: cx + 130, y: 170 },
+    right_wrist: { x: (side === "right" ? cx : nose.x) - 25, y: (side === "right" ? 140 : nose.y - 10) },
+    left_wrist: { x: (side === "right" ? nose.x : cx) + 25, y: (side === "right" ? nose.y - 10 : 140) },
+    [shK]: sh, [kneeK]: knee, [ankK]: { x: knee.x - m * 5, y: knee.y + 125 },
+  } as PixelBody;
+}
+
 /**
  * Scales a body about its own centre and moves that centre to (cx, cy) px.
  * Lets a test put the same pose near, far, or off to one side.

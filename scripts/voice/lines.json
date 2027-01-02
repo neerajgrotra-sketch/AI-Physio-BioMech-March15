@@ -672,6 +672,12 @@
   "from": "log guide"
  },
  {
+  "hash": "11kv1kr9qyl",
+  "text": "And stand tall, slowly.",
+  "speak": "And stand tall, slowly.",
+  "from": "coaching elbow_to_knee_right"
+ },
+ {
   "hash": "1yxjk1pdi8d",
   "text": "And the next one.",
   "speak": "And the next one.",
@@ -922,6 +928,12 @@
   "text": "Bring your arm in front of you.",
   "speak": "Bring your arm in front of you.",
   "from": "log correction"
+ },
+ {
+  "hash": "bttu1uxbsl",
+  "text": "Bring your knee and elbow a little closer together.",
+  "speak": "Bring your knee and elbow a little closer together.",
+  "from": "coaching elbow_to_knee_right"
  },
  {
   "hash": "1atdde4dbbr",
@@ -1191,6 +1203,18 @@
   "hash": "32peltzjwq",
   "text": "Elbow by your side, curl your hand to your shoulder.",
   "speak": "Elbow by your side, curl your hand to your shoulder.",
+  "from": "announce"
+ },
+ {
+  "hash": "19gqqcwvntk",
+  "text": "Elbow to Knee Right and Left, that's knee drive.",
+  "speak": "Elbow to Knee Right and Left, that's knee drive.",
+  "from": "announce"
+ },
+ {
+  "hash": "47pulwuxuk",
+  "text": "Elbow to Knee Right and Left.",
+  "speak": "Elbow to Knee Right and Left.",
   "from": "announce"
  },
  {
@@ -1722,6 +1746,42 @@
   "from": "log rep"
  },
  {
+  "hash": "18bvyvbra8f",
+  "text": "Hands behind your head, knee to the other elbow, in turn.",
+  "speak": "Hands behind your head, knee to the other elbow, in turn.",
+  "from": "announce"
+ },
+ {
+  "hash": "1w82gcfjhak",
+  "text": "Hands behind your head, left knee to right elbow.",
+  "speak": "Hands behind your head, left knee to right elbow.",
+  "from": "announce"
+ },
+ {
+  "hash": "xbrx3d3lvn",
+  "text": "Hands behind your head, right knee to left elbow.",
+  "speak": "Hands behind your head, right knee to left elbow.",
+  "from": "announce"
+ },
+ {
+  "hash": "26bgggvor0",
+  "text": "Hands behind your head. Bring your left knee to your right elbow.",
+  "speak": "Hands behind your head. Bring your left knee to your right elbow.",
+  "from": "coaching elbow_to_knee_left"
+ },
+ {
+  "hash": "1q2y4buw1yk",
+  "text": "Hands behind your head. Bring your right knee to your left elbow.",
+  "speak": "Hands behind your head. Bring your right knee to your left elbow.",
+  "from": "coaching elbow_to_knee_right"
+ },
+ {
+  "hash": "d3urvtghwo",
+  "text": "Hands behind your head. We'll bring each knee up to the opposite elbow, right knee first.",
+  "speak": "Hands behind your head. We'll bring each knee up to the opposite elbow, right knee first.",
+  "from": "coaching elbow_to_knee_alternating"
+ },
+ {
   "hash": "er5qskslyc",
   "text": "Here's our exercise:",
   "speak": "Here's our exercise:",
@@ -1932,10 +1992,22 @@
   "from": "coaching shoulder_flexion_bilateral"
  },
  {
+  "hash": "607erwj0w8",
+  "text": "Hold your knee and elbow together for the whole count.",
+  "speak": "Hold your knee and elbow together for the whole count.",
+  "from": "coaching elbow_to_knee_right"
+ },
+ {
   "hash": "ruq2bhf6xu",
   "text": "Hold your knee up for the whole count.",
   "speak": "Hold your knee up for the whole count.",
   "from": "coaching hip_flexion_right"
+ },
+ {
+  "hash": "fd0is2o50x",
+  "text": "Hold, nice and steady.",
+  "speak": "Hold, nice and steady.",
+  "from": "coaching elbow_to_knee_right"
  },
  {
   "hash": "1y41gg58fyu",
@@ -2586,6 +2658,12 @@
   "from": "coaching shoulder_abduction_right"
  },
  {
+  "hash": "7071gv24tj",
+  "text": "Knee up, elbow across.",
+  "speak": "Knee up, elbow across.",
+  "from": "coaching elbow_to_knee_right"
+ },
+ {
   "hash": "19r3jpf46cg",
   "text": "Last one, exercise 10 of 10:",
   "speak": "Last one, exercise 10 of 10:",
@@ -2769,6 +2847,18 @@
   "hash": "2c0of1q7nqx",
   "text": "Left Knee Raise.",
   "speak": "Left Knee Raise.",
+  "from": "announce"
+ },
+ {
+  "hash": "1adjuoffcnh",
+  "text": "Left Knee to Elbow, that's knee drive.",
+  "speak": "Left Knee to Elbow, that's knee drive.",
+  "from": "announce"
+ },
+ {
+  "hash": "1tjnlvaewy9",
+  "text": "Left Knee to Elbow.",
+  "speak": "Left Knee to Elbow.",
   "from": "announce"
  },
  {
@@ -4590,6 +4680,18 @@
   "from": "announce"
  },
  {
+  "hash": "3mebh3smcs",
+  "text": "Right Knee to Elbow, that's knee drive.",
+  "speak": "Right Knee to Elbow, that's knee drive.",
+  "from": "announce"
+ },
+ {
+  "hash": "230434bs1e5",
+  "text": "Right Knee to Elbow.",
+  "speak": "Right Knee to Elbow.",
+  "from": "announce"
+ },
+ {
   "hash": "1c6anrs9xwy",
   "text": "Right Leg Straighten, that's knee extension.",
   "speak": "Right Leg Straighten, that's knee extension.",
@@ -4882,6 +4984,12 @@
   "text": "Stand back up tall, slowly.",
   "speak": "Stand back up tall, slowly.",
   "from": "coaching mini_squat"
+ },
+ {
+  "hash": "vvshc46vbz",
+  "text": "Stand tall on your other leg, and keep steady.",
+  "speak": "Stand tall on your other leg, and keep steady.",
+  "from": "coaching elbow_to_knee_right"
  },
  {
   "hash": "2d2oyk45qlb",

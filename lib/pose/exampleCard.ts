@@ -177,7 +177,7 @@ export function drawExampleCard(p: ExampleCardParams): void {
   const gesturing = !!(p.wave || p.cheer || p.gesture || p.point !== undefined || p.headShake || p.chairIn !== undefined);
   // v0.162.0: the knee raise has no hand-drawn figure, so it is always drawn from its move.
   // v0.174.0: so is the mini squat (both legs move).
-  const raiseMove = p.movement === "raise" || p.movement === "squat";
+  const raiseMove = p.movement === "raise" || p.movement === "squat" || p.movement === "cross";
   const skel = p.pose ? pointsOf(p.pose) : p.fromMoves || raiseMove
     ? pointsOf(gesturing ? gesturePose({ seated, wave: p.wave, waveArm: p.waveArm, point: p.point, headShake: p.headShake, cheer: p.cheer, gesture: p.gesture })
       : figurePose({ movement: p.movement ?? "forward", armDeg, armDegLeft: p.armDegLeft, targetDeg, side, seated }))

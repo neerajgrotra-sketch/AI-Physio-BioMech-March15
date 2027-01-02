@@ -57,6 +57,10 @@ export type MetricSource =
   | "leftHipFlexionDeg"
   // Knee flexion (mini squat): 180 - the knee's interior angle, both knees averaged, 0 standing straight
   | "kneeFlexionDeg"
+  // Standing Elbow to Knee: how close a knee comes to the opposite elbow, 0 standing with hands behind the head, 100
+  // about touching (right: the right knee to the left elbow)
+  | "rightCrossScore"
+  | "leftCrossScore"
   | "bilateralElbowFlexionDeg"
   // Posture
   | "torsoLeanDeg"
