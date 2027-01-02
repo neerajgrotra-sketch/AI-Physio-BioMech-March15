@@ -143,6 +143,10 @@ export class PersonLock {
    *  seated side-on, the 3D shoulders and hips narrower, and the reps paused all exercise, 80 s): a change of position.
    *  The build is forgotten and learned again from the new position once the patient is placed there (not while
    *  they turn or sit down); meanwhile a return is taken as without 3D. The lock itself (where the patient is) stays. */
+  /** v0.173.1: the exercise changes the patient's posture (sit to stand): the build is not used to judge anyone. */
+  private postureMoves = false;
+  setPostureMoves(on: boolean) { this.postureMoves = on; }
+
   newPosition() {
     this.sig.clear(); this.check = null; this.stranger = null;
     if (this.ask?.why === "stranger") this.ask = null;
@@ -310,6 +314,9 @@ export class PersonLock {
     k.sig.add(s);
     const r = compare(this.sig, k.sig);
     this.lastDiff = r.diff;
+    // v0.173.1 (Test 007, Sit to Stand: the build learned seated read 0.17-0.26 different standing up, "not built like
+    // the patient", three times in four reps): in an exercise that changes posture the build can't tell anyone apart.
+    if (this.postureMoves) return "unknown";
     if (r.verdict !== "unknown") return r.verdict;
     if (this.sig.count < LEARN_MIN || t - k.since >= CHECK_MAX_MS || k.sig.count >= CHECK_MIN) return "unknown";
     return "wait";

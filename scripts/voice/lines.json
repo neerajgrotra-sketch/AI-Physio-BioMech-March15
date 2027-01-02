@@ -744,6 +744,12 @@
   "from": "log reach"
  },
  {
+  "hash": "212ceizmtjz",
+  "text": "Arms straight, and lift them forward.",
+  "speak": "Arms straight, and lift them forward.",
+  "from": "log guide"
+ },
+ {
   "hash": "fafe9py29h",
   "text": "Before we finish, let's give Both Arms Raise one more go. Nice and steady.",
   "speak": "Before we finish, let's give Both Arms Raise one more go. Nice and steady.",
@@ -4686,6 +4692,12 @@
   "from": "coaching sit_to_stand"
  },
  {
+  "hash": "8ijhzti50i",
+  "text": "Sit down on the chair before we start.",
+  "speak": "Sit down on the chair before we start.",
+  "from": "log position"
+ },
+ {
   "hash": "175nu9i8zfx",
   "text": "Sit to Stand.",
   "speak": "Sit to Stand.",
@@ -4960,6 +4972,12 @@
   "text": "Still out to the side. Reach straight towards the screen, as if pointing at me.",
   "speak": "Still out to the side. Reach straight towards the screen, as if pointing at me.",
   "from": "repCoach"
+ },
+ {
+  "hash": "1923lhyj8ru",
+  "text": "Straighten both knees, slowly.",
+  "speak": "Straighten both knees, slowly.",
+  "from": "log guide"
  },
  {
   "hash": "1d120vzea9s",
