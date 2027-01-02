@@ -436,3 +436,26 @@ describe("v0.159.0: the whole body, by what the exercise uses", () => {
     expect(bodyParts159(null).map((b) => b.label)).toContain("Feet");
   });
 });
+
+describe("v0.173.0 (Test 006): facing at a front station, standing up first", () => {
+  it("an either exercise at a station named front is done facing the camera; side on is not placed", async () => {
+    const { planSetup } = await import("./positionCoach");
+    // As in the session: the physio left the camera to the patient (either way).
+    const both = { ...setupOf("shoulder_flexion_bilateral"), view: "either" as const };
+    expect(planSetup(both, [both], "front#2").view).toBe("front");
+    expect(planSetup(both, [both], "front").view).toBe("front");
+    expect(planSetup(both, [both], "side:left").view).toBe("either");
+    expect(planSetup(both, [both]).view).toBe("either");
+    const side = place(seatedSide(90), 0.7, 560, 430);
+    const a = assessPosition(at(side), planSetup(both, [both], "front#2"), { mirrored: true });
+    expect(a.ok).toBe(false);
+    expect(FACING_ISSUES.has(a.issue?.id ?? "")).toBe(true);
+  });
+
+  it("a standing exercise asks a seated patient to stand before any framing fix", () => {
+    const knee = { ...setupOf("hip_flexion_left"), posture: "standing" as const, side: "center" as const };
+    // Seated side on, the feet cut off at the bottom: stand up first, not "tilt the camera down".
+    const a = assessPosition(at(place(seatedSide(90), 0.95, 560, 520)), knee, { mirrored: true });
+    expect(a.issue?.id).toBe("stand_up");
+  });
+});

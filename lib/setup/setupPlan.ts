@@ -203,7 +203,7 @@ export function stationsOf(ps: ExercisePrescription[]): Array<{ id: string; setu
   return order.map((id) => {
     const list = by.get(id)!;
     const setups = list.map(positionSetupFor);
-    return { id, setup: planSetup(setups[0], setups), exercises: list.map((p) => p.name ?? p.id ?? "") };
+    return { id, setup: planSetup(setups[0], setups, id), exercises: list.map((p) => p.name ?? p.id ?? "") };
   });
 }
 

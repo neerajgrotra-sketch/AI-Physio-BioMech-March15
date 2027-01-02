@@ -4209,3 +4209,16 @@ mismatched. She does not have to speak all the time as it can get annoying."
   `naturalVoice`) is off by default; the browser's own voice speaks, at 1.1 (0.95 made Test 005's announcements
   18-19.5 s). A clinic can still switch it on in the Coach Lab, now labelled "paid". Next: a pre-recorded line library
   made once with a free open-source voice, played first, the browser voice as the fallback.
+
+## v0.172.2 — Test 006 fixes: facing at the last position, the build when sitting down, stand up first, retries
+- Both Arms Raise (the physio left the camera either way) was the only exercise at station front#2. The plan said
+  "please turn to face the camera", but an "either" exercise took side on as placed (1.5 s), and the raise was measured
+  side on (the far arm hidden: "lift both arms together", "posture") until the session was given up. A station named
+  front ("front", "front#2") is now done facing the camera (`planSetup`'s `station`).
+- Standing, then seated side on in the same position: the build learned standing read 0.15-0.18 different seated, "not
+  built like the patient", and Left Leg Straighten held its reps 52 s ("raise a hand"), then was skipped as "light". A new
+  set-up in the same position (sitting down, standing up) now learns the build again (`inferenceLoop.newPosition`).
+- Left Knee Raise after a seated curl: 20 s of "tilt the camera down, so I can see your feet" before "Please stand up".
+  A standing exercise asks a seated patient to stand first.
+- A skipped exercise tried again at the end was announced "Next, exercise 11 of 9"; now "Once more: …". Its retry line
+  and the change of position are said together (the "turn to face the camera" was dropped, waited too long).

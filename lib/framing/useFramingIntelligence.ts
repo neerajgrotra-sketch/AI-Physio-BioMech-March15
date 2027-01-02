@@ -298,7 +298,7 @@ export function useFramingIntelligence(patientProfile: PatientProfile, debugLogg
   // patient was checked with the half figure).
   const setupOf = useCallback((prescription: ExercisePrescription) => {
     // v0.54.0: only the set-ups of the exercises done in this position (the session plan's station).
-    let setup = planSetup(positionSetupFor(prescription), planRef.current.get(prescription.station ?? "") ?? []);
+    let setup = planSetup(positionSetupFor(prescription), planRef.current.get(prescription.station ?? "") ?? [], prescription.station);
     if (prescription.station) setup = { ...setup, station: prescription.station };
     const isArm = /ArmElevationDeg|ShoulderAbductionDeg|sideBend(Left|Right)Deg/.test(prescription.target?.metric ?? "");
     const invite = isArm ? standRef.current : null;

@@ -66,6 +66,9 @@ export type Announce = {
   /** v0.142.0 (the owner's decision): the proper name is said only the first time the patient does this exercise
    *  (no earlier session with it). Unknown: said. */
   firstTime?: boolean;
+  /** v0.173.0 (Test 006: "Next, exercise 11 of 9" for a skipped exercise tried again at the end): a retry says "Once
+   *  more", not a place past the session's end. */
+  retry?: boolean;
 };
 
 /** The proper name, or null for an exercise the rule doesn't know. */
@@ -84,7 +87,7 @@ export function announceLine(a: Announce): string {
   // exercise is alternating whatever side the prescription carries.
   if (/alternat/i.test(a.slug)) a = { ...a, side: "alternating" };
   const n = a.index + 1;
-  const where = a.total <= 1 ? "Here's our exercise" : n === 1 ? `Exercise 1 of ${a.total}`
+  const where = a.retry || n > a.total ? "Once more" : a.total <= 1 ? "Here's our exercise" : n === 1 ? `Exercise 1 of ${a.total}`
     : n === a.total ? `Last one, exercise ${n} of ${a.total}` : `Next, exercise ${n} of ${a.total}`;
   const name = a.name.trim();
   const m = movementOf(a.slug);
