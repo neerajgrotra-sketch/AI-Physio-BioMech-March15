@@ -30,7 +30,7 @@ export const SPEC_RULES: SpecRule[] = [
     note: "v0.143.0: the same position as last time is checked quietly; the replay, played as a returning patient, opens the reps about 3 s after placing on every recording (slow_return, at most 8 s). How long placing takes a returning patient needs live sessions (the recordings are first sessions)." },
   { id: "R2", says: "New patient: placed to reps open", target: "60 s or less", check: "replay", status: "met" },
   { id: "R3", says: "Between exercises: last rep of one to reps open on the next", target: "15 s or less", check: "live", status: "not_met",
-    note: "The replay plays one exercise at a time; measured from live logs." },
+    note: "The replay plays one exercise at a time; measured from live logs. v0.172.0: every live session logs it (TRANSITION: the last exercise's end to the next one's first try). Test 005 took 18-57 s: before the demo came a wrap-up (3.5 s), \"Perfect, I can see you clearly\" with the patient kept in place (3.2 s), then the announcement (18-19.5 s in the browser voice: the natural voice had no credits). The first two are gone between exercises." },
   { id: "R4", says: "Only one line at a time; a line is cut only by safety or the patient starting", target: "always", check: "replay", status: "met" },
   { id: "R5", says: "No \"All set\" or \"Perfect\" within 4 s of a fix line", target: "always", check: "replay", status: "met" },
   { id: "R6", says: "Every exercise announced before its reps open", target: "always", check: "replay", status: "met" },
