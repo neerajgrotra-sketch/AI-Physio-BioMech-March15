@@ -168,7 +168,8 @@ export const elbowToKnee: MovementDef = {
       patient_position: "standing", camera_position: "front", rom_unit: "normalised", required_coverage: "full_body",
     };
   },
-  guide: { figure: "cross", yaw: { one: 0, both: 0 }, alwaysSeated: false, followFacing: false,
+  // v0.175.1 (the screenshots: head-on, the lifted thigh points at the viewer and looks short): three-quarter on.
+  guide: { figure: "cross", yaw: { one: 35, both: 35 }, alwaysSeated: false, followFacing: false,
     // The patient's score during a rep (0..1 of the way to the target), else the demonstration.
     drive: (g) => g.active && g.metric !== null ? clamp(0, 1, g.metric / Math.max(1, g.target)) : g.t,
     driveLeft: () => undefined,

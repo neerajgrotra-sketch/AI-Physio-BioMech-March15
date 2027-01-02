@@ -4270,3 +4270,10 @@ mismatched. She does not have to speak all the time as it can get annoying."
 - Leena's figure is the move-lab move `elbow-to-knee.json` (hip rotation, trunk turn and curl), played from the hands
   up (key 1) to knee and elbow together (key 2) (`FOLLOW.cross`, `from`). Template: 20270109000000_elbow_to_knee.sql
   (generated). Not yet seen live.
+
+## v0.175.1 — Elbow to Knee: Leena's figure reads clearly
+- Screenshots of the new figures (the owner asked for them): head-on, the lifted thigh pointed at the viewer and looked
+  short, and half way the arm swung out as it blended from behind the head to the elbow at the knee. Leena is now drawn
+  three-quarter on (`guide.yaw` 35), and the move has a key half way each way (the arm chosen by measurement: the hand
+  stays within 0.51 torso lengths of the head all the way, was 0.63), so the figure follows keys 1 to 3 (`FOLLOW.cross`).
+  The end pose is unchanged: the elbow within 0.21 torso lengths of the knee (rangeOfMotion.test.ts).
