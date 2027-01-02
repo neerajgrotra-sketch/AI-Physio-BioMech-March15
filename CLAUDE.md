@@ -4192,3 +4192,14 @@ mismatched. She does not have to speak all the time as it can get annoying."
   wanted the lower leg under the start line; in Test 005 it sagged to 109-126° and nothing was said.
 - `MUST_HAVES` = demo, wrongSide, graded, gesture: all 18 offered exercises still pass. Not yet bothTogether (Sit to
   Stand doesn't judge standing up mostly on one leg). Next: set-up against a time budget.
+
+## v0.172.0 — faster between exercises; the gap is logged (engine standard, step 3 of 3)
+- Test 005 took 18-57 s from one exercise's end to the next one's first try. Before the demo she said "Down. Well done.",
+  then "Well done — exercise complete." (3.5 s), then "Perfect, I can see you clearly." (3.2 s, the patient kept in
+  place), then the announcement (18-19.5 s: the browser voice, the natural voice out of credits).
+- The wrap-up is left out when another exercise follows (the last exercise keeps it). "Perfect, I can see you clearly"
+  isn't said when the flow kept the placement (`placeKeptRef`: the framing check resets as an exercise starts, so
+  "placed now" read false).
+- Every live session logs `TRANSITION <exercise>: N s from the last exercise's end to the first try (R3: at most 15 s)`,
+  a warning over budget. The set-up limits already checked on every recording (R2 placed to reps open 60 s, R7
+  announcement 12 s, R13 set-up check 15 s) are unchanged.

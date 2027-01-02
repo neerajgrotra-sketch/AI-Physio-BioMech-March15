@@ -844,6 +844,18 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const openingRef = useRef<OpeningGoal | null>(null);
   const openingStateRef = useRef<SessionState | null>(null);
   const perfectSaidRef = useRef(false);
+  const placeKeptRef = useRef(false);   // v0.172.0: the flow kept the placement into this exercise
+  // v0.172.0 (docs/SESSION_SPEC.md R3, between exercises 15 s or less): the time from the last exercise's end to the
+  // next one's first try, logged once per exercise ("TRANSITION"), so every live session measures it.
+  const TRANSITION_BUDGET_S = 15;   // docs/SESSION_SPEC.md R3
+  const transitionRef = useRef<{ at: number; name: string } | null>(null);
+  const logTransition = () => {
+    const tr = transitionRef.current;
+    if (!tr) return;
+    transitionRef.current = null;
+    const s = (Date.now() - tr.at) / 1000;
+    writeDebugLog(s > TRANSITION_BUDGET_S ? "warning" : "info", "TRANSITION", `${tr.name}: ${s.toFixed(1)} s from the last exercise's end to the first try (R3: at most ${TRANSITION_BUDGET_S} s)`);
+  };
   const openingHolds = () => !!openingRef.current && !openingRef.current.done();
   // docs/OPENING.md step 4: placement lost once the reps are open has one owner
   // (lib/conductor/goals/reentry.ts): the placement ladder, the hands-cut line, the posture lines and the resume gate
@@ -1717,6 +1729,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         timestampMs: nowMs,
         lines: repLines(prescription),
       });
+      logTransition();
       writeDebugLog("info", "REP", `Rep ${(exerciseCtx?.repCount ?? 0) + 1} counted, judged against ${linesWords(repLines(prescription))}${knee3dWords(prescription?.id, peakMetric)}`);
 
       // coachingBrain.onRepCompleted expects 0-indexed repCount (pre-increment).
@@ -1798,6 +1811,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
         timestampMs: nowMs,
         lines: repLines(prescription),
       });
+      logTransition();
       writeDebugLog("info", "REP", `Rep ${exerciseCtx.repCount + 1} missed (${failureReason}), judged against ${linesWords(repLines(prescription))}${knee3dWords(prescription?.id, null)}`);
     },
     onHoldStarted: (holdRequiredMs: number, nowMs: number) => {
@@ -2152,7 +2166,10 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       }
       // docs/OPENING.md step 3: the exercise's start belongs to the opening goal; it asks for the intro when its turn comes.
       // (v0.131.0: always; the Coach Lab's switch back to the old start is gone.)
-      const placedNow = framingIntelligence.prerequisiteResultRef.current.allMet;
+      // v0.172.0 (Test 005: "Perfect, I can see you clearly" before every exercise, 3.2 s each, with the patient kept in
+      // place): the framing check is reset as the exercise starts, so "placed now" read false. The flow's verdict counts.
+      const placedNow = framingIntelligence.prerequisiteResultRef.current.allMet || placeKeptRef.current;
+      placeKeptRef.current = false;
       const confirm = !perfectSaidRef.current || !placedNow;
       // Back from a pause (v0.104.3's resume): placed again, "That's better", and the exercise isn't introduced again.
       const reentry = resumingRef.current;
@@ -2354,7 +2371,11 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       planTrackRef.current.finish(Date.now(), "done");
       if (tr) writeDebugLog("info", "PLAN-AI", `${tr.name}: ${VERDICT_WORDS[tr.verdict]} (${tr.why})`, tr.focus.map((f) => `${f.label}: seen ${f.seen}, cued ${f.cued}, fixed ${f.fixed}`).join(" | "));
     }
-    if (prescription && exerciseCtx) {
+    // v0.172.0 (Test 005: "Down. Well done." then "Well done — exercise complete." before every announcement, 3.5 s):
+    // with another exercise to come the wrap-up is left out; "Next, exercise 2 of 9" says the change. The last keeps it.
+    const moreToCome = completedIdx + 1 < sessionQueue.getActiveQueue().length;
+    if (prescription && exerciseCtx && moreToCome) writeDebugLog("info", "SET", "Wrap-up not said: the next exercise's announcement follows");
+    if (prescription && exerciseCtx && !moreToCome) {
       coachingBrain.onExerciseCompleting({ prescription, patientProfile, exerciseContext: exerciseCtx, nowMs: Date.now() });
     }
     patientContext.completeExercise();
@@ -2366,6 +2387,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
     sessionQueue.advanceQueue(
       (nextItem: QueueItem, nextIndex: number) => {
         writeDebugLog("info", "SESSION", "Advancing to: " + nextItem.displayName);
+        transitionRef.current = { at: Date.now(), name: nextItem.displayName };
         saySafety(nextItem.prescription);
         inferenceLoop.resetTrackingState();
 
@@ -2388,7 +2410,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           }
           // Same camera set-up as the last exercise: the patient stays placed.
           // The flow decides whether the placement carries over (the same set-up) or must be found again.
-          flowRef.current.startExercise(nextItem.prescription.id, framingIntelligence.familyOf(nextItem.prescription));
+          placeKeptRef.current = flowRef.current.startExercise(nextItem.prescription.id, framingIntelligence.familyOf(nextItem.prescription)) === "kept";
           framingIntelligence.reset("Position yourself for the next exercise.", true);
           // ── TRANSITION: capture current ghostT before reset ────────────────
           // The tick loop will lerp ghostT from this value down to 0 over
