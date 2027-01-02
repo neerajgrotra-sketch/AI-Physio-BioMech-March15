@@ -10,7 +10,9 @@
 
 import { MouthEnvelope, levelFromRms, rms, wordPulse } from "@/lib/voice/lipSync";
 import { SpeechDirector, type VoiceEngine } from "./director";
-import { NaturalEngine } from "./naturalEngine";
+import { NaturalEngine, type Player } from "./naturalEngine";
+import { LibraryEngine } from "./libraryEngine";
+import { BEAT_WORDS, hashOf, type Manifest } from "./library";
 import { LineVariety } from "./lineVariants";
 import { pickVoice, type Gender } from "./pickVoice";
 
@@ -259,6 +261,29 @@ const browserEngine: VoiceEngine = {
   },
 };
 
+function audioPlayer(url: string, speed: number, text?: string): Player {
+  const a = new Audio(url);
+  a.playbackRate = Math.max(0.7, Math.min(1.3, speed));
+  let done = false;
+  return {
+    play(onStart, onEnd) {
+      const end = () => { if (!done) { done = true; audible = false; analysing = false; onEnd(); } };
+      a.onplaying = () => {
+        audible = true;
+        // The sound's own progress: the share played of its length, as a character of the text.
+        if (text) saying = { text, pos: () => (Number.isFinite(a.duration) && a.duration > 0 ? (a.currentTime / a.duration) * text.length : null) };
+        onStart();
+      };
+      a.onpause = () => { audible = false; };
+      a.onended = end;
+      a.onerror = end;
+      analysing = analyse(a);
+      a.play().catch(end);
+    },
+    stop() { done = true; audible = false; analysing = false; a.pause(); },
+  };
+}
+
 // v0.20.0: the natural voice (OpenAI "marin", through /api/tts), with the
 // browser's voice as the fallback. On by default; the Coach Lab can turn it off.
 let naturalOn = true;
@@ -280,35 +305,47 @@ const natural = new NaturalEngine({
     }
     return URL.createObjectURL(await r.blob());
   },
-  player: (url, r, text) => {
-    const a = new Audio(url);
-    a.playbackRate = Math.max(0.7, Math.min(1.3, r / 0.95)); // the Coach Lab's speed: 0.95 is the voice's own pace
-    let done = false;
-    return {
-      play(onStart, onEnd) {
-        const end = () => { if (!done) { done = true; audible = false; analysing = false; onEnd(); } };
-        a.onplaying = () => {
-          audible = true;
-          // The sound's own progress: the share played of its length, as a character of the text.
-          if (text) saying = { text, pos: () => (Number.isFinite(a.duration) && a.duration > 0 ? (a.currentTime / a.duration) * text.length : null) };
-          onStart();
-        };
-        a.onpause = () => { audible = false; };
-        a.onended = end;
-        a.onerror = end;
-        analysing = analyse(a);
-        a.play().catch(end);
-      },
-      stop() { done = true; audible = false; analysing = false; a.pause(); },
-    };
-  },
+  player: (url, r, text) => audioPlayer(url, r / 0.95, text), // the Coach Lab's speed: 0.95 is the voice's own pace
   fallback: browserEngine,
   rate: () => rate,
   enabled: () => naturalOn && typeof window !== "undefined" && typeof Audio !== "undefined",
   log: (w) => onNaturalLog?.(w),
 });
 
-export const voice = new SpeechDirector(natural, () => Date.now());
+// v0.173.0: the recorded voice (lib/voice/library.ts): lines recorded once with a free voice, played from
+// public/voice/; any line it can't say whole goes to the natural voice (if on) or the browser's voice.
+let libraryOn = true;
+let manifest: Manifest | null = null;
+let recorded = new Set<string>();
+let manifestAsked = false;
+/** Loads public/voice/manifest.json once (the session page calls it as it opens; lines before it loads go on). */
+export function loadVoiceLibrary(): void {
+  if (manifestAsked || typeof window === "undefined") return;
+  manifestAsked = true;
+  fetch(`/voice/manifest.json`).then((r) => (r.ok ? r.json() : null)).then((m: Manifest | null) => {
+    if (!m || !Array.isArray(m.files)) return;
+    manifest = m;
+    recorded = new Set(m.files);
+    onNaturalLog?.(`recorded voice ready: ${m.files.length} clips (${m.voice})`);
+    // The countdown's words, fetched now, so the first hold's count starts on time.
+    for (const w of BEAT_WORDS) { const a = new Audio(`/voice/${hashOf(w)}.mp3`); a.preload = "auto"; }
+  }).catch(() => { /* no library: the other voices say everything */ });
+}
+const library = new LibraryEngine({
+  has: (h) => libraryOn && !!manifest && manifest.gender === gender && recorded.has(h),
+  url: (h) => `/voice/${h}.mp3`,
+  // The recorded voice's own pace is right at the default speed (1.1, set for the browser's slower voice).
+  player: (url, r, text) => audioPlayer(url, r / 1.1, text),
+  fallback: natural,
+  rate: () => rate,
+  later: (f, ms) => window.setTimeout(f, ms),
+  clear: (h) => window.clearTimeout(h as number),
+  log: (w) => onNaturalLog?.(w),
+});
+/** The recorded voice on or off (Coach Lab). */
+export function setVoiceLibrary(on: boolean) { libraryOn = on; }
+
+export const voice = new SpeechDirector(library, () => Date.now());
 // v0.42.4: lines said again and again (positioning) take turns with other wordings (lineVariants.ts).
 const variety = new LineVariety();
 voice.setVariety((t) => variety.next(t));
