@@ -2421,6 +2421,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           // v0.173.0 (Test 006: standing, then seated side on in the same position; the build learned standing read 0.15-0.18
           // different seated, "not built like the patient", and Left Leg Straighten held its reps 52 s asking "raise a hand",
           // then was skipped): a new set-up (sitting down, standing up) is a new position for the build too.
+          inferenceLoop.setPostureMoves(movementOf(nextItem.prescription.id) === "sit_to_stand");
           if (!placeKeptRef.current && !changesPosition(prevStation, nextStation)) {
             inferenceLoop.newPosition();
             writeDebugLog("info", "PEOPLE", "new set-up in the same position: the patient's build is learned again");

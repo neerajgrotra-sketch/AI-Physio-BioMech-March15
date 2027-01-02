@@ -4242,3 +4242,10 @@ mismatched. She does not have to speak all the time as it can get annoying."
   greetings with a name). After changing wording: run both scripts and commit public/voice. library.test.ts fails if a
   listed line has no file.
 - The recorded announcement takes about 8 s (the browser voice took 18-19.5 s in Test 005).
+
+## v0.173.1 — Sit to Stand: standing up is the movement
+- Test 007 (the owner: "coach had a lot of trouble for sit and stand"): after three counted reps, standing up lost the
+  placement ("Please sit down on your chair", five times, reps paused), and the build learned seated read 0.17-0.26
+  different standing ("not built like the patient", three times). Once placed, `sit_down` is soft for an exercise that
+  stands up (`reach: "stand_up"`); and in sit to stand the people check doesn't judge by build
+  (`PersonLock.setPostureMoves`, set as each exercise starts). Three more lines recorded.

@@ -1151,6 +1151,8 @@ export function useInferenceLoop() {
     /** A new session: forget the locked patient. */
     /** v0.123.2: a change of position: the patient's build is learned again there (lib/people/personLock.ts). */
     newPosition: () => { personLockRef.current.newPosition(); seeRef.current.watch.newPosition(); },
+    /** v0.173.1: the exercise changes posture (sit to stand): the people check doesn't judge by build. */
+    setPostureMoves: (on: boolean) => personLockRef.current.setPostureMoves(on),
     /** v0.136.0: trouble seeing the patient (lib/session/seeWatch.ts): the events since the last call. */
     takeSeeEvents: (): SeeEvent[] => seeRef.current.events.splice(0),
     /** v0.155.0: tries that keep not counting (lib/session/noCountWatch.ts): the events since the last call. */

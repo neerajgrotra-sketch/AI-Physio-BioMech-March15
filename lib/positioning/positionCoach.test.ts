@@ -459,3 +459,15 @@ describe("v0.173.0 (Test 006): facing at a front station, standing up first", ()
     expect(a.issue?.id).toBe("stand_up");
   });
 });
+
+describe("v0.173.1 (Test 007): standing up in Sit to Stand", () => {
+  it("standing is tolerated once placed (the movement), still asked before placing", () => {
+    const standing = at(place(standingSide(), 0.5, 640, 420));
+    const before = assessPosition(standing, STS, { mirrored: true });
+    const after = assessPosition(standing, STS, { mirrored: true, placed: true });
+    expect(before.issue?.id).toBe("sit_down");
+    expect(before.issue?.soft).toBeFalsy();
+    expect(after.issue?.id).toBe("sit_down");
+    expect(after.issue?.soft).toBe(true);
+  });
+});

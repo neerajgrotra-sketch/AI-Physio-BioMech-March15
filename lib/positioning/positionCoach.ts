@@ -566,7 +566,9 @@ export function assessPosition(
     return len > 1e-3 ? (k.y - h.y) / len < 0.7 : null;
   })();
   if (setup.posture === "seated" && f.isStanding && !(setup.reach === "leg_forward" && thighLevel !== false)) {
-    return { ok: false, body: null, issue: issue("sit_down", "Please sit down on your chair.", "Sit down on the chair before we start.", "sit") };
+    // v0.173.1 (Test 007: standing up in Sit to Stand lost the placement, "Please sit down on your chair", five times, and
+    // the reps paused): for an exercise that stands up, standing once placed is the movement, tolerated (soft).
+    return { ok: false, body: null, issue: { ...issue("sit_down", "Please sit down on your chair.", "Sit down on the chair before we start.", "sit"), soft: setup.reach === "stand_up" && placed } };
   }
   if (setup.posture === "standing" && f.isSeated) {
     return { ok: false, body: null, issue: issue("stand_up", "Please stand up.", "Stand up tall before we start.", "stand") };
