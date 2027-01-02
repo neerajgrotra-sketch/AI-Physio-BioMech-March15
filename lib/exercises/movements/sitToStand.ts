@@ -18,12 +18,15 @@ export const sitToStand: MovementDef = {
   camera: { view: "side", physioPicksView: false, posture: "seated", coverage: "full_body", reach: "stand_up", centered: true, seatedNote: null },
   group: "lower",
   struggle: false,
+  // v0.171.0: graded on how far up (seated reads about 95-110); a half stand is graded partial but never counted (the
+  // owner's Test 004: "even slight bends while standing was counted").
+  grading: { partialCounts: false, zero: 95 },
   // Engine step 1 (docs/EXERCISE_AUDIT.md): what the coach does for it; behaviours.test.ts holds this to the code.
   behaviours: {
     both: { demo: works("live"), turn: STAYS_SIDE_ON, wrongSide: BOTH_MOVE,
       bothTogether: missing("standing up on one leg isn't judged"),
       gesture: works("recordings", "v0.168.0: a dip while standing is called out (sit all the way down); other faults are still words only"), restFirst: na("it starts seated"),
-      graded: NOT_GRADED, camera: works("live", "side on") },
+      graded: works("recordings", "v0.171.0: how far up from the seat; a half stand is graded partial, never counted"), camera: works("live", "side on") },
   },
   name: "Sit to Stand",
   slugs: { both: "sit_to_stand" },

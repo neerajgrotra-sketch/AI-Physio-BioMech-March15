@@ -6,24 +6,24 @@ declaration disagrees with what the code does. Background, and how it was first 
 
 ✅ works, seen in the owner's live runs · 🟢 works, proven on recordings or tests only · 🟡 unreliable · ❌ missing · — doesn't apply
 
-Offered: whether the protocol builder offers it (lib/library/notReady.ts: held back by hand, or missing one of the owner's must-haves: Demonstrates, Wrong side caught).
+Offered: whether the protocol builder offers it (lib/library/notReady.ts: held back by hand, or missing one of the owner's must-haves: Demonstrates, Wrong side caught, Reps graded, Head shake with corrections).
 
 | Exercise | Offered | Demonstrates | Turns to show | Wrong side caught | Both sides together | Head shake with corrections | Resting caught | Reps graded | Camera can see it |
 |---|---|---|---|---|---|---|---|---|---|
 | Arm Raise, right | yes | ✅ | ✅ | ✅ | — | ✅ | — | ✅ | ✅ |
 | Arm Raise, left | yes | ✅ | ✅ | ✅ | — | ✅ | — | ✅ | ✅ |
 | Arm Raise, both sides | yes | ✅ | ✅ | — | ✅ | ✅ | — | ✅ | 🟡 |
-| Arm Raise Right and Left | yes | ✅ | ✅ | 🟢 | — | ✅ | — | ❌ | ✅ |
+| Arm Raise Right and Left | yes | ✅ | ✅ | 🟢 | — | ✅ | — | 🟢 | ✅ |
 | Arm Out, right | yes | ✅ | ❌ | ✅ | — | ✅ | — | ✅ | ✅ |
 | Arm Out, left | yes | ✅ | ❌ | ✅ | — | ✅ | — | ✅ | ✅ |
 | Arm Out, both sides | yes | ✅ | ❌ | — | ✅ | ✅ | — | ✅ | ✅ |
 | Knee Straightening, right | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
 | Knee Straightening, left | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
-| Knee Straightening, both sides | yes | ✅ | ❌ | — | 🟡 | 🟡 | 🟢 | 🟢 | 🟡 |
-| Side Bend, right | yes | ✅ | ❌ | ✅ | — | ✅ | — | ❌ | ✅ |
-| Side Bend, left | yes | ✅ | ❌ | ✅ | — | ✅ | — | ❌ | ✅ |
-| Side Bend, right and left in turn | yes | ✅ | ❌ | ✅ | — | ✅ | — | ❌ | ✅ |
-| Sit to Stand, both sides | yes | ✅ | ❌ | — | ❌ | 🟢 | — | ❌ | ✅ |
+| Knee Straightening, both sides | yes | ✅ | ❌ | — | 🟢 | 🟢 | 🟢 | 🟢 | 🟡 |
+| Side Bend, right | yes | ✅ | ❌ | ✅ | — | ✅ | — | 🟢 | ✅ |
+| Side Bend, left | yes | ✅ | ❌ | ✅ | — | ✅ | — | 🟢 | ✅ |
+| Side Bend, right and left in turn | yes | ✅ | ❌ | ✅ | — | ✅ | — | 🟢 | ✅ |
+| Sit to Stand, both sides | yes | ✅ | ❌ | — | ❌ | 🟢 | — | 🟢 | ✅ |
 | Right Bicep Curl | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
 | Left Bicep Curl | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
 | Both Arms Bicep Curl | **no** | ✅ | ❌ | — | ❌ | ❌ | 🟢 | 🟢 | 🟡 |
@@ -48,7 +48,7 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
   - Wrong side caught 🟢, tests: the side in turn
   - Both sides together —: one side: there's no second side to keep together
   - Resting caught —: it starts from the arm hanging, so nothing starts bent
-  - Reps graded ❌: not graded yet (docs/GRADED_REPS.md step 5)
+  - Reps graded 🟢, recordings: v0.171.0: judged only, the side in turn keeps its own target; Test 004's 90% rep counted partial
   - Camera can see it ✅, live: side on
 - **Arm Out, one side**
   - Turns to show ❌: she faces the patient throughout (it reads best from the front) and doesn't walk round
@@ -70,22 +70,22 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
 - **Knee Straightening, both sides**
   - Turns to show ❌: a both-sides exercise: she stays side on
   - Wrong side caught —: both sides move: there's no wrong side
-  - Both sides together 🟡, tests: one leg only is checked, but side on the far knee is unreliable
-  - Head shake with corrections 🟡, tests: only for one leg only
+  - Both sides together 🟢, recordings: v0.171.0: one leg well short over a second (OneLegWatch); Test 005's one-leg try named, nothing on a clean run
+  - Head shake with corrections 🟢, recordings: with the one-leg call
   - Camera can see it 🟡, live: side on, the far leg is hidden
 - **Side Bend, one side**
   - Turns to show ❌: she faces the patient throughout (it reads best from the front) and doesn't walk round
   - Wrong side caught ✅, live: leaning the wrong way
   - Both sides together —: one side: there's no second side to keep together
   - Resting caught —: it starts standing straight
-  - Reps graded ❌: not graded yet (docs/GRADED_REPS.md step 5)
+  - Reps graded 🟢, recordings: v0.171.0: judged only, the side bend flow eases the target; Test 005's eased rep graded partial
   - Camera can see it ✅, live: from the front
 - **Side Bend, alternating**
   - Turns to show ❌: she faces the patient throughout (it reads best from the front) and doesn't walk round
   - Wrong side caught ✅, live: leaning the wrong way, the side in turn
   - Both sides together —: one side: there's no second side to keep together
   - Resting caught —: it starts standing straight
-  - Reps graded ❌: not graded yet (docs/GRADED_REPS.md step 5)
+  - Reps graded 🟢, recordings: v0.171.0: judged only, the side bend flow eases the target; Test 005's eased rep graded partial
   - Camera can see it ✅, live: from the front
 - **Sit to Stand, both sides**
   - Turns to show ❌: a both-sides exercise: she stays side on
@@ -93,7 +93,7 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
   - Both sides together ❌: standing up on one leg isn't judged
   - Head shake with corrections 🟢, recordings: v0.168.0: a dip while standing is called out (sit all the way down); other faults are still words only
   - Resting caught —: it starts seated
-  - Reps graded ❌: not graded yet (docs/GRADED_REPS.md step 5)
+  - Reps graded 🟢, recordings: v0.171.0: how far up from the seat; a half stand is graded partial, never counted
   - Camera can see it ✅, live: side on
 - **Bicep Curl, one side**
   - Turns to show 🟢, tests: new in v0.167.3: starts facing, turns side on

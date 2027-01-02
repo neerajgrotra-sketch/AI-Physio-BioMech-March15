@@ -77,3 +77,25 @@ export function farCurlHeld(hold: PeakHold, t: number, near: number | null, star
   if (near !== null && near >= start) { hold.reset(); return null; }
   return hold.push(t, far);
 }
+
+/** v0.171.0 (Test 005, Both Legs Straight: the left straightened to 152-157° while the right sagged to 109-126°, and
+ *  nothing was said; the old check wanted the lower leg under the start line, 105°). One leg only: of the frames in the
+ *  last ONE_LEG_WINDOW_MS with both knees read, at least ONE_LEG_SHARE have one knee at least ONE_LEG_UP past the start
+ *  line, the other at least ONE_LEG_GAP lower and no more than ONE_LEG_LOW past the start line. */
+export const ONE_LEG_UP = 35;
+export const ONE_LEG_GAP = 30;
+export const ONE_LEG_LOW = 20;
+export const ONE_LEG_WINDOW_MS = 1200;
+export const ONE_LEG_SHARE = 0.7;
+export class OneLegWatch {
+  private seen: { t: number; ok: boolean }[] = [];
+  push(t: number, right: number | null, left: number | null, start: number): boolean {
+    if (right !== null && left !== null) {
+      const hi = Math.max(right, left), lo = Math.min(right, left);
+      this.seen.push({ t, ok: hi >= start + ONE_LEG_UP && hi - lo >= ONE_LEG_GAP && lo <= start + ONE_LEG_LOW });
+    }
+    while (this.seen.length && t - this.seen[0].t > ONE_LEG_WINDOW_MS) this.seen.shift();
+    return this.seen.length >= 4 && this.seen.filter((s) => s.ok).length / this.seen.length >= ONE_LEG_SHARE;
+  }
+  reset() { this.seen = []; }
+}

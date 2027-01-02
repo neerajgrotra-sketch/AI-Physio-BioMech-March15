@@ -4181,3 +4181,14 @@ mismatched. She does not have to speak all the time as it can get annoying."
   back by them. "Doesn't apply" (n/a) now counts as met; it used to count as missing. Next in force: graded (after side
   bends, Sit to Stand and the alternating raise are graded), then gesture and bothTogether (after Both Legs Straight
   catches one leg). Then set-up against a time budget.
+
+## v0.171.0 — every exercise graded; Both Legs Straight catches one leg (engine standard, step 2 of 3)
+- Grading (lib/coaching/grade.ts) covers every exercise with a movement file. A movement's `grading` says how it
+  differs: `target: "flow"` (side bends; alternating exercises always) grades each rep and counts partials but never
+  moves the target, which SideBendFlow owns; Sit to Stand `partialCounts: false, zero: 95` grades how far up from the
+  seat, and a half stand is partial but never counted. `flowOwnsTarget`, `partialMayCount`, `gradeZero`.
+- Both Legs Straight, one leg only (peakHold.ts `OneLegWatch`): of the last 1.2 s of frames with both knees read, 70%
+  have one knee 35° past the start line and the other 30° lower and no more than 20° past it. The old per-frame check
+  wanted the lower leg under the start line; in Test 005 it sagged to 109-126° and nothing was said.
+- `MUST_HAVES` = demo, wrongSide, graded, gesture: all 18 offered exercises still pass. Not yet bothTogether (Sit to
+  Stand doesn't judge standing up mostly on one leg). Next: set-up against a time budget.

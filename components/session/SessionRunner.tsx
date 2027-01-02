@@ -30,7 +30,7 @@ import PositionGuideOverlay, { POSITION_ICON, POSITION_COLOR } from "@/component
 import { positioningSteps } from "@/lib/positioning/positioningSteps";
 import { drawArmLabel, drawReachGuide, reachLineY, handTargetPoint, drawHandTarget, handOffset, medianOffset, targetFromOffset } from "@/lib/pose/reachGuide";
 import { drawExampleCard } from "@/lib/pose/exampleCard";
-import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, farCurlHeld, FarLegWatch, KNEE_RAISE_UP_DEG, KNEE_RAISE_DOWN_DEG, hipFlex } from "@/lib/coaching/peakHold";
+import { PeakHold, FAR_ARM_HOLD_MS, FAR_CURL_DEG, farElbowFlexion, farCurlHeld, FarLegWatch, KNEE_RAISE_UP_DEG, KNEE_RAISE_DOWN_DEG, hipFlex, OneLegWatch } from "@/lib/coaching/peakHold";
 import { coachChecks } from "@/lib/coaching/limbChecks";
 import { RepCoach, pathAgainLine, wrongArmLines, wrongArmMirrorLine, wrongCurlLine, wrongKneeLine, wrongLegLines, wrongWayLines, SIT_DOWN_LINE } from "@/lib/coaching/repCoach";
 import { bothKnees } from "@/lib/biomechanics/legReach";
@@ -761,6 +761,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
   const farLegRef = useRef(new FarLegWatch());
   // v0.170.0: a one-side Knee Raise lifting the other knee (hip flexion: 0 standing, 90 the thigh level).
   const kneeRaiseRef = useRef(new FarLegWatch(KNEE_RAISE_UP_DEG, KNEE_RAISE_DOWN_DEG));
+  const oneLegRef = useRef(new OneLegWatch());   // v0.171.0: Both Legs Straight, one leg only
   // The clinic's coach settings (Coach Lab in /admin; lib/coach/coachSettings.ts).
   const coach = useMemo(() => resolveCoachSettings(savedCoach), [savedCoach]);
   const coachRef = useRef(coach);
@@ -4614,10 +4615,9 @@ The app does not record pain or symptoms: never state that pain was or was not r
             return r !== null && l !== null && Math.max(r, l) >= st + 25 && Math.min(r, l) < st;
           })() : checks.oneSideOnly === "knees" && feats ? (() => {
             // v0.55.1 (run A-80B599BE): one knee straight, the other down (or not believed: legReach.ts).
+            // v0.171.0: over a short window, the lower leg only has to stay well short (peakHold.ts OneLegWatch).
             const { right: r, left: l } = bothKnees(feats);
-            const st = p?.startThreshold ?? 105;
-            if (r === null || l === null) return false;
-            return Math.max(r, l) >= st + 25 && Math.min(r, l) < st;
+            return oneLegRef.current.push(snapNow, r, l, p?.startThreshold ?? 105);
           })() : false,
         });
         // A correction ("that's your left arm", "out to the side") is said
