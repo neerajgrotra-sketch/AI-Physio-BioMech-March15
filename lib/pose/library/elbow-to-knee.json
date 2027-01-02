@@ -32,6 +32,32 @@
    }
   },
   {
+   "at": 1600,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140,
+     "hipFlex": 55,
+     "hipAbd": -2.5,
+     "hipER": 5,
+     "kneeFlex": 55
+    },
+    "l": {
+     "shoulderFlex": 100,
+     "shoulderAbd": 140,
+     "elbowFlex": 145
+    },
+    "trunk": {
+     "lean": 5,
+     "side": 5,
+     "turn": 20,
+     "curl": 25
+    }
+   }
+  },
+  {
    "at": 2200,
    "pose": {
     "r": {
@@ -78,6 +104,32 @@
      "side": 10,
      "turn": 40,
      "curl": 50
+    }
+   }
+  },
+  {
+   "at": 4000,
+   "pose": {
+    "r": {
+     "shoulderFlex": 10,
+     "shoulderAbd": 125,
+     "shoulderER": 90,
+     "elbowFlex": 140,
+     "hipFlex": 55,
+     "hipAbd": -2.5,
+     "hipER": 5,
+     "kneeFlex": 55
+    },
+    "l": {
+     "shoulderFlex": 100,
+     "shoulderAbd": 140,
+     "elbowFlex": 145
+    },
+    "trunk": {
+     "lean": 5,
+     "side": 5,
+     "turn": 20,
+     "curl": 25
     }
    }
   },

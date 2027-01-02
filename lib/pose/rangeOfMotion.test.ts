@@ -84,12 +84,17 @@ describe("full range of motion", () => {
 });
 
 describe("reaches the moves need (proven, not eyeballed)", () => {
-  const peak = (m: Move) => pointsOf(poseAt(m, m.keys[2].at, false));
+  const peak = (m: Move, k = 2) => pointsOf(poseAt(m, m.keys[k].at, false));
   it("elbow to knee: the left elbow comes within 0.21 torso lengths (about 9 cm) of the raised right knee", () => {
-    const b = peak(elbowKnee as unknown as Move);
+    // v0.175.1: key 3 (key 2 is the way there, the hand kept by the head).
+    const b = peak(elbowKnee as unknown as Move, 3);
     expect(d(b.el.l, b.knee.r)).toBeLessThan(0.21);
     expect(d(b.wr.l, b.head)).toBeLessThan(0.45); // the hand still by the head
     expect(b.knee.r.y).toBeLessThan(b.hip.r.y);    // the knee above the hip
+  });
+  it("elbow to knee (v0.175.1): on the way there the hand stays by the head (it swung out to 0.63 torso lengths before)", () => {
+    const m = elbowKnee as unknown as Move;
+    for (let t = m.keys[1].at; t <= m.keys[3].at; t += 50) { const b = pointsOf(poseAt(m, t, false)); expect(d(b.wr.l, b.head)).toBeLessThan(0.52); }
   });
   it("cross-body knee raise: the knee comes up past level and across, the foot hangs by the other knee, hands by the head", () => {
     const b = peak(crossKnee as unknown as Move);

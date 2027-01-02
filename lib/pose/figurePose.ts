@@ -59,8 +59,8 @@ export const FOLLOW: Record<Figure, Follow> = {
   // v0.174.0: the mini squat, made as a move (feet planted, hips down and back, arms forward). Its number is 0..1 of
   // the way down to the target.
   squat: { move: load(squat), peak: 1, mode: "progress" },
-  // v0.175.0: the standing elbow to knee, from the hands behind the head (key 1) to the knee and elbow together (key 2).
-  cross: { move: load(cross), peak: 2, mode: "progress", from: 1 },
+  // v0.175.0: the standing elbow to knee, from the hands behind the head (key 1) to the knee and elbow together (key 3; v0.175.1: key 2 keeps the hand by the head on the way).
+  cross: { move: load(cross), peak: 3, mode: "progress", from: 1 },
 };
 
 const ARM: (keyof SideAngles)[] = ["shoulderFlex", "shoulderAbd", "shoulderER", "elbowFlex"];
