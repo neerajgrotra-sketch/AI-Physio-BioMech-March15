@@ -27,8 +27,8 @@ export const hipFlexion: MovementDef = {
   // Engine step 1 (docs/EXERCISE_AUDIT.md): what the coach does for it; behaviours.test.ts holds this to the code.
   behaviours: {
     one: { demo: works("live"), turn: works("tests", "new in v0.167.3: starts facing, turns side on"),
-      wrongSide: missing("no check: side on the far leg is hidden"), bothTogether: ONE_LIMB,
-      gesture: missing("no shaking correction"), restFirst: na("it starts standing, the leg down"), graded: works("tests", "run once per side"),
+      wrongSide: works("recordings", "the other knee, seen when it lifts out from behind (v0.170.0)"), bothTogether: ONE_LIMB,
+      gesture: works("recordings"), restFirst: na("it starts standing, the leg down"), graded: works("tests", "run once per side"),
       camera: unreliable("live", "side on, the far leg is hidden") },
   },
   name: "Knee Raise",

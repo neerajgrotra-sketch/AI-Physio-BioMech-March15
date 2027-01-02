@@ -12,7 +12,7 @@ import { SHAKE_TAGS } from "@/lib/coach/nudge";
 
 /** How the other limb is read for "that's your other arm/leg": the other arm's height going forward or out to the
  *  side, the other knee's angle, or (a one-arm curl side on) the far hand curled up near the shoulder. */
-export type OppositeKind = "arm_forward" | "arm_side" | "knee" | "far_curl";
+export type OppositeKind = "arm_forward" | "arm_side" | "knee" | "far_curl" | "knee_raise";
 
 export type CoachChecks = {
   /** The other limb, on one-side and alternating exercises; null when it isn't judged. */
@@ -43,10 +43,11 @@ export function coachChecks(slug: string | null | undefined, side: string | null
     : must === "forward" ? "arm_forward" : must === "out_to_side" ? "arm_side"
     : mv === "knee_extension" ? "knee"
     : mv === "elbow_flexion" && oneSide ? "far_curl"
+    : mv === "hip_flexion" && oneSide ? "knee_raise"
     : null;
   return {
     opposite,
-    oppositeHidden: !both && (mv === "knee_extension" || opposite === "far_curl"),
+    oppositeHidden: !both && (mv === "knee_extension" || opposite === "far_curl" || opposite === "knee_raise"),
     oneSideOnly: !both ? null : arm ? "arms" : mv === "knee_extension" ? "knees" : null,
     wrongWay: mv === "standing_side_bend" && !both,
     plane: must === "forward" ? "sideways" : mv === "standing_side_bend" ? "bend_arm" : null,

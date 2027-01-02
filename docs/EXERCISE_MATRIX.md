@@ -6,7 +6,7 @@ declaration disagrees with what the code does. Background, and how it was first 
 
 ✅ works, seen in the owner's live runs · 🟢 works, proven on recordings or tests only · 🟡 unreliable · ❌ missing · — doesn't apply
 
-Offered: whether the protocol builder offers it (lib/library/notReady.ts: held back by hand, or missing one of the owner's must-haves: none chosen yet).
+Offered: whether the protocol builder offers it (lib/library/notReady.ts: held back by hand, or missing one of the owner's must-haves: Demonstrates, Wrong side caught).
 
 | Exercise | Offered | Demonstrates | Turns to show | Wrong side caught | Both sides together | Head shake with corrections | Resting caught | Reps graded | Camera can see it |
 |---|---|---|---|---|---|---|---|---|---|
@@ -27,8 +27,8 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
 | Right Bicep Curl | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
 | Left Bicep Curl | yes | ✅ | 🟢 | 🟢 | — | 🟢 | ✅ | ✅ | 🟡 |
 | Both Arms Bicep Curl | **no** | ✅ | ❌ | — | ❌ | ❌ | 🟢 | 🟢 | 🟡 |
-| Right Knee Raise | yes | ✅ | 🟢 | ❌ | — | ❌ | — | 🟢 | 🟡 |
-| Left Knee Raise | yes | ✅ | 🟢 | ❌ | — | ❌ | — | 🟢 | 🟡 |
+| Right Knee Raise | yes | ✅ | 🟢 | 🟢 | — | 🟢 | — | 🟢 | 🟡 |
+| Left Knee Raise | yes | ✅ | 🟢 | 🟢 | — | 🟢 | — | 🟢 | 🟡 |
 
 ## Why
 
@@ -109,9 +109,8 @@ Offered: whether the protocol builder offers it (lib/library/notReady.ts: held b
   - Camera can see it 🟡, live: side on, the far arm is hidden
 - **Knee Raise, one side**
   - Turns to show 🟢, tests: new in v0.167.3: starts facing, turns side on
-  - Wrong side caught ❌: no check: side on the far leg is hidden
+  - Wrong side caught 🟢, recordings: the other knee, seen when it lifts out from behind (v0.170.0)
   - Both sides together —: one side: there's no second side to keep together
-  - Head shake with corrections ❌: no shaking correction
   - Resting caught —: it starts standing, the leg down
   - Reps graded 🟢, tests: run once per side
   - Camera can see it 🟡, live: side on, the far leg is hidden

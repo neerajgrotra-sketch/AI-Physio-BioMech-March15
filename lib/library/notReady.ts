@@ -17,7 +17,10 @@ export const NOT_READY: Readonly<Record<string, string>> = {
 
 /** Engine step 1: the behaviours an exercise must have working (its movement file's `behaviours`, held to the code by
  *  lib/exercises/behaviours.test.ts) before the builder offers it. The owner's choice; empty until they make it. */
-export const MUST_HAVES: readonly BehaviourKey[] = [];
+export const MUST_HAVES: readonly BehaviourKey[] = ["demo", "wrongSide"];
+// v0.170.0 (the owner, 2 Jan: "have we standardized how each exercise gets delivered"): on, in steps. Demonstrates and
+// wrong side caught first, which every offered exercise already has. Next: "graded" once side bends, Sit to Stand and
+// the alternating raise are graded, then "gesture" and "bothTogether" once Both Legs Straight catches one leg.
 
 /** Why the builder won't offer an exercise, or null when it will. `must` is for tests. */
 export function whyNotReady(slug: string | null | undefined, must: readonly BehaviourKey[] = MUST_HAVES): string | null {
@@ -27,7 +30,8 @@ export function whyNotReady(slug: string | null | undefined, must: readonly Beha
   if (!e) return null;
   for (const k of must) {
     const d = declared(e, k);
-    if (d && d.s !== "works") return `${BEHAVIOUR_NAMES[k]}: ${d.why}`;
+    // v0.170.0: "doesn't apply" (no wrong side on a both-arms raise) isn't missing.
+    if (d && d.s !== "works" && d.s !== "n/a") return `${BEHAVIOUR_NAMES[k]}: ${d.why}`;
   }
   return null;
 }

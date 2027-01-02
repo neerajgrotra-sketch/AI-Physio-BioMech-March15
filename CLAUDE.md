@@ -4171,3 +4171,13 @@ mismatched. She does not have to speak all the time as it can get annoying."
   moved it less than `MIN_STEP`, so nothing changed while the owner held for 20 s.
 - Curl far arm (peakHold.ts `farCurlHeld`): the far arm is read only while the exercising arm is down; its hold is
   cleared while the near arm curls, so a side-on right curl no longer gets "that's your left arm" as it comes down.
+
+## v0.170.0 — Knee Raise catches the wrong leg; must-haves switched on (engine standard, step 1 of 3)
+- Knee Raise, one side (limbChecks `knee_raise`, peakHold.ts `KNEE_RAISE_*`, a `FarLegWatch` on hip flexion): side on, the
+  far leg comes out from behind when it lifts. The other hip at least 50° with the exercising one at most 25°, for most of
+  2 s, says `wrongKneeLine` ("That's your left leg. Rest it down and lift your right knee.") with a head shake. Test 004's
+  four wrong lifts (81-95°) are caught; normal reps read the far leg at most 27°, nothing called in the other three runs.
+- `MUST_HAVES` = demo, wrongSide (the owner, 2 Jan: standardise delivery before adding exercises). Nothing offered is held
+  back by them. "Doesn't apply" (n/a) now counts as met; it used to count as missing. Next in force: graded (after side
+  bends, Sit to Stand and the alternating raise are graded), then gesture and bothTogether (after Both Legs Straight
+  catches one leg). Then set-up against a time budget.
