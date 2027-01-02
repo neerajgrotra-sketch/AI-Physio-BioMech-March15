@@ -381,3 +381,12 @@ describe("RepCoach: a camera dip in the resting arm (owner's v0.8.0 run A-A4D828
     expect(said.map((x) => x[1])).toContain("Take your arm out to the side, not in front.");
   });
 });
+
+describe("v0.174.0: the mini squat's chest up", () => {
+  it("leaning far forward at the bottom says the squat's own line, not the arm raise's", () => {
+    const c = new RepCoach();
+    const said = run(c, [...repeat({ phase: "lifting", metric: 30 }, 5), ...repeat({ phase: "holding", metric: 50, notUpright: true }, 40)]
+      .map((f) => ({ ...f, movement: "squat" as const, side: "both" as const, target: 45, elbowBent: null, wrongPlane: null })));
+    expect(said.map((s) => s[1])).toContain("Keep your chest up, and sit back rather than leaning forward.");
+  });
+});

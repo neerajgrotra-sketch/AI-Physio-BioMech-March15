@@ -2421,7 +2421,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
           // v0.173.0 (Test 006: standing, then seated side on in the same position; the build learned standing read 0.15-0.18
           // different seated, "not built like the patient", and Left Leg Straighten held its reps 52 s asking "raise a hand",
           // then was skipped): a new set-up (sitting down, standing up) is a new position for the build too.
-          inferenceLoop.setPostureMoves(movementOf(nextItem.prescription.id) === "sit_to_stand");
+          inferenceLoop.setPostureMoves(["sit_to_stand", "mini_squat"].includes(movementOf(nextItem.prescription.id) ?? ""));
           if (!placeKeptRef.current && !changesPosition(prevStation, nextStation)) {
             inferenceLoop.newPosition();
             writeDebugLog("info", "PEOPLE", "new set-up in the same position: the patient's build is learned again");
@@ -4628,7 +4628,9 @@ The app does not record pain or symptoms: never state that pain was or was not r
               ? bendArmOk(feats, sd, formOf(sessionQueue.getActivePrescription())) === false : null,
           wrongPath: (flexion && pathSidewaysNow()) || (abduction && abdFrontNow()),
           // v0.135.0: the body leaning or the shoulders tilted in an arm raise (lib/interpreter/upright.ts).
-          notUpright: (flexion || abduction) && feats ? (() => { const u = uprightOk(feats, formOf(sessionQueue.getActivePrescription())); return u === null ? null : !u; })() : null,
+          // v0.174.0: the mini squat leaning far forward (side on, the torso's lean past the exercise's limit).
+          notUpright: movementOf(ghostSlugRef.current) === "mini_squat" ? (feats?.torsoLeanDeg == null ? null : feats.torsoLeanDeg > (p?.qualityLimits?.maxTorsoLeanDeg ?? 45))
+            : (flexion || abduction) && feats ? (() => { const u = uprightOk(feats, formOf(sessionQueue.getActivePrescription())); return u === null ? null : !u; })() : null,
           side: p?.side === "both" ? "both" : sd,
           // v0.122.0 (rulebook R2): the exercise's rule says the coach's movement.
           movement: ruleFor(ghostSlugRef.current)?.coach ?? "forward",

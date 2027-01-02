@@ -55,6 +55,8 @@ export type MetricSource =
   // Hip flexion (knee raise): 180 - the hip's interior angle (shoulder-hip-knee), 0 standing, rising as the knee lifts
   | "rightHipFlexionDeg"
   | "leftHipFlexionDeg"
+  // Knee flexion (mini squat): 180 - the knee's interior angle, both knees averaged, 0 standing straight
+  | "kneeFlexionDeg"
   | "bilateralElbowFlexionDeg"
   // Posture
   | "torsoLeanDeg"

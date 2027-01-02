@@ -460,7 +460,7 @@ export class RepCoach {
     // height (the hold waits for it). Before the elbow: a bend to the side also bends the arm over.
     this.uprightSince = active && i.notUpright === true && i.phase !== "lifting" ? (this.uprightSince ?? now) : null;
     if (this.uprightSince !== null && now - this.uprightSince >= FORM_PERSIST_MS && this.can("upright", now)) {
-      return this.say("upright", now, UPRIGHT_LINE);
+      return this.say("upright", now, ruleForCoach(i.movement)?.cues.upright ?? UPRIGHT_LINE);
     }
     // Acknowledge the correction on the way up.
     if (this.planeCued && i.phase === "lifting" && i.wrongPlane === false && this.can("better", now)) {
