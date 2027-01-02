@@ -227,7 +227,11 @@ const COVER_RANK: Record<string, number> = { upper_body: 0, torso_and_hips: 1, f
  * Coverage is the largest any exercise needs, and the head room includes standing up and arms
  * overhead when any exercise has them.
  */
-export function planSetup(own: PositionSetup, plan: PositionSetup[]): PositionSetup {
+export function planSetup(own: PositionSetup, plan: PositionSetup[], station?: string | null): PositionSetup {
+  // v0.173.0 (Test 006, the last exercise: "please turn to face the camera", then placed side on in 1.5 s, and Both
+  // Arms Raise measured side on until the session was given up): a station the plan names "front" ("front", "front#2")
+  // is done facing the camera, even when its only exercise could be done either way; the patient was told to face it.
+  if (own.view === "either" && station && /^front(#|$)/.test(station)) own = { ...own, view: "front" };
   if (!plan.length) return own;
   let coverage = own.coverage;
   for (const q of plan) if ((COVER_RANK[q.coverage] ?? 0) > (COVER_RANK[coverage] ?? 0)) coverage = q.coverage;
@@ -415,6 +419,12 @@ export function assessPosition(
 
   // 3. Top to bottom, with room for the movement.
   const f = extractMovementFeatures(frame);
+  // v0.173.0 (Test 006, Left Knee Raise after a seated curl: "move back or tilt the camera down, so I can see your
+  // feet" for 20 s before "Please stand up"): a standing exercise asks a seated patient to stand first; the framing
+  // for the standing body comes after (standing changes where the head and feet are anyway).
+  if (setup.posture === "standing" && f.isSeated) {
+    return { ok: false, body: null, issue: issue("stand_up", "Please stand up.", "Stand up tall before we start.", "stand") };
+  }
   // v0.45.1 (run A-F5D18BAB, sit to stand): room to stand up was added above the head of a patient already standing,
   // which no placement could give ("move further from the camera, so I can see room to stand up", again and again).
   // Standing, the head is already as high as it goes: no extra room; the posture check then asks them to sit.

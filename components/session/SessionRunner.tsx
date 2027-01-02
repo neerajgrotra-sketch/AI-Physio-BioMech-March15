@@ -1882,7 +1882,7 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
       const qiA = sessionQueue.getActiveQueueIndex?.() ?? 0;
       const announce = coachRef.current.announceOn ? announceLine({
         slug: prescription.id ?? "", name: sessionQueue.getActiveQueue()[qiA]?.displayName ?? prescription.name,
-        side: prescription.side ?? null, index: qiA, total: queueLenRef.current,
+        side: prescription.side ?? null, index: qiA, total: queueLenRef.current, retry: seeSkipRef.current.retries.has(qiA),
         repTarget: prescription.repTarget, holdMs: prescription.hold?.durationMs ?? 0,
         // v0.142.0: the proper name only the first time (no earlier session with this exercise).
         firstTime: (patientHistoryRef.current.exercises[prescription.id ?? ""]?.times ?? 0) === 0,
@@ -2393,24 +2393,36 @@ export default function SessionRunner({ prescriptionQueue, restBoundaries: fullB
 
         const startNextExercise = () => {
           // v0.136.0: a skipped exercise tried again at the end: said, and the camera watch starts afresh.
+          // v0.173.0 (Test 006: the retry's line came first and the change of position's "please turn to face the camera"
+          // was dropped, waited too long): with a change of position the two are said as one line, the retry first.
+          let retryText: string | null = null;
           if (seeSkipRef.current.retries.has(nextIndex)) {
             inferenceLoop.resetSee();
-            voice.say({ source: "system", text: seeSkipRef.current.why.get(nextIndex) === "count" ? noCountRetryLine(nextItem.displayName) : retryLine(nextItem.displayName) });
+            retryText = seeSkipRef.current.why.get(nextIndex) === "count" ? noCountRetryLine(nextItem.displayName) : retryLine(nextItem.displayName);
           }
           // v0.55.0 (station set-up): a change of position is said once, as the next exercise begins; the body seen in
           // the last position is forgotten (the new one is remembered once it is calibrated).
           const prevStation = prescription?.station, nextStation = nextItem.prescription.station;
           if (changesPosition(prevStation, nextStation)) {
             writeDebugLog("info", "PLAN", `Change of position: ${prevStation} -> ${nextStation}`);
-            voice.say({ source: "system", text: stationChangeLine(nextStation!) });
+            voice.say({ source: "system", text: retryText ? `${retryText} ${stationChangeLine(nextStation!)}` : stationChangeLine(nextStation!) });
+            retryText = null;
             noteStation(prevStation);
             setupWatchRef.current.forget();
             // v0.123.2: the patient's build looks different from the new position; learned again once placed there.
             inferenceLoop.newPosition();
           }
+          if (retryText) voice.say({ source: "system", text: retryText });
           // Same camera set-up as the last exercise: the patient stays placed.
           // The flow decides whether the placement carries over (the same set-up) or must be found again.
           placeKeptRef.current = flowRef.current.startExercise(nextItem.prescription.id, framingIntelligence.familyOf(nextItem.prescription)) === "kept";
+          // v0.173.0 (Test 006: standing, then seated side on in the same position; the build learned standing read 0.15-0.18
+          // different seated, "not built like the patient", and Left Leg Straighten held its reps 52 s asking "raise a hand",
+          // then was skipped): a new set-up (sitting down, standing up) is a new position for the build too.
+          if (!placeKeptRef.current && !changesPosition(prevStation, nextStation)) {
+            inferenceLoop.newPosition();
+            writeDebugLog("info", "PEOPLE", "new set-up in the same position: the patient's build is learned again");
+          }
           framingIntelligence.reset("Position yourself for the next exercise.", true);
           // ── TRANSITION: capture current ghostT before reset ────────────────
           // The tick loop will lerp ghostT from this value down to 0 over

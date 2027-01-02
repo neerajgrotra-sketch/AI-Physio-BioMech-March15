@@ -43,3 +43,12 @@ describe("the exercise announcement", () => {
     });
   });
 });
+
+describe("v0.173.0 (Test 006): a retry at the end", () => {
+  it("says Once more, never a place past the session's end", async () => {
+    const { announceLine } = await import("./announce");
+    const a = announceLine({ slug: "shoulder_flexion_bilateral", name: "Both Arms Raise", side: "both", index: 10, total: 9, repTarget: 4, holdMs: 3000, firstTime: false });
+    expect(a.startsWith("Once more: Both Arms Raise.")).toBe(true);
+    expect(announceLine({ slug: "sit_to_stand", name: "Sit to Stand", index: 2, total: 9, repTarget: 4, retry: true, firstTime: false })).toMatch(/^Once more: Sit to Stand\./);
+  });
+});
